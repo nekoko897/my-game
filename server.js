@@ -492,18 +492,99 @@ function loadTower() {
   for (const f of TOWER.FLOORS) {
     const rows = f.rows.map((r) => r.split(''))
     for (const pt of [f.spawn, f.exit, f.bossAt]) if (rows[pt.y] && rows[pt.y][pt.x]) rows[pt.y][pt.x] = '.'   // 保證關鍵位置可走
-    const boss = f.boss ? Object.assign({ id: f.id + 'boss', icon: '👹', exp: 0, loot: [] }, f.boss) : null
+    const boss = f.boss ? Object.assign({ id: f.id + 'boss', icon: '👹', exp: 0, loot: [], skills: [], move: {} }, f.boss) : null   // 【試煉塔 BOSS】
+    if (boss && boss.atk) { boss.atkMin = boss.atkMin || Math.round(boss.atk * 0.8); boss.atkMax = boss.atkMax || Math.round(boss.atk * 1.2) }
     const npcs = [{ id: 'exit', name: '傳送陣（返回主城）', x: f.exit.x + 0.5, y: f.exit.y + 0.5, panel: '__exit', color: '#8a6bd1' }]
     if (!boss) npcs.push({ id: 'stele', name: '試煉石碑', x: f.bossAt.x + 0.5, y: f.bossAt.y + 0.5, panel: '__towerclear', color: '#c9a24a' })
     MAPS[f.id] = {
       id: f.id, name: f.name, rows: rows.map((r) => r.join('')), npcs, bg: f.bg, tower: f, spots: [],
       spawn: { x: f.spawn.x + 0.5, y: f.spawn.y + 0.5 }, theme: { g1: '#2a2f3a', g2: '#2d3340' },
       loc: boss ? { id: f.id, name: f.name, reqRealm: 0, monsters: [boss] } : null,
-      types: boss ? [{ id: boss.id, name: boss.name, icon: boss.icon, hp: boss.hp, atkMin: boss.atkMin, atkMax: boss.atkMax, exp: boss.exp }] : null,
+      types: boss ? [{ id: boss.id, name: boss.name, icon: boss.icon, hp: boss.hp, atkMin: boss.atkMin, atkMax: boss.atkMax, exp: boss.exp, boss: true, sprite: boss.sprite || 0 }] : null,
     }
   }
   console.log(`試煉塔：${TOWER.FLOORS.length} 層（已設定 BOSS：${TOWER.FLOORS.filter((f) => f.boss).length} 層）`)
 }
+/* ---------- 【試煉塔 BOSS】技能 AI（每 0.1 秒由野外迴圈呼叫）----------
+ * 流程：發現玩家 → 依冷卻挑技能 →「預警」（地上紅圈，位置在出招當下鎖定）→ 預警結束才判定命中，玩家可以趁機走出紅圈。
+ * 殘血技（rage: true）在血量 ≤ hpBelow（預設 20%）時施放一次；沒在施法時會間歇走動；玩家碰到 BOSS 會受到觸碰傷害。
+ * 所有判定都在伺服器，前端只負責畫：bcast（開始施法＋預警範圍）、bfx（技能生效）。 */
+function towerSend(mapId, ev, data) { for (const [k, p] of positions) if (p.m === mapId && onlineKeys().includes(k)) sendTo(k, ev, data) }
+const tbRoll = (atk, mul) => Math.max(1, Math.round(atk * (mul || 1) * (0.9 + Math.random() * 0.2)))
+function towerBossTick(mapId, map, m, def, players, dt) {
+  const t = now(), mv = def.move || {}, skills = def.skills || []
+  const ai = m.ai || (m.ai = { gcd: 1.5, cds: skills.map((s) => (s.cd || 6) * (0.3 + Math.random() * 0.5)), cast: null, rageUsed: false, touch: {}, walk: 1 + Math.random() * 2, walkTo: null, walkLeft: 0 })
+  // 觸碰傷害：每位玩家每秒最多一次
+  for (const [k, p] of players) {
+    if (Math.hypot(p.x - m.x, p.y - m.y) <= (def.touchR || 1.1) && (ai.touch[k] || 0) <= t) { ai.touch[k] = t + 1000; monHit(k, def, tbRoll(def.atk, def.touch || 0.6)) }
+  }
+  const near = players.filter(([, p]) => Math.hypot(p.x - m.x, p.y - m.y) < (def.aggro || 12))
+  m.st = near.length ? 1 : 0
+  if (ai.cast) {   // 施法中：等預警時間到才生效
+    ai.cast.left -= dt
+    if (ai.cast.left <= 0) { const c = ai.cast; ai.cast = null; ai.gcd = 1.0; towerBossResolve(mapId, map, m, def, c) }
+    return
+  }
+  if (!near.length) {   // 附近沒人：走回原位
+    ai.walkLeft = 0
+    if (Math.hypot(m.x - m.sx, m.y - m.sy) > 0.3) stepMon(map, m, m.sx, m.sy, 2, dt)
+    return
+  }
+  ai.gcd -= dt
+  for (let i = 0; i < ai.cds.length; i++) ai.cds[i] -= dt
+  const tgt = near.reduce((a, b) => (Math.hypot(b[1].x - m.x, b[1].y - m.y) < Math.hypot(a[1].x - m.x, a[1].y - m.y) ? b : a))
+  // 殘血技：血量低於門檻時，插隊施放一次
+  const ri = skills.findIndex((s) => s.rage)
+  if (ri >= 0 && !ai.rageUsed && m.hp <= def.hp * (skills[ri].hpBelow || 0.2)) { ai.rageUsed = true; ai.walkLeft = 0; return towerBossStart(mapId, m, def, ri, tgt[1]) }
+  if (ai.gcd <= 0) {
+    const ready = skills.map((s, i) => i).filter((i) => !skills[i].rage && ai.cds[i] <= 0 && (skills[i].kind !== 'heal' || m.hp < def.hp * 0.85))
+    if (ready.length) { const i = ready[Math.floor(Math.random() * ready.length)]; ai.cds[i] = skills[i].cd || 6; ai.walkLeft = 0; return towerBossStart(mapId, m, def, i, tgt[1]) }
+  }
+  // 間歇走動：每隔約 every 秒，往玩家附近走一小段（不離開原位 range 格）
+  if (ai.walkLeft > 0) {
+    ai.walkLeft -= dt
+    stepMon(map, m, ai.walkTo.x, ai.walkTo.y, mv.speed || 1.8, dt)
+    if (ai.walkLeft <= 0 || Math.hypot(ai.walkTo.x - m.x, ai.walkTo.y - m.y) < 0.1) { ai.walkLeft = 0; ai.walk = (mv.every || 4) * (0.7 + Math.random() * 0.6) }
+  } else if ((ai.walk -= dt) <= 0) {
+    const ang = Math.atan2(tgt[1].y - m.y, tgt[1].x - m.x) + (Math.random() - 0.5) * 1.8, d = 1.5 + Math.random() * 2
+    let x = m.x + Math.cos(ang) * d, y = m.y + Math.sin(ang) * d
+    const hx = x - m.sx, hy = y - m.sy, hd = Math.hypot(hx, hy), R = mv.range || 4
+    if (hd > R) { x = m.sx + hx / hd * R; y = m.sy + hy / hd * R }
+    ai.walkTo = { x, y }; ai.walkLeft = mv.dur || 1.6
+  }
+}
+function towerBossStart(mapId, m, def, i, p) {   // 開始施法：鎖定位置、通知前端畫預警
+  const sk = def.skills[i], at = [], tele = sk.tele || 1
+  let line = null, to = null
+  const ang = Math.atan2(p.y - m.y, p.x - m.x)
+  if (sk.kind === 'bolt') { const n = sk.count || 1; for (let j = 0; j < n; j++) { const o = (j - (n - 1) / 2) * 1.3; at.push({ x: p.x - Math.sin(ang) * o, y: p.y + Math.cos(ang) * o, r: sk.r || 0.9 }) } }
+  else if (sk.kind === 'aoe') at.push({ x: p.x, y: p.y, r: sk.r || 2.2 })
+  else if (sk.kind === 'rain') { const n = sk.count || 3; for (let j = 0; j < n; j++) { const a = Math.random() * Math.PI * 2, d = j ? 1 + Math.random() * 2.6 : 0; at.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.8, r: sk.r || 1.2 }) } }
+  else if (sk.kind === 'nova') at.push({ x: m.x, y: m.y, r: sk.r || 3.2 })
+  else if (sk.kind === 'line') { const L = sk.len || 8; to = { x: m.x + Math.cos(ang) * L, y: m.y + Math.sin(ang) * L }; line = { x1: m.x, y1: m.y, x2: to.x, y2: to.y, w: sk.w || 0.9 } }
+  else if (sk.kind === 'dash') { to = { x: p.x, y: p.y }; at.push({ x: p.x, y: p.y, r: sk.r || 1.6 }) }
+  m.ai.cast = { i, left: tele, at, line, to }
+  towerSend(mapId, 'bcast', { m: mapId, i: m.i, name: sk.name, kind: sk.kind, fx: sk.fx || '', rage: !!sk.rage, dur: Math.round(tele * 1000), at, line, from: { x: m.x, y: m.y } })
+}
+function towerBossResolve(mapId, map, m, def, c) {   // 預警結束：判定命中、播放技能
+  const sk = def.skills[c.i], hit = []
+  for (const [k, p] of positions) {
+    if (p.m !== mapId || !onlineKeys().includes(k)) continue
+    let ok = c.at.some((a) => Math.hypot(p.x - a.x, p.y - a.y) <= a.r)
+    if (!ok && c.line) {
+      const L = c.line, vx = L.x2 - L.x1, vy = L.y2 - L.y1, u = Math.max(0, Math.min(1, ((p.x - L.x1) * vx + (p.y - L.y1) * vy) / (vx * vx + vy * vy || 1)))
+      ok = Math.hypot(p.x - (L.x1 + vx * u), p.y - (L.y1 + vy * u)) <= L.w
+    }
+    if (ok) hit.push(k)
+  }
+  const from = { x: m.x, y: m.y }
+  if (sk.kind === 'dash' && c.to && !mapCollide(map, c.to.x, c.to.y, MON_R)) { m.x = c.to.x; m.y = c.to.y }
+  if (sk.heal) m.hp = Math.min(def.hp, m.hp + def.hp * sk.heal)
+  if (sk.kind === 'guard') m.guardUntil = now() + (sk.sec || 5) * 1000
+  towerSend(mapId, 'bfx', { m: mapId, i: m.i, kind: sk.kind, fx: sk.fx || '', rage: !!sk.rage, at: c.at, line: c.line, from, to: c.to, heal: sk.heal || 0, guard: sk.kind === 'guard' ? (sk.sec || 5) : 0 })
+  if (hit.length) setTimeout(() => { for (const k of hit) if ((positions.get(k) || {}).m === mapId) monHit(k, def, tbRoll(def.atk, sk.mul)) }, 250)   // 等動畫打到才扣血
+}
+
 function makeTowerField(map) {   // 試煉塔樓層只生成一隻 BOSS，站在 bossAt、不遊蕩
   const b = map.tower.bossAt, def = map.loc.monsters[0], x = b.x + 0.5, y = b.y + 0.5
   return { mons: [{ i: 0, t: 0, x, y, sx: x, sy: y, hp: def.hp, st: 0, tg: null, cd: 1, wt: 1e9, wx: x, wy: y, rs: 0, dmg: {} }], acc: 0 }
@@ -551,7 +632,7 @@ function killMon(map, f, m) {
   const entries = Object.entries(m.dmg).filter(([k]) => onlineKeys().includes(k) && (positions.get(k) || {}).m === map.id)
   m.dmg = {}
   if (!entries.length) return
-  if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; for (const [k] of entries) towerClear(k, map.tower.floor) }   // 【試煉塔】擊敗 BOSS 即通關
+  if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; for (const [k] of entries) towerClear(k, map.tower.floor) }   // 【試煉塔】擊敗 BOSS 即通關
   const top = entries.sort((a, b) => b[1].d - a[1].d)[0][0]
   const lm = 1 + R.sectBonus(getSave(top), 'loot')   // 掉落加成依傷害第一者的存檔計算
   const loot = []
@@ -588,6 +669,7 @@ setInterval(() => {
       const def = defs[m.t]
       if (m.st === 2) { m.rs -= dt; if (m.rs <= 0) { m.st = 0; m.hp = def.hp; m.x = m.sx; m.y = m.sy; m.dmg = {} } continue }
       m.cd -= dt
+      if (map.tower) { towerBossTick(id, map, m, def, byMap[id], dt); continue }   // 【試煉塔 BOSS】技能 AI
       // 目標：沿用現有目標，否則找範圍內最近的玩家
       let tgt = m.tg && byMap[id].find(([k]) => k === m.tg), best = tgt ? Math.hypot(tgt[1].x - m.x, tgt[1].y - m.y) : Infinity
       if (!tgt || best > AGGRO * 2) { tgt = null; best = AGGRO; for (const e of byMap[id]) { const d = Math.hypot(e[1].x - m.x, e[1].y - m.y); if (d < best) { best = d; tgt = e } } }
@@ -868,11 +950,12 @@ async function handle(req, res) {
       s.v++; dirty = true
       const base = 8 + s.realm * 10 + s.layer * 2
       const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * prm.mult * (1 + prm.bonus))) + prm.pet
-      tm.hp -= dmg; tm.tg = key; tm.st = 1
+      const dealt = tm.guardUntil > now() ? Math.max(1, Math.round(dmg * 0.5)) : dmg   // 【試煉塔 BOSS】護體時傷害減半
+      tm.hp -= dealt; tm.tg = key; tm.st = 1
       const rec = tm.dmg[key] || (tm.dmg[key] = { d: 0 }); rec.d += dmg
       const def = map.loc.monsters[tm.t], hpLeft = Math.max(0, Math.ceil(tm.hp))
       if (tm.hp <= 0) killMon(map, fields[me.m], tm)
-      return json(res, 200, { ok: true, mi: tm.i, dmg, hp: hpLeft, mx: tm.x, my: tm.y, name: def.name, logs: out, state: R.publicSave(s) })
+      return json(res, 200, { ok: true, mi: tm.i, dmg: dealt, hp: hpLeft, mx: tm.x, my: tm.y, name: def.name, logs: out, state: R.publicSave(s) })
     }
     if (p === '/api/chat') {
       const raw = String(b.text || '').trim().slice(0, 100), text = filterText(raw)

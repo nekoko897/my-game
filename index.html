@@ -673,7 +673,7 @@ const SkillFX = (() => {
   /* ---------- 攻擊招式：from 施法者、to 目標 ---------- */
   // 回傳命中時間（毫秒），讓傷害數字在動畫打到時才跳出來
   function strike(layer, skill, from, to, opt = {}) {
-    const st = styleOf(skill), z = (layer === 'screen' ? 1.7 : 1) * (1 + (st.power - 1) * 0.3 + st.tier * 0.15)
+    const st = styleOf(skill), z = (opt.scale || (layer === 'screen' ? 1.7 : 1)) * (1 + (st.power - 1) * 0.3 + st.tier * 0.15)
     const owner = opt.owner
     const big = st.tier >= 2 || st.power >= 2.2
     const T = { sword: 520, thunder: 560, earth: 640, light: 600, blade: 760 }[st.kind] || 620
@@ -881,8 +881,8 @@ const SkillFX = (() => {
   }
 
   /* ---------- 自身施展：回復、靈力、增益 ---------- */
-  function selfCast(layer, skill, at) {
-    const z = layer === 'screen' ? 1.6 : 1, st = styleOf(skill)
+  function selfCast(layer, skill, at, opt = {}) {
+    const z = opt.scale || (layer === 'screen' ? 1.6 : 1), st = styleOf(skill)
     const ef = (skill.effects || [])
     const has = (t) => ef.some((e) => e.t === t)
     const buff = ef.find((e) => e.t !== 'dmg' && e.t !== 'heal' && e.t !== 'mp')
@@ -990,7 +990,7 @@ const SkillFX = (() => {
     return true
   }
 
-  return { strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, styleOf, OVERRIDE, KINDS }
+  return { strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()
 </script>
 <script>
@@ -1343,6 +1343,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     on('kill', (d) => fieldKill(d))
     on('defeat', (d) => fieldDefeat(d))
     on('tower', (d) => towerUpdate(d))   // 【試煉塔】
+    on('bcast', (d) => towerBossCast(d))   // 【試煉塔 BOSS】開始施法
+    on('bfx', (d) => towerBossFx(d))       // 【試煉塔 BOSS】技能生效
     on('presence', (d) => { net.online = d; setNet(true); refreshNet('presence') })
     on('chat', (m) => { net.chat.push(m); if (net.chat.length > 80) net.chat.shift(); refreshNet('chat') })
     on('auctions', (d) => { net.auctions = d; refreshNet('auctions') })
@@ -1994,6 +1996,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const deco = m.deco || {}
     if (deco.zones) townZones(ctx, deco.zones)
     for (const p of deco.portals || []) townPortal(ctx, p)
+    if (town.map && town.map.tower) towerDrawWarn(ctx)   // 【試煉塔 BOSS】地上的紅色預警範圍
     if (!hasTownArt) for (const b of deco.buildings || []) if (b.x * TS < cx + W + 64 && (b.x + b.w) * TS > cx - 64 && b.y * TS < cy + H + 64 && (b.y + b.h) * TS > cy - 64) townBuilding(ctx, b)
     // 依 y 排序畫 NPC 與玩家
     const acts = m.npcs.map((n) => ({ y: n.y, f: () => townActor(ctx, n.x, n.y, n.color, n.name, 'd', true) }))
@@ -2409,6 +2412,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function townMob(ctx, o, isTarget) {
     const ty = mobType(o), px = o.x * TS, py = o.y * TS
+    if (ty.boss && towerBossDraw(ctx, o, ty, isTarget)) return   // 【試煉塔 BOSS】
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 11, 4, 0, 0, 7); ctx.fill()
     if (isTarget) { ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py + 8, 15, 6, 0, 0, 7); ctx.stroke() }
     const img = townImgs['mob_' + ty.id]
@@ -3254,6 +3258,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     render(); renderInfo()
   }
   function fieldKill(d) {   // 伺服器已結算修為、掉落、任務進度
+    if (town.map && town.map.tower) towerBossDeath()   // 【試煉塔 BOSS】
     applyServerState(d.state)
     for (const [t, tone] of d.logs || []) addLog(t, tone)
     if (town.curMap !== 'town') {
@@ -3358,6 +3363,124 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     return `
       <p class="xs muted" style="line-height:1.7;margin-bottom:10px">試煉塔共 ${t.floors.length} 層，每層一隻守關 BOSS。目前通關至第 <span class="bold" style="color:var(--accent)">${t.best}</span> 層；擊敗該層 BOSS 才能挑戰下一層。氣血歸零會被送回主城，進度不會消失。</p>
       <ul class="stack">${cards}</ul>`
+  }
+  /* ---------- 【試煉塔 BOSS】像素 BOSS、技能預警圈、技能動畫 ----------
+   * 伺服器事件：bcast＝BOSS 開始施法（在地上畫紅色預警範圍、BOSS 蓄力發紅光、頭上浮出招式名）
+   *             bfx  ＝技能生效（播放技能特效；傷害由伺服器另外以 hit 事件送來）
+   * BOSS 圖：img/tower/bosses.png（每格 48×48，每列一隻、4 幀），畫面上放大 2 倍。 */
+  const towerBossImg = new Image()
+  towerBossImg.src = './img/tower/bosses.png'
+  const tb = { st: {}, warns: [], waves: [], last: null, tint: null }
+  const tbSkill = (fx, mult) => ({ id: 'tb', name: '', element: fx || '', effects: [{ t: 'dmg', mult: mult || 2 }], grade: 'advanced' })
+  const tbPx = (p) => ({ x: p.x * TS, y: p.y * TS })
+  function tbState(i) { return tb.st[i] || (tb.st[i] = { x: null, y: null, mv: 0, flip: false, hp: null, hurt: 0, wind: 0, guard: 0, rage: false }) }
+  function tbBossTop(i) { const o = town.mobs[i]; return o ? { x: o.x * TS, y: o.y * TS - 46 } : tb.last ? { x: tb.last.x * TS, y: tb.last.y * TS - 46 } : { x: 0, y: 0 } }
+  function towerBossDraw(ctx, o, ty, isTarget) {
+    if (!(towerBossImg.complete && towerBossImg.naturalWidth > 0)) return false
+    const now = performance.now(), s = tbState(o.i)
+    if (s.x != null && Math.hypot(o.x - s.x, o.y - s.y) > 0.004) { s.mv = now; if (Math.abs(o.x - s.x) > 0.002) s.flip = o.x < s.x }
+    if (s.hp != null && o.hp < s.hp) s.hurt = now
+    s.x = o.x; s.y = o.y; s.hp = o.hp; tb.last = { x: o.x, y: o.y }
+    const px = o.x * TS, py = o.y * TS, moving = now - s.mv < 160, wind = s.wind > now, hurt = now - s.hurt < 140
+    const rage = o.hp <= ty.hp * 0.2
+    const fr = Math.floor(now / 240) % 4
+    const bob = moving ? -Math.abs(Math.sin(now / 110)) * 4 : 0, tilt = moving ? Math.sin(now / 110) * 0.06 : 0
+    const sc = wind ? 1 + 0.07 * Math.sin(now / 60) : 1
+    ctx.save()
+    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 32, 9, 0, 0, Math.PI * 2); ctx.fill()
+    if (isTarget) { ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py + 8, 38, 12, 0, 0, Math.PI * 2); ctx.stroke() }
+    if (rage) { const a = 0.25 + 0.15 * Math.sin(now / 120); const g = ctx.createRadialGradient(px, py - 40, 4, px, py - 40, 64); g.addColorStop(0, `rgba(255,40,40,${a})`); g.addColorStop(1, 'rgba(255,40,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py - 40, 64, 0, Math.PI * 2); ctx.fill() }
+    // 畫 BOSS（受擊時先在小畫布染紅，避免把背景一起染色）
+    let src = towerBossImg, sx = fr * 48, sy = (ty.sprite || 0) * 48
+    if (hurt) {
+      const c = tb.tint || (tb.tint = document.createElement('canvas')); c.width = 48; c.height = 48
+      const g = c.getContext('2d'); g.clearRect(0, 0, 48, 48); g.drawImage(towerBossImg, sx, sy, 48, 48, 0, 0, 48, 48)
+      g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,60,60,.38)'; g.fillRect(0, 0, 48, 48); g.globalCompositeOperation = 'source-over'
+      src = c; sx = 0; sy = 0
+    }
+    ctx.translate(px + (hurt ? Math.sin(now / 18) * 2 : 0), py + 8 + bob); ctx.rotate(tilt); ctx.scale((s.flip ? -1 : 1) * sc, sc)
+    ctx.imageSmoothingEnabled = false
+    if (wind || rage) { ctx.shadowColor = '#ff4040'; ctx.shadowBlur = wind ? 18 : 10 }
+    ctx.drawImage(src, sx, sy, 48, 48, -48, -96, 96, 96)
+    ctx.restore()
+    if (s.guard > now) {   // 護體：金色護罩
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(now / 90); ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 3
+      ctx.beginPath(); ctx.ellipse(px, py - 38, 52, 58, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 0.12; ctx.fillStyle = '#ffe08a'; ctx.fill(); ctx.restore()
+    }
+    // 名牌與血條
+    const w = 96, r = Math.max(0, Math.min(1, o.hp / ty.hp))
+    ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(px - w / 2, py - 104, w, 8)
+    ctx.fillStyle = rage ? '#ff3030' : '#e0533d'; ctx.fillRect(px - w / 2 + 1, py - 103, (w - 2) * r, 6)
+    ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+    const label = ty.name + (rage ? '・狂暴' : '')
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(label, px, py - 108)
+    ctx.fillStyle = rage ? '#ff6a5a' : '#ffd27a'; ctx.fillText(label, px, py - 108)
+    return true
+  }
+  function towerDrawWarn(ctx) {   // 地上的紅色預警範圍（畫在角色底下）
+    const now = performance.now()
+    tb.warns = tb.warns.filter((w) => now < w.end)
+    for (const w of tb.warns) {
+      const k = Math.max(0, Math.min(1, (now - w.start) / (w.end - w.start)))
+      ctx.save()
+      for (const a of w.at) {
+        const x = a.x * TS, y = a.y * TS, r = a.r * TS
+        ctx.globalAlpha = 0.18; ctx.fillStyle = w.rage ? '#ff1a1a' : '#ff3b3b'
+        ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2); ctx.fill()          // 整個範圍
+        ctx.globalAlpha = 0.3 + 0.25 * k
+        ctx.beginPath(); ctx.ellipse(x, y, r * k, r * k * 0.6, 0, 0, Math.PI * 2); ctx.fill()  // 由內往外填滿 = 還剩多久生效
+        ctx.globalAlpha = 0.95; ctx.strokeStyle = w.rage ? '#ff2a2a' : '#ff5a5a'; ctx.lineWidth = w.rage ? 4 : 3
+        ctx.setLineDash([10, 6]); ctx.lineDashOffset = -now / 40
+        ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
+      }
+      if (w.line) {
+        const L = w.line, x1 = L.x1 * TS, y1 = L.y1 * TS, x2 = L.x2 * TS, y2 = L.y2 * TS, ww = L.w * TS * 2
+        ctx.lineCap = 'round'
+        ctx.globalAlpha = 0.22; ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = ww; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke()
+        ctx.globalAlpha = 0.35 + 0.25 * k; ctx.lineWidth = ww * k; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke()
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ff6a6a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k); ctx.stroke()
+      }
+      ctx.restore()
+    }
+    tb.waves = tb.waves.filter((w) => now < w.end)
+    for (const w of tb.waves) {   // 技能命中瞬間的衝擊波
+      if (now < w.start) continue   // 還沒到出現時間
+      const k = (now - w.start) / (w.end - w.start), r = Math.max(0, w.r * TS * (0.3 + 0.9 * k))
+      ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = w.c; ctx.lineWidth = 6 * (1 - k) + 1
+      ctx.beginPath(); ctx.ellipse(w.x * TS, w.y * TS, r, r * 0.6, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore()
+    }
+  }
+  const TB_WAVE = { 火: '#ff8a3c', 岩: '#c99a5b', 土: '#c99a5b', 冰: '#bdf0ff', 水: '#6fd3f5', 潮: '#6fd3f5', 雷: '#fff27a', 光: '#fff6c8', 聖: '#ffe08a', 金: '#ffe08a', 木: '#8fe36a', 藤: '#8fe36a', 花: '#ffb3d1', 毒: '#9be04a', 風: '#c8f7e8', 刀: '#ffffff', 刃: '#ffffff', 血: '#ff5a5a' }
+  function towerBossCast(d) {   // BOSS 開始施法
+    if (!town.map || d.m !== town.curMap) return
+    const now = performance.now(), s = tbState(d.i)
+    s.wind = now + d.dur
+    if (d.at.length || d.line) tb.warns.push({ start: now, end: now + d.dur, at: d.at, line: d.line, rage: d.rage })
+    SkillFX.callout('world', () => { const p = tbBossTop(d.i); return { x: p.x, y: p.y - 70 } }, d.name, d.rage ? '#ff4a3a' : '#ff9a8a')
+    if (d.rage) { SkillFX.shake(4, 500); addLog(`⚠ BOSS 施展殘血技「${d.name}」！快離開紅圈！`, 'danger') }
+  }
+  function towerBossFx(d) {   // 技能生效
+    if (!town.map || d.m !== town.curMap) return
+    const s = tbState(d.i), boss = () => tbBossTop(d.i), sk = tbSkill(d.fx, d.rage ? 3 : 2), sc = d.rage ? 2 : 1.6
+    const pt = (a) => ({ x: a.x * TS, y: a.y * TS - 8 })
+    const wc = TB_WAVE[d.fx] || '#c08aff', t0 = performance.now()
+    for (const a of d.at || []) tb.waves.push({ x: a.x, y: a.y, r: a.r, c: wc, start: t0 + (d.kind === 'nova' ? 0 : 320), end: t0 + (d.kind === 'nova' ? 700 : 900) })
+    switch (d.kind) {
+      case 'bolt': case 'rain': d.at.forEach((a, j) => setTimeout(() => SkillFX.strike('world', sk, boss, pt(a), { scale: sc }), j * 60)); break
+      case 'aoe': { const a = d.at[0]; SkillFX.strike('world', sk, boss, pt(a), { scale: sc * 1.2 }); for (const k of [0, 2.1, 4.2]) SkillFX.strike('world', sk, boss, { x: a.x * TS + Math.cos(k) * a.r * TS * 0.6, y: a.y * TS + Math.sin(k) * a.r * TS * 0.35 - 8 }, { scale: sc }); break }
+      case 'nova': { const a = d.at[0], n = d.rage ? 12 : 8; for (let j = 0; j < n; j++) { const k = j / n * Math.PI * 2; SkillFX.strike('world', sk, () => ({ x: a.x * TS, y: a.y * TS - 20 }), { x: a.x * TS + Math.cos(k) * a.r * TS, y: a.y * TS + Math.sin(k) * a.r * TS * 0.6 }, { scale: sc }) } SkillFX.shake(d.rage ? 6 : 3, 300); break }
+      case 'line': SkillFX.strike('world', tbSkill('光', 3), boss, tbPx(d.line ? { x: d.line.x2, y: d.line.y2 } : d.to), { scale: 2 }); if (d.fx !== '光') SkillFX.strike('world', sk, boss, tbPx(d.to || { x: d.line.x2, y: d.line.y2 }), { scale: sc }); break
+      case 'dash': { const a = d.at[0]; SkillFX.strike('world', tbSkill(d.fx || '刀', 3), { x: a.x * TS - 30, y: a.y * TS - 60 }, pt(a), { scale: sc }); SkillFX.shake(3, 250); break }
+    }
+    if (d.heal) SkillFX.selfCast('world', { id: 'tb', name: '', element: '木', effects: [{ t: 'heal', pct: d.heal }], grade: 'advanced' }, () => { const p = boss(); return { x: p.x, y: p.y + 20 } }, { scale: 2.2 })
+    if (d.guard) { s.guard = performance.now() + d.guard * 1000; SkillFX.selfCast('world', { id: 'tb', name: '', element: '土', effects: [{ t: 'buff', stat: 'def', value: 0.5, sec: d.guard }], grade: 'advanced' }, () => { const p = boss(); return { x: p.x, y: p.y + 20 } }, { scale: 2.4 }) }
+  }
+  function towerBossDeath() {   // BOSS 倒下：爆散特效
+    if (!tb.last) return
+    const p = { x: tb.last.x * TS, y: tb.last.y * TS - 40 }
+    for (let j = 0; j < 10; j++) { const k = j / 10 * Math.PI * 2; SkillFX.strike('world', tbSkill('光', 3), p, { x: p.x + Math.cos(k) * 70, y: p.y + Math.sin(k) * 45 }, { scale: 1.6 }) }
+    SkillFX.shake(6, 400)
+    tb.st = {}; tb.warns = []
   }
   /* ---------- 世界王 ---------- */
   async function attackBoss(skill = null) {
