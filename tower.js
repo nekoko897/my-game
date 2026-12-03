@@ -1,13 +1,19 @@
 /* 問道長生 · 試煉塔設定（伺服器讀取；不會開放給瀏覽器下載）
- * 共 9 層，每層一張秘境地圖（img/tower/floorN.jpg，48×32 格，每格 32px）與一隻守關 BOSS。
+ * 共 9 層，每層一張秘境地圖（img/tower/floorN.jpg，48×32 格，每格 32px）與一隻守關 BOSS（圖：img/tower/bosses.png 第 sprite 列）。
  * 玩家要擊敗第 N 層的 BOSS，才能進入第 N+1 層；進度存在伺服器（db.players[道號].tower.best）。
  *
- * 【BOSS 設定】把 boss: null 換成下面的格式即可，伺服器重啟後生效：
- *   boss: { name: '雷翼妖鵬', icon: '🦅', hp: 5000, atkMin: 40, atkMax: 60, exp: 800,
- *           loot: [{ item: 'qi', chance: 0.5, min: 1, max: 3 }] }      // item 用 game-rules.js 的道具 id
- *   boss 為 null 時，BOSS 位置會放一座「試煉石碑」，走過去觸碰即算通關（方便先測試流程）。
+ * 【BOSS 欄位】
+ *   name 名稱、sprite 圖片列（0～8）、hp 血量、atk 攻擊、exp 擊殺修為、loot 掉落 [{ item, chance, min, max }]（item 用 game-rules.js 的道具 id）
+ *   touch 觸碰傷害倍率（玩家碰到 BOSS：atk × touch，每人每秒最多一次）、touchR 觸碰半徑（格）、aggro 發現玩家的距離（格）
+ *   move  間歇走動：每隔約 every 秒走 dur 秒，速度 speed 格/秒，最遠離開原位 range 格
+ *   skills 技能（4 招，其中 rage: true 的是殘血技：血量 ≤ hpBelow（預設 20%）時施放一次）
+ *     name 名稱、fx 特效屬性字（火 水 冰 雷 木 藤 土 岩 金 刃 刀 風 光 聖 魔 冥 魂 毒 血 花 潮…）
+ *     kind 型態：bolt 飛彈（count 發）／aoe 鎖定玩家位置的範圍（r 半徑）／rain 多點轟炸（count 點）／nova 以自身為中心的範圍
+ *                line 直線（len 長、w 寬）／dash 撲向玩家／heal 回血（heal 比例）／guard 護體（sec 秒內受到傷害減半）
+ *     mul 傷害倍率（atk × mul）、cd 冷卻秒數、tele 預警秒數（地上紅圈出現到技能生效的時間，玩家可以趁機閃開）
+ *     任何技能都可以加 heal: 0.1 讓 BOSS 同時回血
  *
- * 【地圖】rows 每個字元一格：「.」可走、「B」不可走。spawn 出生點、exit 回城傳送陣、bossAt BOSS／石碑位置（皆為格座標）。
+ * 【地圖】rows 每個字元一格：「.」可走、「B」不可走。spawn 出生點、exit 回城傳送陣、bossAt BOSS 位置（皆為格座標）。
  */
 const BOSS_RESPAWN = 60   // BOSS 被擊敗後幾秒重生（給其他玩家挑戰）
 
@@ -15,7 +21,17 @@ const FLOORS = [
   {
     floor: 1, id: 'tower1', realm: '幽冥魔域', name: '試煉塔 · 第1層 · 幽冥魔域', bg: 'img/tower/floor1.jpg',
     spawn: { x: 24, y: 28 }, exit: { x: 24, y: 30 }, bossAt: { x: 24, y: 12 },
-    boss: null,
+    boss: {
+      name: '幽冥鬼王', sprite: 0, hp: 1200, atk: 14, exp: 200, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '噬魂鬼火', kind: 'bolt', fx: '魔', count: 3, mul: 1.0, cd: 4, tele: 0.7 },
+        { name: '冥界召喚', kind: 'aoe', fx: '冥', r: 2.2, mul: 1.6, cd: 8, tele: 1.2 },
+        { name: '鬼哭神嚎', kind: 'nova', fx: '魂', r: 3.0, mul: 1.4, cd: 11, tele: 1.1 },
+        { name: '百鬼夜行', kind: 'rain', fx: '魔', count: 7, r: 1.3, mul: 1.6, tele: 1.6, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -54,7 +70,17 @@ const FLOORS = [
   {
     floor: 2, id: 'tower2', realm: '煉岩魔窟', name: '試煉塔 · 第2層 · 煉岩魔窟', bg: 'img/tower/floor2.jpg',
     spawn: { x: 24, y: 24 }, exit: { x: 24, y: 26 }, bossAt: { x: 24, y: 7 },
-    boss: null,
+    boss: {
+      name: '熔岩魔將', sprite: 1, hp: 2500, atk: 22, exp: 400, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '爆炎彈', kind: 'bolt', fx: '火', count: 2, mul: 1.1, cd: 4, tele: 0.7 },
+        { name: '熔岩崩地', kind: 'aoe', fx: '岩', r: 2.4, mul: 1.7, cd: 8, tele: 1.2 },
+        { name: '熔岩鎧甲', kind: 'guard', fx: '火', cd: 16, sec: 5, tele: 0.6 },
+        { name: '火山爆發', kind: 'nova', fx: '火', r: 4.5, mul: 2.6, tele: 1.8, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -93,7 +119,17 @@ const FLOORS = [
   {
     floor: 3, id: 'tower3', realm: '九幽魔界', name: '試煉塔 · 第3層 · 九幽魔界', bg: 'img/tower/floor3.jpg',
     spawn: { x: 24, y: 21 }, exit: { x: 24, y: 23 }, bossAt: { x: 24, y: 12 },
-    boss: null,
+    boss: {
+      name: '九幽魔尊', sprite: 2, hp: 4500, atk: 34, exp: 700, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '魔焰斬', kind: 'line', fx: '血', len: 8, w: 0.9, mul: 1.8, cd: 7, tele: 1.0 },
+        { name: '九幽雷獄', kind: 'rain', fx: '雷', count: 3, r: 1.3, mul: 1.4, cd: 9, tele: 1.1 },
+        { name: '噬魂掌', kind: 'bolt', fx: '魔', count: 1, mul: 1.5, cd: 4, tele: 0.6 },
+        { name: '九幽滅世', kind: 'nova', fx: '魔', r: 5.0, mul: 2.8, tele: 1.8, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -132,7 +168,17 @@ const FLOORS = [
   {
     floor: 4, id: 'tower4', realm: '玄冰洞府', name: '試煉塔 · 第4層 · 玄冰洞府', bg: 'img/tower/floor4.jpg',
     spawn: { x: 24, y: 21 }, exit: { x: 24, y: 23 }, bossAt: { x: 24, y: 11 },
-    boss: null,
+    boss: {
+      name: '玄冰晶魄', sprite: 3, hp: 7500, atk: 50, exp: 1100, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '冰錐雨', kind: 'bolt', fx: '冰', count: 3, mul: 1.0, cd: 4, tele: 0.7 },
+        { name: '寒冰護體', kind: 'guard', fx: '冰', cd: 15, sec: 5, tele: 0.6 },
+        { name: '冰封千里', kind: 'nova', fx: '冰', r: 3.4, mul: 1.6, cd: 10, tele: 1.2 },
+        { name: '絕對零度', kind: 'rain', fx: '冰', count: 8, r: 1.3, mul: 1.7, tele: 1.7, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -171,7 +217,17 @@ const FLOORS = [
   {
     floor: 5, id: 'tower5', realm: '仙靈禁地', name: '試煉塔 · 第5層 · 仙靈禁地', bg: 'img/tower/floor5.jpg',
     spawn: { x: 24, y: 22 }, exit: { x: 24, y: 24 }, bossAt: { x: 24, y: 10 },
-    boss: null,
+    boss: {
+      name: '千年花妖', sprite: 4, hp: 12000, atk: 72, exp: 1600, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '纏藤鞭', kind: 'bolt', fx: '藤', count: 2, mul: 1.1, cd: 4, tele: 0.7 },
+        { name: '回春甘露', kind: 'heal', fx: '木', heal: 0.08, cd: 18, tele: 0.8 },
+        { name: '落英風暴', kind: 'aoe', fx: '花', r: 2.6, mul: 1.5, cd: 8, tele: 1.2 },
+        { name: '萬木枯榮', kind: 'nova', fx: '毒', r: 4.6, mul: 2.4, heal: 0.12, tele: 1.8, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -210,7 +266,17 @@ const FLOORS = [
   {
     floor: 6, id: 'tower6', realm: '萬獸森林', name: '試煉塔 · 第6層 · 萬獸森林', bg: 'img/tower/floor6.jpg',
     spawn: { x: 24, y: 22 }, exit: { x: 24, y: 24 }, bossAt: { x: 24, y: 10 },
-    boss: null,
+    boss: {
+      name: '白額虎王', sprite: 5, hp: 18000, atk: 100, exp: 2300, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '虎嘯', kind: 'bolt', fx: '風', count: 3, mul: 1.0, cd: 4, tele: 0.6 },
+        { name: '猛虎撲殺', kind: 'dash', fx: '刀', r: 1.8, mul: 2.0, cd: 9, tele: 0.9 },
+        { name: '裂地爪', kind: 'aoe', fx: '刃', r: 2.0, mul: 1.6, cd: 7, tele: 1.0 },
+        { name: '萬獸奔騰', kind: 'rain', fx: '土', count: 8, r: 1.3, mul: 1.7, tele: 1.7, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -249,7 +315,17 @@ const FLOORS = [
   {
     floor: 7, id: 'tower7', realm: '深海龍宮', name: '試煉塔 · 第7層 · 深海龍宮', bg: 'img/tower/floor7.jpg',
     spawn: { x: 24, y: 21 }, exit: { x: 24, y: 23 }, bossAt: { x: 24, y: 11 },
-    boss: null,
+    boss: {
+      name: '鎮海蛟龍', sprite: 6, hp: 27000, atk: 140, exp: 3200, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '怒濤', kind: 'bolt', fx: '水', count: 2, mul: 1.1, cd: 4, tele: 0.7 },
+        { name: '龍珠神光', kind: 'line', fx: '光', len: 9, w: 0.9, mul: 1.9, cd: 8, tele: 1.1 },
+        { name: '漩渦', kind: 'aoe', fx: '潮', r: 2.6, mul: 1.5, cd: 9, tele: 1.2 },
+        { name: '怒海狂瀾', kind: 'nova', fx: '水', r: 5.0, mul: 2.7, tele: 1.8, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -288,7 +364,17 @@ const FLOORS = [
   {
     floor: 8, id: 'tower8', realm: '天宮幻境', name: '試煉塔 · 第8層 · 天宮幻境', bg: 'img/tower/floor8.jpg',
     spawn: { x: 24, y: 23 }, exit: { x: 24, y: 25 }, bossAt: { x: 24, y: 9 },
-    boss: null,
+    boss: {
+      name: '天庭神將', sprite: 7, hp: 40000, atk: 190, exp: 4400, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '天戟斬', kind: 'aoe', fx: '金', r: 2.2, mul: 1.8, cd: 8, tele: 1.1 },
+        { name: '金光護體', kind: 'guard', fx: '聖', cd: 15, sec: 5, tele: 0.6 },
+        { name: '天罰', kind: 'line', fx: '光', len: 9, w: 0.9, mul: 1.9, cd: 7, tele: 1.0 },
+        { name: '天兵降世', kind: 'rain', fx: '金', count: 7, r: 1.4, mul: 1.8, tele: 1.7, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -327,7 +413,17 @@ const FLOORS = [
   {
     floor: 9, id: 'tower9', realm: '雲雷秘境', name: '試煉塔 · 第9層 · 雲雷秘境', bg: 'img/tower/floor9.jpg',
     spawn: { x: 24, y: 22 }, exit: { x: 24, y: 24 }, bossAt: { x: 24, y: 12 },
-    boss: null,
+    boss: {
+      name: '雷翼妖鵬', sprite: 8, hp: 60000, atk: 260, exp: 6000, loot: [],
+      touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
+      move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
+      skills: [
+        { name: '天雷擊', kind: 'rain', fx: '雷', count: 2, r: 1.3, mul: 1.5, cd: 6, tele: 1.0 },
+        { name: '風暴之翼', kind: 'bolt', fx: '風', count: 3, mul: 1.0, cd: 4, tele: 0.6 },
+        { name: '雷鳴衝擊', kind: 'dash', fx: '雷', r: 1.8, mul: 2.0, cd: 9, tele: 0.9 },
+        { name: '萬雷天牢', kind: 'rain', fx: '雷', count: 10, r: 1.3, mul: 1.8, tele: 1.8, rage: true },
+      ],
+    },
     rows: [
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
