@@ -13,16 +13,19 @@
  *     mul 傷害倍率（atk × mul）、cd 冷卻秒數、tele 預警秒數（地上紅圈出現到技能生效的時間，玩家可以趁機閃開）
  *     任何技能都可以加 heal: 0.1 讓 BOSS 同時回血
  *
+ * 【難度】表中 hp 是單人時的血量，同層每多一人 +TEAM_HP；advice 是試煉塔頁面顯示的建議（依模擬：勝率 ≥70% 的最低境界）。
  * 【地圖】rows 每個字元一格：「.」可走、「B」不可走。spawn 出生點、exit 回城傳送陣、bossAt BOSS 位置（皆為格座標）。
  */
 const BOSS_RESPAWN = 60   // BOSS 被擊敗後幾秒重生（給其他玩家挑戰）
+const TIME_LIMIT = 600    // 每次挑戰的時間上限（秒）；時間到沒打倒 BOSS 會被送回主城
+const TEAM_HP = 0.6       // 同一層每多一位玩家，BOSS 血量 +60%（例：3 人 = 2.2 倍）
 
 const FLOORS = [
   {
-    floor: 1, id: 'tower1', realm: '幽冥魔域', name: '試煉塔 · 第1層 · 幽冥魔域', bg: 'img/tower/floor1.jpg',
+    floor: 1, id: 'tower1', advice: '單人 煉氣七層（精良裝備）｜3 人隊 煉氣一層', realm: '幽冥魔域', name: '試煉塔 · 第1層 · 幽冥魔域', bg: 'img/tower/floor1.jpg',
     spawn: { x: 24, y: 28 }, exit: { x: 24, y: 30 }, bossAt: { x: 24, y: 12 },
     boss: {
-      name: '幽冥鬼王', sprite: 0, hp: 1200, atk: 14, exp: 200, loot: [],
+      name: '幽冥鬼王', sprite: 0, hp: 2200, atk: 24, exp: 200, loot: [],
       touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
       move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
       skills: [
@@ -68,10 +71,10 @@ const FLOORS = [
     ],
   },
   {
-    floor: 2, id: 'tower2', realm: '煉岩魔窟', name: '試煉塔 · 第2層 · 煉岩魔窟', bg: 'img/tower/floor2.jpg',
+    floor: 2, id: 'tower2', advice: '單人 煉氣九層（精良裝備）｜3 人隊 煉氣三層', realm: '煉岩魔窟', name: '試煉塔 · 第2層 · 煉岩魔窟', bg: 'img/tower/floor2.jpg',
     spawn: { x: 24, y: 24 }, exit: { x: 24, y: 26 }, bossAt: { x: 24, y: 7 },
     boss: {
-      name: '熔岩魔將', sprite: 1, hp: 2500, atk: 22, exp: 400, loot: [],
+      name: '熔岩魔將', sprite: 1, hp: 4000, atk: 34, exp: 400, loot: [],
       touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
       move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
       skills: [
@@ -117,10 +120,10 @@ const FLOORS = [
     ],
   },
   {
-    floor: 3, id: 'tower3', realm: '九幽魔界', name: '試煉塔 · 第3層 · 九幽魔界', bg: 'img/tower/floor3.jpg',
+    floor: 3, id: 'tower3', advice: '單人 金丹一層（稀有裝備）｜3 人隊 煉氣九層', realm: '九幽魔界', name: '試煉塔 · 第3層 · 九幽魔界', bg: 'img/tower/floor3.jpg',
     spawn: { x: 24, y: 21 }, exit: { x: 24, y: 23 }, bossAt: { x: 24, y: 12 },
     boss: {
-      name: '九幽魔尊', sprite: 2, hp: 4500, atk: 34, exp: 700, loot: [],
+      name: '九幽魔尊', sprite: 2, hp: 6200, atk: 40, exp: 700, loot: [],
       touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
       move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
       skills: [
@@ -166,10 +169,10 @@ const FLOORS = [
     ],
   },
   {
-    floor: 4, id: 'tower4', realm: '玄冰洞府', name: '試煉塔 · 第4層 · 玄冰洞府', bg: 'img/tower/floor4.jpg',
+    floor: 4, id: 'tower4', advice: '單人 金丹九層（稀有裝備）｜3 人隊 築基七層', realm: '玄冰洞府', name: '試煉塔 · 第4層 · 玄冰洞府', bg: 'img/tower/floor4.jpg',
     spawn: { x: 24, y: 21 }, exit: { x: 24, y: 23 }, bossAt: { x: 24, y: 11 },
     boss: {
-      name: '玄冰晶魄', sprite: 3, hp: 7500, atk: 50, exp: 1100, loot: [],
+      name: '玄冰晶魄', sprite: 3, hp: 9000, atk: 56, exp: 1100, loot: [],
       touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
       move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
       skills: [
@@ -215,7 +218,7 @@ const FLOORS = [
     ],
   },
   {
-    floor: 5, id: 'tower5', realm: '仙靈禁地', name: '試煉塔 · 第5層 · 仙靈禁地', bg: 'img/tower/floor5.jpg',
+    floor: 5, id: 'tower5', advice: '單人 元嬰七層（稀有裝備）｜3 人隊 金丹三層', realm: '仙靈禁地', name: '試煉塔 · 第5層 · 仙靈禁地', bg: 'img/tower/floor5.jpg',
     spawn: { x: 24, y: 22 }, exit: { x: 24, y: 24 }, bossAt: { x: 24, y: 10 },
     boss: {
       name: '千年花妖', sprite: 4, hp: 12000, atk: 72, exp: 1600, loot: [],
@@ -264,7 +267,7 @@ const FLOORS = [
     ],
   },
   {
-    floor: 6, id: 'tower6', realm: '萬獸森林', name: '試煉塔 · 第6層 · 萬獸森林', bg: 'img/tower/floor6.jpg',
+    floor: 6, id: 'tower6', advice: '單人 渡劫一層（史詩裝備）｜3 人隊 元嬰五層', realm: '萬獸森林', name: '試煉塔 · 第6層 · 萬獸森林', bg: 'img/tower/floor6.jpg',
     spawn: { x: 24, y: 22 }, exit: { x: 24, y: 24 }, bossAt: { x: 24, y: 10 },
     boss: {
       name: '白額虎王', sprite: 5, hp: 18000, atk: 100, exp: 2300, loot: [],
@@ -313,7 +316,7 @@ const FLOORS = [
     ],
   },
   {
-    floor: 7, id: 'tower7', realm: '深海龍宮', name: '試煉塔 · 第7層 · 深海龍宮', bg: 'img/tower/floor7.jpg',
+    floor: 7, id: 'tower7', advice: '單人 渡劫九層（史詩裝備）｜3 人隊 化神一層', realm: '深海龍宮', name: '試煉塔 · 第7層 · 深海龍宮', bg: 'img/tower/floor7.jpg',
     spawn: { x: 24, y: 21 }, exit: { x: 24, y: 23 }, bossAt: { x: 24, y: 11 },
     boss: {
       name: '鎮海蛟龍', sprite: 6, hp: 27000, atk: 140, exp: 3200, loot: [],
@@ -362,10 +365,10 @@ const FLOORS = [
     ],
   },
   {
-    floor: 8, id: 'tower8', realm: '天宮幻境', name: '試煉塔 · 第8層 · 天宮幻境', bg: 'img/tower/floor8.jpg',
+    floor: 8, id: 'tower8', advice: '單人 大乘三層（頂級史詩裝備）｜3 人隊 渡劫三層', realm: '天宮幻境', name: '試煉塔 · 第8層 · 天宮幻境', bg: 'img/tower/floor8.jpg',
     spawn: { x: 24, y: 23 }, exit: { x: 24, y: 25 }, bossAt: { x: 24, y: 9 },
     boss: {
-      name: '天庭神將', sprite: 7, hp: 40000, atk: 190, exp: 4400, loot: [],
+      name: '天庭神將', sprite: 7, hp: 40000, atk: 205, exp: 4400, loot: [],
       touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
       move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
       skills: [
@@ -411,10 +414,10 @@ const FLOORS = [
     ],
   },
   {
-    floor: 9, id: 'tower9', realm: '雲雷秘境', name: '試煉塔 · 第9層 · 雲雷秘境', bg: 'img/tower/floor9.jpg',
+    floor: 9, id: 'tower9', advice: '單人無法通關｜3 人隊 大乘五層、5 人隊 大乘一層（頂級史詩裝備）', realm: '雲雷秘境', name: '試煉塔 · 第9層 · 雲雷秘境', bg: 'img/tower/floor9.jpg',
     spawn: { x: 24, y: 22 }, exit: { x: 24, y: 24 }, bossAt: { x: 24, y: 12 },
     boss: {
-      name: '雷翼妖鵬', sprite: 8, hp: 60000, atk: 260, exp: 6000, loot: [],
+      name: '雷翼妖鵬', sprite: 8, hp: 60000, atk: 280, exp: 6000, loot: [],
       touch: 0.6, touchR: 1.1, aggro: 12,                       // 觸碰傷害 = atk × touch（每人每秒最多一次）
       move: { every: 4, dur: 1.6, speed: 1.8, range: 4 },      // 每隔約 every 秒走 dur 秒，不離開原位 range 格
       skills: [
@@ -461,4 +464,4 @@ const FLOORS = [
   },
 ]
 
-module.exports = { FLOORS, BOSS_RESPAWN }
+module.exports = { FLOORS, BOSS_RESPAWN, TIME_LIMIT, TEAM_HP }

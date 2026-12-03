@@ -1345,6 +1345,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     on('tower', (d) => towerUpdate(d))   // 【試煉塔】
     on('bcast', (d) => towerBossCast(d))   // 【試煉塔 BOSS】開始施法
     on('bfx', (d) => towerBossFx(d))       // 【試煉塔 BOSS】技能生效
+    on('bmax', (d) => towerBossMax(d))     // 【試煉塔 BOSS】血量上限與剩餘時間
     on('presence', (d) => { net.online = d; setNet(true); refreshNet('presence') })
     on('chat', (m) => { net.chat.push(m); if (net.chat.length > 80) net.chat.shift(); refreshNet('chat') })
     on('auctions', (d) => { net.auctions = d; refreshNet('auctions') })
@@ -2019,6 +2020,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(6, 6, 118, 20)
     ctx.fillStyle = '#e8e1c8'; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
     ctx.fillText(`${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, 12, 16)
+    if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
   }
 
   /* ---- Tile 素材（亮色像素風）：每種地形一個繪製函式，畫好後快取成 32×32 小畫布重複使用 ----
@@ -3352,7 +3354,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         <li class="card" style="${open ? '' : 'opacity:.55'}">
           <div class="row" style="align-items:flex-start">
             <div class="col"><span class="bold">第${NUM[f.floor - 1] || f.floor}層 · ${esc(f.realm)}</span>
-              <span class="xs muted" style="margin-top:4px">守關：${f.boss ? esc(f.boss) : 'BOSS 尚未降臨（暫以試煉石碑代替，觸碰即通關）'}</span></div>
+              <span class="xs muted" style="margin-top:4px">守關：${f.boss ? esc(f.boss) : 'BOSS 尚未降臨（暫以試煉石碑代替，觸碰即通關）'}</span>${f.advice ? `<span class="xs" style="margin-top:2px;color:var(--accent)">建議：${esc(f.advice)}</span>` : ''}</div>
             ${status}
           </div>
           <div class="actions" style="justify-content:flex-start;margin-top:8px">
@@ -3361,19 +3363,37 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         </li>`
     }).join('')
     return `
-      <p class="xs muted" style="line-height:1.7;margin-bottom:10px">試煉塔共 ${t.floors.length} 層，每層一隻守關 BOSS。目前通關至第 <span class="bold" style="color:var(--accent)">${t.best}</span> 層；擊敗該層 BOSS 才能挑戰下一層。氣血歸零會被送回主城，進度不會消失。</p>
+      <p class="xs muted" style="line-height:1.7;margin-bottom:10px">試煉塔共 ${t.floors.length} 層，每層一隻守關 BOSS。目前通關至第 <span class="bold" style="color:var(--accent)">${t.best}</span> 層；擊敗該層 BOSS 才能挑戰下一層。每次挑戰限時 10 分鐘，同一層人越多 BOSS 血量越高（每多一人 +60%）。氣血歸零或時間到會被送回主城，進度不會消失。</p>
       <ul class="stack">${cards}</ul>`
   }
-  /* ---------- 【試煉塔 BOSS】像素 BOSS、技能預警圈、技能動畫 ----------
+  /* ---------- 【試煉塔 BOSS】像素 BOSS、技能預警圈、技能動畫 BOSS_V2 ----------
    * 伺服器事件：bcast＝BOSS 開始施法（在地上畫紅色預警範圍、BOSS 蓄力發紅光、頭上浮出招式名）
    *             bfx  ＝技能生效（播放技能特效；傷害由伺服器另外以 hit 事件送來）
    * BOSS 圖：img/tower/bosses.png（每格 48×48，每列一隻、4 幀），畫面上放大 2 倍。 */
   const towerBossImg = new Image()
   towerBossImg.src = './img/tower/bosses.png'
-  const tb = { st: {}, warns: [], waves: [], last: null, tint: null }
+  const tb = { st: {}, warns: [], waves: [], last: null, tint: null, left: null, leftAt: 0, leftMap: null }
   const tbSkill = (fx, mult) => ({ id: 'tb', name: '', element: fx || '', effects: [{ t: 'dmg', mult: mult || 2 }], grade: 'advanced' })
   const tbPx = (p) => ({ x: p.x * TS, y: p.y * TS })
-  function tbState(i) { return tb.st[i] || (tb.st[i] = { x: null, y: null, mv: 0, flip: false, hp: null, hurt: 0, wind: 0, guard: 0, rage: false }) }
+  function tbState(i) {
+    let s = tb.st[i]
+    if (!s || s.map !== town.curMap) s = tb.st[i] = { map: town.curMap, x: null, y: null, mv: 0, flip: false, hp: null, hurt: 0, wind: 0, guard: 0, max: 0 }
+    return s
+  }
+  function towerBossMax(d) {   // 伺服器每秒同步：BOSS 目前的血量上限（依人數）與剩餘時間
+    if (!town.map || d.m !== town.curMap) return
+    tbState(d.i).max = d.max
+    tb.left = d.left; tb.leftAt = performance.now(); tb.leftMap = d.m
+  }
+  function towerDrawTimer(ctx, W) {   // 畫面上方的 10 分鐘倒數
+    if (tb.left == null || tb.leftMap !== town.curMap) return
+    const left = Math.max(0, Math.ceil(tb.left - (performance.now() - tb.leftAt) / 1000))
+    const txt = `⏳ 剩餘 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+    ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    const w = ctx.measureText(txt).width + 24
+    ctx.fillStyle = left <= 60 ? 'rgba(160,20,20,.8)' : 'rgba(0,0,0,.55)'; ctx.fillRect(W / 2 - w / 2, 6, w, 26)
+    ctx.fillStyle = left <= 60 && Math.floor(performance.now() / 400) % 2 ? '#ffe0a0' : '#fff'; ctx.fillText(txt, W / 2, 19)
+  }
   function tbBossTop(i) { const o = town.mobs[i]; return o ? { x: o.x * TS, y: o.y * TS - 46 } : tb.last ? { x: tb.last.x * TS, y: tb.last.y * TS - 46 } : { x: 0, y: 0 } }
   function towerBossDraw(ctx, o, ty, isTarget) {
     if (!(towerBossImg.complete && towerBossImg.naturalWidth > 0)) return false
@@ -3382,7 +3402,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (s.hp != null && o.hp < s.hp) s.hurt = now
     s.x = o.x; s.y = o.y; s.hp = o.hp; tb.last = { x: o.x, y: o.y }
     const px = o.x * TS, py = o.y * TS, moving = now - s.mv < 160, wind = s.wind > now, hurt = now - s.hurt < 140
-    const rage = o.hp <= ty.hp * 0.2
+    const maxHp = s.max || ty.hp, rage = o.hp <= maxHp * 0.2
     const fr = Math.floor(now / 240) % 4
     const bob = moving ? -Math.abs(Math.sin(now / 110)) * 4 : 0, tilt = moving ? Math.sin(now / 110) * 0.06 : 0
     const sc = wind ? 1 + 0.07 * Math.sin(now / 60) : 1
@@ -3408,7 +3428,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ctx.beginPath(); ctx.ellipse(px, py - 38, 52, 58, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 0.12; ctx.fillStyle = '#ffe08a'; ctx.fill(); ctx.restore()
     }
     // 名牌與血條
-    const w = 96, r = Math.max(0, Math.min(1, o.hp / ty.hp))
+    const w = 96, r = Math.max(0, Math.min(1, o.hp / maxHp))
     ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(px - w / 2, py - 104, w, 8)
     ctx.fillStyle = rage ? '#ff3030' : '#e0533d'; ctx.fillRect(px - w / 2 + 1, py - 103, (w - 2) * r, 6)
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'

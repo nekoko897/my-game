@@ -479,7 +479,7 @@ function genField(loc, idx) {
  * 樓層地圖與 BOSS 設定在 tower.js。進度存在 db.players[key].tower = { best: 已通關的最高層 }，由伺服器判定，前端改不了。
  * BOSS 還沒設定（boss: null）的樓層，BOSS 位置放「試煉石碑」，走過去觸碰即通關；設定 BOSS 後石碑自動消失，改成要擊敗 BOSS。 */
 const towerBest = (key) => ((db.players[key] || {}).tower || {}).best || 0
-const towerInfo = (key) => ({ best: towerBest(key), floors: TOWER.FLOORS.map((f) => ({ floor: f.floor, id: f.id, realm: f.realm, boss: f.boss ? f.boss.name : null })) })
+const towerInfo = (key) => ({ best: towerBest(key), floors: TOWER.FLOORS.map((f) => ({ floor: f.floor, id: f.id, realm: f.realm, boss: f.boss ? f.boss.name : null, advice: f.advice || '' })) })   // 【試煉塔 BOSS】含建議
 function towerClear(key, floor) {
   const p = db.players[key]; if (!p) return
   const t = p.tower || (p.tower = { best: 0 })
@@ -505,15 +505,39 @@ function loadTower() {
   }
   console.log(`試煉塔：${TOWER.FLOORS.length} 層（已設定 BOSS：${TOWER.FLOORS.filter((f) => f.boss).length} 層）`)
 }
-/* ---------- 【試煉塔 BOSS】技能 AI（每 0.1 秒由野外迴圈呼叫）----------
+/* ---------- 【試煉塔 BOSS】技能 AI（每 0.1 秒由野外迴圈呼叫）BOSS_V2 ----------
  * 流程：發現玩家 → 依冷卻挑技能 →「預警」（地上紅圈，位置在出招當下鎖定）→ 預警結束才判定命中，玩家可以趁機走出紅圈。
  * 殘血技（rage: true）在血量 ≤ hpBelow（預設 20%）時施放一次；沒在施法時會間歇走動；玩家碰到 BOSS 會受到觸碰傷害。
- * 所有判定都在伺服器，前端只負責畫：bcast（開始施法＋預警範圍）、bfx（技能生效）。 */
+ * BOSS 血量依同層人數增加（每多一人 +TOWER.TEAM_HP，預設 60%）；每位玩家進場起算 TOWER.TIME_LIMIT 秒（預設 600），時間到沒打倒就送回主城。
+ * 所有判定都在伺服器，前端只負責畫：bcast（開始施法＋預警範圍）、bfx（技能生效）、bmax（BOSS 目前血量上限＋剩餘時間）。 */
+const towerEnterAt = new Map()   // 道號 -> { m: 樓層地圖 id, t: 進場時間 }
+function towerTimeout(key) {   // 時間到：送回主城（不扣修為，進度保留）
+  towerEnterAt.delete(key)
+  const me = positions.get(key); if (!me) return
+  me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+  const s = getSave(key); s.v = (s.v || 0) + 1; dirty = true
+  sendTo(key, 'defeat', { dmg: 0, logs: [[`試煉時間已到（${Math.round((TOWER.TIME_LIMIT || 600) / 60)} 分鐘），你被傳送回主城。整理裝備再來挑戰吧！`, 'danger']], state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
+}
 function towerSend(mapId, ev, data) { for (const [k, p] of positions) if (p.m === mapId && onlineKeys().includes(k)) sendTo(k, ev, data) }
 const tbRoll = (atk, mul) => Math.max(1, Math.round(atk * (mul || 1) * (0.9 + Math.random() * 0.2)))
 function towerBossTick(mapId, map, m, def, players, dt) {
   const t = now(), mv = def.move || {}, skills = def.skills || []
-  const ai = m.ai || (m.ai = { gcd: 1.5, cds: skills.map((s) => (s.cd || 6) * (0.3 + Math.random() * 0.5)), cast: null, rageUsed: false, touch: {}, walk: 1 + Math.random() * 2, walkTo: null, walkLeft: 0 })
+  const ai = m.ai || (m.ai = { gcd: 1.5, cds: skills.map((s) => (s.cd || 6) * (0.3 + Math.random() * 0.5)), cast: null, rageUsed: false, touch: {}, walk: 1 + Math.random() * 2, walkTo: null, walkLeft: 0, sync: 0 })
+  // 血量依人數增加：有人加入就按比例補血；有人離開不降（避免出去再進來洗血）
+  if (!m.maxHp) m.maxHp = def.hp
+  const want = Math.round(def.hp * (1 + (TOWER.TEAM_HP != null ? TOWER.TEAM_HP : 0.6) * Math.max(0, players.length - 1)))
+  if (want > m.maxHp) { m.hp = m.hp * want / m.maxHp; m.maxHp = want }
+  // 10 分鐘時限＋每秒同步血量上限與剩餘時間
+  const limitMs = (TOWER.TIME_LIMIT || 600) * 1000
+  ai.sync -= dt
+  for (const [k] of players) {
+    const e = towerEnterAt.get(k)
+    if (!e || e.m !== mapId || t - e.last > 3000) { towerEnterAt.set(k, { m: mapId, t, last: t }); continue }   // 新進場（或離開後再進來）重新計時
+    e.last = t
+    if (t - e.t >= limitMs) { towerTimeout(k); continue }
+    if (ai.sync <= 0) sendTo(k, 'bmax', { m: mapId, i: m.i, max: m.maxHp, left: Math.ceil((limitMs - (t - e.t)) / 1000) })
+  }
+  if (ai.sync <= 0) ai.sync = 1
   // 觸碰傷害：每位玩家每秒最多一次
   for (const [k, p] of players) {
     if (Math.hypot(p.x - m.x, p.y - m.y) <= (def.touchR || 1.1) && (ai.touch[k] || 0) <= t) { ai.touch[k] = t + 1000; monHit(k, def, tbRoll(def.atk, def.touch || 0.6)) }
@@ -535,9 +559,9 @@ function towerBossTick(mapId, map, m, def, players, dt) {
   const tgt = near.reduce((a, b) => (Math.hypot(b[1].x - m.x, b[1].y - m.y) < Math.hypot(a[1].x - m.x, a[1].y - m.y) ? b : a))
   // 殘血技：血量低於門檻時，插隊施放一次
   const ri = skills.findIndex((s) => s.rage)
-  if (ri >= 0 && !ai.rageUsed && m.hp <= def.hp * (skills[ri].hpBelow || 0.2)) { ai.rageUsed = true; ai.walkLeft = 0; return towerBossStart(mapId, m, def, ri, tgt[1]) }
+  if (ri >= 0 && !ai.rageUsed && m.hp <= m.maxHp * (skills[ri].hpBelow || 0.2)) { ai.rageUsed = true; ai.walkLeft = 0; return towerBossStart(mapId, m, def, ri, tgt[1]) }
   if (ai.gcd <= 0) {
-    const ready = skills.map((s, i) => i).filter((i) => !skills[i].rage && ai.cds[i] <= 0 && (skills[i].kind !== 'heal' || m.hp < def.hp * 0.85))
+    const ready = skills.map((s, i) => i).filter((i) => !skills[i].rage && ai.cds[i] <= 0 && (skills[i].kind !== 'heal' || m.hp < m.maxHp * 0.85))
     if (ready.length) { const i = ready[Math.floor(Math.random() * ready.length)]; ai.cds[i] = skills[i].cd || 6; ai.walkLeft = 0; return towerBossStart(mapId, m, def, i, tgt[1]) }
   }
   // 間歇走動：每隔約 every 秒，往玩家附近走一小段（不離開原位 range 格）
@@ -579,7 +603,7 @@ function towerBossResolve(mapId, map, m, def, c) {   // 預警結束：判定命
   }
   const from = { x: m.x, y: m.y }
   if (sk.kind === 'dash' && c.to && !mapCollide(map, c.to.x, c.to.y, MON_R)) { m.x = c.to.x; m.y = c.to.y }
-  if (sk.heal) m.hp = Math.min(def.hp, m.hp + def.hp * sk.heal)
+  if (sk.heal) m.hp = Math.min(m.maxHp || def.hp, m.hp + (m.maxHp || def.hp) * sk.heal)
   if (sk.kind === 'guard') m.guardUntil = now() + (sk.sec || 5) * 1000
   towerSend(mapId, 'bfx', { m: mapId, i: m.i, kind: sk.kind, fx: sk.fx || '', rage: !!sk.rage, at: c.at, line: c.line, from, to: c.to, heal: sk.heal || 0, guard: sk.kind === 'guard' ? (sk.sec || 5) : 0 })
   if (hit.length) setTimeout(() => { for (const k of hit) if ((positions.get(k) || {}).m === mapId) monHit(k, def, tbRoll(def.atk, sk.mul)) }, 250)   // 等動畫打到才扣血
@@ -632,7 +656,7 @@ function killMon(map, f, m) {
   const entries = Object.entries(m.dmg).filter(([k]) => onlineKeys().includes(k) && (positions.get(k) || {}).m === map.id)
   m.dmg = {}
   if (!entries.length) return
-  if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; for (const [k] of entries) towerClear(k, map.tower.floor) }   // 【試煉塔】擊敗 BOSS 即通關
+  if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; m.maxHp = 0; for (const [k] of entries) towerClear(k, map.tower.floor) }   // 【試煉塔】擊敗 BOSS 即通關
   const top = entries.sort((a, b) => b[1].d - a[1].d)[0][0]
   const lm = 1 + R.sectBonus(getSave(top), 'loot')   // 掉落加成依傷害第一者的存檔計算
   const loot = []
