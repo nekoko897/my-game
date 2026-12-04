@@ -1874,14 +1874,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function closeTownPanel() { if (!state.townPanel) return; state.townPanel = null; town.panelNpc = null; renderInfo() }
   /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
-   * 選單（也可用快捷鍵）：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
+   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
    * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
   const ORPG = true
   const ORPG_MENU = [
     { id: 'core', label: '突破', key: 'v', icon: ICON('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>') },
     { id: 'character', label: '角色', key: 'c' }, { id: 'bag', label: '背包', key: 'i' }, { id: 'techniques', label: '功法', key: 'k' },
     { id: 'pets', label: '靈寵', key: 'p' }, { id: 'sect', label: '宗門', key: 'g' }, { id: 'tower', label: '試煉塔', key: 't' },
-    { id: 'world', label: '世界', key: 'o' }, { id: 'report', label: '回報', key: '' },
+    { id: 'world', label: '世界', key: 'o' }, { id: 'home', label: '回城', key: 'b', icon: ICON('<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>') }, { id: 'report', label: '回報', key: '' },
     { id: 'help', label: '說明', key: 'h', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>') },
     { id: 'gm', label: 'GM', key: '', gm: true },
   ]
@@ -1915,6 +1915,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function orpgOpen(id) {
     if (id === 'core') return orpgToggleCore()
     if (id === 'help') return $('btnHelp').click()
+    if (id === 'home') { if (town.curMap === 'town') return roTip('你已在主城'); if (town.casting) return; return fieldLeave() }   // 【野外世界】回城
     if (id === 'gm' && !state.isGM) return
     if (state.townPanel === id) return closeTownPanel()
     state.townPanel = id; town.panelNpc = null; renderInfo()
@@ -2086,6 +2087,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
     if ((k.atk || p.atk) && town.curMap !== 'town') townBasicAttack()
+    if (!town.warping && !town.casting && m.deco && m.deco.portals) {   // 【野外世界】踩進傳點就傳送
+      const i = m.deco.portals.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9)
+      if (i >= 0) roWarp(i)
+    }
     townSync(t)
     for (const o of Object.values(town.mobs)) { const a = Math.min(1, dt * 10); o.x += (o.tx - o.x) * a; o.y += (o.ty - o.y) * a }
     townBarUpdate(t)
@@ -2101,7 +2106,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (best !== town.near) {
       town.near = best
       const el = town.wrap.querySelector('#townPrompt')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : '點妖獸攻擊，F1–F9 施展功法；傳送陣可返回主城'}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : '點妖獸攻擊，F1–F9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
     }
     if (state.townPanel && town.panelNpc && Math.hypot(town.panelNpc.x - town.me.x, town.panelNpc.y - town.me.y) > 3.5) closeTownPanel()   // 走遠自動關閉
     townDraw()
@@ -2412,7 +2417,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     const tgt = town.curMap !== 'town' ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
-    if (hasTownArt) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂依前後順序蓋住角色
+    if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
     townDrawFx(ctx)
@@ -2679,7 +2684,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function townPortal(ctx, p) {
     const x = p.x * TS, y = p.y * TS, t = (town.lastT || 0) / 400
-    if (!p.art) { ctx.fillStyle = '#dcd6c4'; ctx.beginPath(); ctx.ellipse(x, y, 22, 13, 0, 0, 7); ctx.fill() }   // 【主城：雲頂仙京】背景已畫好陣法
+    if (!p.art && !p.to) { ctx.fillStyle = '#dcd6c4'; ctx.beginPath(); ctx.ellipse(x, y, 22, 13, 0, 0, 7); ctx.fill() }   // 【主城：雲頂仙京】背景已畫好陣法
+    if (p.to) {   // 【野外世界】傳點：光柱＋目的地名稱
+      const g = ctx.createRadialGradient(x, y, 2, x, y, 30); g.addColorStop(0, 'rgba(190,150,255,.55)'); g.addColorStop(1, 'rgba(190,150,255,0)')
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 30, 18, 0, 0, 7); ctx.fill()
+      ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+      const label = '➜ ' + p.name; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3; ctx.strokeText(label, x, y - 24); ctx.fillStyle = '#e8d8ff'; ctx.fillText(label, x, y - 24)
+    }
     ctx.strokeStyle = '#79e5ed'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 16 + Math.sin(t) * 2, 9, 0, 0, 7); ctx.stroke()
     ctx.strokeStyle = '#b79cff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, 9, 5, t, 0, 7); ctx.stroke()
     ctx.fillStyle = 'rgba(156,244,255,.7)'; ctx.fillRect(x - 3, y - 18 - (t * 8) % 14, 2, 6); ctx.fillRect(x + 6, y - 12 - (t * 11) % 14, 2, 5)
@@ -2696,8 +2707,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     const s = W < 520 ? 1 : 1.6, mw = m.w * s, mh = m.h * s, ox = W - mw - 8, oy = 8
     ctx.globalAlpha = .9; ctx.fillStyle = '#3b2412'; ctx.fillRect(ox - 3, oy - 3, mw + 6, mh + 6)
-    const art = m.id === 'town' && townMapBackground.complete && townMapBackground.naturalWidth > 0
-    ctx.drawImage(art ? townMapBackground : m._mini, ox, oy, mw, mh); ctx.globalAlpha = 1   // 主城小地圖直接用背景圖縮圖
+    const bgi = m.id === 'town' ? townMapBackground : m.bg ? towerBgImgs[m.bg] : null, art = bgi && bgi.complete && bgi.naturalWidth > 0
+    ctx.drawImage(art ? bgi : m._mini, ox, oy, mw, mh); ctx.globalAlpha = 1   // 有背景圖的地圖（主城、野外）小地圖直接用背景圖縮圖
+    for (const p of (m.deco && m.deco.portals) || []) if (p.to) { ctx.fillStyle = '#b48cff'; ctx.fillRect(ox + p.x * s - 2, oy + p.y * s - 2, 4, 4) }   // 【野外世界】傳點
     ctx.fillStyle = '#ffd27a'; for (const n of m.npcs) ctx.fillRect(ox + n.x * s - 1, oy + n.y * s - 1, 3, 3)
     ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(ox + town.me.x * s, oy + town.me.y * s, 3, 0, 7); ctx.fill()
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke()
@@ -2707,6 +2719,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
    * img/town-roofs.png 是從主城圖抽出的「只有屋頂」透明圖：角色畫完後，依前後順序把屋頂像素蓋回去，連金邊、陰影面都會擋住角色。
    * 同一欄連續的 O/o 格算一段屋頂，排序位置 = 這段的最下緣；站在屋後的角色被蓋住，站在屋前的照常顯示。
    * 自己躲在屋頂下時，附近的屋頂變半透明，看得到自己在哪。 */
+  const roOccImgs = {}
+  function roOccImg(url) { let im = roOccImgs[url]; if (!im) { im = roOccImgs[url] = new Image(); im.src = url } return im }
   const townRoofImg = new Image()
   townRoofImg.src = './img/town-yunding-roofs.png'   // 【主城：雲頂仙京】
   function townRoofActs(ctx, acts, x0, x1, y0, y1) {
@@ -2720,8 +2734,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       }
     }
     if (!m._roofRuns.length) return
-    const useRoofImg = townRoofImg.complete && townRoofImg.naturalWidth > 0
-    const img = useRoofImg ? townRoofImg : townMapBackground, sw = img.naturalWidth / m.w, sh = img.naturalHeight / m.h
+    const occ = m.id === 'town' ? townRoofImg : roOccImg(m.occ), base = m.id === 'town' ? townMapBackground : towerBgImgs[m.bg]   // 【野外世界】野外的樹冠也會蓋住角色
+    const useRoofImg = occ.complete && occ.naturalWidth > 0
+    if (!useRoofImg && !(base && base.complete && base.naturalWidth > 0)) return
+    const img = useRoofImg ? occ : base, sw = img.naturalWidth / m.w, sh = img.naturalHeight / m.h
     const me = town.me, row = m.rows[Math.floor(me.y)], under = !!row && isRoof(row[Math.floor(me.x)])
     for (const r of m._roofRuns) {
       if (r.x < x0 - 1 || r.x > x1 + 1 || r.b < y0 - 1 || r.a > y1 + 1) continue
@@ -3177,8 +3193,21 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       <p class="xs muted" style="margin-top:12px;line-height:1.7">出戰靈寵會在秘境與世界王戰鬥中協同攻擊，戰勝妖獸時與你一同獲得修為。靈寵修為圓滿會自動晉級，最高可修煉至資質上限的第九層。靈寵出戰時的戰力不會超過你自己的境界，戰鬥獲得的靈寵修為與你一樣受等級減速（餵食不受影響）。</p>`
   }
 
+  function renderWorldGuide() {   // 【野外世界】秘境引路人：介紹七圈野外
+    const here = town.map && town.map.world
+    return `
+      <p class="xs" style="line-height:1.8;margin-bottom:10px">「道友，秘境已與野外連成一片。出主城<b>東、南、西、北</b>四個傳點就是<b>第一圈</b>。第 N 圈有 8×N 張地圖，每張地圖<b>上下左右</b>都有傳點，同一圈可以繞一整圈，也能往<b>外圈</b>（更強）或<b>內圈</b>走。越往外妖獸越強，修為與掉落也越好；境界不足也能闖，但小心性命。」</p>
+      ${here ? `<p class="xs" style="color:var(--accent);margin-bottom:8px">你現在在第 ${here.ring} 圈（${REALMS[here.realm]}期區域），座標 ${here.gx >= 0 ? '東' : '西'} ${Math.abs(here.gx)}・${here.gy >= 0 ? '南' : '北'} ${Math.abs(here.gy)}。</p>` : ''}
+      <ul class="stack" style="gap:6px">${REALMS.map((r, i) => `
+        <li class="card row" style="padding:8px 10px;${i === state.realm ? 'border-color:var(--accent)' : ''}">
+          <span class="bold">第 ${i + 1} 圈</span><span>${r}期區域・${8 * (i + 1)} 張</span>
+          <span class="xs ${i > state.realm ? '' : 'muted'}" style="${i > state.realm ? 'color:var(--destructive)' : ''}">${i < state.realm ? '輕鬆' : i === state.realm ? '適合你' : '危險'}</span>
+        </li>`).join('')}</ul>
+      <p class="xs muted" style="line-height:1.7;margin-top:10px">原本的十處秘境（落霞谷、迷霧沼澤、萬妖山脈……）都還在，分布在對應境界的那一圈，進出不再需要門票。迷路了可以按右側「回城」（B）。</p>`
+  }
   function renderRealm() {
     if (state.battle) return renderBattle()
+    return renderWorldGuide()   // 【野外世界】秘境已併入野外，不再賣門票（以下舊門票畫面保留但不再使用）
     if (state.selectedLocation) {
       const loc = LOCATIONS.find((l) => l.id === state.selectedLocation)
       const monsters = loc.monsters.map((m) => `
@@ -3636,13 +3665,26 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     addLog(`踏入「${r.map.name}」野外，妖獸四處遊蕩，小心！`, 'gold')
     renderNav(); renderInfo()
   }
+  async function roWarp(i) {   // 【野外世界】
+    town.warping = true; town.path = null
+    const r = await api('warp', { i })
+    if (!r || !r.ok) { if (r && r.error && !r.cd) roTip(r.error); setTimeout(() => { town.warping = false }, 800); return }
+    applyServerState(r.state)
+    if (r.map.id === 'town') toTown(r.map, r.x, r.y)
+    else { town.map = r.map; town.curMap = r.map.id; town.players = {}; town.mobs = {}; town.fx = []; town.me.x = r.x; town.me.y = r.y; town.lastSent = ''; town.barSig = ''; town.near = undefined }
+    roReset(); town.roMap = town.curMap
+    const w = r.map.world
+    addLog(w ? `來到「${r.map.name}」——第 ${w.ring} 圈・${REALMS[w.realm]}期區域${w.realm > state.realm ? '，此地妖獸遠比你強大，務必小心！' : '。'}` : `回到「${r.map.name}」。`, w && w.realm > state.realm ? 'danger' : 'gold')
+    setTimeout(() => { town.warping = false }, 600)
+    render()
+  }
   function toTown(map, x, y) {
     town.map = town.townMap = map; town.curMap = 'town'; town.players = {}; town.mobs = {}; town.fx = []
     town.me.x = x; town.me.y = y; town.lastSent = ''; town.barSig = ''; town.near = undefined
   }
   async function fieldLeave() {
     const r = await api('enter', { map: 'town' })
-    if (r.ok) { applyServerState(r.state); toTown(r.map, r.x, r.y); addLog('離開野外，門票作廢，再次進入須重新購票。') }
+    if (r.ok) { applyServerState(r.state); toTown(r.map, r.x, r.y); roReset(); addLog('施展遁術，回到主城。') }
     render(); renderInfo()
   }
   function fieldHit(d) {   // 伺服器已扣好氣血，這裡只顯示
@@ -3981,6 +4023,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ${p('中央圓環顯示目前修為進度；修為圓滿後，才能按「突破」晉升到下一層（第九層圓滿則晉入下一個境界）。')}
       ${h3('修為從哪裡來')}
       ${p('擊殺秘境妖獸、服用增加修為的丹藥、擊敗試煉塔 BOSS 與魔蛟都能獲得修為。悟性、悟道茶與部分佩飾會提高打怪獲得的修為。')}
+      ${h3('野外')}
+      ${p('主城東、南、西、北四個傳點通往第一圈野外（煉氣期）。野外是以主城為中心的棋盤，共七圈，依序對應煉氣到大乘，第 N 圈有 8×N 張地圖；每張地圖上下左右都有傳點，走進去就到相鄰地圖，同圈可以繞一圈，往外圈更強、往內圈較弱。進出不需門票，境界不足也能闖，但妖獸很強。按 B 或右側「回城」可隨時回主城。')}
       ${h3('操作')}
       ${p('滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；F1–F9（或 1–9）施展快捷列功法，範圍功法再點地面施放；右鍵或 Esc 取消。Enter 聊天。')}
       ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}

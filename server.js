@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 3000
 // 伺服器是唯一計算與保存數值的地方：前端只送出「我要做什麼」，結果由這裡算好、存檔，再傳回前端顯示。
 const R = require('./shared/game-rules.js')
 const TOWER = require('./tower.js')   // 【試煉塔】樓層地圖與 BOSS 設定
+const WORLD = require('./world.json')   // 【野外世界】15×15 棋盤、主城在正中央，第 N 圈有 8N 張地圖（共 224 張），上下左右互通（由地圖產生器輸出：碰撞、傳點、妖獸）
 const ITEM_DEFS = R.ITEMS
 
 // ===== GM 帳號 =====
@@ -489,6 +490,8 @@ TOWN_ROWS.splice(0, TOWN_ROWS.length,
 Object.assign(TOWN_SPAWN, { x: 37.5, y: 32.5 })   // 中央廣場、傳送陣南側
 TOWN_PORTALS.splice(0, TOWN_PORTALS.length, { x: 37.5, y: 27.8, name: '秘境傳送陣', art: true })   // art：背景圖已畫好陣法，前端只疊光環動畫
 // 【主城：雲頂仙京 結束】
+// 【野外世界】主城東南西北四個傳點，走進去就到第一圈（煉氣期）的野外
+for (const p of WORLD.town) TOWN_PORTALS.push({ x: p.x, y: p.y, name: p.name, to: p.to, ax: p.ax, ay: p.ay })
 
 const mkTownRows = () => {
   const g = TOWN_ROWS.map((r) => r.split(''))
@@ -507,10 +510,31 @@ MAPS.town.theme = { g1: '#7cc24f', g2: '#79be4c' }
 MAPS.town.name = TOWN_NAME   // 【主城：雲頂仙京】
 
 let LOCS = []
-function loadGameData() {
+// 【野外世界】妖獸出生點：從傳點走得到、離傳點與中央 5 格以上的空地（中央可能是湖，所以從第一個傳點開始找）
+function worldSpots(rows, portals) {
+  const H = rows.length, W = rows[0].length, cx = Math.floor(portals[0].x), cy = Math.floor(portals[0].y)
+  const ok = (x, y) => x >= 0 && y >= 0 && x < W && y < H && '.oO'.includes(rows[y][x])
+  const seen = new Set([cy * W + cx]), q = [[cx, cy]], out = []
+  for (let k = 0; k < q.length; k++) {
+    const [x, y] = q[k]
+    if (rows[y][x] === '.' && Math.hypot(x + 0.5 - W / 2, y + 0.5 - H / 2) > 5 && portals.every((p) => Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > 5)) out.push([x, y])
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, i = ny * W + nx; if (ok(nx, ny) && !seen.has(i)) { seen.add(i); q.push([nx, ny]) } }
+  }
+  return out
+}
+function loadGameData() {   // 【野外世界】原本的 10 張秘境保留名稱、妖獸與掉落，併入各圈；其餘 46 張用 world.json 的新妖獸
   LOCS = R.LOCATIONS
-  LOCS.forEach((loc, idx) => { MAPS[loc.id] = genField(loc, idx) })
-  console.log(`野外地圖：${LOCS.length} 張`)
+  const old = Object.fromEntries(LOCS.map((l) => [l.id, l]))
+  for (const w of WORLD.maps) {
+    const loc = old[w.id] ? Object.assign({}, old[w.id], { reqRealm: w.realm }) : { id: w.id, name: w.name, icon: '🗺️', reqRealm: w.realm, desc: '', monsters: w.monsters }
+    MAPS[w.id] = {
+      id: w.id, name: w.name, loc, world: { ring: w.ring, dir: w.dir, realm: w.realm, gx: w.gx, gy: w.gy }, rows: w.rows, npcs: [], spawn: { x: w.spawn[0], y: w.spawn[1] }, spots: worldSpots(w.rows, w.portals),
+      theme: { g1: '#3d5a3a', g2: '#40603d' }, bg: w.bg, occ: w.occ,
+      types: loc.monsters.map((m) => ({ id: m.id, name: m.name, icon: m.icon, hp: m.hp, atkMin: m.atkMin, atkMax: m.atkMax, exp: m.exp })),
+      deco: { portals: w.portals.map((p) => ({ x: p.x, y: p.y, name: p.name, to: p.to, ax: p.ax, ay: p.ay })) },
+    }
+  }
+  console.log(`野外地圖：${WORLD.maps.length} 張（7 圈，棋盤式上下左右互通）`)
 }
 const mkRng = (seed) => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 function genField(loc, idx) {
@@ -685,7 +709,7 @@ function makeTowerField(map) {   // 試煉塔樓層只生成一隻 BOSS，站在
   const b = map.tower.bossAt, def = map.loc.monsters[0], x = b.x + 0.5, y = b.y + 0.5
   return { mons: [{ i: 0, t: 0, x, y, sx: x, sy: y, hp: def.hp, st: 0, tg: null, cd: 1, wt: 1e9, wx: x, wy: y, rs: 0, dmg: {} }], acc: 0 }
 }
-const mapInfo = (m) => ({ id: m.id, name: m.name, w: m.rows[0].length, h: m.rows.length, rows: m.rows, npcs: m.npcs, speed: MOVE_SPEED, r: MOVE_R, theme: m.theme, types: m.types || null, deco: m.deco || null, bg: m.bg || null, tower: m.tower ? { floor: m.tower.floor } : null })
+const mapInfo = (m) => ({ id: m.id, name: m.name, w: m.rows[0].length, h: m.rows.length, rows: m.rows, npcs: m.npcs, speed: MOVE_SPEED, r: MOVE_R, theme: m.theme, types: m.types || null, deco: m.deco || null, bg: m.bg || null, occ: m.occ || null, world: m.world || null, tower: m.tower ? { floor: m.tower.floor } : null })
 const tileBlocked = (m, x, y) => {
   const tx = Math.floor(x), ty = Math.floor(y)
   if (tx < 0 || ty < 0 || ty >= m.rows.length || tx >= m.rows[0].length) return true
@@ -1010,6 +1034,8 @@ async function handle(req, res) {
       if (map.tower) {   // 【試煉塔】要先通關上一層，不需門票
         if (map.tower.floor > towerBest(key) + 1) return json(res, 403, { error: `需先通關試煉塔第 ${map.tower.floor - 1} 層` })
         s.battle = null
+      } else if (map.world) {   // 【野外世界】不能直接跳過去，要走傳點（/api/warp）
+        return json(res, 403, { error: '請從主城四方的傳點走過去' })
       } else if (map.loc) {
         if (s.realm < map.loc.reqRealm) return json(res, 403, { error: '境界不足，無法進入' })
         if (s.selectedLocation !== id) return json(res, 403, { error: '請先在「秘境」購買此地門票。' })
@@ -1017,6 +1043,19 @@ async function handle(req, res) {
       } else if (me.m !== 'town') s.selectedLocation = null   // 離開野外：門票作廢
       s.v = (s.v || 0) + 1; dirty = true
       me.m = id; me.x = map.spawn.x; me.y = map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+      return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, state: R.publicSave(s) })
+    }
+    if (p === '/api/warp') {   // 【野外世界】踩進傳點：伺服器確認人真的站在傳點上，再送到相連地圖的對應傳點旁
+      const me = ensurePos(key), cur = MAPS[me.m] || MAPS.town
+      const list = (cur.deco && cur.deco.portals) || [], i = Math.floor(Number(b.i))
+      const pt = list[i]
+      if (!pt || !pt.to || !MAPS[pt.to]) return json(res, 400, { error: '這裡沒有傳點' })
+      if (Math.hypot(me.x - pt.x, me.y - pt.y) > 2.2) return json(res, 200, { ok: false, far: true, error: '離傳點太遠' })
+      if (limited(key, 'warp', 800)) return json(res, 200, { ok: false, cd: true })
+      const map = MAPS[pt.to], s = getSave(key)
+      s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
+      casting.delete(key)
+      me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, state: R.publicSave(s) })
     }
     if (p === '/api/tower') return json(res, 200, Object.assign({ ok: true }, towerInfo(key)))   // 【試煉塔】進度
