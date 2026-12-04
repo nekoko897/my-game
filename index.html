@@ -338,6 +338,50 @@
   }
 }
 </style>
+<style>
+/* 【ORPG 介面】登入後直接進入主城全螢幕；各功能以浮動視窗疊在地圖上 */
+#townWrap.orpg { position: fixed; inset: 0; z-index: 50; background: #0b0f14; overflow: hidden; padding: 0 }
+#townWrap.orpg #townHead, #townWrap.orpg #townPad, #townWrap.orpg #townHelp { display: none }
+#townWrap.orpg #townMain, #townWrap.orpg #townCol { position: absolute; inset: 0; display: block; width: 100% !important; margin: 0 }
+#townWrap.orpg #townCv { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none !important; border: 0; border-radius: 0 }
+#townWrap.orpg .hud { position: absolute; z-index: 2; background: rgba(12, 16, 24, .78); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; color: #e8e1c8; backdrop-filter: blur(4px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35) }
+#townWrap.orpg #townBar { position: absolute; z-index: 2; background: rgba(12, 16, 24, .78); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; color: #e8e1c8; backdrop-filter: blur(4px); left: 350px; right: 76px; bottom: 10px; width: auto !important; max-width: 860px; margin: 0 auto !important; padding: 8px 10px }
+#townWrap.orpg #townPrompt { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: var(--bar-h, 130px); margin: 0; min-height: 0; text-align: center; pointer-events: none }
+#townWrap.orpg #townPrompt button { pointer-events: auto }
+#townWrap.orpg #townPrompt span { background: rgba(12, 16, 24, .6); padding: 3px 10px; border-radius: 10px }
+#townWrap.orpg #orpgStatus { top: 34px; left: 8px; width: 220px; padding: 8px 10px; font-size: 12px; line-height: 1.6 }
+#townWrap.orpg #orpgStatus .nm { font-weight: 700; font-size: 14px; color: #ffd98a }
+#townWrap.orpg #orpgStatus .xpbar { height: 6px; background: rgba(0, 0, 0, .45); border-radius: 3px; overflow: hidden; margin: 3px 0 }
+#townWrap.orpg #orpgStatus .xpbar div { height: 100%; background: linear-gradient(90deg, #8a6bd1, #c9a2ff) }
+#townWrap.orpg #orpgMenu { top: 50%; right: 8px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 6px }
+#townWrap.orpg #orpgMenu button { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; padding: 5px 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #e8e1c8; font-size: 11px; cursor: pointer }
+#townWrap.orpg #orpgMenu button:hover { background: rgba(255, 255, 255, .08) }
+#townWrap.orpg #orpgMenu button[aria-pressed="true"] { border-color: var(--accent); background: rgba(201, 162, 74, .18) }
+#townWrap.orpg #orpgMenu button svg { width: 18px; height: 18px }
+#townWrap.orpg #orpgMenu kbd { font-size: 9px; opacity: .55; font-family: inherit }
+#townWrap.orpg #orpgChat { left: 8px; bottom: 10px; width: 330px; display: flex; flex-direction: column; padding: 6px 8px; font-size: 12px }
+#townWrap.orpg #orpgChatLog { list-style: none; margin: 0; padding: 0 2px; height: 150px; overflow-y: auto; line-height: 1.55 }
+#townWrap.orpg #orpgChatLog li { word-break: break-all }
+#townWrap.orpg #orpgChatForm { display: flex; gap: 4px; margin-top: 4px }
+#townWrap.orpg #orpgChatForm input { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .35); color: inherit; font-size: 12px }
+#townWrap.orpg #townSide, #townWrap.orpg #orpgCoreWin { position: absolute; z-index: 3; top: 110px; right: 76px; width: min(420px, calc(100% - 90px)); max-height: calc(100% - 120px - var(--bar-h, 130px)); overflow-y: auto; background: var(--background); border: 1px solid var(--border); border-radius: 12px; padding: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .55) }
+#townWrap.orpg #orpgCoreWin { right: auto; left: 240px; top: 34px; width: 340px; max-height: calc(100% - 44px - var(--bar-h, 130px)) }
+#btnCultivate, #btnSeclude { display: none !important }   /* 【停用修煉】只保留突破 */
+#townWrap.orpg #orpgCoreWin .core { margin: 0; padding: 0; background: none; border: 0; box-shadow: none }
+#townWrap.orpg #orpgCoreWin .orb { transform: scale(.78); transform-origin: top center; margin-bottom: -60px }
+#townWrap.orpg #townSide section.info { max-height: none !important; margin: 0; border: 0; box-shadow: none; padding: 0; background: none }
+@media (max-width: 760px) {
+  #townWrap.orpg #orpgStatus { width: 170px; top: 30px; padding: 6px 8px }
+  #townWrap.orpg #townBar { left: 6px; right: 6px; bottom: 6px; padding: 6px }
+  #townWrap.orpg #townBar button { padding: 3px 4px !important; font-size: 11px !important; min-width: 38px !important }
+  #townWrap.orpg #townBar button small { display: none }
+  #townWrap.orpg #orpgChat { width: calc(100% - 70px); bottom: auto; top: calc(100% - var(--bar-h, 130px) - 104px) }
+  #townWrap.orpg #orpgChatLog { height: 64px }
+  #townWrap.orpg #orpgMenu button { width: 44px; font-size: 10px }
+  #townWrap.orpg #orpgMenu kbd { display: none }
+  #townWrap.orpg #townSide, #townWrap.orpg #orpgCoreWin { left: 6px; right: 62px; width: auto; top: 30px; max-height: calc(100% - var(--bar-h, 130px) - 40px) }
+}
+</style>
 </head>
 <body>
 
@@ -1138,9 +1182,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     : e.t === 'mp' ? `回復 ${Math.round(e.pct * 100)}% 靈力`
     : `${BUFF_LABELS[e.stat] || e.stat} +${Math.round(e.value * 100)}%（${e.sec} 息）`).join('、')
   // 宗門特色 + 裝備加成（兩者合併計算，所有加成類型都走這個函式）
-  const BUFF_LABELS = { atk: '攻擊', def: '減傷', cultivate: '修煉速度', petAtk: '靈寵攻擊' }
+  const BUFF_LABELS = { atk: '攻擊', def: '減傷', cultivate: '打怪修為', petAtk: '靈寵攻擊' }
   /* ---------- 道具效果說明（依 effect 自動產生，含目前實際數值，確保和遊戲邏輯一致） ---------- */
-  const BUFF_TEXT = { atk: (v) => `攻擊 +${Math.round(v * 100)}%`, def: (v) => `受到傷害 -${Math.round(v * 100)}%`, cultivate: (v) => `修煉速度 +${Math.round(v * 100)}%`, petAtk: (v) => `靈寵攻擊 +${Math.round(v * 100)}%` }
+  const BUFF_TEXT = { atk: (v) => `攻擊 +${Math.round(v * 100)}%`, def: (v) => `受到傷害 -${Math.round(v * 100)}%`, cultivate: (v) => `打怪修為 +${Math.round(v * 100)}%`, petAtk: (v) => `靈寵攻擊 +${Math.round(v * 100)}%` }
   function itemEffectText(id) {
     const def = ITEMS[id]
     if (!def || !def.effect) return ''
@@ -1764,12 +1808,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function enterOnline(r) {
     $('game-screen').classList.remove('hidden')
     addLog(r.created ? `道友「${net.name}」初入修仙界，願你早登大道。` : `歡迎回來，${net.name}。`, 'gold')
+    if (ORPG) { state.nav = 'town'; state.townPanel = null; town.big = true }   // 【ORPG 介面】登入後直接進主城全螢幕
     renderNav(); renderInfo(); render(); setNet(false)
     connectStream()
     applyMail(r.mail)
   }
 
   function addLog(text, tone = 'normal') {
+    if (typeof orpgLog === 'function') orpgLog(text, tone)   // 【ORPG 介面】也顯示在左下角
     const li = document.createElement('li')
     li.className = 'tone-' + tone
     li.textContent = text
@@ -1827,6 +1873,82 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (INFO_SEC && INFO_SEC.parentNode !== INFO_HOME) { INFO_HOME.insertBefore(INFO_SEC, INFO_HOME.firstChild); INFO_SEC.style.maxHeight = '' }
   }
   function closeTownPanel() { if (!state.townPanel) return; state.townPanel = null; town.panelNpc = null; renderInfo() }
+  /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
+   * 選單（也可用快捷鍵）：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
+   * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
+  const ORPG = true
+  const ORPG_MENU = [
+    { id: 'core', label: '突破', key: 'v', icon: ICON('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>') },
+    { id: 'character', label: '角色', key: 'c' }, { id: 'bag', label: '背包', key: 'i' }, { id: 'techniques', label: '功法', key: 'k' },
+    { id: 'pets', label: '靈寵', key: 'p' }, { id: 'sect', label: '宗門', key: 'g' }, { id: 'tower', label: '試煉塔', key: 't' },
+    { id: 'world', label: '世界', key: 'o' }, { id: 'report', label: '回報', key: '' },
+    { id: 'help', label: '說明', key: 'h', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>') },
+    { id: 'gm', label: 'GM', key: '', gm: true },
+  ]
+  const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
+  const ORPG_HUD = `
+    <div id="orpgStatus" class="hud"><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
+    <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
+    <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
+      <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
+    <div id="orpgCoreWin" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:var(--accent)">境界突破</b><button type="button" class="small-btn" data-core-close>關閉 ✕（Esc）</button></div></div>`
+  town.hudLog = []
+  function orpgLog(text, tone) {
+    try { town.hudLog.push({ t: Date.now(), text: String(text), tone: tone || 'normal' }); if (town.hudLog.length > 80) town.hudLog.shift() } catch (e) {}
+  }
+  function orpgBind(w) {
+    const menu = w.querySelector('#orpgMenu')
+    menu.innerHTML = ORPG_MENU.map((m) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${m.icon || (NAV.find((n) => n.id === m.id) || {}).icon || ''}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
+    menu.addEventListener('click', (e) => { const b = e.target.closest('[data-orpg]'); if (b) orpgOpen(b.dataset.orpg) })
+    w.querySelector('[data-core-close]').addEventListener('click', () => orpgToggleCore(false))
+    const form = w.querySelector('#orpgChatForm'), inp = w.querySelector('#orpgChatInput')
+    form.addEventListener('submit', (e) => { e.preventDefault(); const v = inp.value; inp.value = ''; inp.blur(); if (v.trim()) sendChat(v) })
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; inp.blur() } })
+  }
+  const orpgCoreOpen = () => { const c = $('orpgCoreWin'); return !!c && !c.hidden }
+  function orpgToggleCore(force) {
+    const win = $('orpgCoreWin'); if (!win) return
+    const open = force == null ? win.hidden : force
+    if (open && $('core').parentNode !== win) win.appendChild($('core'))   // 把原本的修為圓盤（運功、突破、閉關）搬進視窗
+    win.hidden = !open
+  }
+  function orpgOpen(id) {
+    if (id === 'core') return orpgToggleCore()
+    if (id === 'help') return $('btnHelp').click()
+    if (id === 'gm' && !state.isGM) return
+    if (state.townPanel === id) return closeTownPanel()
+    state.townPanel = id; town.panelNpc = null; renderInfo()
+  }
+  const ORPG_TONE = { danger: '#ff8f7f', gold: '#ffd27a', success: '#9be39b', normal: '#d6cfb8' }
+  function orpgHud(t) {
+    if (t - (town.hudAt || 0) < 250 || !town.wrap) return
+    town.hudAt = t
+    const w = town.wrap, req = required()
+    w.querySelector('#orpgName').textContent = `${pname()}　${$('sectBadge').textContent}`
+    w.querySelector('#orpgRealm').textContent = $('realmLine').textContent
+    w.querySelector('#orpgXp').style.width = Math.min(100, state.xp / req * 100) + '%'
+    w.querySelector('#orpgXpTxt').textContent = `修為 ${Math.floor(state.xp)} / ${req}${state.xp >= req ? '　可突破！' : ''}`
+    w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
+    for (const b of w.querySelectorAll('[data-orpg]')) {
+      const id = b.dataset.orpg
+      b.setAttribute('aria-pressed', id === 'core' ? orpgCoreOpen() : state.townPanel === id)
+      if (b.hasAttribute('data-gm-only')) b.style.display = state.isGM ? '' : 'none'
+    }
+    const bar = w.querySelector('#townBar'); if (bar) w.style.setProperty('--bar-h', bar.offsetHeight + 18 + 'px')
+    // 聊天＋日誌合併成一個視窗
+    const last = net.chat[net.chat.length - 1], hl = town.hudLog[town.hudLog.length - 1]
+    const sig = net.chat.length + ':' + (last ? last.t : 0) + ':' + town.hudLog.length + ':' + (hl ? hl.t : 0)
+    if (sig === town.chatSig) return
+    town.chatSig = sig
+    const el = w.querySelector('#orpgChatLog'), stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 8
+    const rows = [
+      ...net.chat.map((m) => ({ t: m.t, h: m.sys ? `<span style="color:#e7c35a">【天道】${esc(m.text)}</span>` : m.to ? `<span style="color:#8fd0ff">[密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</span>` : `<b style="color:#ffd98a">${esc(m.from)}</b>：${esc(m.text)}` })),
+      ...town.hudLog.map((l) => ({ t: l.t, h: `<span style="color:${ORPG_TONE[l.tone] || ORPG_TONE.normal}">${esc(l.text)}</span>` })),
+    ].sort((a, b) => a.t - b.t).slice(-60)
+    el.innerHTML = rows.map((r) => `<li>${r.h}</li>`).join('')
+    if (stick) el.scrollTop = el.scrollHeight
+  }
+
   function townMount() {
     const host = $('townHost'); if (!host && !town.big) return
     if (!INFO_SEC) { INFO_SEC = $('info-title').closest('section'); INFO_HOME = INFO_SEC.parentNode }
@@ -1834,7 +1956,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (!town.wrap) {
       const w = document.createElement('div')
       w.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b id="townTitle" style="color:var(--accent)">主城</b><button type="button" class="small-btn" id="townToggle"></button></div>
+        <div id="townHead" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b id="townTitle" style="color:var(--accent)">主城</b><button type="button" class="small-btn" id="townToggle"></button></div>
         <div id="townMain" style="display:flex;gap:12px;align-items:flex-start;justify-content:center;width:100%">
         <div id="townCol" style="display:flex;flex-direction:column;align-items:center;min-width:0;flex:0 1 auto;width:100%">
         <canvas id="townCv" style="width:100%;display:block;border-radius:10px;border:1px solid var(--border);background:#1d2b1f;touch-action:none" aria-label="主城地圖"></canvas>
@@ -1844,11 +1966,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <span></span><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="u" aria-label="上">▲</button><span></span>
           <button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="l" aria-label="左">◀</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="d" aria-label="下">▼</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="r" aria-label="右">▶</button>
         </div>
-        <p class="xs muted">滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；F1–F9（或 1–9）施展快捷列功法，範圍功法再點地面施放，右鍵或 Esc 取消。WASD／方向鍵也能移動。</p>
+        <p class="xs muted" id="townHelp">滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；F1–F9（或 1–9）施展快捷列功法，範圍功法再點地面施放，右鍵或 Esc 取消。WASD／方向鍵也能移動。</p>
         </div>
         <div id="townSide" style="display:none"><div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button type="button" class="small-btn" id="townSideClose">關閉面板 ✕（Esc）</button></div></div>
-        </div>`
-      town.wrap = w
+        </div>
+        ${ORPG ? ORPG_HUD : ''}`
+      town.wrap = w; w.id = 'townWrap'
+      if (ORPG) orpgBind(w)   // 【ORPG 介面】選單、聊天
       town.cv = w.querySelector('#townCv')
       town.cv.addEventListener('pointerdown', roClick)   // 【RO 操作】點地移動、點怪攻擊、點 NPC 交談
       town.cv.addEventListener('pointermove', roHover)
@@ -1864,17 +1988,24 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       w.querySelector('#townPrompt').addEventListener('click', (e) => { if (e.target.closest('[data-town-npc]')) townInteract() })
     }
     const wr = town.wrap, tg = wr.querySelector('#townToggle')
-    if (town.big) {
+    if (town.big && ORPG) {   // 【ORPG 介面】全螢幕地圖，HUD 疊在上面
+      wr.className = 'orpg'; wr.style.cssText = ''
+      if (wr.parentNode !== document.body) document.body.appendChild(wr)
+      document.body.style.overflow = 'hidden'
+    } else if (town.big) {
       wr.style.cssText = 'position:fixed;inset:0;z-index:50;background:var(--background);padding:10px 12px;overflow:auto;display:flex;flex-direction:column;align-items:center'
       document.body.appendChild(wr); tg.textContent = '縮小（返回選單）'
     } else {
       wr.style.cssText = ''; host.appendChild(wr); tg.textContent = '放大全螢幕'
     }
-    if (!isOnline() || !town.map) { town.wrap.querySelector('#townPrompt').innerHTML = '<p class="muted">需要登入連線後才能進入主城。</p>' }
+    if (!isOnline() || !town.map) { town.wrap.querySelector('#townPrompt').innerHTML = '<p class="muted">需要登入連線後才能進入主城。</p>'; town.near = undefined }   // 連上後下一格畫面會換成正常提示
     townResize()
     // NPC 面板：寬螢幕放地圖右側，窄螢幕（手機）放地圖下方
     const side = wr.querySelector('#townSide'), main = wr.querySelector('#townMain')
-    if (town.big && state.townPanel) {
+    if (town.big && state.townPanel && ORPG) {   // 【ORPG 介面】面板是疊在地圖上的視窗
+      side.style.cssText = 'display:block'; INFO_SEC.style.maxHeight = ''
+      if (INFO_SEC.parentNode !== side) side.appendChild(INFO_SEC)
+    } else if (town.big && state.townPanel) {
       const wide = window.innerWidth >= 900
       main.style.flexDirection = wide ? 'row' : 'column'; main.style.alignItems = wide ? 'flex-start' : 'center'
       side.style.cssText = wide ? `display:block;width:${TOWN_SIDE_W}px;flex:none` : 'display:block;width:100%;max-width:640px'
@@ -1888,7 +2019,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const cv = town.cv; if (!cv) return
     let w, h
     const sideW = state.townPanel && window.innerWidth >= 900 ? TOWN_SIDE_W + 12 : 0
-    if (town.big) { w = Math.max(260, Math.min(1000, window.innerWidth - 24 - sideW)); h = Math.max(180, Math.min(640, window.innerHeight - 330)) }
+    if (town.big && ORPG) { w = window.innerWidth; h = window.innerHeight }   // 【ORPG 介面】地圖佔滿整個畫面
+    else if (town.big) { w = Math.max(260, Math.min(1000, window.innerWidth - 24 - sideW)); h = Math.max(180, Math.min(640, window.innerHeight - 330)) }
     else { w = Math.max(240, Math.min(720, (cv.parentElement && cv.parentElement.clientWidth) || 480)); h = Math.round(w * 0.65) }
     cv.style.maxWidth = w + 'px'; cv.style.width = '100%'
     const dpr = window.devicePixelRatio || 1
@@ -1906,9 +2038,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (k === 'escape' && (town.aim || town.casting || town.pending)) { town.aim = null; town.pending = null; if (town.casting) { town.casting = null; roTip('取消詠唱') } return }   // 【RO 操作】
     if (/^f[1-9]$/.test(k)) { e.preventDefault(); roUseSlot(Number(k.slice(1)) - 1); return }   // 【RO 操作】F1–F9 快捷列
     if (k === 'escape' && state.townPanel) { closeTownPanel(); return }
+    if (k === 'escape' && ORPG) { if (orpgCoreOpen()) orpgToggleCore(false); return }   // 【ORPG 介面】不會退回舊選單
     if (k === 'escape' && town.big) { town.big = false; townMount(); return }
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
     if (map[k]) { town.keys[map[k]] = true; e.preventDefault() }
+    else if (k === 'enter' && ORPG) { e.preventDefault(); const i = $('orpgChatInput'); if (i) i.focus() }   // 【ORPG 介面】Enter 聊天
+    else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) { e.preventDefault(); orpgOpen(ORPG_KEYS[k]) }
     else if (k === 'e' || k === 'enter') townInteract()
     else if (k === ' ' || k === 'j') { town.keys.atk = true; e.preventDefault() }
     else if (/^[1-9]$/.test(k)) roUseSlot(Number(k) - 1)   // 【RO 操作】數字鍵同 F1–F9
@@ -1954,6 +2089,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     townSync(t)
     for (const o of Object.values(town.mobs)) { const a = Math.min(1, dt * 10); o.x += (o.tx - o.x) * a; o.y += (o.ty - o.y) * a }
     townBarUpdate(t)
+    if (ORPG) orpgHud(t)   // 【ORPG 介面】
     // 其他玩家平滑插值
     for (const [n, o] of Object.entries(town.players)) {
       if (n === net.name) continue
@@ -3364,7 +3500,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     sec.setAttribute('aria-pressed', state.secluded)
     const buffs = Object.entries(state.buffs).map(([k, b]) => `${BUFF_LABELS[k] || k}+${Math.round(b.value * 100)}%(${b.left})`)
     if (state.breakBonus) buffs.push(`突破+${Math.round(state.breakBonus * 100)}%`)
-    $('coreHint').textContent = (state.secluded ? '閉關中 · 每息自動吸納天地靈氣' : `運功消耗 ${cultCost()} 點靈力，修為圓滿方可突破`) + (buffs.length ? ` ｜ 增益：${buffs.join('、')}` : '')
+    $('coreHint').textContent = (ready ? '修為已圓滿，可以衝擊瓶頸！' : '擊殺妖獸、服用丹藥、擊敗 BOSS 累積修為；修為圓滿方可突破') + (buffs.length ? ` ｜ 增益：${buffs.join('、')}` : '')
 
     renderSkills()
     if (bagOpen()) renderBagPanel()
@@ -3839,19 +3975,20 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const navList = NAV.filter((n) => !n.gm || state.isGM).map((n) => li(`<span class="bold">${n.label}</span>　<span class="muted">${NAV_HELP[n.id] || ''}</span>`)).join('')
     return `
       ${h3('遊戲簡介')}
-      ${p('這是一款修仙放置遊戲：運功、閉關積累修為，突破境界，變得更強；也可以進入秘境打妖獸、拜入宗門、與其他修士交易，一起挑戰魔蛟。')}
+      ${p('這是一款修仙 ORPG：在主城與其他修士同圖，進入秘境野外擊殺妖獸、挑戰試煉塔與魔蛟累積修為，突破境界變得更強；也可以拜入宗門、與其他修士交易。')}
       ${h3('境界與修為')}
       ${p(`境界依序為：${REALMS.join(' → ')}，每個境界分 ${MAX_LAYER} 層。越高的境界與層數，需要的修為越多，氣血與靈力上限也越高。`)}
       ${p('中央圓環顯示目前修為進度；修為圓滿後，才能按「突破」晉升到下一層（第九層圓滿則晉入下一個境界）。')}
-      ${h3('運功')}
-      ${p(`每次運功消耗靈力（起始 ${CULTIVATE_COST} 點，隨靈力上限增加），獲得一段修為。靈力用完就要等自然回復或服用丹藥。`)}
-      ${h3('閉關')}
-      ${p(`按「閉關」後會自動修煉，不必一直點擊。<span style="color:var(--accent)">閉關每息消耗 ${secludeCost()} 靈石（隨境界層數增加）</span>，靈石不足時不能閉關，閉關中靈石耗盡會被迫出關；修為圓滿時也會自動出關，方便你去突破。`)}
+      ${h3('修為從哪裡來')}
+      ${p('擊殺秘境妖獸、服用增加修為的丹藥、擊敗試煉塔 BOSS 與魔蛟都能獲得修為。悟性、悟道茶與部分佩飾會提高打怪獲得的修為。')}
+      ${h3('操作')}
+      ${p('滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；F1–F9（或 1–9）施展快捷列功法，範圍功法再點地面施放；右鍵或 Esc 取消。Enter 聊天。')}
+      ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
       ${h3('突破')}
       ${p('按鈕上的百分比是目前的突破成功率。層數越高越難，第九層晉入下一境界最難。宗門加成、幸運屬性與突破類丹藥可以提高成功率。')}
       ${p('突破失敗會損失部分修為並受傷，但不會掉境界。')}
       ${h3('靈石與仙玉')}
-      ${p(`靈石是主要貨幣：用於閉關、購買秘境門票、買賣與煉器。仙玉較稀有，用於購買部分高級道具，可在交易所用 ${JADE_RATE} 靈石兌換 1 仙玉。`)}
+      ${p(`靈石是主要貨幣：用於購買秘境門票、買賣與煉器。仙玉較稀有，用於購買部分高級道具，可在交易所用 ${JADE_RATE} 靈石兌換 1 仙玉。`)}
       ${h3('氣血與靈力')}
       ${p('氣血與靈力會自然回復，但速度很慢，需要時請善用丹藥。')}
       ${h3('左側選單')}

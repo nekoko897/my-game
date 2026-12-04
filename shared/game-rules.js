@@ -133,7 +133,7 @@
   /* 角色屬性（僅顯示用，value 建議填 0-100 之間） */
   const ATTRIBUTES = [
     { stat: 'root', label: '根骨', value: 78, hint: '影響氣血上限' },
-    { stat: 'insight', label: '悟性', value: 91, hint: '影響修煉速度' },
+    { stat: 'insight', label: '悟性', value: 91, hint: '影響擊殺妖獸獲得的修為' },
     { stat: 'soul', label: '神識', value: 64, hint: '影響功法威力' },
     { stat: 'luck', label: '氣運', value: 52, hint: '影響突破機率' },
   ]
@@ -143,7 +143,7 @@
   const STAT_CAP = 30
   const STAT_META = {
     root: { label: '根骨', per: 0.01, fx: (n) => `氣血上限 +${n}%` },
-    insight: { label: '悟性', per: 0.01, fx: (n) => `修煉速度 +${n}%` },
+    insight: { label: '悟性', per: 0.01, fx: (n) => `打怪修為 +${n}%` },
     soul: { label: '神識', per: 0.01, fx: (n) => `功法傷害與回復 +${n}%` },
     luck: { label: '氣運', per: 0.003, fx: (n) => `突破機率 +${+(n * 0.3).toFixed(1)}%` },
   }
@@ -704,7 +704,7 @@
     atk: (v) => `攻擊 +${Math.round(v * 100)}%`,
     hp: (v) => `氣血上限 +${Math.round(v * 100)}%`,
     def: (v) => `受到傷害 -${Math.round(v * 100)}%`,
-    cultivate: (v) => `修煉速度 +${Math.round(v * 100)}%`,
+    cultivate: (v) => `打怪修為 +${Math.round(v * 100)}%`,
     breakthrough: (v) => `突破機率 +${Math.round(v * 100)}%`,
     mpRegen: (v) => `靈力回復 +${v}/息`,
     hpRegen: (v) => `氣血回復 +${v}/息`,
@@ -903,7 +903,7 @@
   const ticketCost = (s, loc) => (s.gm ? 0 : Math.max(0, loc.ticket || 0))
   const bossAtkCost = (s) => Math.round(10 * mpRatio(s))
   const realmText = (realm, layer) => `${REALMS[realm]}期第${NUM[layer - 1]}層`
-  const BUFF_LABELS = { atk: '攻擊', def: '減傷', cultivate: '修煉速度', petAtk: '靈寵攻擊' }
+  const BUFF_LABELS = { atk: '攻擊', def: '減傷', cultivate: '打怪修為', petAtk: '靈寵攻擊' }
   const rewardText = (r) => [`貢獻 ${r.contribution}`, r.stones ? `靈石 ${r.stones}` : '', r.xp ? `修為 ${Math.round(r.xp * 100)}%` : ''].filter(Boolean).join('、')
   const bonusText = (x) => x.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')
   const findLoc = (id) => LOCATIONS.find((l) => l.id === id) || null
@@ -1008,6 +1008,7 @@
 
   /* ---------- 時間流逝：每一息（秒）的自然變化，伺服器依真實時間補算 ---------- */
   function tickSecond(s, out) {
+    if (s.secluded) s.secluded = false   // 【停用修煉】閉關已停用
     s.acc = s.acc || { hp: 0, mp: 0 }
     s.acc.mp += ((s.secluded ? 1 : 2) + sectBonus(s, 'mpRegen')) * mpRatio(s) * REGEN_SCALE
     s.acc.hp += (1 + sectBonus(s, 'hpRegen')) * hpRatio(s) * REGEN_SCALE
@@ -1169,7 +1170,7 @@
     log(out, '傷重撤出秘境：損失 10% 修為，門票作廢，再次進入須重新購票。', 'danger')
   }
   function fieldKill(s, def, loot, out) {
-    const exp = xpGain(s, def.exp * (1 + sectBonus(s, 'exp')))
+    const exp = xpGain(s, def.exp * (1 + sectBonus(s, 'exp') + cultivateBonus(s)))   // 【停用修煉】原本加修煉速度的悟性、丹藥、裝備，改成加打怪修為
     s.xp = Math.min(required(s), s.xp + exp)
     loot.forEach((l) => addItem(s, l.item, l.qty))
     log(out, `擊敗「${def.name}」，獲得 ${exp} 點修為${loot.length ? `，拾取 ${lootText(loot)}` : ''}。`, 'success')
@@ -1233,17 +1234,12 @@
    *   s = 存檔（會被修改）、p = 參數、out = 要顯示的日誌、ctx = { now: 伺服器時間 }
    *   不合法的操作用 fail('原因') 中止，存檔不會被改動（伺服器會先複製一份再執行）
    * ===================================================================== */
+  const NO_CULTIVATE = '運功與閉關已停用：請靠擊殺妖獸、服用丹藥、擊敗 BOSS 獲得修為。'
   const ACTIONS = {
     sync() {},   // 只是要最新狀態（時間流逝由 advance 處理）
 
-    cultivate(s, p, out) {
-      const req = required(s)
-      if (s.xp >= req) fail('修為已圓滿，請先突破。')
-      if (s.mp < cultCost(s)) fail('靈力不足，無法運功。')
-      const gain = xpGain(s, req * (0.06 + Math.random() * 0.06) * (1 + cultivateBonus(s)))
-      s.mp -= cultCost(s)
-      s.xp = Math.min(req, s.xp + gain)
-      if (Math.random() < 0.35) log(out, `運轉周天，吸納天地靈氣，修為增加 ${gain}。`)
+    cultivate(s, p, out) {   // 【停用修煉】修為改靠打怪、丹藥、擊敗 BOSS 獲得
+      fail(NO_CULTIVATE)
     },
 
     breakthrough(s, p, out) {
@@ -1270,10 +1266,9 @@
       }
     },
 
-    seclude(s, p, out) {
-      if (!s.secluded && !s.gm && s.stones < secludeCost(s)) fail(`靈石不足（閉關每息需 ${secludeCost(s)} 靈石），無法閉關。`)
-      s.secluded = !s.secluded
-      log(out, s.secluded ? '你封閉洞府，開始閉關苦修。' : '你推開石門，結束閉關。', s.secluded ? 'normal' : 'gold')
+    seclude(s, p, out) {   // 【停用修煉】閉關停用；還在閉關的人一律出關
+      s.secluded = false
+      fail(NO_CULTIVATE)
     },
 
     cast(s, p, out) {   // 非攻伐功法（回復、護體、增益）；回合制戰鬥中的攻伐功法也走這裡
