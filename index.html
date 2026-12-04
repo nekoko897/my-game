@@ -1967,7 +1967,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <span></span><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="u" aria-label="上">▲</button><span></span>
           <button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="l" aria-label="左">◀</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="d" aria-label="下">▼</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="r" aria-label="右">▶</button>
         </div>
-        <p class="xs muted" id="townHelp">滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；F1–F9（或 1–9）施展快捷列功法，範圍功法再點地面施放，右鍵或 Esc 取消。WASD／方向鍵也能移動。</p>
+        <p class="xs muted" id="townHelp">滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，範圍功法再點地面施放，右鍵或 Esc 取消。WASD／方向鍵也能移動。</p>
         </div>
         <div id="townSide" style="display:none"><div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button type="button" class="small-btn" id="townSideClose">關閉面板 ✕（Esc）</button></div></div>
         </div>
@@ -2106,7 +2106,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (best !== town.near) {
       town.near = best
       const el = town.wrap.querySelector('#townPrompt')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : '點妖獸攻擊，F1–F9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
     }
     if (state.townPanel && town.panelNpc && Math.hypot(town.panelNpc.x - town.me.x, town.panelNpc.y - town.me.y) > 3.5) closeTownPanel()   // 走遠自動關閉
     townDraw()
@@ -2124,7 +2124,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   /* ---------- 【RO 操作】點地移動、點怪自動連續攻擊、F1–F9 功法快捷列與詠唱 ----------
    * 點地面：自動尋路走過去（會繞過建築、水）。點妖獸：走到攻擊距離內後持續普攻，直到妖獸倒下或點別的地方。
-   * 點 NPC：走過去自動交談。F1–F9（或 1–9）施展快捷列上的功法：
+   * 點 NPC：走過去自動交談。1–9（或 F1–F9）施展快捷列上的功法：
    *   單體攻伐功法 → 打目前鎖定的妖獸；沒鎖定就進入「選擇目標」，再點一隻妖獸。
    *   範圍攻伐功法 → 進入「選擇位置」，點地面施放。
    *   回復／增益功法 → 直接施展。
@@ -2362,30 +2362,59 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     try { localStorage.setItem('roHotbar:' + (net.name || ''), JSON.stringify(bar)) } catch (e) {}
     town.barSig = ''
   }
-  function roHotbarHtml(inField) {
+  function roHotbarHtml(inField) {   // 快捷列：標示 1–9；可以拖曳互換位置，也可以從「功法」視窗把功法拖進來
     const bar = roHotbar(), usable = usableSkills()
     if (town.hotEdit) {
       const opts = (cur) => `<option value="">（空）</option>` + usable.map((s) => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.name)}${s.range ? (s.aoe ? '・範圍' : '・單體') : '・輔助'}</option>`).join('')
-      return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;width:100%">${bar.map((id, i) => `<label class="xs" style="display:flex;gap:4px;align-items:center">F${i + 1}<select data-hotslot="${i}" style="flex:1;min-width:0">${opts(id)}</select></label>`).join('')}</div>
+      return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;width:100%">${bar.map((id, i) => `<label class="xs" style="display:flex;gap:4px;align-items:center"><b>${i + 1}</b><select data-hotslot="${i}" style="flex:1;min-width:0">${opts(id)}</select></label>`).join('')}</div>
         <button type="button" class="btn btn-primary" style="padding:4px 12px;margin-top:6px" data-hotset>完成</button>`
     }
+    const key = (i) => `<b style="position:absolute;left:4px;top:2px;font-size:11px;color:#ffd98a">${i + 1}</b>`
+    const base = 'position:relative;padding:4px 6px 4px 16px;font-size:12px;min-width:58px'
     return bar.map((id, i) => {
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
-      if (!ok) return `<button type="button" class="btn btn-ghost" style="padding:4px 6px;font-size:12px;min-width:54px;opacity:.35" data-fslot="${i}">F${i + 1}<br><small>—</small></button>`
+      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base};opacity:.35" data-fslot="${i}" title="空格：把功法拖到這裡">${key(i)}<br><small>—</small></button>`
       const cd = state.cooldowns[s.id] || 0, off = cd > 0 || state.mp < s.cost || (s.range && !inField)
       const tag = s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
-      return `<button type="button" class="btn btn-ghost" style="padding:4px 6px;font-size:12px;min-width:54px;${off ? 'opacity:.45' : ''}" data-fslot="${i}" title="${esc(s.description)}（${tag}，射程 ${s.range || '—'}）">F${i + 1} ${esc(s.name)}<br><small>${cd > 0 ? cd + ' 息' : s.cost + ' 靈力・' + tag}</small></button>`
-    }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="設定快捷列">⚙ 設定</button>`
+      return `<button type="button" class="btn btn-ghost" style="${base};${off ? 'opacity:.45' : ''}" draggable="true" data-fslot="${i}" title="${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">${key(i)}${esc(s.name)}<br><small>${cd > 0 ? cd + ' 息' : s.cost + ' 靈力・' + tag}</small></button>`
+    }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="用選單設定快捷列（手機用）">⚙ 設定</button>`
   }
+  function roSwapSlots(a, b) {
+    const bar = roHotbar(); [bar[a], bar[b]] = [bar[b], bar[a]]
+    try { localStorage.setItem('roHotbar:' + (net.name || ''), JSON.stringify(bar)) } catch (e) {}
+    town.barSig = ''
+  }
+  // 拖曳：快捷列格子互換；從功法視窗拖功法進來（同一個功法只會留一格）
+  document.addEventListener('dragstart', (e) => {
+    const sl = e.target.closest && e.target.closest('[data-fslot]'), sk = e.target.closest && e.target.closest('[data-skill-drag]')
+    if (sl) { e.dataTransfer.setData('text/plain', 'slot:' + sl.dataset.fslot); e.dataTransfer.effectAllowed = 'move'; town.dragging = true }
+    else if (sk) { e.dataTransfer.setData('text/plain', 'skill:' + sk.dataset.skillDrag); e.dataTransfer.effectAllowed = 'copy'; town.dragging = true }
+  })
+  document.addEventListener('dragover', (e) => { const sl = e.target.closest && e.target.closest('[data-fslot]'); if (sl && town.dragging) { e.preventDefault(); sl.style.outline = '2px solid var(--accent)' } })
+  document.addEventListener('dragleave', (e) => { const sl = e.target.closest && e.target.closest('[data-fslot]'); if (sl) sl.style.outline = '' })
+  document.addEventListener('drop', (e) => {
+    const sl = e.target.closest && e.target.closest('[data-fslot]'); if (!sl) return
+    e.preventDefault(); sl.style.outline = ''
+    const d = e.dataTransfer.getData('text/plain') || '', to = Number(sl.dataset.fslot)
+    if (d.startsWith('slot:')) { const from = Number(d.slice(5)); if (from !== to) roSwapSlots(from, to) }
+    else if (d.startsWith('skill:')) {
+      const id = d.slice(6), bar = roHotbar(), was = bar.indexOf(id)
+      if (was >= 0 && was !== to) roSwapSlots(was, to); else if (was < 0) roSetSlot(to, id)
+      roTip(`已放到快捷列第 ${to + 1} 格`, '#ffd27a')
+    }
+  })
+  document.addEventListener('dragend', () => { town.dragging = false; town.barSig = '' })
 
   function townDraw() {
     const cv = town.cv, m = town.map, ctx = cv.getContext('2d')
     const W = town.vw, H = town.vh, dpr = town.dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.fillStyle = '#5a9a3c'; ctx.fillRect(0, 0, W, H)
+    ctx.fillStyle = m.id === 'town' ? '#d3e4f4' : '#141a20'; ctx.fillRect(0, 0, W, H)   // 地圖外的底色（主城是雲海）
     const me = town.me
     let cx = me.x * TS - W / 2, cy = me.y * TS - H / 2
-    cx = Math.max(0, Math.min(m.w * TS - W, cx)); cy = Math.max(0, Math.min(m.h * TS - H, cy))
+    // 【ORPG 介面】鏡頭可以多捲過地圖右緣與下緣一點，讓地圖邊上的傳點不會被右側選單、下方快捷列蓋住
+    const padR = ORPG ? 100 : 0, padB = ORPG && town.wrap ? (parseFloat(town.wrap.style.getPropertyValue('--bar-h')) || 130) - 10 : 0
+    cx = Math.max(0, Math.min(m.w * TS - W + padR, cx)); cy = Math.max(0, Math.min(m.h * TS - H + padB, cy))
     const fxSh = SkillFX.shakeOffset()   // 【招式動畫】大招命中時畫面震動
     ctx.save(); ctx.translate(-Math.round(cx) + fxSh.x, -Math.round(cy) + fxSh.y)
     town.cam = { x: Math.round(cx) - fxSh.x, y: Math.round(cy) - fxSh.y }   // 【RO 操作】點擊換算用
@@ -2419,11 +2448,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
+    for (const p of deco.portals || []) if (p.to) townPortalLabel(ctx, p, m)   // 【野外世界】傳點名稱牌（畫在角色與樹之上）
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
     townDrawFx(ctx)
     SkillFX.drawWorld(ctx)   // 【招式動畫】
     if (deco.zones) townZoneLabels(ctx, deco.zones)
     ctx.restore()
+    townPortalArrows(ctx, m, Math.round(cx), Math.round(cy), W, H)   // 【野外世界】
     townMinimap(ctx, m, W)
     ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(6, 6, 118, 20)
     ctx.fillStyle = '#e8e1c8'; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
@@ -2685,15 +2716,51 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function townPortal(ctx, p) {
     const x = p.x * TS, y = p.y * TS, t = (town.lastT || 0) / 400
     if (!p.art && !p.to) { ctx.fillStyle = '#dcd6c4'; ctx.beginPath(); ctx.ellipse(x, y, 22, 13, 0, 0, 7); ctx.fill() }   // 【主城：雲頂仙京】背景已畫好陣法
-    if (p.to) {   // 【野外世界】傳點：光柱＋目的地名稱
-      const g = ctx.createRadialGradient(x, y, 2, x, y, 30); g.addColorStop(0, 'rgba(190,150,255,.55)'); g.addColorStop(1, 'rgba(190,150,255,0)')
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 30, 18, 0, 0, 7); ctx.fill()
-      ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-      const label = '➜ ' + p.name; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3; ctx.strokeText(label, x, y - 24); ctx.fillStyle = '#e8d8ff'; ctx.fillText(label, x, y - 24)
+    if (p.to) {   // 【野外世界】傳點：地面光暈、旋轉法陣、光柱、上升光點（名稱牌另外在角色之後畫，才不會被樹擋住）
+      const t = (town.lastT || 0) / 1000, pulse = 0.5 + 0.5 * Math.sin(t * 3), big = town.map && town.map.id === 'town' ? 1.25 : 1
+      const g = ctx.createRadialGradient(x, y, 4, x, y, 58 * big); g.addColorStop(0, `rgba(205,170,255,${0.55 + 0.25 * pulse})`); g.addColorStop(1, 'rgba(205,170,255,0)')
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 58 * big, 32 * big, 0, 0, 7); ctx.fill()
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.55); ctx.rotate(t * 0.8)
+      ctx.strokeStyle = 'rgba(235,220,255,.95)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 30 * big, 0, 7); ctx.stroke()
+      ctx.setLineDash([7, 9]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(180,140,255,.9)'; ctx.beginPath(); ctx.arc(0, 0, 41 * big, 0, 7); ctx.stroke(); ctx.setLineDash([])
+      ctx.fillStyle = '#fff3c4'; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; ctx.fillRect(Math.cos(a) * 36 * big - 2, Math.sin(a) * 36 * big - 2, 4, 4) }
+      ctx.restore()
+      const pg = ctx.createLinearGradient(0, y - 130 * big, 0, y); pg.addColorStop(0, 'rgba(195,155,255,0)'); pg.addColorStop(0.5, `rgba(170,120,255,${0.18 + 0.12 * pulse})`); pg.addColorStop(1, `rgba(150,95,255,${0.5 + 0.25 * pulse})`)
+      ctx.fillStyle = pg; ctx.fillRect(x - 16 * big, y - 130 * big, 32 * big, 130 * big)
+      ctx.fillStyle = 'rgba(245,235,255,.9)'
+      for (let k = 0; k < 7; k++) { const yy = y - ((t * 42 + k * 19) % (120 * big)), xx = x + Math.sin(k * 1.7 + t * 2) * 13 * big; ctx.fillRect(xx - 1.5, yy - 1.5, 3, 3) }
     }
     ctx.strokeStyle = '#79e5ed'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 16 + Math.sin(t) * 2, 9, 0, 0, 7); ctx.stroke()
     ctx.strokeStyle = '#b79cff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, 9, 5, t, 0, 7); ctx.stroke()
     ctx.fillStyle = 'rgba(156,244,255,.7)'; ctx.fillRect(x - 3, y - 18 - (t * 8) % 14, 2, 6); ctx.fillRect(x + 6, y - 12 - (t * 11) % 14, 2, 5)
+  }
+  function townPortalLabel(ctx, p, m) {   // 【野外世界】傳點名稱牌
+    const x = p.x * TS, y = p.y * TS, inTown = m.id === 'town'
+    const label = `傳送陣 ➜ ${p.name}${inTown ? '（第一圈・煉氣期）' : ''}`
+    ctx.font = `bold ${inTown ? 14 : 12}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    const w = ctx.measureText(label).width + 18, h = inTown ? 24 : 20, by = y - (inTown ? 172 : 140)
+    ctx.fillStyle = 'rgba(28,18,58,.88)'; ctx.strokeStyle = 'rgba(205,175,255,.95)'; ctx.lineWidth = 1.5
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, by - h / 2, w, h, 8) : ctx.rect(x - w / 2, by - h / 2, w, h); ctx.fill(); ctx.stroke()
+    ctx.fillStyle = '#f3eaff'; ctx.fillText(label, x, by + 1)
+  }
+  function townPortalArrows(ctx, m, cx, cy, W, H) {   // 【野外世界】傳點在畫面外時，畫面邊緣顯示方向箭頭
+    for (const p of (m.deco && m.deco.portals) || []) {
+      if (!p.to) continue
+      const sx = p.x * TS - cx, sy = p.y * TS - cy
+      if (sx > 20 && sx < W - 20 && sy > 20 && sy < H - 20) continue
+      // 箭頭只放在 HUD 之間的空白區：右邊讓出選單、下面讓出快捷列
+      const barH = ORPG && town.wrap ? (parseFloat(town.wrap.style.getPropertyValue('--bar-h')) || 130) : 0
+      const L = 40, R = W - (ORPG ? 110 : 40), T = 44, B = H - (ORPG ? barH + 26 : 40)
+      const ccx = (L + R) / 2, ccy = (T + B) / 2, dx = sx - ccx, dy = sy - ccy
+      const k = Math.min((R - L) / 2 / Math.abs(dx || 1e-6), (B - T) / 2 / Math.abs(dy || 1e-6))
+      const ax = ccx + dx * k, ay = ccy + dy * k, ang = Math.atan2(dy, dx)
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang)
+      ctx.fillStyle = 'rgba(190,150,255,.92)'; ctx.strokeStyle = 'rgba(30,20,60,.9)'; ctx.lineWidth = 2
+      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore()
+      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      const tx = Math.max(L, Math.min(R, ax - Math.cos(ang) * 32)), ty = Math.max(T - 20, Math.min(B, ay - Math.sin(ang) * 22))
+      ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.strokeText(p.name, tx, ty); ctx.fillStyle = '#e8dcff'; ctx.fillText(p.name, tx, ty)
+    }
   }
   // 小地圖：整張地圖預先畫成離屏畫布，換地圖時重建
   const MINI_C = { '.': '#7cc24f', ',': '#b9b8b2', '=': '#c9c8c2', 'H': '#b07a45', '~': '#56c3dc', 'B': '#c9493c', '#': '#3f8f3a', 'W': '#a19c90', 'R': '#8d8c94', 'F': '#9a6236' }
@@ -2709,7 +2776,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.globalAlpha = .9; ctx.fillStyle = '#3b2412'; ctx.fillRect(ox - 3, oy - 3, mw + 6, mh + 6)
     const bgi = m.id === 'town' ? townMapBackground : m.bg ? towerBgImgs[m.bg] : null, art = bgi && bgi.complete && bgi.naturalWidth > 0
     ctx.drawImage(art ? bgi : m._mini, ox, oy, mw, mh); ctx.globalAlpha = 1   // 有背景圖的地圖（主城、野外）小地圖直接用背景圖縮圖
-    for (const p of (m.deco && m.deco.portals) || []) if (p.to) { ctx.fillStyle = '#b48cff'; ctx.fillRect(ox + p.x * s - 2, oy + p.y * s - 2, 4, 4) }   // 【野外世界】傳點
+    for (const p of (m.deco && m.deco.portals) || []) if (p.to) { ctx.fillStyle = '#fff'; ctx.fillRect(ox + p.x * s - 4, oy + p.y * s - 4, 8, 8); ctx.fillStyle = '#9a5cff'; ctx.fillRect(ox + p.x * s - 3, oy + p.y * s - 3, 6, 6) }   // 【野外世界】傳點
     ctx.fillStyle = '#ffd27a'; for (const n of m.npcs) ctx.fillRect(ox + n.x * s - 1, oy + n.y * s - 1, 3, 3)
     ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(ox + town.me.x * s, oy + town.me.y * s, 3, 0, 7); ctx.fill()
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke()
@@ -2853,6 +2920,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const sk = fieldSkills(), inField = town.curMap !== 'town'
     const sig = [state.hp, state.mp, maxHp(), maxMp(), inField, town.hotEdit ? 'edit' : '', roHotbar().join(','), sk.map((s) => s.id + (state.cooldowns[s.id] || 0) + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
+    if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
     if (sig === town.barSig) return
     town.barSig = sig
     const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100))
@@ -2878,11 +2946,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   document.addEventListener('pointerdown', (e) => {
     if (!town.wrap || !town.wrap.contains(e.target)) return
     if (e.target.closest('[data-atk]')) { e.preventDefault(); town.pad.atk = true; townBasicAttack(); return }
-    const sl = e.target.closest('[data-fslot]')
-    if (sl) { e.preventDefault(); roUseSlot(Number(sl.dataset.fslot)); return }   // 【RO 操作】
+    if (e.target.closest('[data-fslot]')) { town.barHold = true; return }   // 【RO 操作】放開才施展（click），按住可拖曳
     if (e.target.closest('[data-hotset]')) { e.preventDefault(); town.hotEdit = !town.hotEdit; town.barSig = ''; return }
   })
   document.addEventListener('change', (e) => { const sel = e.target.closest && e.target.closest('[data-hotslot]'); if (sel) roSetSlot(Number(sel.dataset.hotslot), sel.value) })
+  document.addEventListener('click', (e) => { const sl = town.wrap && town.wrap.contains(e.target) && e.target.closest('[data-fslot]'); if (sl) { sl.blur(); roUseSlot(Number(sl.dataset.fslot)) } })
+  document.addEventListener('pointerup', () => { setTimeout(() => { town.barHold = false }, 0) })
+  document.addEventListener('pointercancel', () => { town.barHold = false })
   function renderNav() {
     $('nav').innerHTML = NAV.filter((n) => !n.gm || state.isGM).map((n) => `
       <li><button type="button" data-nav="${n.id}" title="${(NAV_HELP[n.id] || '').replace(/"/g, '&quot;')}" ${n.id === state.nav ? 'aria-current="page"' : ''}>${n.icon}${n.label}</button></li>`).join('')
@@ -2959,14 +3029,16 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function skillCard(s, extra = '') {
     const g = SKILL_GRADES[s.grade]
     const battleOnly = s.effects.some((e) => e.t === 'dmg')
+    const drag = ORPG && usableSkills().includes(s)   // 【RO 操作】已會的功法可以拖到快捷列
     return `
-      <li class="tech">
+      <li class="tech" ${drag ? `draggable="true" data-skill-drag="${s.id}" title="拖到下方快捷列的格子" style="cursor:grab"` : ''}>
         <span class="seal" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${s.element}</span>
         <div class="col" style="flex:1;min-width:0">
           <div class="row" style="align-items:baseline"><span class="bold">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
           <span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>
           <span class="xs muted">消耗 ${s.cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
+          ${drag ? `<span class="xs" style="color:#ffd98a">⇩ 拖到下方快捷列${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
           ${s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
           ${extra}
         </div>
@@ -4026,7 +4098,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ${h3('野外')}
       ${p('主城東、南、西、北四個傳點通往第一圈野外（煉氣期）。野外是以主城為中心的棋盤，共七圈，依序對應煉氣到大乘，第 N 圈有 8×N 張地圖；每張地圖上下左右都有傳點，走進去就到相鄰地圖，同圈可以繞一圈，往外圈更強、往內圈較弱。進出不需門票，境界不足也能闖，但妖獸很強。按 B 或右側「回城」可隨時回主城。')}
       ${h3('操作')}
-      ${p('滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；F1–F9（或 1–9）施展快捷列功法，範圍功法再點地面施放；右鍵或 Esc 取消。Enter 聊天。')}
+      ${p('滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，範圍功法再點地面施放；右鍵或 Esc 取消。Enter 聊天。')}
       ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
       ${h3('突破')}
       ${p('按鈕上的百分比是目前的突破成功率。層數越高越難，第九層晉入下一境界最難。宗門加成、幸運屬性與突破類丹藥可以提高成功率。')}
