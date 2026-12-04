@@ -116,6 +116,19 @@
     { id: 'wbBao', name: '萬寶護體', element: '寶', grade: 'advanced', sect: 'wanbao', type: 'guard', cost: 65, cooldown: 22, req: 2, shopCost: 3500, description: '祭出萬寶護身，攻守兼備', effects: [fxBuff('def', 0.45, 30), fxBuff('atk', 0.4, 30)] },
   ]
 
+  // 【RO 戰鬥】攻伐功法的詠唱時間 cast（秒）、射程 range（格）、範圍半徑 aoe（格，0 = 單體）。
+  // 近身功法瞬發、射程短；範圍功法要點地面施放，對半徑內每隻妖獸造成 75% 傷害（最多 8 隻）。
+  const RO_MELEE = ['qyJian', 'jgQuan', 'jgZhang', 'xsYing', 'ymZhua']
+  const RO_AOE = ['thunder', 'qyWanjian', 'xsHai', 'wdYan', 'wdXin', 'ymYu', 'ysBen', 'wbCai']
+  const RO_AOE_SCALE = 0.75, RO_AOE_MAX = 8
+  for (const k of SKILLS) {
+    const d = k.effects.find((e) => e.t === 'dmg'); if (!d) continue
+    const melee = RO_MELEE.includes(k.id)
+    k.cast = melee ? 0 : Math.round((0.3 + d.mult * 0.25) * 10) / 10
+    k.range = melee ? 2.2 : 7
+    k.aoe = RO_AOE.includes(k.id) ? 2.5 : 0
+  }
+
   // ───── 屬性（原 index.html）─────
   /* 角色屬性（僅顯示用，value 建議填 0-100 之間） */
   const ATTRIBUTES = [
@@ -1535,7 +1548,7 @@
     return out
   }
 
-  const API = { REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond }
+  const API = { RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)

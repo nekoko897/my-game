@@ -1346,6 +1346,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     on('bcast', (d) => towerBossCast(d))   // 【試煉塔 BOSS】開始施法
     on('bfx', (d) => towerBossFx(d))       // 【試煉塔 BOSS】技能生效
     on('bmax', (d) => towerBossMax(d))     // 【試煉塔 BOSS】血量上限與剩餘時間
+    on('cast', (d) => roOtherCast(d))      // 【RO 操作】其他玩家的詠唱條
     on('presence', (d) => { net.online = d; setNet(true); refreshNet('presence') })
     on('chat', (m) => { net.chat.push(m); if (net.chat.length > 80) net.chat.shift(); refreshNet('chat') })
     on('auctions', (d) => { net.auctions = d; refreshNet('auctions') })
@@ -1843,12 +1844,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <span></span><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="u" aria-label="上">▲</button><span></span>
           <button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="l" aria-label="左">◀</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="d" aria-label="下">▼</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="r" aria-label="右">▶</button>
         </div>
-        <p class="xs muted">WASD／方向鍵移動，靠近 NPC 按 E 互動。同圖玩家即時可見，聊天內容會顯示在頭上。</p>
+        <p class="xs muted">滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；F1–F9（或 1–9）施展快捷列功法，範圍功法再點地面施放，右鍵或 Esc 取消。WASD／方向鍵也能移動。</p>
         </div>
         <div id="townSide" style="display:none"><div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button type="button" class="small-btn" id="townSideClose">關閉面板 ✕（Esc）</button></div></div>
         </div>`
       town.wrap = w
       town.cv = w.querySelector('#townCv')
+      town.cv.addEventListener('pointerdown', roClick)   // 【RO 操作】點地移動、點怪攻擊、點 NPC 交談
+      town.cv.addEventListener('pointermove', roHover)
+      town.cv.addEventListener('contextmenu', (e) => { e.preventDefault(); town.aim = null })
       w.querySelectorAll('[data-pad]').forEach((b) => {
         const k = b.dataset.pad
         const on = (e) => { e.preventDefault(); town.pad[k] = true }
@@ -1899,13 +1903,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   window.addEventListener('keydown', (e) => {
     if (state.nav !== 'town' || townTyping()) return
     const k = e.key.toLowerCase()
+    if (k === 'escape' && (town.aim || town.casting || town.pending)) { town.aim = null; town.pending = null; if (town.casting) { town.casting = null; roTip('取消詠唱') } return }   // 【RO 操作】
+    if (/^f[1-9]$/.test(k)) { e.preventDefault(); roUseSlot(Number(k.slice(1)) - 1); return }   // 【RO 操作】F1–F9 快捷列
     if (k === 'escape' && state.townPanel) { closeTownPanel(); return }
     if (k === 'escape' && town.big) { town.big = false; townMount(); return }
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
     if (map[k]) { town.keys[map[k]] = true; e.preventDefault() }
     else if (k === 'e' || k === 'enter') townInteract()
     else if (k === ' ' || k === 'j') { town.keys.atk = true; e.preventDefault() }
-    else if (/^[1-8]$/.test(k)) { const sk = fieldSkills()[Number(k) - 1]; if (sk) castSkill(sk) }
+    else if (/^[1-9]$/.test(k)) roUseSlot(Number(k) - 1)   // 【RO 操作】數字鍵同 F1–F9
   })
   window.addEventListener('keyup', (e) => {
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
@@ -1933,6 +1939,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     // 移動（客戶端預測，伺服器會再驗證）
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
+    if ((dx || dy) && town.casting) { dx = 0; dy = 0 }   // 【RO 操作】詠唱中不能移動
+    if (dx || dy) { town.path = null; town.target = null; town.goalNpc = null; town.pending = null }   // 【RO 操作】按方向鍵就取消自動行為
+    else roStep(dt, t)
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len
       const step = m.speed * dt
@@ -1956,7 +1965,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (best !== town.near) {
       town.near = best
       const el = town.wrap.querySelector('#townPrompt')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : '空白鍵／J 普攻，1-8 施展功法；傳送陣可返回主城'}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : '點妖獸攻擊，F1–F9 施展功法；傳送陣可返回主城'}</span>`
     }
     if (state.townPanel && town.panelNpc && Math.hypot(town.panelNpc.x - town.me.x, town.panelNpc.y - town.me.y) > 3.5) closeTownPanel()   // 走遠自動關閉
     townDraw()
@@ -1972,6 +1981,262 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (r && r.ok === false && typeof r.x === 'number') { me.x = r.x; me.y = r.y; town.lastSent = '' }   // 被伺服器拉回
   }
 
+  /* ---------- 【RO 操作】點地移動、點怪自動連續攻擊、F1–F9 功法快捷列與詠唱 ----------
+   * 點地面：自動尋路走過去（會繞過建築、水）。點妖獸：走到攻擊距離內後持續普攻，直到妖獸倒下或點別的地方。
+   * 點 NPC：走過去自動交談。F1–F9（或 1–9）施展快捷列上的功法：
+   *   單體攻伐功法 → 打目前鎖定的妖獸；沒鎖定就進入「選擇目標」，再點一隻妖獸。
+   *   範圍攻伐功法 → 進入「選擇位置」，點地面施放。
+   *   回復／增益功法 → 直接施展。
+   * 有詠唱時間的功法：詠唱期間不能移動（Esc 取消）；伺服器會檢查詠唱是否真的完成、期間有沒有移動。
+   * WASD／方向鍵仍可移動，按了就會取消自動尋路與自動攻擊。 */
+  const RO_ASPD_MS = 800        // 普攻間隔（毫秒）；之後的六圍屬性會讓敏捷影響它
+  const RO_MELEE_REACH = 1.6    // 普攻要走到多近（伺服器判定 2 格）
+  Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null, mouse: null, roMap: null, chaseAt: 0, stuck: 0 })
+
+  function roReset() { Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
+  const roMob = () => (town.target != null ? town.mobs[town.target] : null)
+  const roTip = (txt, color) => townFloat(town.me.x, town.me.y - 1.2, txt, color || '#ddd')
+
+  // 螢幕座標 → 地圖格座標
+  function roWorld(e) {
+    const r = town.cv.getBoundingClientRect(), cam = town.cam || { x: 0, y: 0 }
+    return { x: ((e.clientX - r.left) * (town.vw / r.width) + cam.x) / TS, y: ((e.clientY - r.top) * (town.vh / r.height) + cam.y) / TS }
+  }
+  // 點到了什麼：妖獸優先，其次 NPC
+  function roHit(p) {
+    let best = null, bd = 1e9
+    for (const o of Object.values(town.mobs)) {
+      if (o.st === 2) continue
+      const big = mobType(o).boss ? 1.6 : 1
+      const dx = Math.abs(p.x - o.x), dy = p.y - o.y
+      if (dx < 0.75 * big && dy > -1.3 * big && dy < 0.5) { const d = dx + Math.abs(dy + 0.4); if (d < bd) { bd = d; best = { mob: o } } }
+    }
+    if (best) return best
+    for (const n of town.map.npcs) { const dx = Math.abs(p.x - n.x), dy = p.y - n.y; if (dx < 0.7 && dy > -1.4 && dy < 0.5) return { npc: n } }
+    return null
+  }
+
+  // A* 尋路（8 方向，不切牆角），回傳路徑點（格中心）；找不到回傳 null
+  function roFindPath(sx, sy, tx, ty) {
+    const m = town.map, W = m.w, H = m.h
+    const free = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !townCollide(x + 0.5, y + 0.5)
+    let gx = Math.floor(tx), gy = Math.floor(ty)
+    if (!free(gx, gy)) {   // 目標格不能走：找最近的可走格
+      let found = null
+      for (let r = 1; r <= 3 && !found; r++) for (let dy = -r; dy <= r && !found; dy++) for (let dx = -r; dx <= r; dx++) if (free(gx + dx, gy + dy)) { found = [gx + dx, gy + dy]; break }
+      if (!found) return null
+      ;[gx, gy] = found
+    }
+    const s0 = Math.floor(sx) + Math.floor(sy) * W, goal = gx + gy * W
+    const g = new Map([[s0, 0]]), from = new Map(), heap = [[0, s0]], closed = new Set()
+    const hfn = (i) => { const dx = Math.abs(i % W - gx), dy = Math.abs(Math.floor(i / W) - gy); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy) }
+    const push = (f, i) => { heap.push([f, i]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p } }
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m2 = c; if (l < heap.length && heap[l][0] < heap[m2][0]) m2 = l; if (r < heap.length && heap[r][0] < heap[m2][0]) m2 = r; if (m2 === c) break; [heap[m2], heap[c]] = [heap[c], heap[m2]]; c = m2 } } return top }
+    let n = 0
+    while (heap.length && n++ < 8000) {
+      const [, cur] = pop()
+      if (cur === goal) break
+      if (closed.has(cur)) continue
+      closed.add(cur)
+      const cx = cur % W, cy = Math.floor(cur / W)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = cx + dx, ny = cy + dy
+        if (!free(nx, ny) || (dx && dy && (!free(cx + dx, cy) || !free(cx, cy + dy)))) continue
+        const ni = nx + ny * W, ng = g.get(cur) + (dx && dy ? 1.414 : 1)
+        if (ng < (g.has(ni) ? g.get(ni) : Infinity)) { g.set(ni, ng); from.set(ni, cur); push(ng + hfn(ni), ni) }
+      }
+    }
+    if (!from.has(goal) && goal !== s0) return null
+    const pts = []
+    for (let c = goal; c !== s0; c = from.get(c)) pts.push({ x: c % W + 0.5, y: Math.floor(c / W) + 0.5 })
+    pts.reverse()
+    if (pts.length && Math.floor(tx) === gx && Math.floor(ty) === gy && !townCollide(tx, ty)) pts[pts.length - 1] = { x: tx, y: ty }   // 終點用實際點的位置
+    // 拉直：看得到的點就直接走過去
+    const clear = (a, b) => { const d = Math.hypot(b.x - a.x, b.y - a.y), k = Math.ceil(d / 0.25); for (let i = 1; i <= k; i++) if (townCollide(a.x + (b.x - a.x) * i / k, a.y + (b.y - a.y) * i / k)) return false; return true }
+    const out = []; let from0 = { x: sx, y: sy }, i = 0
+    while (i < pts.length) { let j = pts.length - 1; while (j > i && !clear(from0, pts[j])) j--; out.push(pts[j]); from0 = pts[j]; i = j + 1 }
+    return out
+  }
+  function roGo(x, y) { town.path = roFindPath(town.me.x, town.me.y, x, y); town.stuck = 0; return !!town.path }
+
+  // 沿路徑走一步；回傳是否還在移動
+  function roWalk(dt) {
+    const me = town.me, m = town.map
+    if (!town.path || !town.path.length) { town.path = null; return false }
+    const wp = town.path[0], dx = wp.x - me.x, dy = wp.y - me.y, d = Math.hypot(dx, dy)
+    if (d < 0.08) { town.path.shift(); return roWalk(dt) }
+    const step = Math.min(d, m.speed * dt), ux = dx / d, uy = dy / d
+    const ox = me.x, oy = me.y
+    if (!townCollide(me.x + ux * step, me.y)) me.x += ux * step
+    if (!townCollide(me.x, me.y + uy * step)) me.y += uy * step
+    me.f = Math.abs(ux) > Math.abs(uy) ? (ux > 0 ? 'r' : 'l') : (uy > 0 ? 'd' : 'u')
+    if (Math.hypot(me.x - ox, me.y - oy) < step * 0.3) { if ((town.stuck += dt) > 0.4) town.path = null } else town.stuck = 0
+    return true
+  }
+  const roFace = (x, y) => { const dx = x - town.me.x, dy = y - town.me.y; town.me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u') }
+
+  // 朝某個點靠近到 reach 格內；回傳是否已到達
+  function roApproach(x, y, reach, t) {
+    const d = Math.hypot(x - town.me.x, y - town.me.y)
+    if (d <= reach) { town.path = null; return true }
+    if (!town.path || t - town.chaseAt > 450) { town.chaseAt = t; roGo(x, y) }
+    return false
+  }
+
+  // 每一格畫面的自動行為（沒有按方向鍵時）
+  function roStep(dt, t) {
+    if (town.roMap !== town.curMap) { roReset(); town.roMap = town.curMap }
+    const me = town.me
+    if (town.casting) {   // 詠唱中：不動，時間到就出招
+      const c = town.casting
+      if (t - c.t0 >= c.ms) { town.casting = null; fieldAttack(c.skill, c.opt) }
+      return
+    }
+    if (town.goalNpc) {
+      const n = town.goalNpc
+      if (roApproach(n.x, n.y + 0.2, 1.3, t)) { town.goalNpc = null; town.near = n; townInteract(); return }
+    } else if (town.pending && town.pending.ground) {   // 範圍功法：走到射程內再施放
+      const pg = town.pending
+      if (roApproach(pg.x, pg.y, pg.skill.range - 0.4, t)) { town.pending = null; roFace(pg.x, pg.y); roCast(pg.skill, { x: pg.x, y: pg.y }); return }
+    } else if (town.target != null && town.curMap !== 'town') {
+      const o = roMob()
+      if (!o || o.st === 2) { town.target = null; town.pending = null }
+      else {
+        const sk = town.pending && town.pending.skill
+        const reach = sk ? sk.range - 0.4 : RO_MELEE_REACH
+        if (roApproach(o.x, o.y, reach, t)) {
+          roFace(o.x, o.y)
+          if (sk) { town.pending = null; roCast(sk, { target: o.i }) }
+          else if (t - town.atkAt >= RO_ASPD_MS) fieldAttack(null, { target: o.i })
+          return
+        }
+      }
+    }
+    roWalk(dt)
+  }
+
+  // 施展攻伐功法：有詠唱時間就先詠唱
+  async function roCast(skill, opt) {
+    if ((state.cooldowns[skill.id] || 0) > 0) return roTip(`「${skill.name}」冷卻中`)
+    if (state.mp < skill.cost) return roTip('靈力不足')
+    if (!skill.cast) return fieldAttack(skill, opt)
+    const r = await api('cast', { skill: skill.id })
+    if (r.state) applyServerState(r.state)
+    if (!r.ok) { if (r.error) roTip(r.error); return }
+    town.path = null
+    town.casting = { skill, opt, t0: performance.now(), ms: r.ms }   // 詠唱條上會顯示功法名稱
+  }
+
+  // 使用快捷列第 i 格
+  function roUseSlot(i) {
+    const id = roHotbar()[i]; if (!id) return
+    const s = SKILLS.find((x) => x.id === id)
+    if (!s || !usableSkills().includes(s)) return roTip('這一格的功法目前無法使用')
+    roUseSkill(s)
+  }
+  function roUseSkill(s) {
+    if (!s.range) return castSkill(s)   // 回復、增益：照舊直接施展
+    if (town.curMap === 'town') return roTip('攻伐功法只能在野外施展')
+    if (town.casting) return
+    if ((state.cooldowns[s.id] || 0) > 0) return roTip(`「${s.name}」冷卻中`)
+    if (state.mp < s.cost) return roTip('靈力不足')
+    const o = roMob()
+    if (!s.aoe && o && o.st !== 2) { town.pending = { skill: s }; return }
+    town.aim = s
+    roTip(s.aoe ? `點選「${s.name}」的施放位置` : `點選「${s.name}」的目標`, '#ffd27a')
+  }
+
+  // 滑鼠／觸控點擊地圖
+  function roClick(e) {
+    if (!town.map || !isOnline()) return
+    if (e.button === 2) { town.aim = null; return }
+    e.preventDefault()
+    const p = roWorld(e), hit = roHit(p)
+    if (town.casting) return
+    if (town.aim) {
+      const s = town.aim; town.aim = null
+      if (s.aoe) { if (townBlocked(p.x, p.y)) return roTip('那裡無法施放'); town.target = null; town.pending = { skill: s, ground: true, x: p.x, y: p.y }; return }
+      if (hit && hit.mob) { town.target = hit.mob.i; town.pending = { skill: s }; return }
+      return roTip('已取消')
+    }
+    town.pending = null; town.goalNpc = null
+    if (hit && hit.mob && town.curMap !== 'town') { town.target = hit.mob.i; town.path = null; return }
+    if (hit && hit.npc) { town.target = null; town.goalNpc = hit.npc; town.path = null; return }
+    town.target = null
+    if (roGo(p.x, p.y)) town.marker = { x: p.x, y: p.y, t0: performance.now() }
+    else roTip('走不過去')
+  }
+  function roHover(e) {
+    if (!town.map) return
+    const p = roWorld(e), hit = roHit(p); town.mouse = p
+    town.cv.style.cursor = town.aim ? 'crosshair' : hit && hit.mob && town.curMap !== 'town' ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><path d=%22M3 3 L14 14 M14 14 L11 17 M14 14 L17 11 M15 15 L20 20%22 stroke=%22%23ffe08a%22 stroke-width=%223%22 stroke-linecap=%22round%22/><path d=%22M3 3 L14 14%22 stroke=%22%23222%22 stroke-width=%221%22/></svg>") 3 3, crosshair' : hit && hit.npc ? 'pointer' : 'default'
+    town.hover = hit
+  }
+
+  // 畫在地圖上的提示：目的地標記、範圍預覽、詠唱條
+  function roDrawWorld(ctx) {
+    const now = performance.now(), me = town.me
+    const mk = town.marker
+    if (mk && now - mk.t0 < 700 && town.path) {
+      const a = (now - mk.t0) / 700
+      ctx.strokeStyle = `rgba(255,236,160,${1 - a})`; ctx.lineWidth = 2
+      ctx.beginPath(); ctx.ellipse(mk.x * TS, mk.y * TS, 10 + a * 8, 5 + a * 4, 0, 0, 7); ctx.stroke()
+    }
+    const s = town.aim || (town.pending && town.pending.ground && town.pending.skill)
+    if (s && s.aoe) {
+      const p = town.aim ? town.mouse : town.pending
+      if (p) {
+        const far = Math.hypot(p.x - me.x, p.y - me.y) > s.range
+        ctx.fillStyle = far ? 'rgba(255,120,80,.12)' : 'rgba(255,214,120,.16)'; ctx.strokeStyle = far ? 'rgba(255,120,80,.8)' : 'rgba(255,214,120,.9)'; ctx.lineWidth = 2
+        ctx.beginPath(); ctx.ellipse(p.x * TS, p.y * TS, s.aoe * TS, s.aoe * TS * 0.62, 0, 0, 7); ctx.fill(); ctx.stroke()
+      }
+    }
+    if (town.aim && !town.aim.aoe) { ctx.strokeStyle = 'rgba(255,214,120,.35)'; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.ellipse(me.x * TS, me.y * TS, town.aim.range * TS, town.aim.range * TS * 0.62, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]) }
+    const bar = (x, y, f, label) => {
+      const w = 54, px = x * TS - w / 2, py = y * TS - 58
+      ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(px - 1, py - 1, w + 2, 7)
+      ctx.fillStyle = '#7fd3ff'; ctx.fillRect(px, py, w * Math.min(1, f), 5)
+      if (label) { ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.strokeText(label, x * TS, py - 3); ctx.fillStyle = '#cfefff'; ctx.fillText(label, x * TS, py - 3) }
+    }
+    if (town.casting) bar(me.x, me.y, (now - town.casting.t0) / town.casting.ms, town.casting.skill.name)
+    for (const [n, o] of Object.entries(town.players)) if (o.cast && n !== net.name) { const f = (now - o.cast.t0) / o.cast.ms; if (f < 1) bar(o.x, o.y, f, o.cast.s); else o.cast = null }
+  }
+  function roOtherCast(d) { const o = town.players[d.n]; if (o) o.cast = { s: d.s, ms: Math.max(1, d.ms), t0: performance.now() } }
+
+  // 快捷列：每個角色各自記在瀏覽器裡（9 格功法 id）
+  const RO_SLOTS = 9
+  function roHotbar() {
+    const key = 'roHotbar:' + (net.name || '')
+    let bar = null
+    try { bar = JSON.parse(localStorage.getItem(key) || 'null') } catch (e) {}
+    if (!Array.isArray(bar)) {
+      const sk = usableSkills()
+      bar = [...sk.filter((s) => s.range), ...sk.filter((s) => !s.range)].slice(0, RO_SLOTS).map((s) => s.id)
+    }
+    while (bar.length < RO_SLOTS) bar.push('')
+    return bar.slice(0, RO_SLOTS)
+  }
+  function roSetSlot(i, id) {
+    const bar = roHotbar(); bar[i] = id
+    try { localStorage.setItem('roHotbar:' + (net.name || ''), JSON.stringify(bar)) } catch (e) {}
+    town.barSig = ''
+  }
+  function roHotbarHtml(inField) {
+    const bar = roHotbar(), usable = usableSkills()
+    if (town.hotEdit) {
+      const opts = (cur) => `<option value="">（空）</option>` + usable.map((s) => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.name)}${s.range ? (s.aoe ? '・範圍' : '・單體') : '・輔助'}</option>`).join('')
+      return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;width:100%">${bar.map((id, i) => `<label class="xs" style="display:flex;gap:4px;align-items:center">F${i + 1}<select data-hotslot="${i}" style="flex:1;min-width:0">${opts(id)}</select></label>`).join('')}</div>
+        <button type="button" class="btn btn-primary" style="padding:4px 12px;margin-top:6px" data-hotset>完成</button>`
+    }
+    return bar.map((id, i) => {
+      const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
+      if (!ok) return `<button type="button" class="btn btn-ghost" style="padding:4px 6px;font-size:12px;min-width:54px;opacity:.35" data-fslot="${i}">F${i + 1}<br><small>—</small></button>`
+      const cd = state.cooldowns[s.id] || 0, off = cd > 0 || state.mp < s.cost || (s.range && !inField)
+      const tag = s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
+      return `<button type="button" class="btn btn-ghost" style="padding:4px 6px;font-size:12px;min-width:54px;${off ? 'opacity:.45' : ''}" data-fslot="${i}" title="${esc(s.description)}（${tag}，射程 ${s.range || '—'}）">F${i + 1} ${esc(s.name)}<br><small>${cd > 0 ? cd + ' 息' : s.cost + ' 靈力・' + tag}</small></button>`
+    }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="設定快捷列">⚙ 設定</button>`
+  }
+
   function townDraw() {
     const cv = town.cv, m = town.map, ctx = cv.getContext('2d')
     const W = town.vw, H = town.vh, dpr = town.dpr
@@ -1982,6 +2247,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     cx = Math.max(0, Math.min(m.w * TS - W, cx)); cy = Math.max(0, Math.min(m.h * TS - H, cy))
     const fxSh = SkillFX.shakeOffset()   // 【招式動畫】大招命中時畫面震動
     ctx.save(); ctx.translate(-Math.round(cx) + fxSh.x, -Math.round(cy) + fxSh.y)
+    town.cam = { x: Math.round(cx) - fxSh.x, y: Math.round(cy) - fxSh.y }   // 【RO 操作】點擊換算用
     const x0 = Math.max(0, Math.floor(cx / TS)), x1 = Math.min(m.w - 1, Math.ceil((cx + W) / TS))
     const y0 = Math.max(0, Math.floor(cy / TS)), y1 = Math.min(m.h - 1, Math.ceil((cy + H) / TS))
     const hasTownArt = m.id === 'town' && townMapBackground.complete && townMapBackground.naturalWidth > 0   // 只有主城貼整張圖，秘境仍用地磚
@@ -2008,10 +2274,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const px = self ? me.x : o.x, py = self ? me.y : o.y
       acts.push({ y: py, f: () => { townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self); townBubble(ctx, n, px, py) } })
     }
-    const tgt = town.curMap !== 'town' ? fieldTarget(town.lastRange || 2.0) : null
+    const tgt = town.curMap !== 'town' ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂依前後順序蓋住角色
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
+    roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
     townDrawFx(ctx)
     SkillFX.drawWorld(ctx)   // 【招式動畫】
     if (deco.zones) townZoneLabels(ctx, deco.zones)
@@ -2432,7 +2699,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     town.barAt = t
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
     const sk = fieldSkills(), inField = town.curMap !== 'town'
-    const sig = [state.hp, state.mp, maxHp(), maxMp(), inField, sk.map((s) => s.id + (state.cooldowns[s.id] || 0) + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
+    const sig = [state.hp, state.mp, maxHp(), maxMp(), inField, town.hotEdit ? 'edit' : '', roHotbar().join(','), sk.map((s) => s.id + (state.cooldowns[s.id] || 0) + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
+    if (town.hotEdit && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (sig === town.barSig) return
     town.barSig = sig
     const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100))
@@ -2442,30 +2710,27 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         <span style="min-width:34px">靈力</span><div style="flex:1;height:10px;background:rgba(0,0,0,.4);border-radius:5px;overflow:hidden"><div style="width:${pct(state.mp, maxMp())}%;height:100%;background:#4fb8a0"></div></div><span class="num" style="min-width:60px;text-align:right">${Math.round(state.mp)}/${maxMp()}</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
-        <button type="button" class="btn btn-primary" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'}>⚔ 普攻</button>
-        ${sk.map((s, i) => {
-          const cd = state.cooldowns[s.id] || 0, dmg = s.effects.some((e) => e.t === 'dmg')
-          const off = cd > 0 || state.mp < s.cost || (dmg && !inField)
-          return `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;${off ? 'opacity:.45' : ''}" data-fskill="${s.id}" title="${esc(s.description)}">${i + 1} ${esc(s.name)}<br><small>${cd > 0 ? cd + ' 息' : s.cost + ' 靈力'}</small></button>`
-        }).join('')}
+        <button type="button" class="btn btn-primary" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'} title="攻擊最近的妖獸（空白鍵）">⚔ 普攻</button>
+        ${roHotbarHtml(inField)}
       </div>`
   }
 
-  function townBasicAttack() {
-    const now = performance.now()
-    if (now - town.atkAt < 480 || town.curMap === 'town') return
-    if (!fieldTarget(2.0)) return
-    town.atkAt = now
-    fieldAttack(null)
+  function townBasicAttack() {   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
+    if (town.curMap === 'town' || town.casting) return
+    const o = roMob() && roMob().st !== 2 ? roMob() : fieldTarget(8)
+    if (!o) return roTip('附近沒有妖獸')
+    town.target = o.i; town.goalNpc = null
   }
 
   /* 快捷列事件（用 pointerdown，避免快捷列每 0.2 秒重繪而吃掉 click） */
   document.addEventListener('pointerdown', (e) => {
     if (!town.wrap || !town.wrap.contains(e.target)) return
     if (e.target.closest('[data-atk]')) { e.preventDefault(); town.pad.atk = true; townBasicAttack(); return }
-    const sk = e.target.closest('[data-fskill]')
-    if (sk) { e.preventDefault(); const s = SKILLS.find((x) => x.id === sk.dataset.fskill); if (s) castSkill(s) }
+    const sl = e.target.closest('[data-fslot]')
+    if (sl) { e.preventDefault(); roUseSlot(Number(sl.dataset.fslot)); return }   // 【RO 操作】
+    if (e.target.closest('[data-hotset]')) { e.preventDefault(); town.hotEdit = !town.hotEdit; town.barSig = ''; return }
   })
+  document.addEventListener('change', (e) => { const sel = e.target.closest && e.target.closest('[data-hotslot]'); if (sel) roSetSlot(Number(sel.dataset.hotslot), sel.value) })
   function renderNav() {
     $('nav').innerHTML = NAV.filter((n) => !n.gm || state.isGM).map((n) => `
       <li><button type="button" data-nav="${n.id}" title="${(NAV_HELP[n.id] || '').replace(/"/g, '&quot;')}" ${n.id === state.nav ? 'aria-current="page"' : ''}>${n.icon}${n.label}</button></li>`).join('')
@@ -2550,6 +2815,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
           <span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>
           <span class="xs muted">消耗 ${s.cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
+          ${s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
           ${extra}
         </div>
       </li>`
@@ -3173,11 +3439,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const bossMode = !state.battle && infoView() === 'boss' && net.boss && net.boss.alive
     const fieldMode = !state.battle && state.nav === 'town' && town.curMap !== 'town'
     if (isDmg && bossMode) return attackBoss(skill)
-    if (isDmg && fieldMode) {
-      if (performance.now() - town.atkAt < 470) return
-      if (!fieldTarget(4.4)) { townFloat(town.me.x, town.me.y - 1, '射程內沒有目標', '#ddd'); return }
-      return fieldAttack(skill)
-    }
+    if (isDmg && fieldMode) return roUseSkill(skill)   // 【RO 操作】選目標／選位置、詠唱
     if (isDmg && !state.battle) { addLog(`「${skill.name}」是攻伐功法，需在秘境戰鬥、野外，或在「魔蛟」分頁對世界王施展。`, 'danger'); return }
     return act('cast', { skill: skill.id }).then((r) => { if (r && r.ok !== false && !r.error) fxSkillCast(skill); return r })   // 【招式動畫】
   }
@@ -3270,18 +3532,33 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     render()
     if (bagOpen()) renderBagPanel(true)
   }
-  async function fieldAttack(skill) {
+  async function fieldAttack(skill, opt = {}) {   // 【RO 操作】opt.target：妖獸編號；opt.x/opt.y：範圍功法的施放位置
     town.atkAt = performance.now()
-    const tg = fieldTarget(skill ? 4.4 : 2.0)
-    if (tg) { town.me.f = Math.abs(tg.x - town.me.x) > Math.abs(tg.y - town.me.y) ? (tg.x > town.me.x ? 'r' : 'l') : (tg.y > town.me.y ? 'd' : 'u') }
-    if (!skill && tg && fxTownOn()) SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS - 10 }, { owner: net.name })   // 【招式動畫】普攻：按下就御劍出擊
-    const r = await api('attack', { skill: skill ? skill.id : null })
+    const tg = opt.target != null ? town.mobs[opt.target] : null
+    const aim = tg || (opt.x != null ? { x: opt.x, y: opt.y } : null)
+    if (aim) roFace(aim.x, aim.y)
+    if (!skill && tg && fxTownOn()) SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS - 10 }, { owner: net.name })   // 【招式動畫】普攻：御劍出擊
+    const r = await api('attack', { skill: skill ? skill.id : null, target: opt.target != null ? opt.target : null, x: opt.x, y: opt.y })
     if (r.state) applyServerState(r.state)
     for (const [t, tone] of r.logs || []) addLog(t, tone)
-    if (!r.ok) { if (r.error) addLog(r.error, 'danger'); render(); return }
-    const hitMs = skill ? fxFieldSkill(skill, r) : 0   // 【招式動畫】功法動畫，傷害數字等打中才跳
-    setTimeout(() => townFloat(r.mx, r.my, `${r.dmg}`, skill ? '#ffb347' : '#ffffff'), hitMs)
-    const o = town.mobs[r.mi]; if (o) o.hp = r.hp
+    if (!r.ok) {
+      if (r.dead) { town.target = null; return }
+      if (r.far) { if (skill) roTip(r.error || '距離太遠'); return }   // 普攻：下一格畫面會自動再走近
+      if (r.error) { roTip(r.error); if (!r.interrupted) addLog(r.error, 'danger') }
+      render(); return
+    }
+    const hits = r.hits && r.hits.length ? r.hits : r.mi != null ? [r] : []
+    let hitMs = 0
+    if (skill && fxTownOn()) {   // 【招式動畫】功法動畫，傷害數字等打中才跳
+      const at = skill.aoe ? { x: opt.x, y: opt.y } : { x: r.mx, y: r.my }
+      hitMs = SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS - 10 }, { owner: net.name })
+      SkillFX.callout('world', fxMe, skill.name)   // 出招時喊出功法名
+    }
+    for (const h of hits) {
+      setTimeout(() => townFloat(h.mx, h.my, `${h.dmg}`, skill ? '#ffb347' : '#ffffff'), hitMs)
+      const o = town.mobs[h.mi]; if (o) o.hp = h.hp
+    }
+    if (skill && skill.aoe && !hits.length) roTip('範圍內沒有妖獸')
     render()
   }
 

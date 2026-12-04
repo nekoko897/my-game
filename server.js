@@ -702,6 +702,7 @@ const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: 
 const townInfo = () => mapInfo(MAPS.town)
 setInterval(() => { if (posDirty) { posDirty = false; broadcast('pos', posList()) } }, 150)
 
+const casting = new Map()   // 【RO 戰鬥】詠唱中的功法：key -> { skill, end, x, y, m }
 /* ---- 野外妖獸（每張地圖一個共享場景，沒人時釋放，下次進入重新生成）---- */
 const fields = {}
 const rint = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a
@@ -1029,29 +1030,75 @@ async function handle(req, res) {
       towerClear(key, map.tower.floor)
       return json(res, 200, Object.assign({ ok: true, already }, towerInfo(key)))
     }
-    if (p === '/api/attack') {   // 即時攻擊：自動鎖定射程內最近的妖獸
+    if (p === '/api/cast') {   // 【RO 戰鬥】開始詠唱攻伐功法：先檢查能不能放，記下開始位置與結束時間；時間到前端再呼叫 /api/attack 出招
+      const me = positions.get(key), map = me && MAPS[me.m]
+      if (!map || !map.loc || !fields[me.m]) return json(res, 200, { ok: false, error: '攻伐功法只能在秘境野外施展' })
+      if (limited(key, 'cast', 250)) return json(res, 200, { ok: false, cd: true })
+      const k = R.skillById(String(b.skill || ''))
+      if (!k || !k.range) return json(res, 200, { ok: false, error: '這不是攻伐功法' })
+      const s = getSave(key), out = []
+      R.advance(s, now(), out)
+      let err = null
+      if (!R.usableSkills(s).includes(k)) err = '目前無法施展這個功法'
+      else if ((k.req || 0) > s.realm) err = `「${k.name}」需達到${R.REALMS[k.req]}期方能施展。`
+      else if ((s.cooldowns[k.id] || 0) > 0) err = `「${k.name}」冷卻中。`
+      else if (s.mp < k.cost) err = '靈力不足。'
+      if (err) return json(res, 200, { ok: false, error: err, state: R.publicSave(s) })
+      const ms = Math.round((k.cast || 0) * 1000)
+      casting.set(key, { skill: k.id, end: now() + ms, x: me.x, y: me.y, m: me.m })
+      const who = db.players[key].name
+      for (const [k2, p2] of positions) if (k2 !== key && p2.m === me.m) sendTo(k2, 'cast', { n: who, s: k.name, ms })   // 同圖玩家看得到詠唱條
+      return json(res, 200, { ok: true, ms })
+    }
+    if (p === '/api/attack') {   // 【RO 戰鬥】打指定的妖獸（target）；功法要先詠唱完；範圍功法打點選位置（x, y）周圍的所有妖獸
       const me = positions.get(key), map = me && MAPS[me.m]
       if (!map || !map.loc || !fields[me.m]) return json(res, 200, { ok: false, miss: true })
       if (limited(key, 'atk', 450)) return json(res, 200, { ok: false, cd: true })
-      const skillId = b.skill ? String(b.skill) : null
-      const range = skillId ? 4.5 : 2.0
-      let tm = null, bd = range
-      for (const m of fields[me.m].mons) { if (m.st === 2) continue; const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; tm = m } }
-      if (!tm) return json(res, 200, { ok: false, miss: true })
+      const skillId = b.skill ? String(b.skill) : null, k = skillId ? R.skillById(skillId) : null
+      if (skillId && (!k || !k.range)) return json(res, 200, { ok: false, error: '這不是攻伐功法' })
+      const range = k ? k.range : 2.0, SLACK = 0.8   // SLACK：網路延遲造成的位置誤差
+      const mons = fields[me.m].mons, alive = (m) => m && m.st !== 2
+      let targets = []
+      if (k && k.aoe) {
+        const cx = Number(b.x), cy = Number(b.y)
+        if (!isFinite(cx) || !isFinite(cy)) return json(res, 200, { ok: false, error: '請點選施放位置' })
+        if (Math.hypot(cx - me.x, cy - me.y) > range + SLACK) return json(res, 200, { ok: false, far: true, error: '施放位置太遠' })
+        targets = mons.filter((m) => alive(m) && Math.hypot(m.x - cx, m.y - cy) <= k.aoe).sort((a, c) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(c.x - cx, c.y - cy)).slice(0, R.RO_AOE_MAX)
+      } else {
+        const ti = b.target == null ? null : Math.floor(Number(b.target))
+        let tm = ti != null && ti >= 0 ? mons.find((m) => m.i === ti) : null
+        if (tm && !alive(tm)) return json(res, 200, { ok: false, miss: true, dead: true })
+        if (!tm) { let bd = range; for (const m of mons) { if (!alive(m)) continue; const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; tm = m } } }
+        if (!tm) return json(res, 200, { ok: false, miss: true })
+        if (Math.hypot(tm.x - me.x, tm.y - me.y) > range + SLACK) return json(res, 200, { ok: false, far: true, mi: tm.i })
+        targets = [tm]
+      }
+      if (k && k.cast) {   // 詠唱檢查：要先呼叫 /api/cast、時間到、而且詠唱期間沒有移動
+        const c = casting.get(key); casting.delete(key)
+        if (!c || c.skill !== k.id || c.m !== me.m) return json(res, 200, { ok: false, error: '需要先詠唱（請重新整理頁面）' })
+        if (now() < c.end - 120) return json(res, 200, { ok: false, error: '詠唱尚未完成' })
+        if (now() > c.end + 4000) return json(res, 200, { ok: false, error: '詠唱已失效' })
+        if (Math.hypot(me.x - c.x, me.y - c.y) > 0.4) return json(res, 200, { ok: false, interrupted: true, error: '移動打斷了詠唱' })
+      }
       const s = getSave(key), out = []
       R.advance(s, now(), out)
       let prm
       try { prm = R.fieldStrikeParams(s, skillId) }   // 檢查功法、扣靈力、上冷卻、算加成（攻擊、神識、靈寵）
       catch (e) { if (!e.game) throw e; s.v++; dirty = true; return json(res, 200, { ok: false, error: e.message, logs: out, state: R.publicSave(s) }) }
       s.v++; dirty = true
-      const base = 8 + s.realm * 10 + s.layer * 2
-      const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * prm.mult * (1 + prm.bonus))) + prm.pet
-      const dealt = tm.guardUntil > now() ? Math.max(1, Math.round(dmg * 0.5)) : dmg   // 【試煉塔 BOSS】護體時傷害減半
-      tm.hp -= dealt; tm.tg = key; tm.st = 1
-      const rec = tm.dmg[key] || (tm.dmg[key] = { d: 0 }); rec.d += dmg
-      const def = map.loc.monsters[tm.t], hpLeft = Math.max(0, Math.ceil(tm.hp))
-      if (tm.hp <= 0) killMon(map, fields[me.m], tm)
-      return json(res, 200, { ok: true, mi: tm.i, dmg: dealt, hp: hpLeft, mx: tm.x, my: tm.y, name: def.name, logs: out, state: R.publicSave(s) })
+      const base = 8 + s.realm * 10 + s.layer * 2, scale = k && k.aoe ? R.RO_AOE_SCALE : 1
+      const hits = []
+      for (const tm of targets) {
+        const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * prm.mult * scale * (1 + prm.bonus))) + prm.pet
+        const dealt = tm.guardUntil > now() ? Math.max(1, Math.round(dmg * 0.5)) : dmg   // 【試煉塔 BOSS】護體時傷害減半
+        tm.hp -= dealt; tm.tg = key; tm.st = 1
+        const rec = tm.dmg[key] || (tm.dmg[key] = { d: 0 }); rec.d += dmg
+        hits.push({ mi: tm.i, dmg: dealt, hp: Math.max(0, Math.ceil(tm.hp)), mx: tm.x, my: tm.y })
+        if (tm.hp <= 0) killMon(map, fields[me.m], tm)
+      }
+      const h0 = hits[0] || { mi: null, dmg: 0, hp: 0, mx: Number(b.x) || me.x, my: Number(b.y) || me.y }
+      const def = h0.mi != null ? map.loc.monsters[targets[0].t] : null
+      return json(res, 200, { ok: true, ...h0, name: def ? def.name : '', hits, logs: out, state: R.publicSave(s) })
     }
     if (p === '/api/chat') {
       const raw = String(b.text || '').trim().slice(0, 100), text = filterText(raw)
