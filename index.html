@@ -1795,7 +1795,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   // 天玄仙城整張美術底圖：放在專案的 img/tianxuan-city.png
   const townMapBackground = new Image()
   townMapBackground.onload = () => { if (town.cv && town.map) townDraw() }
-  townMapBackground.src = './img/new.jpg'
+  townMapBackground.src = './img/town-yunding.jpg'   // 【主城：雲頂仙京】
   const TS = 32
   const town = { map: null, players: {}, me: { x: 20.5, y: 13.5, f: 'd' }, inited: false, keys: {}, pad: {}, host: null, cv: null, raf: 0, lastT: 0, lastSend: 0, lastSent: '', sending: false, near: null, wrap: null, big: true, curMap: 'town', townMap: null, mobs: {}, fx: [], atkAt: 0, barSig: '', barAt: 0 }
 
@@ -2276,7 +2276,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function townPortal(ctx, p) {
     const x = p.x * TS, y = p.y * TS, t = (town.lastT || 0) / 400
-    ctx.fillStyle = '#dcd6c4'; ctx.beginPath(); ctx.ellipse(x, y, 22, 13, 0, 0, 7); ctx.fill()
+    if (!p.art) { ctx.fillStyle = '#dcd6c4'; ctx.beginPath(); ctx.ellipse(x, y, 22, 13, 0, 0, 7); ctx.fill() }   // 【主城：雲頂仙京】背景已畫好陣法
     ctx.strokeStyle = '#79e5ed'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 16 + Math.sin(t) * 2, 9, 0, 0, 7); ctx.stroke()
     ctx.strokeStyle = '#b79cff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, 9, 5, t, 0, 7); ctx.stroke()
     ctx.fillStyle = 'rgba(156,244,255,.7)'; ctx.fillRect(x - 3, y - 18 - (t * 8) % 14, 2, 6); ctx.fillRect(x + 6, y - 12 - (t * 11) % 14, 2, 5)
@@ -2305,7 +2305,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
    * 同一欄連續的 O/o 格算一段屋頂，排序位置 = 這段的最下緣；站在屋後的角色被蓋住，站在屋前的照常顯示。
    * 自己躲在屋頂下時，附近的屋頂變半透明，看得到自己在哪。 */
   const townRoofImg = new Image()
-  townRoofImg.src = './img/town-roofs.png'
+  townRoofImg.src = './img/town-yunding-roofs.png'   // 【主城：雲頂仙京】
   function townRoofActs(ctx, acts, x0, x1, y0, y1) {
     const m = town.map, isRoof = (c) => c === 'O' || c === 'o'
     if (!m._roofRuns) {
