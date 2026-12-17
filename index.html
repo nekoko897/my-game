@@ -389,6 +389,23 @@
   #townWrap.orpg #orpgMenu button { padding: 2px 2px; gap: 0 }
   #townWrap.orpg #orpgMenu button svg { width: 16px; height: 16px }
 }
+/* 【人物造型】創建畫面 */
+#lookWin { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(6, 9, 14, .82); backdrop-filter: blur(6px) }
+#lookWin .look-card { width: min(760px, 100%); max-height: 100%; overflow-y: auto; background: var(--background); border: 1px solid rgba(231, 195, 90, .5); border-radius: 16px; padding: 18px 20px; box-shadow: 0 20px 70px rgba(0, 0, 0, .6) }
+#lookWin h2 { margin: 0 0 4px; color: var(--accent); letter-spacing: .2em; font-size: 20px }
+#lookWin .look-main { display: flex; gap: 18px; margin-top: 12px; align-items: flex-start }
+#lookWin .look-pv { flex: 0 0 210px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: radial-gradient(circle at 50% 70%, rgba(80, 120, 90, .35), rgba(0, 0, 0, .15)); border: 1px solid var(--border); border-radius: 12px; padding: 8px }
+#lookWin .look-opts { flex: 1; min-width: 0 }
+#lookWin .look-row { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--border) }
+#lookWin .look-row > b { flex: 0 0 2.6em; color: var(--accent); font-size: 13px }
+#lookWin .look-row > div { display: flex; flex-wrap: wrap; gap: 6px }
+#lookWin .look-chip { padding: 5px 14px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer; font-size: 13px }
+#lookWin .look-sw { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; cursor: pointer }
+#lookWin .look-sw span { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); display: block }
+#lookWin .look-sw small { font-size: 10px; opacity: .8 }
+#lookWin .look-chip[aria-pressed="true"], #lookWin .look-sw[aria-pressed="true"] { border-color: var(--accent); background: rgba(201, 162, 74, .2); color: var(--accent) }
+#lookWin .look-foot { justify-content: flex-end; gap: 8px; margin-top: 14px }
+@media (max-width: 640px) { #lookWin .look-main { flex-direction: column; align-items: stretch } #lookWin .look-pv { flex: none } #lookWin { padding: 8px } #lookWin .look-card { padding: 14px } }
 #btnCultivate, #btnSeclude { display: none !important }   /* 【停用修煉】只保留突破 */
 #townWrap.orpg #orpgCoreWin .core { margin: 0; padding: 0; background: none; border: 0; box-shadow: none }
 #townWrap.orpg #orpgCoreWin .orb { transform: scale(.78); transform-origin: top center; margin-bottom: -60px }
@@ -587,6 +604,57 @@
  * - 野外畫在主城 Canvas 上；魔蛟、回合制戰鬥畫在整頁覆蓋層上
  * 想讓某個功法換別的動畫：SkillFX.OVERRIDE['功法id'] = 'thunder'（可用的型態見 KINDS）
  * ========================================================= */
+/* =========================================================
+ * 【人物造型】造型字串 'm00000' = 性別 髮型 髮色 膚色 衣色 服裝（伺服器 shared/game-rules.js 的 cleanLook 檢查範圍）
+ * 底圖 img/characters/look-m.png、look-f.png（town/looks.py 產生）：欄 = 服裝、列 = 髮型，每格是 192×192 的完整角色圖 用固定標記色畫頭髮、皮膚、道袍，這裡依選擇換色後快取成畫布。
+ * 要加顏色：在下面陣列加一筆，並把 game-rules.js 的 LOOK_OPTS 對應數量加一。
+ * ========================================================= */
+const Looks = (() => {
+  const GENDER = [{ id: 'm', name: '男' }, { id: 'f', name: '女' }]
+  const STYLE = { m: ['束髻', '披髮額帶', '道冠玉簪', '佛修光頭'], f: ['垂雲髻', '高馬尾', '雙丫髻', '齊瀏海短髮'] }
+  const HAIR = [
+    { name: '墨黑', c: ['#2b2433', '#4e4260', '#231d2a'] }, { name: '棕褐', c: ['#6e462d', '#966946', '#553420'] },
+    { name: '銀白', c: ['#c8cdd7', '#f0f2f8', '#a0a5b4'] }, { name: '赤紅', c: ['#a0282d', '#d25050', '#781920'] },
+    { name: '靛藍', c: ['#283c82', '#506ebe', '#1c2a5f'] }, { name: '金黃', c: ['#c89632', '#f0c864', '#a07323'] },
+  ]
+  const OUTFIT = ['道袍', '鎧甲', '長袍', '勁裝', '仙衣']
+  const SKIN = [{ name: '自然', c: ['#f2c19c', '#d39a78'] }, { name: '白皙', c: ['#fcdec8', '#e6b9a0'] }, { name: '小麥', c: ['#d6a073', '#b47d55'] }]
+  const ROBE = [
+    { name: '雪白', c: ['#ecf1f5', '#a8b8ca', '#3b6fb6', '#284a80'] }, { name: '青碧', c: ['#8cd2be', '#5aa091', '#c8a03c', '#967328'] },
+    { name: '緋紅', c: ['#d24646', '#a02d32', '#f0c85a', '#be9632'] }, { name: '玄黑', c: ['#3c3c48', '#282832', '#b43c3c', '#822828'] },
+    { name: '紫霞', c: ['#a078d2', '#7355a0', '#f0dcfa', '#beaad2'] }, { name: '鵝黃', c: ['#f0d782', '#c8aa5a', '#5a8c5a', '#3c643c'] },
+  ]
+  // 底圖裡的標記色 → [類別, 第幾個顏色]
+  const MARK = { '43,36,51': ['h', 0], '78,66,96': ['h', 1], '35,29,42': ['h', 2], '242,193,156': ['k', 0], '211,154,120': ['k', 1],
+    '236,241,245': ['r', 0], '168,184,202': ['r', 1], '59,111,182': ['r', 2], '40,74,128': ['r', 3] }
+  const DEFAULT = 'm00000'
+  const RX = /^([mf])(\d)(\d)(\d)(\d)(\d?)$/
+  const parse = (lk) => { const m = RX.exec(lk || '') || RX.exec(DEFAULT); return { g: m[1], s: +m[2], h: +m[3], k: +m[4], r: +m[5], o: +(m[6] || 0) } }
+  const str = (o) => `${o.g}${o.s}${o.h}${o.k}${o.r}${o.o}`
+  const bases = {}, cache = {}
+  const base = (g) => { let im = bases[g]; if (!im) { im = bases[g] = new Image(); im.src = `img/characters/look-${g}.png` } return im }
+  const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
+  function sheet(lk) {
+    lk = lk || DEFAULT
+    if (cache[lk]) return cache[lk]
+    const o = parse(lk), im = base(o.g)
+    if (!im.complete || !im.naturalWidth) return null
+    const cv = document.createElement('canvas'); cv.width = 192; cv.height = 192
+    const g = cv.getContext('2d'); g.drawImage(im, o.o * 192, o.s * 192, 192, 192, 0, 0, 192, 192)
+    const d = g.getImageData(0, 0, cv.width, cv.height), a = d.data
+    const pal = { h: (HAIR[o.h] || HAIR[0]).c.map(hex), k: (SKIN[o.k] || SKIN[0]).c.map(hex), r: (ROBE[o.r] || ROBE[0]).c.map(hex) }
+    for (let i = 0; i < a.length; i += 4) {
+      if (!a[i + 3]) continue
+      const mk = MARK[a[i] + ',' + a[i + 1] + ',' + a[i + 2]]; if (!mk) continue
+      const c = pal[mk[0]][mk[1]]; a[i] = c[0]; a[i + 1] = c[1]; a[i + 2] = c[2]
+    }
+    g.putImageData(d, 0, 0)
+    return (cache[lk] = cv)
+  }
+  base('m'); base('f')   // 先載入底圖
+  return { GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet }
+})()
+
 const SkillFX = (() => {
   const sheet = new Image(), sword = new Image()
   sheet.src = 'img/characters/jianxiu.png'          // 32×48 一格；列：下左右上；欄：走路 0-3、待機 4-5
@@ -1032,8 +1100,9 @@ const SkillFX = (() => {
   // 飛劍相對腳底中心的位置 [x, y, 畫在身體後面]
   const SWORD_AT = { d: [13, -23, false], u: [-23, -23, false], r: [-22, -25, true], l: [12, -25, true] }
   const actors = {}, busy = {}
-  function drawActor(ctx, px, py, f, name) {
-    if (!ready(sheet)) return false
+  function drawActor(ctx, px, py, f, name, lk) {
+    const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
+    if (!sh) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
     const t = now(), dir = ROW[f] != null ? f : 'd'
     let s = actors[name]; if (!s) s = actors[name] = { x: px, y: py, mv: 0 }
@@ -1051,7 +1120,7 @@ const SkillFX = (() => {
       ctx.drawImage(sword, x, y)
     }
     if (behind) drawIdleSword()
-    ctx.drawImage(sheet, col * 32, ROW[dir] * 48, 32, 48, Math.round(px - 16), Math.round(py + 9 - 48), 32, 48)
+    ctx.drawImage(sh, col * 32, ROW[dir] * 48, 32, 48, Math.round(px - 16), Math.round(py + 9 - 48), 32, 48)
     if (!behind) drawIdleSword()
     ctx.restore()
     return true
@@ -2536,6 +2605,80 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     renderNav(); renderInfo(); render(); setNet(false)
     connectStream()
     applyMail(r.mail)
+    if (!state.look) setTimeout(() => lookOpen(!!r.created), 400)   // 【人物造型】新帳號、還沒創建造型的舊帳號
+  }
+
+  /* =========================================================
+   * 【人物造型】創建畫面：新帳號登入後一定要先創建；舊帳號（還沒造型）登入時也會出現，可「稍後再說」
+   * 造型一人只能創建一次（伺服器 ACTIONS.setLook 檢查）。底圖與配色在最前面的 Looks。
+   * ========================================================= */
+  const LOOK_DIRS = ['d', 'l', 'u', 'r'], LOOK_ROW = { d: 0, l: 1, r: 2, u: 3 }
+  const lookUI = { o: null, dir: 0, spinAt: 0, raf: 0 }
+  function lookOpen(isNew) {
+    if ($('lookWin') || state.look) return
+    lookUI.o = Looks.parse(Looks.DEFAULT); lookUI.isNew = !!isNew; lookUI.dir = 0; lookUI.spinAt = performance.now()
+    const w = document.createElement('div'); w.id = 'lookWin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'lookTitle')
+    w.innerHTML = `<div class="look-card">
+      <h2 id="lookTitle">${isNew ? '塑造你的樣貌' : '創建人物造型'}</h2>
+      <p class="xs muted">${isNew ? `道友「${esc(net.name)}」初入修仙界，先決定你的樣貌吧。` : '修仙界開放了人物造型：每位道友可以創建一次自己的樣貌。'}</p>
+      <div class="look-main">
+        <div class="look-pv"><canvas id="lookCv" width="200" height="250" aria-label="造型預覽"></canvas>
+          <div class="actions" style="justify-content:center;gap:8px"><button type="button" class="small-btn" data-lk-rot="-1" aria-label="向左轉">⟲ 轉身</button><button type="button" class="small-btn" data-lk-rot="1" aria-label="向右轉">轉身 ⟳</button></div></div>
+        <div class="look-opts" id="lookOpts"></div>
+      </div>
+      <div class="actions look-foot"><button type="button" class="small-btn" id="lookRand">🎲 隨機</button>${isNew ? '' : '<button type="button" class="small-btn" id="lookLater">稍後再說</button>'}<button type="button" class="btn btn-primary" id="lookOk">確定造型</button></div>
+      <p class="xs muted" style="text-align:center;margin-top:6px">造型創建後就不能再更改，請仔細挑選。</p></div>`
+    document.body.appendChild(w)
+    w.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lk]')
+      if (b) { const [k, v] = b.dataset.lk.split(':'); lookUI.o[k] = k === 'g' ? v : +v; if (k === 'g') lookUI.o.s = 0; return lookOpts() }
+      const r = e.target.closest('[data-lk-rot]')
+      if (r) { lookUI.dir = (lookUI.dir + Number(r.dataset.lkRot) + 4) % 4; lookUI.spinAt = performance.now() + 6000 }
+    })
+    $('lookRand').addEventListener('click', () => {
+      const rnd = (n) => Math.floor(Math.random() * n)
+      lookUI.o = { g: rnd(2) ? 'f' : 'm', s: rnd(Looks.STYLE.m.length), h: rnd(Looks.HAIR.length), k: rnd(Looks.SKIN.length), r: rnd(Looks.ROBE.length), o: rnd(Looks.OUTFIT.length) }
+      lookOpts()
+    })
+    if ($('lookLater')) $('lookLater').addEventListener('click', () => { lookClose(); addLog('之後再次登入時，還可以創建人物造型。') })
+    $('lookOk').addEventListener('click', async () => {
+      const btn = $('lookOk'); btn.disabled = true
+      const r = await act('setLook', { look: Looks.str(lookUI.o) })
+      btn.disabled = false
+      if (r && r.ok) lookClose()
+    })
+    lookOpts()
+    lookUI.raf = requestAnimationFrame(lookFrame)
+    setTimeout(() => $('lookOk') && $('lookOk').focus(), 50)
+  }
+  function lookClose() { const w = $('lookWin'); if (w) w.remove(); cancelAnimationFrame(lookUI.raf); lookUI.raf = 0 }
+  function lookOpts() {
+    const o = lookUI.o, el = $('lookOpts'); if (!el) return
+    const chip = (k, v, label, on) => `<button type="button" class="look-chip" data-lk="${k}:${v}" aria-pressed="${on}">${label}</button>`
+    const sw = (k, i, it) => `<button type="button" class="look-sw" data-lk="${k}:${i}" aria-pressed="${o[k] === i}" title="${it.name}" aria-label="${it.name}"><span style="background:${it.c[0]}"></span><small>${it.name}</small></button>`
+    el.innerHTML = `
+      <div class="look-row"><b>性別</b><div>${Looks.GENDER.map((g) => chip('g', g.id, g.name, o.g === g.id)).join('')}</div></div>
+      <div class="look-row"><b>髮型</b><div>${Looks.STYLE[o.g].map((n, i) => chip('s', i, n, o.s === i)).join('')}</div></div>
+      <div class="look-row"><b>髮色</b><div>${o.g === 'm' && o.s === 3 ? '<span class="xs muted">光頭沒有頭髮</span>' : Looks.HAIR.map((it, i) => sw('h', i, it)).join('')}</div></div>
+      <div class="look-row"><b>膚色</b><div>${Looks.SKIN.map((it, i) => sw('k', i, it)).join('')}</div></div>
+      <div class="look-row"><b>服裝</b><div>${Looks.OUTFIT.map((n, i) => chip('o', i, n, o.o === i)).join('')}</div></div>
+      <div class="look-row"><b>衣色</b><div>${Looks.ROBE.map((it, i) => sw('r', i, it)).join('')}</div></div>
+      <p class="xs" style="margin-top:8px;color:var(--accent)">${o.g === 'f' ? '女' : '男'}・${Looks.STYLE[o.g][o.s]}・${o.g === 'm' && o.s === 3 ? '' : Looks.HAIR[o.h].name + '髮・'}${Looks.SKIN[o.k].name}・${Looks.ROBE[o.r].name}${Looks.OUTFIT[o.o]}</p>`
+  }
+  function lookFrame(t) {
+    const cv = $('lookCv'); if (!cv) return
+    lookUI.raf = requestAnimationFrame(lookFrame)
+    if (t > lookUI.spinAt + 2600) { lookUI.dir = (lookUI.dir + 1) % 4; lookUI.spinAt = t }   // 沒在操作時自己慢慢轉一圈
+    const g = cv.getContext('2d'), W = cv.width, H = cv.height
+    g.clearRect(0, 0, W, H)
+    const grd = g.createRadialGradient(W / 2, H - 34, 4, W / 2, H - 34, 80)
+    grd.addColorStop(0, 'rgba(231,195,90,.35)'); grd.addColorStop(1, 'rgba(231,195,90,0)')
+    g.fillStyle = grd; g.fillRect(0, 0, W, H)
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(W / 2, H - 30, 46, 12, 0, 0, 7); g.fill()
+    const sh = Looks.sheet(Looks.str(lookUI.o)); if (!sh) return
+    const col = Math.floor(t / 160) % 4, row = LOOK_ROW[LOOK_DIRS[lookUI.dir]]
+    g.imageSmoothingEnabled = false
+    g.drawImage(sh, col * 32, row * 48, 32, 48, W / 2 - 64, H - 30 - 182, 128, 192)
   }
 
   function addLog(text, tone = 'normal') {
@@ -2576,8 +2719,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (p.m !== town.curMap) continue
       seen[p.n] = 1
       const o = town.players[p.n]
-      if (!o) town.players[p.n] = { x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f }
-      else { o.tx = p.x; o.ty = p.y; o.f = p.f }
+      if (!o) town.players[p.n] = { x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f, lk: p.lk }
+      else { o.tx = p.x; o.ty = p.y; o.f = p.f; o.lk = p.lk }   // lk：人物造型
       if (p.n === net.name && !town.inited) { town.me.x = p.x; town.me.y = p.y; town.inited = true }
     }
     if (net.name && !seen[net.name]) { seen[net.name] = 1; if (!town.players[net.name]) town.players[net.name] = { x: town.me.x, y: town.me.y, tx: town.me.x, ty: town.me.y, f: town.me.f } }   // 【洞府】洞府裡的人不廣播，自己仍要畫出來
@@ -2764,7 +2907,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   const townTyping = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) }
   window.addEventListener('keydown', (e) => {
-    if (state.nav !== 'town' || townTyping()) return
+    if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
     const k = e.key.toLowerCase()
     if (k === 'escape' && (town.aim || town.casting || town.pending)) { town.aim = null; town.pending = null; if (town.casting) { town.casting = null; roTip('取消詠唱') } return }   // 【RO 操作】
     if (/^f[1-9]$/.test(k)) { e.preventDefault(); roUseSlot(Number(k.slice(1)) - 1); return }   // 【RO 操作】F1–F9 快捷列
@@ -3179,7 +3322,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const [n, o] of Object.entries(town.players)) {
       const self = n === net.name
       const px = self ? me.x : o.x, py = self ? me.y : o.y
-      acts.push({ y: py, f: () => { townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self); townBubble(ctx, n, px, py) } })
+      acts.push({ y: py, f: () => { townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, self ? state.look : o.lk); townBubble(ctx, n, px, py) } })
     }
     const tgt = inFieldMap() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
@@ -3563,9 +3706,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
   }
 
-  function townActor(ctx, x, y, color, name, f, isNpc, self) {
+  function townActor(ctx, x, y, color, name, f, isNpc, self, lk) {
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
-    if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
+    if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
       const w = ctx.measureText(name).width + 8
       ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, py - 42, w, 15)

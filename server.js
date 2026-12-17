@@ -730,7 +730,7 @@ loadGameData()
 loadTower()   // 【試煉塔】
 const positions = new Map()   // key -> { x, y, f, t, m }（只存在記憶體，不寫入雲端）
 let posDirty = false
-const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m }))
+const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, lk: (db.players[k].save && db.players[k].save.look) || undefined }))   // lk：人物造型
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town' }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
 // 【世界地圖】M 鍵大地圖用的資料：每張地圖的位置、圈數、境界、妖獸、相連的傳點（不含碰撞與掉落）
@@ -926,6 +926,7 @@ async function handle(req, res) {
       const at = positions.get(key)
       try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { inCave: !!at && at.m === 'cave' }) }   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
+      if (type === 'setLook' && !error) posDirty = true   // 【人物造型】讓其他人看到新造型
       dirty = true
       if (before !== s.realm + '|' + s.layer + '|' + s.sect) broadcast('presence', presence())
       return json(res, 200, { ok: !error, error, logs, state: R.publicSave(s) })

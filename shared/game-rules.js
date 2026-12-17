@@ -1222,7 +1222,7 @@
    * ===================================================================== */
   const SAVE_FMT = 2                       // 存檔格式版本（2 = 伺服器權威版）
   const OFFLINE_TICK_CAP = 60              // 太久沒連線時，最多補算幾息（避免離線也一直閉關、回血）
-  const STATE_KEYS = ['realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave']
+  const STATE_KEYS = ['realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -1400,7 +1400,7 @@
     return { fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, breakBonus: 0, cooldowns: {},
-      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
+      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
   }
   const N = (c) => c.charCodeAt(0) - 97
   // 第一階段以前的存檔把靈寵、任務、功法、屬性、裝備編碼在 inventory 的 zq 開頭欄位裡，這裡解開成正式欄位
@@ -1443,6 +1443,7 @@
     s.xp = Math.min(s.xp, required(s)); s.hp = Math.min(s.hp, maxHp(s)); s.mp = Math.min(s.mp, maxMp(s))
     if (!s.acc || typeof s.acc !== 'object') s.acc = { hp: 0, mp: 0 }
     s.cave = cleanCave(s.cave)
+    s.look = cleanLook(s.look)
     return s
   }
   // 傳給前端的狀態（回合制戰鬥補上妖獸完整資料，方便顯示）
@@ -1450,6 +1451,7 @@
     const o = { v: s.v || 0, gm: !!s.gm }
     for (const k of STATE_KEYS) o[k] = s[k]
     o.cave = s.cave || null
+    o.look = s.look || null
     if (s.battle) { const loc = findLoc(s.battle.loc), m = loc && loc.monsters.find((x) => x.id === s.battle.mon); o.battle = m ? { monster: m, monsterHp: s.battle.monsterHp, log: s.battle.log } : null }
     return JSON.parse(JSON.stringify(o))
   }
@@ -1887,6 +1889,24 @@
 
   Object.assign(ACTIONS, CAVE_ACTIONS)   // 【洞府】
 
+  /* 【人物造型】s.look = 6 個字的字串「性別 髮型 髮色 膚色 衣色 服裝」，例如 'm00000'（男・束髻・墨黑・自然・雪白・道袍）
+   * 新帳號、還沒創建過造型的舊帳號都可以創建一次；創建後不能再改。各選項的名稱與顏色在前端（index.html 的 Looks）。 */
+  const LOOK_OPTS = { g: ['m', 'f'], s: 4, h: 6, k: 3, r: 6, o: 5 }   // s：每個性別的髮型數；o：服裝（道袍、鎧甲、長袍、勁裝、仙衣）
+  function cleanLook(v) {
+    const m = /^([mf])([0-9])([0-9])([0-9])([0-9])([0-9]?)$/.exec(String(v || ''))
+    if (!m) return null
+    const [, g, st, h, k, r] = m, o = m[6] || '0'
+    if (+st >= LOOK_OPTS.s || +h >= LOOK_OPTS.h || +k >= LOOK_OPTS.k || +r >= LOOK_OPTS.r || +o >= LOOK_OPTS.o) return null
+    return g + st + h + k + r + o
+  }
+  ACTIONS.setLook = (s, p, out) => {
+    if (s.look) fail('造型已經創建過了。')
+    const lk = cleanLook(p.look)
+    if (!lk) fail('造型資料不正確。')
+    s.look = lk
+    log(out, `造型創建完成！以${lk[0] === 'f' ? '仙子' : '修士'}之姿行走修仙界。`, 'gold')
+  }
+
   // 伺服器執行動作：先補算時間，再在「複本」上執行，成功才寫回（失敗不會留下半套修改）
   function runAction(save, type, p, now, extra) {   // extra：伺服器補充的情境（例如 inCave = 人在自己的洞府裡）
     const fn = Object.prototype.hasOwnProperty.call(ACTIONS, type) && ACTIONS[type]
@@ -1902,7 +1922,7 @@
     return out
   }
 
-  const API = { RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
