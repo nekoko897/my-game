@@ -366,6 +366,29 @@
 #townWrap.orpg #orpgChatForm input { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .35); color: inherit; font-size: 12px }
 #townWrap.orpg #townSide, #townWrap.orpg #orpgCoreWin { position: absolute; z-index: 3; top: 110px; right: 76px; width: min(420px, calc(100% - 90px)); max-height: calc(100% - 120px - var(--bar-h, 130px)); overflow-y: auto; background: var(--background); border: 1px solid var(--border); border-radius: 12px; padding: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .55) }
 #townWrap.orpg #orpgCoreWin { right: auto; left: 240px; top: 34px; width: 340px; max-height: calc(100% - 44px - var(--bar-h, 130px)) }
+/* 【世界地圖】M 鍵大地圖、導航列 */
+#townWrap.orpg #wmWin { position: absolute; z-index: 6; top: 10px; left: 10px; right: 76px; bottom: 10px; display: flex; flex-direction: column; background: rgba(10, 14, 20, .96); border: 1px solid rgba(231, 195, 90, .45); border-radius: 14px; box-shadow: 0 16px 60px rgba(0, 0, 0, .6); color: #e8e1c8; overflow: hidden }
+#townWrap.orpg #wmWin[hidden], #townWrap.orpg #navBar[hidden] { display: none }
+#wmHead { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, .1); flex-wrap: wrap }
+#wmHead .sp { flex: 1 }
+#wmHead button[aria-pressed="true"] { border-color: var(--accent); background: rgba(201, 162, 74, .2); color: var(--accent) }
+#wmBody { flex: 1; display: flex; min-height: 0 }
+#wmCvBox { flex: 1; position: relative; min-width: 0 }
+#wmCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab }
+#wmInfo { width: 270px; padding: 12px; overflow-y: auto; border-left: 1px solid rgba(255, 255, 255, .1) }
+#townWrap.orpg #navBar { top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 5px 8px; font-size: 12px; max-width: calc(100% - 520px); white-space: nowrap }
+#townWrap.orpg #navBar > span { overflow: hidden; text-overflow: ellipsis }
+@media (max-width: 1100px) { #townWrap.orpg #navBar { top: auto; bottom: calc(var(--bar-h, 130px) + 10px); left: 350px; right: 76px; transform: none; max-width: none } }
+@media (max-width: 760px) {
+  #townWrap.orpg #wmWin { left: 4px; right: 60px; top: 4px; bottom: 4px }
+  #wmBody { flex-direction: column } #wmInfo { width: auto; height: 36%; border-left: 0; border-top: 1px solid rgba(255, 255, 255, .1) }
+  #townWrap.orpg #navBar { left: 6px; right: 60px; bottom: calc(var(--bar-h, 130px) + 112px); white-space: normal; flex-wrap: wrap }
+}
+@media (max-height: 860px) {   /* 右側選單按鈕變多：矮螢幕縮緊一點才放得下 */
+  #townWrap.orpg #orpgMenu { gap: 1px; padding: 4px }
+  #townWrap.orpg #orpgMenu button { padding: 2px 2px; gap: 0 }
+  #townWrap.orpg #orpgMenu button svg { width: 16px; height: 16px }
+}
 #btnCultivate, #btnSeclude { display: none !important }   /* 【停用修煉】只保留突破 */
 #townWrap.orpg #orpgCoreWin .core { margin: 0; padding: 0; background: none; border: 0; box-shadow: none }
 #townWrap.orpg #orpgCoreWin .orb { transform: scale(.78); transform-origin: top center; margin-bottom: -60px }
@@ -1637,6 +1660,355 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (done && infoView() === 'cave') renderInfo()
   }, 1000)
 
+  /* =========================================================
+   * 【世界地圖】按 M（或右側選單「地圖」、點右上小地圖）開啟
+   *   世界：15×15 野外棋盤＋中央主城，拖曳平移、滾輪／按鈕縮放；點一張地圖看資訊並可「導航」
+   *         導航時路線畫在世界地圖上，遊戲中下一個要走的傳點會亮金光，畫面上方有導航列，可「自動前往」
+   *   區域：目前所在地圖的全圖，標出 NPC、傳點、其他修士、妖獸；點地圖上的位置會自動走過去
+   *   資料：/api/worldmap（伺服器 world.json 的摘要）；縮圖：img/world-atlas.jpg（town/atlas.py 產生）
+   * ========================================================= */
+  const WM_RING = ['#e7c35a', '#8fd46a', '#5fc3c8', '#6a9fe0', '#b07ae0', '#e07a9a', '#e0a05a', '#e05a5a']   // 第 0（主城）～7 圈的代表色
+  const wm = { open: false, tab: 'world', data: null, byId: {}, atlas: null, zoom: 0, cx: 0, cy: 0, sel: null, hover: null, imgs: {}, drag: null }
+  const wmImg = (url) => { let im = wm.imgs[url]; if (!im) { im = wm.imgs[url] = new Image(); im.src = url } return im }
+  const wmCellOf = (id) => wm.byId[id] || null
+  const wmHere = () => (wm.byId[town.curMap] ? town.curMap : 'town')   // 洞府、試煉塔都算在主城
+  const wmRealmTxt = (c) => (c.id === 'town' ? '主城・安全區' : `第 ${c.ring} 圈・${REALMS[c.realm]}期`)
+  async function wmLoad() {
+    if (wm.data) return true
+    if (wm.loading) return false
+    wm.loading = true
+    const r = await api('worldmap', {}).catch(() => null)
+    wm.loading = false
+    if (!r || !r.ok) { roTip('世界地圖載入失敗，請稍後再試'); return false }
+    wm.data = r; wm.byId = {}
+    for (const c of r.cells) wm.byId[c.id] = c
+    wm.atlas = new Image(); wm.atlas.src = './' + r.atlas
+    return true
+  }
+  // 導航：BFS 找最少換圖次數的路線（傳點都是雙向）
+  function wmRoute(from, to) {
+    if (!wm.byId[from] || !wm.byId[to]) return null
+    const prev = { [from]: null }, q = [from]
+    while (q.length) {
+      const id = q.shift()
+      if (id === to) break
+      for (const nx of wm.byId[id].links) if (!(nx in prev) && wm.byId[nx]) { prev[nx] = id; q.push(nx) }
+    }
+    if (!(to in prev)) return null
+    const path = []
+    for (let id = to; id != null; id = prev[id]) path.unshift(id)
+    return path
+  }
+  function navSet(id, auto) {
+    const c = wmCellOf(id); if (!c) return
+    if (id === town.curMap) { town.nav = null; return roTip('你就在這裡') }
+    town.nav = { to: id, auto: !!auto }; town.navMap = town.curMap; town.navExpect = null; town.navSig = ''
+    addLog(`🧭 開始導航：前往「${c.name}」（${wmRealmTxt(c)}）${c.realm > state.realm ? '——此地妖獸遠比你強大，務必小心！' : ''}`, c.realm > state.realm ? 'danger' : 'gold')
+    wmPanel()
+  }
+  function navClear(msg) { if (!town.nav) return; town.nav = null; if (msg) addLog(msg); wmPanel() }
+  // 目前地圖上，導航要走的下一個傳點的目的地（洞府、試煉塔要先回主城）
+  function navNext() {
+    const n = town.nav
+    if (!n || !wm.data) return null
+    if (!wm.byId[town.curMap]) return 'town'
+    const r = wmRoute(town.curMap, n.to)
+    return r && r.length > 1 ? r[1] : null
+  }
+  function navPortal() {
+    const nx = navNext(), m = town.map
+    return nx && m && m.deco ? (m.deco.portals || []).find((p) => p.to === nx) || null : null
+  }
+  // 每幀檢查：抵達目的地、自動前往、導航列
+  function navTick(t) {
+    const n = town.nav, bar = $('navBar')
+    if (n && town.navMap !== town.curMap) {   // 換了地圖：不是導航預期的下一站（例如戰敗被送回主城）就暫停自動前往
+      if (n.auto && town.navMap && town.curMap !== town.navExpect && town.curMap !== n.to) { n.auto = false; addLog('🧭 你不在預定的路線上，自動前往已暫停。', 'danger') }
+      town.navMap = town.curMap
+    }
+    if (n) town.navExpect = navNext()
+    if (n && town.curMap === n.to) { addLog(`🧭 已抵達「${wm.byId[n.to].name}」。`, 'gold'); town.nav = null; wmPanel() }
+    if (bar) {
+      const nx = town.nav ? navNext() : null
+      const sig = town.nav ? `${town.nav.to}|${town.curMap}|${town.nav.auto}|${nx}` : ''
+      if (sig !== town.navSig) {
+        town.navSig = sig
+        bar.hidden = !town.nav
+        if (town.nav) {
+          const r = wm.byId[town.curMap] ? wmRoute(town.curMap, town.nav.to) : null, left = r ? r.length - 1 : '?'
+          const nxTxt = !nx ? '找不到路線' : !navPortal() ? `先回主城（按 B）` : `下一站「${wm.byId[nx] ? wm.byId[nx].name : '主城'}」`
+          bar.innerHTML = `<span>🧭 前往「<b>${esc(wm.byId[town.nav.to].name)}</b>」・${nxTxt}${r ? `・還有 ${left} 站` : ''}</span>
+            <button type="button" class="small-btn" data-nav="auto">${town.nav.auto ? '⏸ 停止自動' : '▶ 自動前往'}</button><button type="button" class="small-btn" data-nav="map">地圖</button><button type="button" class="small-btn" data-nav="x" aria-label="取消導航">✕</button>`
+        }
+      }
+    }
+    if (!town.nav || !town.nav.auto || t - (town.navAt || 0) < 400) return
+    town.navAt = t
+    if (town.casting || town.warping || town.target != null || (town.path && town.path.length)) return
+    const p = navPortal()
+    if (p) roGo(p.x, p.y)
+    else if (navNext() === 'town' && town.curMap !== 'town') { town.nav.auto = false; roTip('請先回主城（按 B），再繼續導航') }
+  }
+  function wmToggle(force, tab) {
+    const open = force == null ? !wm.open : force
+    if (open && !town.wrap) return
+    if (!open) { wm.open = false; const w = $('wmWin'); if (w) w.hidden = true; return }
+    wmLoad().then((ok) => {
+      if (!ok) return
+      wm.open = true
+      if (tab) wm.tab = tab
+      const here = wmCellOf(wmHere())
+      wm.sel = here ? here.id : 'town'
+      const win = $('wmWin'); win.hidden = false
+      wmSize()
+      wm.zoom = Math.max(70, Math.min(320, wm.cvW / 5.2)); wm.cx = here.gx; wm.cy = here.gy
+      wmPanel(); wmTabs()
+      if (!wm.raf) wm.raf = requestAnimationFrame(wmFrame)
+    })
+  }
+  function wmSize() {
+    const cv = $('wmCv'); if (!cv) return
+    const r = cv.parentNode.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1)
+    wm.cvW = r.width; wm.cvH = r.height
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); wm.dpr = dpr
+  }
+  function wmTabs() { for (const b of document.querySelectorAll('[data-wm-tab]')) b.setAttribute('aria-pressed', b.dataset.wmTab === wm.tab) }
+  function wmFrame(t) {
+    wm.raf = 0
+    if (!wm.open) return
+    const cv = $('wmCv'); if (!cv) return
+    const ctx = cv.getContext('2d'); ctx.setTransform(wm.dpr, 0, 0, wm.dpr, 0, 0)
+    const W = wm.cvW, H = wm.cvH
+    if (wm.panelMap !== town.curMap) { wm.panelMap = town.curMap; wmPanel() }   // 換了地圖：右側資訊跟著更新
+    if (wm.tab === 'world') wmDrawWorld(ctx, W, H, t)
+    else wmDrawRegion(ctx, W, H, t)
+    wm.raf = requestAnimationFrame(wmFrame)
+  }
+  // ---- 世界檢視 ----
+  const wmToS = (x, y) => [wm.cvW / 2 + (x - wm.cx) * wm.zoom, wm.cvH / 2 + (y - wm.cy) * wm.zoom / 1.4]
+  const wmToW = (sx, sy) => [wm.cx + (sx - wm.cvW / 2) / wm.zoom, wm.cy + (sy - wm.cvH / 2) / (wm.zoom / 1.4)]
+  const wmCellAt = (sx, sy) => { const [x, y] = wmToW(sx, sy), gx = Math.round(x), gy = Math.round(y); return wm.data.cells.find((c) => c.gx === gx && c.gy === gy) || null }
+  function wmMeWorld() {   // 自己在世界座標上的位置
+    const c = wmCellOf(wmHere()), m = town.map
+    if (!c) return null
+    if (c.id !== town.curMap || !m) return { x: c.gx, y: c.gy }
+    return { x: c.gx - 0.5 + town.me.x / m.w, y: c.gy - 0.5 + town.me.y / m.h }
+  }
+  function wmLabel(ctx, txt, x, y, font, color, bg) {
+    ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    if (bg) { const w = ctx.measureText(txt).width + 10, h = parseInt(font.match(/(\d+)px/)[1]) + 6; ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 5) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill() }
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(txt, x, y); ctx.fillStyle = color; ctx.fillText(txt, x, y)
+  }
+  function wmDrawWorld(ctx, W, H, t) {
+    const d = wm.data, cw = wm.zoom, ch = cw / 1.4
+    ctx.fillStyle = '#0c1218'; ctx.fillRect(0, 0, W, H)
+    const atlasOk = wm.atlas && wm.atlas.complete && wm.atlas.naturalWidth > 0, big = cw > 240
+    for (const c of d.cells) {
+      const [x, y] = wmToS(c.gx - 0.5, c.gy - 0.5)
+      if (x > W || y > H || x + cw < 0 || y + ch < 0) continue
+      let ok = false
+      if (big) { const im = wmImg(c.bg); if (im.complete && im.naturalWidth) { ctx.drawImage(im, x, y, cw + 0.5, ch + 0.5); ok = true } }
+      if (!ok && atlasOk) ctx.drawImage(wm.atlas, (c.gx + 7) * d.cw, (c.gy + 7) * d.ch, d.cw, d.ch, x, y, cw + 0.5, ch + 0.5)
+      if (c.realm > state.realm) { ctx.fillStyle = `rgba(70,0,0,${Math.min(0.5, 0.14 + 0.09 * (c.realm - state.realm))})`; ctx.fillRect(x, y, cw, ch) }   // 境界不夠的地方偏紅偏暗
+      ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1)
+    }
+    // 各圈外框與標籤
+    for (let r = 1; r <= 7; r++) {
+      const [x0, y0] = wmToS(-r - 0.5, -r - 0.5), [x1, y1] = wmToS(r + 0.5, r + 0.5)
+      ctx.strokeStyle = WM_RING[r]; ctx.globalAlpha = 0.75; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); ctx.globalAlpha = 1
+      wmLabel(ctx, `第 ${r} 圈・${REALMS[r - 1]}期`, x0 + 52, y0 + 9, 'bold 11px sans-serif', WM_RING[r], 'rgba(10,14,20,.8)')
+    }
+    // 傳點（相鄰兩圖之間的通道；縮得很小時不畫，免得蓋住地圖）
+    const gate = Math.max(3, Math.min(8, cw * 0.05))
+    if (cw >= 70) for (const c of d.cells) for (const to of c.links) {
+      const o = wm.byId[to]; if (!o || c.id > to) continue
+      const [x, y] = wmToS((c.gx + o.gx) / 2, (c.gy + o.gy) / 2)
+      if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue
+      ctx.fillStyle = '#b48cff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5
+      ctx.beginPath(); ctx.moveTo(x, y - gate); ctx.lineTo(x + gate, y); ctx.lineTo(x, y + gate); ctx.lineTo(x - gate, y); ctx.closePath(); ctx.fill(); ctx.stroke()
+    }
+    // 導航路線
+    const n = town.nav, route = n ? wmRoute(wmHere(), n.to) : null
+    if (route && route.length > 1) {
+      ctx.save(); ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = Math.max(2.5, cw * 0.03); ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t / 40; ctx.lineCap = 'round'
+      ctx.beginPath(); route.forEach((id, i) => { const c = wm.byId[id], [x, y] = wmToS(c.gx, c.gy); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y) }); ctx.stroke(); ctx.restore()
+      const dc = wm.byId[n.to], [fx, fy] = wmToS(dc.gx, dc.gy)
+      ctx.font = `${Math.max(18, Math.min(34, cw * 0.22))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('🚩', fx + 4, fy + 2)
+    }
+    // 選取、滑過
+    for (const [id, col, lw] of [[wm.hover && wm.hover.id, 'rgba(255,255,255,.85)', 2], [wm.sel, '#ffd27a', 3]]) {
+      const c = id && wm.byId[id]; if (!c) continue
+      const [x, y] = wmToS(c.gx - 0.5, c.gy - 0.5)
+      ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.strokeRect(x + 1.5, y + 1.5, cw - 3, ch - 3)
+    }
+    // 地圖名稱
+    if (cw >= 62) {
+      const fs = Math.round(Math.max(10, Math.min(16, cw * 0.1)))
+      for (const c of d.cells) {
+        const [x, y] = wmToS(c.gx, c.gy)
+        if (x < -cw || y < -ch || x > W + cw || y > H + ch) continue
+        const town0 = c.id === 'town'
+        wmLabel(ctx, c.name, x, y - (cw >= 120 ? fs * 0.45 : 0), `bold ${town0 ? fs + 2 : fs}px sans-serif`, town0 ? '#ffd27a' : '#f2ecd8')
+        if (cw >= 120) wmLabel(ctx, town0 ? '主城' : `${REALMS[c.realm]}期`, x, y + fs * 0.85, `${Math.max(9, fs - 3)}px sans-serif`, c.realm > state.realm ? '#ff9f8f' : WM_RING[c.ring])
+      }
+    } else { const c = wm.byId.town, [x, y] = wmToS(c.gx, c.gy); wmLabel(ctx, c.name, x, y, 'bold 12px sans-serif', '#ffd27a') }
+    // 自己的位置
+    const me = wmMeWorld()
+    if (me) {
+      const [x, y] = wmToS(me.x, me.y), pulse = 0.5 + 0.5 * Math.sin(t / 220)
+      ctx.strokeStyle = `rgba(255,210,122,${0.9 - pulse * 0.6})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 8 + pulse * 10, 0, 7); ctx.stroke()
+      ctx.fillStyle = '#ffd27a'; ctx.strokeStyle = '#3a2508'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); ctx.stroke()
+      wmLabel(ctx, town.curMap === 'cave' ? '你（洞府中）' : town.map && town.map.tower ? '你（試煉塔中）' : '你', x, y - 18, 'bold 12px sans-serif', '#ffd27a', 'rgba(10,14,20,.75)')
+    }
+    // 滑過時的名稱提示（縮小時看不到名稱）
+    if (wm.hover && cw < 62 && wm.mouse) wmLabel(ctx, `${wm.hover.name}・${wmRealmTxt(wm.hover)}`, wm.mouse.x, wm.mouse.y - 18, 'bold 12px sans-serif', '#fff', 'rgba(10,14,20,.85)')
+  }
+  // ---- 區域檢視：目前地圖的全圖 ----
+  function wmRegionFit(W, H) {
+    const m = town.map, k = Math.min((W - 24) / m.w, (H - 24) / m.h)
+    return { k, ox: (W - m.w * k) / 2, oy: (H - m.h * k) / 2 }
+  }
+  function wmDrawRegion(ctx, W, H, t) {
+    const m = town.map
+    ctx.fillStyle = '#0c1218'; ctx.fillRect(0, 0, W, H)
+    if (!m) return
+    const { k, ox, oy } = wmRegionFit(W, H), P = (x, y) => [ox + x * k, oy + y * k]
+    const bgi = m.id === 'town' ? townMapBackground : m.bg ? (towerBgImgs[m.bg] || wmImg(m.bg)) : null
+    if (bgi && bgi.complete && bgi.naturalWidth) ctx.drawImage(bgi, ox, oy, m.w * k, m.h * k)
+    else {
+      if (!m._mini) { const c = document.createElement('canvas'); c.width = m.w * 2; c.height = m.h * 2; const g = c.getContext('2d'); for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { g.fillStyle = MINI_C[m.rows[y][x]] || MINI_C['.']; g.fillRect(x * 2, y * 2, 2, 2) } m._mini = c }
+      ctx.drawImage(m._mini, ox, oy, m.w * k, m.h * k)
+    }
+    ctx.strokeStyle = 'rgba(231,195,90,.6)'; ctx.lineWidth = 2; ctx.strokeRect(ox, oy, m.w * k, m.h * k)
+    // 妖獸、其他修士
+    for (const o of Object.values(town.mobs)) if (o.st !== 2) { const [x, y] = P(o.x, o.y); ctx.fillStyle = '#ff5a4a'; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 7); ctx.fill() }
+    for (const [n, o] of Object.entries(town.players)) if (n !== net.name) { const [x, y] = P(o.x, o.y); ctx.fillStyle = '#7fc8ff'; ctx.strokeStyle = '#0a1a2a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); ctx.stroke() }
+    // 傳點（導航的下一站亮金光）
+    const np = navPortal()
+    for (const p of (m.deco && m.deco.portals) || []) {
+      if (!p.to) continue
+      const [x, y] = P(p.x, p.y), hot = p === np, pulse = 0.5 + 0.5 * Math.sin(t / 200)
+      if (hot) { ctx.strokeStyle = `rgba(255,210,122,${1 - pulse * 0.6})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 10 + pulse * 8, 0, 7); ctx.stroke() }
+      ctx.fillStyle = hot ? '#ffd27a' : '#b48cff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5
+      ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill(); ctx.stroke()
+      const lx = Math.max(ox + 50, Math.min(ox + m.w * k - 50, x)), ly = y < oy + 20 ? y + 18 : y - 16
+      wmLabel(ctx, `${hot ? '🧭 ' : '➜ '}${p.name}`, lx, ly, 'bold 12px sans-serif', hot ? '#ffd27a' : '#e8dcff', 'rgba(10,14,20,.78)')
+    }
+    // NPC、設施
+    for (const n of m.npcs) { const [x, y] = P(n.x, n.y); ctx.fillStyle = '#ffd27a'; ctx.strokeStyle = '#3a2508'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.stroke(); wmLabel(ctx, n.name, x, y - 12, '11px sans-serif', '#ffe9b0', 'rgba(10,14,20,.7)') }
+    // 自動走路的目的地
+    if (town.path && town.path.length) { const e = town.path[town.path.length - 1], [x, y] = P(e.x, e.y); ctx.strokeStyle = '#9be39b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x + 4, y); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4); ctx.stroke() }
+    // 自己
+    const [x, y] = P(town.me.x, town.me.y), pulse = 0.5 + 0.5 * Math.sin(t / 220)
+    ctx.strokeStyle = `rgba(255,210,122,${0.9 - pulse * 0.6})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 8 + pulse * 9, 0, 7); ctx.stroke()
+    ctx.fillStyle = '#ffd27a'; ctx.strokeStyle = '#3a2508'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); ctx.stroke()
+    wmLabel(ctx, '你', x, y - 18, 'bold 12px sans-serif', '#ffd27a', 'rgba(10,14,20,.75)')
+  }
+  // ---- 右側資訊欄 ----
+  function wmPanel() {
+    const el = $('wmInfo'); if (!el || !wm.data) return
+    if (wm.tab === 'region') {
+      const m = town.map, c = wmCellOf(town.curMap)
+      el.innerHTML = `<b style="font-size:15px;color:var(--accent)">${esc((m && m.name) || '')}</b>
+        <p class="xs muted" style="margin:4px 0 8px">${c ? wmRealmTxt(c) : town.curMap === 'cave' ? '個人洞府' : m && m.tower ? '試煉塔' : ''}</p>
+        <p class="xs" style="line-height:1.9">點地圖上的位置，角色會自動走過去。</p>
+        <ul class="xs" style="list-style:none;padding:0;margin:8px 0 0;line-height:2">
+          <li><span style="color:#ffd27a">●</span> 你　<span style="color:#ffd27a">●</span> NPC／設施</li><li><span style="color:#b48cff">◆</span> 傳點（金色＝導航下一站）</li>
+          <li><span style="color:#7fc8ff">●</span> 其他修士　<span style="color:#ff5a4a">●</span> 妖獸</li></ul>${wmNavHtml()}`
+      return
+    }
+    const c = wmCellOf(wm.sel) || wmCellOf(wmHere()), here = c.id === wmHere() && wm.byId[town.curMap]
+    const danger = c.realm > state.realm ? `<p class="xs" style="color:#ff9f8f;margin-top:4px">⚠ 此地是${REALMS[c.realm]}期的區域，妖獸遠比你強大</p>` : ''
+    const mons = c.mons.length ? `<ul style="list-style:none;padding:0;margin:4px 0 0">${c.mons.map((o) => `<li class="xs" style="line-height:1.9">${o.i} ${esc(o.n)} <span class="muted">氣血 ${o.hp.toLocaleString()}</span></li>`).join('')}</ul>` : '<p class="xs muted">沒有妖獸，安全區。</p>'
+    const links = c.links.map((id) => wm.byId[id]).filter(Boolean).map((o) => `<button type="button" class="small-btn" data-wm-sel="${o.id}" style="margin:2px">${esc(o.name)}</button>`).join('')
+    const nav = here ? '<p class="xs" style="color:#ffd27a;margin-top:8px">📍 你在這裡</p>'
+      : `<div class="actions" style="justify-content:flex-start;gap:6px;margin-top:10px;flex-wrap:wrap"><button type="button" class="small-btn" data-wm-nav="go" style="border-color:var(--accent);color:var(--accent)">🧭 導航到這裡</button><button type="button" class="small-btn" data-wm-nav="auto">▶ 自動前往</button></div>`
+    const route = !here ? wmRoute(wmHere(), c.id) : null
+    el.innerHTML = `<b style="font-size:16px;color:${c.id === 'town' ? '#ffd27a' : 'var(--accent)'}">${esc(c.name)}</b>
+      <p class="xs" style="margin:2px 0 0;color:${WM_RING[c.ring]}">${wmRealmTxt(c)}</p>${danger}
+      ${route ? `<p class="xs muted" style="margin-top:4px">從這裡出發要換 ${route.length - 1} 次地圖</p>` : ''}
+      ${nav}
+      <h4 class="xs" style="margin:12px 0 2px;color:var(--accent);letter-spacing:.15em">妖獸</h4>${mons}
+      <h4 class="xs" style="margin:12px 0 2px;color:var(--accent);letter-spacing:.15em">相連地圖</h4><div>${links}</div>${wmNavHtml()}`
+  }
+  const wmNavHtml = () => (town.nav ? `<div class="card" style="margin-top:12px;padding:8px"><span class="xs">🧭 導航中：前往「${esc(wm.byId[town.nav.to].name)}」</span><div class="actions" style="justify-content:flex-start;gap:6px;margin-top:6px"><button type="button" class="small-btn" data-wm-nav="toggle">${town.nav.auto ? '⏸ 停止自動' : '▶ 自動前往'}</button><button type="button" class="small-btn" data-wm-nav="clear">取消導航</button></div></div>` : '')
+  function wmBind(w) {
+    const cv = w.querySelector('#wmCv')
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+    cv.addEventListener('pointerdown', (e) => {
+      const p = pos(e)
+      if (wm.tab === 'region') {
+        const m = town.map; if (!m) return
+        const { k, ox, oy } = wmRegionFit(wm.cvW, wm.cvH), x = (p.x - ox) / k, y = (p.y - oy) / k
+        if (x < 0 || y < 0 || x > m.w || y > m.h) return
+        if (town.nav) town.nav.auto = false
+        town.target = null; town.goalNpc = null
+        if (roGo(x, y)) town.marker = { x, y, t0: performance.now() }; else roTip('走不過去')
+        return
+      }
+      wm.drag = { x: p.x, y: p.y, cx: wm.cx, cy: wm.cy, moved: false, id: e.pointerId }
+      cv.setPointerCapture(e.pointerId)
+    })
+    cv.addEventListener('pointermove', (e) => {
+      const p = pos(e); wm.mouse = p
+      if (wm.tab !== 'world' || !wm.data) return
+      const g = wm.drag
+      if (g) {
+        if (Math.hypot(p.x - g.x, p.y - g.y) > 4) g.moved = true
+        wm.cx = g.cx - (p.x - g.x) / wm.zoom; wm.cy = g.cy - (p.y - g.y) / (wm.zoom / 1.4)
+        wm.cx = Math.max(-7.5, Math.min(7.5, wm.cx)); wm.cy = Math.max(-7.5, Math.min(7.5, wm.cy))
+      }
+      wm.hover = wmCellAt(p.x, p.y)
+      cv.style.cursor = g && g.moved ? 'grabbing' : wm.hover ? 'pointer' : 'grab'
+    })
+    const up = (e) => {
+      const g = wm.drag; wm.drag = null
+      if (!g || g.moved || wm.tab !== 'world') return
+      const c = wmCellAt(g.x, g.y); if (c) { wm.sel = c.id; wmPanel() }
+    }
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', () => { wm.drag = null })
+    cv.addEventListener('pointerleave', () => { wm.hover = null })
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); if (wm.tab === 'world') wmZoom(e.deltaY < 0 ? 1.18 : 1 / 1.18, pos(e)) }, { passive: false })
+    w.querySelector('#wmHead').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return
+      if (b.dataset.wmTab) { wm.tab = b.dataset.wmTab; wmTabs(); wmPanel(); return }
+      const a = b.dataset.wm
+      if (a === 'close') wmToggle(false)
+      if (a === 'in') wmZoom(1.3); if (a === 'out') wmZoom(1 / 1.3)
+      if (a === 'me') { const c = wmCellOf(wmHere()); wm.cx = c.gx; wm.cy = c.gy; wm.sel = c.id; wmPanel() }
+    })
+    w.querySelector('#wmInfo').addEventListener('click', (e) => {
+      const s = e.target.closest('[data-wm-sel]'); if (s) { const c = wm.byId[s.dataset.wmSel]; wm.sel = c.id; wm.cx = c.gx; wm.cy = c.gy; return wmPanel() }
+      const n = e.target.closest('[data-wm-nav]'); if (!n) return
+      const a = n.dataset.wmNav
+      if (a === 'go' || a === 'auto') navSet(wm.sel, a === 'auto')
+      if (a === 'toggle' && town.nav) { town.nav.auto = !town.nav.auto; wmPanel() }
+      if (a === 'clear') navClear('🧭 已取消導航。')
+      if (a === 'auto') wmToggle(false)
+    })
+  }
+  const wmMinZoom = () => Math.max(24, Math.min(wm.cvW / 15.4, wm.cvH * 1.4 / 15.4))   // 最小縮放：整個世界剛好放得下
+  function wmZoom(f, at) {
+    if (!wm.data) return
+    const p = at || { x: wm.cvW / 2, y: wm.cvH / 2 }, [wx, wy] = wmToW(p.x, p.y)
+    wm.zoom = Math.max(wmMinZoom(), Math.min(900, wm.zoom * f))
+    const [nx, ny] = wmToW(p.x, p.y)
+    wm.cx = Math.max(-7.5, Math.min(7.5, wm.cx + wx - nx)); wm.cy = Math.max(-7.5, Math.min(7.5, wm.cy + wy - ny))
+  }
+  // 遊戲畫面裡：導航要走的傳點上方加一道金色光柱
+  function navDrawPortal(ctx) {
+    const p = navPortal(); if (!p) return
+    const x = p.x * TS, y = p.y * TS, t = (town.lastT || performance.now()) / 1000
+    const g = ctx.createLinearGradient(0, y - 150, 0, y)
+    g.addColorStop(0, 'rgba(255,210,122,0)'); g.addColorStop(1, 'rgba(255,210,122,.45)')
+    ctx.fillStyle = g; ctx.fillRect(x - 14, y - 150, 28, 150)
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.45); ctx.rotate(t * 1.2)
+    ctx.strokeStyle = 'rgba(255,215,120,.95)'; ctx.lineWidth = 4; ctx.setLineDash([14, 10]); ctx.beginPath(); ctx.arc(0, 0, 36 + Math.sin(t * 3) * 3, 0, 7); ctx.stroke(); ctx.restore()
+    ctx.save(); ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText('🧭 導航', x, y - 160 + Math.sin(t * 2.5) * 4); ctx.fillStyle = '#ffd27a'; ctx.fillText('🧭 導航', x, y - 160 + Math.sin(t * 2.5) * 4); ctx.restore()
+  }
+  window.addEventListener('resize', () => { if (wm.open) wmSize() })
+
   function refreshAfterItem() {
     render()
     if (['bag', 'market', 'auction', 'pets', 'sect', 'character'].includes(infoView())) renderInfo()
@@ -2227,14 +2599,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function closeTownPanel() { if (!state.townPanel) return; state.townPanel = null; town.panelNpc = null; renderInfo() }
   /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
-   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
+   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、地圖 M、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
    * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
   const ORPG = true
   const ORPG_MENU = [
     { id: 'core', label: '突破', key: 'v', icon: ICON('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>') },
     { id: 'character', label: '角色', key: 'c' }, { id: 'bag', label: '背包', key: 'i' }, { id: 'techniques', label: '功法', key: 'k' },
     { id: 'pets', label: '靈寵', key: 'p' }, { id: 'sect', label: '宗門', key: 'g' }, { id: 'tower', label: '試煉塔', key: 't' },
-    { id: 'cave', label: '洞府', key: 'f' }, { id: 'world', label: '世界', key: 'o' }, { id: 'home', label: '回城', key: 'b', icon: ICON('<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>') }, { id: 'report', label: '回報', key: '' },
+    { id: 'cave', label: '洞府', key: 'f' }, { id: 'map', label: '地圖', key: 'm', icon: ICON('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>') }, { id: 'world', label: '世界', key: 'o' }, { id: 'home', label: '回城', key: 'b', icon: ICON('<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>') }, { id: 'report', label: '回報', key: '' },
     { id: 'help', label: '說明', key: 'h', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>') },
     { id: 'gm', label: 'GM', key: '', gm: true },
   ]
@@ -2244,6 +2616,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
       <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
+    <div id="navBar" class="hud" hidden></div>
+    <div id="wmWin" hidden><div id="wmHead"><b style="color:var(--accent);margin-right:6px">🗺️ 地圖</b><button type="button" class="small-btn" data-wm-tab="world">世界</button><button type="button" class="small-btn" data-wm-tab="region">區域</button><span class="sp"></span><button type="button" class="small-btn" data-wm="me">📍 我的位置</button><button type="button" class="small-btn" data-wm="out" aria-label="縮小">－</button><button type="button" class="small-btn" data-wm="in" aria-label="放大">＋</button><button type="button" class="small-btn" data-wm="close">關閉 ✕（M）</button></div>
+      <div id="wmBody"><div id="wmCvBox"><canvas id="wmCv" aria-label="世界地圖"></canvas></div><div id="wmInfo"></div></div></div>
     <div id="orpgCoreWin" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:var(--accent)">境界突破</b><button type="button" class="small-btn" data-core-close>關閉 ✕（Esc）</button></div></div>`
   town.hudLog = []
   function orpgLog(text, tone) {
@@ -2267,6 +2642,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function orpgOpen(id) {
     if (id === 'core') return orpgToggleCore()
+    if (id === 'map') return wmToggle()   // 【世界地圖】
     if (id === 'help') return $('btnHelp').click()
     if (id === 'home') { if (town.curMap === 'town') return roTip('你已在主城'); if (town.casting) return; return fieldLeave() }   // 【野外世界】回城
     if (id === 'gm' && !state.isGM) return
@@ -2286,7 +2662,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
     for (const b of w.querySelectorAll('[data-orpg]')) {
       const id = b.dataset.orpg
-      b.setAttribute('aria-pressed', id === 'core' ? orpgCoreOpen() : state.townPanel === id)
+      b.setAttribute('aria-pressed', id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
       if (b.hasAttribute('data-gm-only')) b.style.display = state.isGM ? '' : 'none'
     }
     const bar = w.querySelector('#townBar'); if (bar) w.style.setProperty('--bar-h', bar.offsetHeight + 18 + 'px')
@@ -2327,7 +2703,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         </div>
         ${ORPG ? ORPG_HUD : ''}`
       town.wrap = w; w.id = 'townWrap'
-      if (ORPG) orpgBind(w)   // 【ORPG 介面】選單、聊天
+      if (ORPG) { orpgBind(w); wmBind(w); w.querySelector('#navBar').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b || !town.nav) return; const a = b.dataset.nav; if (a === 'auto') { town.nav.auto = !town.nav.auto; town.navSig = '' } if (a === 'map') wmToggle(true, 'world'); if (a === 'x') { navClear('🧭 已取消導航。'); town.navSig = '' } }) }   // 【ORPG 介面】選單、聊天、世界地圖、導航列
       town.cv = w.querySelector('#townCv')
       town.cv.addEventListener('pointerdown', roClick)   // 【RO 操作】點地移動、點怪攻擊、點 NPC 交談
       town.cv.addEventListener('pointermove', roHover)
@@ -2392,11 +2768,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const k = e.key.toLowerCase()
     if (k === 'escape' && (town.aim || town.casting || town.pending)) { town.aim = null; town.pending = null; if (town.casting) { town.casting = null; roTip('取消詠唱') } return }   // 【RO 操作】
     if (/^f[1-9]$/.test(k)) { e.preventDefault(); roUseSlot(Number(k.slice(1)) - 1); return }   // 【RO 操作】F1–F9 快捷列
+    if (k === 'escape' && wm.open) { wmToggle(false); return }   // 【世界地圖】
     if (k === 'escape' && state.townPanel) { closeTownPanel(); return }
     if (k === 'escape' && ORPG) { if (orpgCoreOpen()) orpgToggleCore(false); return }   // 【ORPG 介面】不會退回舊選單
     if (k === 'escape' && town.big) { town.big = false; townMount(); return }
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
-    if (map[k]) { town.keys[map[k]] = true; e.preventDefault() }
+    if (map[k]) { town.keys[map[k]] = true; e.preventDefault(); if (town.nav) town.nav.auto = false }
     else if (k === 'enter' && ORPG) { e.preventDefault(); const i = $('orpgChatInput'); if (i) i.focus() }   // 【ORPG 介面】Enter 聊天
     else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) { e.preventDefault(); orpgOpen(ORPG_KEYS[k]) }
     else if (k === 'e' || k === 'enter') townInteract()
@@ -2450,6 +2827,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const o of Object.values(town.mobs)) { const a = Math.min(1, dt * 10); o.x += (o.tx - o.x) * a; o.y += (o.ty - o.y) * a }
     townBarUpdate(t)
     if (ORPG) orpgHud(t)   // 【ORPG 介面】
+    if (ORPG) navTick(t)   // 【世界地圖】導航
     // 其他玩家平滑插值
     for (const [n, o] of Object.entries(town.players)) {
       if (n === net.name) continue
@@ -2646,6 +3024,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function roClick(e) {
     if (!town.map || !isOnline()) return
     if (e.button === 2) { town.aim = null; return }
+    const cr = town.cv.getBoundingClientRect(), mr = town.miniRect, mx = e.clientX - cr.left, my = e.clientY - cr.top
+    if (mr && mx >= mr.x && mx <= mr.x + mr.w && my >= mr.y && my <= mr.y + mr.h) { e.preventDefault(); return wmToggle(true, 'region') }   // 【世界地圖】點小地圖開區域地圖
+    if (town.nav) town.nav.auto = false   // 自己點了別的地方：停止自動前往
     e.preventDefault()
     const p = roWorld(e), hit = roHit(p)
     if (town.casting) return
@@ -2806,6 +3187,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
     for (const p of deco.portals || []) if (p.to) townPortalLabel(ctx, p, m)   // 【野外世界】傳點名稱牌（畫在角色與樹之上）
     if (m.id === 'cave') caveDrawTop(ctx, m)   // 【洞府】爐煙、閉關光環、設施名牌
+    navDrawPortal(ctx)   // 【世界地圖】導航的下一個傳點亮金光
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
     townDrawFx(ctx)
     SkillFX.drawWorld(ctx)   // 【招式動畫】
@@ -3101,6 +3483,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.fillStyle = '#f3eaff'; ctx.fillText(label, x, by + 1)
   }
   function townPortalArrows(ctx, m, cx, cy, W, H) {   // 【野外世界】傳點在畫面外時，畫面邊緣顯示方向箭頭
+    const np = navPortal()
     for (const p of (m.deco && m.deco.portals) || []) {
       if (!p.to) continue
       const sx = p.x * TS - cx, sy = p.y * TS - cy
@@ -3111,17 +3494,19 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const ccx = (L + R) / 2, ccy = (T + B) / 2, dx = sx - ccx, dy = sy - ccy
       const k = Math.min((R - L) / 2 / Math.abs(dx || 1e-6), (B - T) / 2 / Math.abs(dy || 1e-6))
       const ax = ccx + dx * k, ay = ccy + dy * k, ang = Math.atan2(dy, dx)
-      ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang)
-      ctx.fillStyle = 'rgba(190,150,255,.92)'; ctx.strokeStyle = 'rgba(30,20,60,.9)'; ctx.lineWidth = 2
+      const hot = p === np, sc = hot ? 1.35 : 1   // 【世界地圖】導航的下一站：金色、大一點
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang); ctx.scale(sc, sc)
+      ctx.fillStyle = hot ? 'rgba(255,210,122,.96)' : 'rgba(190,150,255,.92)'; ctx.strokeStyle = 'rgba(30,20,60,.9)'; ctx.lineWidth = 2
       ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore()
       ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
       const tx = Math.max(L, Math.min(R, ax - Math.cos(ang) * 32)), ty = Math.max(T - 20, Math.min(B, ay - Math.sin(ang) * 22))
-      ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.strokeText(p.name, tx, ty); ctx.fillStyle = '#e8dcff'; ctx.fillText(p.name, tx, ty)
+      ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.strokeText((hot ? '🧭 ' : '') + p.name, tx, ty); ctx.fillStyle = hot ? '#ffd27a' : '#e8dcff'; ctx.fillText((hot ? '🧭 ' : '') + p.name, tx, ty)
     }
   }
   // 小地圖：整張地圖預先畫成離屏畫布，換地圖時重建
   const MINI_C = { '.': '#7cc24f', ',': '#b9b8b2', '=': '#c9c8c2', 'H': '#b07a45', '~': '#56c3dc', 'B': '#c9493c', '#': '#3f8f3a', 'W': '#a19c90', 'R': '#8d8c94', 'F': '#9a6236' }
   function townMinimap(ctx, m, W) {
+    town.miniRect = null
     if (m.w < 50) return
     if (!m._mini) {
       const c = document.createElement('canvas'); c.width = m.w * 2; c.height = m.h * 2
@@ -3130,6 +3515,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       m._mini = c
     }
     const s = W < 520 ? 1 : 1.6, mw = m.w * s, mh = m.h * s, ox = W - mw - 8, oy = 8
+    town.miniRect = { x: ox, y: oy, w: mw, h: mh }   // 【世界地圖】點小地圖開區域地圖
     ctx.globalAlpha = .9; ctx.fillStyle = '#3b2412'; ctx.fillRect(ox - 3, oy - 3, mw + 6, mh + 6)
     const bgi = m.id === 'town' ? townMapBackground : m.bg ? towerBgImgs[m.bg] : null, art = bgi && bgi.complete && bgi.naturalWidth > 0
     ctx.drawImage(art ? bgi : m._mini, ox, oy, mw, mh); ctx.globalAlpha = 1   // 有背景圖的地圖（主城、野外）小地圖直接用背景圖縮圖
@@ -4470,7 +4856,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ${p('主城東、南、西、北四個傳點通往第一圈野外（煉氣期）。野外是以主城為中心的棋盤，共七圈，依序對應煉氣到大乘，第 N 圈有 8×N 張地圖；每張地圖上下左右都有傳點，走進去就到相鄰地圖，同圈可以繞一圈，往外圈更強、往內圈較弱。進出不需門票，境界不足也能闖，但妖獸很強。按 B 或右側「回城」可隨時回主城。')}
       ${h3('操作')}
       ${p('滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，範圍功法再點地面施放；右鍵或 Esc 取消。Enter 聊天。')}
-      ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
+      ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、地圖 M、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
+      ${p('地圖（M，或點右上角小地圖）：「世界」看整個野外棋盤，拖曳移動、滾輪縮放，點地圖看妖獸與相連地圖，可「導航」或「自動前往」；導航時下一個要走的傳點會亮金光。「區域」是目前所在地圖的全圖，點哪裡角色就自動走過去。')}
       ${h3('突破')}
       ${p('按鈕上的百分比是目前的突破成功率。層數越高越難，第九層晉入下一境界最難。宗門加成、幸運屬性與突破類丹藥可以提高成功率。')}
       ${p('突破失敗會損失部分修為並受傷，但不會掉境界。')}

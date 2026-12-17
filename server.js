@@ -733,6 +733,16 @@ let posDirty = false
 const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m }))
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town' }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
+// 【世界地圖】M 鍵大地圖用的資料：每張地圖的位置、圈數、境界、妖獸、相連的傳點（不含碰撞與掉落）
+let WORLD_INFO = null
+function worldInfo() {
+  if (WORLD_INFO) return WORLD_INFO
+  const cells = WORLD.maps.map((w) => ({ id: w.id, name: w.name, gx: w.gx, gy: w.gy, ring: w.ring, realm: w.realm, bg: w.bg, w: w.rows[0].length, h: w.rows.length,
+    links: w.portals.map((p) => p.to), mons: ((MAPS[w.id] && MAPS[w.id].types) || []).map((t) => ({ n: t.name, i: t.icon, hp: t.hp, exp: t.exp })) }))
+  cells.push({ id: 'town', name: TOWN_NAME, gx: 0, gy: 0, ring: 0, realm: -1, bg: 'img/town-yunding.jpg', w: MAPS.town.rows[0].length, h: MAPS.town.rows.length, links: WORLD.town.map((p) => p.to), mons: [] })
+  WORLD_INFO = { atlas: 'img/world-atlas.jpg', n: 15, cw: 140, ch: 100, cells }
+  return WORLD_INFO
+}
 // 【洞府】換到別張地圖（主城、野外、試煉塔）時閉關中止（先結算到現在）；回傳要顯示的訊息
 function caveLeave(me, s) {
   if (!s.cave || !s.cave.sec) return []
@@ -1085,6 +1095,7 @@ async function handle(req, res) {
       me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
+    if (p === '/api/worldmap') return json(res, 200, Object.assign({ ok: true }, worldInfo()))   // 【世界地圖】
     if (p === '/api/cave') {   // 【洞府】傳送回自己的洞府（任何地方都能回去；只有自己看得到自己）
       const s = getSave(key), me = ensurePos(key)
       if (!s.cave) return json(res, 200, { ok: false, error: '你還沒有洞府，請到主城找「洞府管事」購置。' })
