@@ -1078,6 +1078,7 @@ const SkillFX = (() => {
     { id: 'world', label: '世界', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>') },
     { id: 'boss', label: '魔蛟', icon: ICON('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>') },
     { id: 'tower', label: '試煉塔', icon: ICON('<path d="M12 2 7 6h10z"/><path d="M8 6v4h8V6"/><path d="M7 10h10v5H7z"/><path d="M6 15h12v7H6z"/><path d="M10 22v-3h4v3"/>') },   // 【試煉塔】
+    { id: 'cave', label: '洞府', icon: ICON('<path d="M2 20h20"/><path d="M4 20a8 8 0 0 1 16 0"/><path d="M9.5 20v-3a2.5 2.5 0 0 1 5 0v3"/>') },   // 【洞府】
     { id: 'sect', label: '宗門', icon: ICON('<path d="M10 5V3"/><path d="M14 5V3"/><path d="M15 21v-3a3 3 0 0 0-6 0v3"/><path d="M18 3v8"/><path d="M18 5H6"/><path d="M22 11H2"/><path d="M22 9v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9"/><path d="M6 3v8"/>') },
     { id: 'report', label: '回報', icon: ICON('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>') },
     { id: 'gm', label: 'GM', gm: true, icon: ICON('<path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>') },
@@ -1096,6 +1097,7 @@ const SkillFX = (() => {
     boss: '全服玩家共同挑戰的魔蛟。每個人造成的傷害會累計並有排行，被擊殺後倒數重生；氣血低於 30% 會狂暴，反擊傷害 ×1.5。',
     tower: '試煉塔共九層，每層一張秘境地圖與一隻守關 BOSS。擊敗這一層的 BOSS 才能挑戰下一層，進度永久保存；不需門票。',
     sect: '拜入宗門可獲得特色加成與宗門功法。完成宗門任務（每個任務完成後有冷卻時間）賺取貢獻，到「寶庫」兌換專屬道具與高階功法、到「工坊」煉製裝備。離開或改投宗門，貢獻會歸零。',
+    cave: '個人洞府：在主城「洞府管事」購置後可隨時傳送回去（只有自己看得到）。可閉關（下線也累積修為）、種靈田、養靈獸、煉丹、煉器、制符，並能逐級擴建。',
     report: '回報遊戲 BUG 或提出建議，GM 會看到。',
     gm: '（GM 專用）發送靈石或道具給指定玩家、重設玩家密碼、查看聊天紀錄與禁言。',
   }
@@ -1212,9 +1214,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     let t
     if (def.effect) t = `效果：${itemEffectText(id)}`
     else if (def.equip) t = `裝備：${equipText(id)}`
+    else if (def.type === 'seed') t = `種子：到洞府靈田播種，約 ${R.fmtDur(CAVE_CROPS[id].min)}後收成${ITEMS[CAVE_CROPS[id].crop].name}`
+    else if (def.type === 'cub') t = `靈獸幼崽：放進洞府獸欄飼養（${CAVE_BEASTS[id].name}）`
     else {
       const users = SECTS.filter((s) => s.quests.some((q) => q.type === 'submit' && q.item === id)).map((s) => s.name)
-      t = `材料：無法直接使用，可出售${users.length ? `；${users.join('、')}的宗門任務可上交` : ''}${forgeMatUsers(id) ? '；可在宗門煉器工坊用於煉製裝備' : ''}`
+      t = `材料：無法直接使用，可出售${users.length ? `；${users.join('、')}的宗門任務可上交` : ''}${forgeMatUsers(id) ? '；可在宗門煉器工坊用於煉製裝備' : ''}${Object.values(CAVE_RECIPES).some((l) => l.some((r) => r.mats[id])) || Object.values(CAVE_BEASTS).some((b) => b.feed[id]) ? '；洞府煉丹、煉器、制符或餵養靈獸會用到' : ''}`
     }
     const owner = def.sect && SECTS.find((s) => s.id === def.sect)
     return owner ? `${t}；${owner.name}寶庫可兌換` : t
@@ -1284,6 +1288,354 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       <h3 class="panel-title" style="font-size:12px;margin:18px 0 8px">通用煉器</h3>
       <ul class="item-list">${gen}</ul>`
   }
+
+  /* =========================================================
+   * 【洞府】個人洞府：主城「洞府管事」購置後可隨時傳送回來（只有自己看得到自己）
+   * 閉關、靈田、獸欄、丹房、煉器台、符案。規則與數值都在 shared/game-rules.js（CAVE_*），
+   * 這裡只負責畫面與送出操作；設施要人在洞府裡才能用（伺服器會再檢查）。
+   * ========================================================= */
+  const { CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES } = R
+  const CAVE_TABS = [
+    { id: 'home', label: '總覽', icon: '🏯' }, { id: 'sec', label: '閉關', icon: '🧘' }, { id: 'farm', label: '靈田', icon: '🌾' }, { id: 'ranch', label: '獸欄', icon: '🐔' },
+    { id: 'dan', label: '丹房', icon: '⚗️' }, { id: 'qi', label: '煉器', icon: '🔨' }, { id: 'fu', label: '符案', icon: '📜' }, { id: 'shop', label: '商店', icon: '🛒' },
+  ]
+  const inCave = () => town.curMap === 'cave'
+  const inFieldMap = () => town.curMap !== 'town' && town.curMap !== 'cave'   // 野外、試煉塔（可以打怪的地方）
+  // 閉關中：用共用規則把存檔推算到現在（只是顯示；伺服器在下一個動作時正式結算）
+  function caveEst() {
+    if (!state.cave || !state.cave.sec) return state
+    const s = JSON.parse(JSON.stringify({ realm: state.realm, layer: state.layer, xp: state.xp, stones: state.stones, sect: state.sect, attrs: state.attrs, equipped: state.equipped, buffs: state.buffs, gm: state.gm, cave: state.cave }))
+    R.caveSettle(s, serverNow(), [])
+    return s
+  }
+  const caveLvFor = (key, i) => { for (let lv = 1; lv <= CAVE_MAX_LV; lv++) if (CAVE_LEVELS[lv][key] > i) return lv; return CAVE_MAX_LV }
+  const cropEnd = (p) => p.at + CAVE_CROPS[p.seed].min * 60000
+  const beastEnd = (p) => p.at + CAVE_BEASTS[p.cub].min * 60000
+  const caveTimer = (end) => `<span class="num" data-cave-until="${end}">${fmtCd(Math.max(0, end - serverNow()))}</span>`
+  const caveBar = (f) => `<div class="mini-track" style="margin-top:4px" aria-hidden="true"><div style="width:${Math.max(2, Math.min(100, f * 100))}%"></div></div>`
+  const caveMats = (mats, n = 1) => Object.entries(mats).map(([m, k]) => { const h = state.inventory[m] || 0, need = k * n; return `<span class="xs num" style="color:${h >= need ? 'var(--accent)' : 'var(--destructive)'}">${ITEMS[m].icon} ${ITEMS[m].name} ${h}/${need}</span>` }).join('　')
+  const caveBtn = (label, type, p = {}, opt = {}) => `<button type="button" class="small-btn" data-cave-act="${type}" data-cave-p="${esc(JSON.stringify(p))}" ${opt.disabled ? 'disabled' : ''} ${opt.hi ? 'style="border-color:var(--accent);color:var(--accent)"' : ''}>${label}</button>`
+  const caveNote = (t) => `<p class="xs muted" style="margin-top:6px;line-height:1.7">${t}</p>`
+  const caveAway = () => (inCave() ? '' : caveNote('<span style="color:#ffd27a">你不在洞府裡：</span>回到洞府才能操作（作物、靈獸、爐火不在時也照常進行）。'))
+  function caveBadge(id) {
+    const c = state.cave, now = serverNow()
+    if (!c) return ''
+    let n = 0
+    if (id === 'farm') n = c.plots.filter((p) => p && now >= cropEnd(p)).length
+    else if (id === 'ranch') n = c.pens.filter((p) => p && ((p.at && now >= beastEnd(p)) || !p.at)).length
+    else if (CAVE_FACS[id]) n = c.jobs[id] && now >= c.jobs[id].end ? 1 : 0
+    else if (id === 'sec') return c.sec ? ' <span style="color:#ffd27a">●</span>' : ''
+    return n ? ` <span class="num" style="color:#ffd27a">${n}</span>` : ''
+  }
+  function renderCave() {
+    const c = state.cave
+    if (!c) return renderCaveBuy()
+    const tab = CAVE_TABS.some((t) => t.id === state.caveTab) ? state.caveTab : 'home'
+    const L = CAVE_LEVELS[c.lv]
+    const head = `
+      <div class="card" style="margin-bottom:10px">
+        <div class="row" style="align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span class="bold" style="font-size:15px">🏯 ${L.name} <span class="xs muted">（${c.lv} / ${CAVE_MAX_LV} 級）</span></span>
+          ${inCave() ? '<button type="button" class="small-btn" data-cave-go="0">返回主城</button>' : '<button type="button" class="small-btn" data-cave-go="1" style="border-color:var(--accent);color:var(--accent)">傳送回洞府</button>'}
+        </div>
+        ${caveAway()}
+      </div>
+      <div class="actions" style="justify-content:flex-start;gap:6px;margin-bottom:10px;flex-wrap:wrap">${CAVE_TABS.map((t) => `<button type="button" class="small-btn" data-cave-tab="${t.id}" style="${t.id === tab ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${t.icon} ${t.label}${caveBadge(t.id)}</button>`).join('')}</div>`
+    const body = { home: caveHome, sec: caveSec, farm: caveFarm, ranch: caveRanch, dan: () => caveFac('dan'), qi: () => caveFac('qi'), fu: () => caveFac('fu'), shop: caveShopHtml }[tab]()
+    return head + body
+  }
+  function renderCaveBuy() {
+    return `
+      <div class="card">
+        <span class="bold" style="font-size:15px">🏯 購置個人洞府</span>
+        ${caveNote('洞府管事遞上一卷地契：「道友可有落腳之處？此地背倚青山、靈泉環繞，只屬於你一人。」')}
+        <ul class="xs" style="margin:8px 0 0 18px;line-height:1.9">
+          <li>🧘 閉關：消耗靈石換取修為，下線也會繼續（一次最長 ${CAVE_SEC_MAX_H} 小時）</li>
+          <li>🌾 靈田：種靈草、朱果、火蓮、雪蓮、悟道茶、千年靈芝，照真實時間生長</li>
+          <li>🐔 獸欄：飼養靈雞、雲紋羊、吐絲靈蠶、赤炎蜥、墨鱗玄龜，定時產出材料</li>
+          <li>⚗️ 丹房、🔨 煉器台、📜 符案：煉丹、煉器、制符，開爐後離開也會照常煉成</li>
+          <li>🏗️ 可逐級擴建到「${CAVE_LEVELS[CAVE_MAX_LV].name}」，開放更多靈田、獸欄並提升效率</li>
+        </ul>
+        <p class="xs" style="margin-top:8px">價格：<b class="num" style="color:var(--accent)">${CAVE_BUY.toLocaleString()}</b> 靈石（你有 ${state.stones.toLocaleString()}）</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:8px">${caveBtn('購置洞府', 'caveBuy', {}, { disabled: state.stones < CAVE_BUY, hi: true })}</div>
+      </div>`
+  }
+  function caveHome() {
+    const c = state.cave, L = CAVE_LEVELS[c.lv], next = CAVE_LEVELS[c.lv + 1], now = serverNow()
+    const line = (icon, name, text) => `<li class="row" style="gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px dashed color-mix(in oklch, var(--primary) 20%, transparent)"><span style="width:5.5em">${icon} ${name}</span><span class="xs" style="flex:1">${text}</span></li>`
+    const plotTxt = (() => { const used = c.plots.filter(Boolean).length, ready = c.plots.filter((p) => p && now >= cropEnd(p)).length; return `${used} / ${c.plots.length} 塊已種${ready ? `，<b style="color:#ffd27a">${ready} 塊可收成</b>` : ''}` })()
+    const penTxt = (() => { const has = c.pens.filter(Boolean), ready = has.filter((p) => p.at && now >= beastEnd(p)).length, hungry = has.filter((p) => !p.at).length; return `${has.length} / ${c.pens.length} 座有靈獸${ready ? `，<b style="color:#ffd27a">${ready} 座可收取</b>` : ''}${hungry ? `，${hungry} 隻等著餵食` : ''}` })()
+    const facTxt = (f) => { const j = c.jobs[f]; if (!j) return '爐火未起'; const r = R.caveRecipe(f, j.r); return `${ITEMS[r.item].name} × ${j.n} 份　${now >= j.end ? '<b style="color:#ffd27a">已完成，可收取</b>' : `剩 ${caveTimer(j.end)}`}` }
+    const e = caveEst()
+    let html = `<div class="card"><ul style="list-style:none;padding:0;margin:0">
+      ${line('🧘', '閉關', c.sec ? `<b style="color:#ffd27a">閉關中</b>，本次已得修為約 ${Math.round(((e.cave && e.cave.sec) || c.sec).gain)}` : `未閉關（每小時約 +${Math.round(R.caveSecRate(state))} 修為、−${R.caveSecCost(state)} 靈石）`)}
+      ${(e.cave && e.cave.bank) > 0 ? line('💠', '蘊藏修為', `相當於本層的 ${Math.round(e.cave.bank * 100)}%（突破後自動灌注）`) : ''}
+      ${line('🌾', '靈田', plotTxt)}
+      ${line('🐔', '獸欄', penTxt)}
+      ${Object.keys(CAVE_FACS).map((f) => line(CAVE_FACS[f].icon, CAVE_FACS[f].name, facTxt(f))).join('')}
+    </ul></div>`
+    html += `<div class="card" style="margin-top:10px">
+      <span class="bold">🏗️ 洞府等級</span>
+      <p class="xs" style="margin-top:6px;line-height:1.8">目前：靈田 ${L.plots} 塊、獸欄 ${L.pens} 座、閉關每小時得本層修為 ${Math.round(L.sec * 100)}%、煉製成功率 +${Math.round(L.craft * 100)}%、煉製時間 ×${L.speed}</p>`
+    if (next) {
+      const cost = next.cost, lackRealm = cost.realm && state.realm < cost.realm
+      const ok = !lackRealm && state.stones >= cost.stones && Object.entries(cost.mats || {}).every(([m, k]) => (state.inventory[m] || 0) >= k)
+      html += `<p class="xs" style="margin-top:8px;line-height:1.8">擴建為「<b>${next.name}</b>」：靈田 ${next.plots} 塊、獸欄 ${next.pens} 座、閉關 ${Math.round(next.sec * 100)}%／小時、成功率 +${Math.round(next.craft * 100)}%、時間 ×${next.speed}</p>
+        <p style="margin-top:4px;line-height:1.8"><span class="xs num" style="color:${state.stones >= cost.stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${state.stones.toLocaleString()}/${cost.stones.toLocaleString()}</span>　${caveMats(cost.mats || {})}${cost.realm ? `　<span class="xs" style="color:${lackRealm ? 'var(--destructive)' : 'var(--accent)'}">需${REALMS[cost.realm]}期以上</span>` : ''}</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:6px">${caveBtn('擴建洞府', 'caveUpgrade', {}, { disabled: !ok, hi: ok })}</div>`
+    } else html += caveNote('洞府已擴建到最高等級。')
+    return html + '</div>'
+  }
+  function caveSec() {
+    const c = state.cave, L = CAVE_LEVELS[c.lv], e = caveEst(), bank = (e.cave && e.cave.bank) || 0
+    let html = `<div class="card">
+      <span class="bold" style="font-size:15px">🧘 閉關石室</span>
+      ${caveNote(`盤坐蒲團、開啟聚靈陣：每小時得到本層所需修為的 ${Math.round(L.sec * 100)}%（再加悟性、宗門與裝備的「打怪修為」加成，不含丹藥、符籙的暫時增益），同時消耗靈石。下線也會繼續，一次最長 ${CAVE_SEC_MAX_H} 小時；本層修為滿了會先蘊藏起來（最多 ${CAVE_BANK_MAX} 層），突破後自動灌注。走出洞府就會出關。`)}
+      <p class="xs" style="margin-top:8px;line-height:1.8">每小時：修為 <b class="num" style="color:var(--accent)">+${Math.round(R.caveSecRate(state))}</b>　靈石 <b class="num">−${R.caveSecCost(state)}</b>　｜　蘊藏修為：相當於本層的 <b class="num" data-cave-sec="bank">${Math.round(bank * 100)}%</b></p>`
+    if (c.sec) {
+      html += `<p class="xs" style="margin-top:6px;line-height:1.8;color:#ffd27a">閉關中：已 <span class="num" data-cave-sec="dur">…</span>，修為 +<span class="num" data-cave-sec="gain">…</span>，耗費 <span class="num" data-cave-sec="paid">…</span> 靈石；<span data-cave-sec="left">…</span></p>
+        <div class="actions" style="justify-content:flex-start;margin-top:8px">${caveBtn('出關', 'caveSeclude', { on: false }, { hi: true })}</div>`
+    } else {
+      const full = bank >= CAVE_BANK_MAX - 1e-6
+      html += `<div class="actions" style="justify-content:flex-start;margin-top:8px;gap:8px;align-items:center">${caveBtn('開始閉關', 'caveSeclude', { on: true }, { disabled: !inCave() || full, hi: inCave() && !full })}${full ? '<span class="xs muted">蘊藏的修為已滿，先去突破吧</span>' : ''}</div>`
+    }
+    return html + '</div>'
+  }
+  // 閉關面板的即時數字（每秒更新）
+  function caveSecTick() {
+    const els = document.querySelectorAll('[data-cave-sec]')
+    if (!els.length || !state.cave) return
+    const e = caveEst(), sec = e.cave && e.cave.sec, now = serverNow()
+    if (state.cave.sec && !sec) { if (Date.now() - (town.caveSyncAt || 0) > 8000) { town.caveSyncAt = Date.now(); act('sync', {}, { info: true }) } return }   // 推算到已自動出關：跟伺服器同步一次
+    els.forEach((el) => {
+      const k = el.dataset.caveSec
+      if (k === 'bank') el.textContent = Math.round(((e.cave && e.cave.bank) || 0) * 100) + '%'
+      if (!sec) return
+      if (k === 'dur') el.textContent = R.fmtDur((sec.t - sec.start) / 60000)
+      if (k === 'gain') el.textContent = Math.round(sec.gain)
+      if (k === 'paid') el.textContent = Math.round(sec.paid + sec.owe)
+      if (k === 'left') el.textContent = `最多再 ${R.fmtDur((sec.start + CAVE_SEC_MAX_H * 3600000 - now) / 60000)}`
+    })
+  }
+  function caveSelect(id, list, cur) {
+    if (!list.length) return '<span class="xs muted">（沒有）</span>'
+    return `<select id="${id}" style="max-width:14em">${list.map((x) => `<option value="${x}" ${x === cur ? 'selected' : ''}>${ITEMS[x].icon} ${ITEMS[x].name} × ${state.inventory[x] || 0}</option>`).join('')}</select>`
+  }
+  function caveFarm() {
+    const c = state.cave, now = serverNow(), here = inCave()
+    const own = Object.keys(CAVE_CROPS).filter((id) => (state.inventory[id] || 0) > 0 && c.lv >= CAVE_CROPS[id].lv)
+    const sel = own.includes(state.caveSeed) ? state.caveSeed : own[0] || ''
+    const ready = c.plots.filter((p) => p && now >= cropEnd(p)).length, empty = c.plots.filter((p) => !p).length
+    let html = `<div class="card">
+      <span class="bold" style="font-size:15px">🌾 靈田</span>
+      ${caveNote('買種子（商店）→ 播種 → 等作物長成 → 收成。作物照真實時間生長，下線也會長。')}
+      <div class="actions" style="justify-content:flex-start;margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center">
+        種子：${caveSelect('caveSeed', own, sel)}
+        ${caveBtn(`播種到全部空地（${empty}）`, 'cavePlant', { seed: '@' }, { disabled: !here || !sel || !empty })}
+        ${caveBtn(`全部收成（${ready}）`, 'caveHarvest', {}, { disabled: !here || !ready, hi: here && ready })}
+      </div></div><ul class="item-list" style="margin-top:10px">`
+    for (let i = 0; i < CAVE_LEVELS[CAVE_MAX_LV].plots; i++) {
+      const p = c.plots[i]
+      let icon = '🟫', main, act = ''
+      if (i >= c.plots.length) { icon = '🔒'; main = `<span class="xs muted">擴建到「${CAVE_LEVELS[caveLvFor('plots', i)].name}」開放</span>` }
+      else if (!p) { main = '<span class="xs muted">空地</span>'; act = caveBtn('播種', 'cavePlant', { seed: '@', i }, { disabled: !here || !sel }) }
+      else {
+        const cr = CAVE_CROPS[p.seed], def = ITEMS[cr.crop], end = cropEnd(p)
+        icon = now >= end ? def.icon : '🌱'
+        if (now >= end) { main = `<b>${def.name}</b> <span class="xs" style="color:#ffd27a">已成熟，可收成 ${cr.qty[0]}–${cr.qty[1]} 個</span>`; act = caveBtn('收成', 'caveHarvest', { i }, { disabled: !here, hi: here }) }
+        else { main = `<b>${def.name}</b> <span class="xs muted">生長中，還要 ${caveTimer(end)}</span>${caveBar((now - p.at) / (end - p.at))}`; act = caveBtn('剷除', 'caveClear', { i }, { disabled: !here }) }
+      }
+      html += `<li class="item-card"><div class="item-icon">${icon}</div><div class="col" style="flex:1;min-width:0"><span class="xs muted">第 ${i + 1} 塊靈田</span>${main}</div><div class="actions">${act}</div></li>`
+    }
+    html += '</ul><h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">作物一覽</h3><ul class="item-list">'
+    for (const [id, cr] of Object.entries(CAVE_CROPS)) {
+      const lock = c.lv < cr.lv
+      html += `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${ITEMS[cr.crop].icon}</div><div class="col" style="flex:1;min-width:0"><span><b>${ITEMS[cr.crop].name}</b> <span class="xs muted">← ${ITEMS[id].name}（持有 ${state.inventory[id] || 0}）</span></span><span class="xs muted">生長 ${R.fmtDur(cr.min)}・收成 ${cr.qty[0]}–${cr.qty[1]} 個${lock ? `・需「${CAVE_LEVELS[cr.lv].name}」` : ''}</span></div></li>`
+    }
+    return html + '</ul>'
+  }
+  function caveRanch() {
+    const c = state.cave, now = serverNow(), here = inCave()
+    const own = Object.keys(CAVE_BEASTS).filter((id) => (state.inventory[id] || 0) > 0 && c.lv >= CAVE_BEASTS[id].lv)
+    const sel = own.includes(state.caveCub) ? state.caveCub : own[0] || ''
+    const has = c.pens.filter(Boolean), ready = has.filter((p) => p.at && now >= beastEnd(p)).length, hungry = has.filter((p) => !p.at).length
+    let html = `<div class="card">
+      <span class="bold" style="font-size:15px">🐔 獸欄</span>
+      ${caveNote('買幼崽（商店）→ 放進獸欄 → 餵食 → 等牠產出 → 收取，收取後要再餵食才會繼續產出。')}
+      <div class="actions" style="justify-content:flex-start;margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center">
+        幼崽：${caveSelect('caveCub', own, sel)}
+        ${caveBtn('放進空獸欄', 'caveCub', { cub: '@' }, { disabled: !here || !sel || !c.pens.some((p) => !p) })}
+        ${caveBtn(`全部餵食（${hungry}）`, 'caveFeed', {}, { disabled: !here || !hungry })}
+        ${caveBtn(`全部收取（${ready}）`, 'caveCollect', {}, { disabled: !here || !ready, hi: here && ready })}
+      </div></div><ul class="item-list" style="margin-top:10px">`
+    for (let i = 0; i < CAVE_LEVELS[CAVE_MAX_LV].pens; i++) {
+      const p = c.pens[i]
+      let icon = '🪵', main, act = ''
+      if (i >= c.pens.length) { icon = '🔒'; main = `<span class="xs muted">擴建到「${CAVE_LEVELS[caveLvFor('pens', i)].name}」開放</span>` }
+      else if (!p) { main = '<span class="xs muted">空獸欄</span>'; act = caveBtn('放入', 'caveCub', { cub: '@', i }, { disabled: !here || !sel }) }
+      else {
+        const b = CAVE_BEASTS[p.cub]
+        icon = b.icon
+        const feed = Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')
+        if (!p.at) { main = `<b>${b.name}</b> <span class="xs" style="color:#ff9f8f">餓了，要餵 ${feed}</span>`; act = caveBtn('餵食', 'caveFeed', { i }, { disabled: !here || Object.entries(b.feed).some(([m, k]) => (state.inventory[m] || 0) < k), hi: here }) }
+        else if (now >= beastEnd(p)) { main = `<b>${b.name}</b> <span class="xs" style="color:#ffd27a">產出好了，可以收取</span>`; act = caveBtn('收取', 'caveCollect', { i }, { disabled: !here, hi: here }) }
+        else main = `<b>${b.name}</b> <span class="xs muted">產出中，還要 ${caveTimer(beastEnd(p))}</span>${caveBar((now - p.at) / (beastEnd(p) - p.at))}`
+        act += caveBtn('放生', 'caveRelease', { i }, { disabled: !here })
+      }
+      html += `<li class="item-card"><div class="item-icon">${icon}</div><div class="col" style="flex:1;min-width:0"><span class="xs muted">第 ${i + 1} 座獸欄</span>${main}</div><div class="actions" style="gap:6px">${act}</div></li>`
+    }
+    html += '</ul><h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">靈獸一覽</h3><ul class="item-list">'
+    for (const [id, b] of Object.entries(CAVE_BEASTS)) {
+      const lock = c.lv < b.lv
+      const outs = b.out.map((o) => `${ITEMS[o.item].name} ${o.qty[0] === o.qty[1] ? o.qty[0] : o.qty[0] + '–' + o.qty[1]}${o.p != null ? `（${Math.round(o.p * 100)}%）` : ''}`).join('、')
+      html += `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${b.icon}</div><div class="col" style="flex:1;min-width:0"><span><b>${b.name}</b> <span class="xs muted">← ${ITEMS[id].name}（持有 ${state.inventory[id] || 0}）</span></span><span class="xs muted">每 ${R.fmtDur(b.min)}產出：${outs}</span><span class="xs muted">飼料：${Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')}${lock ? `・需「${CAVE_LEVELS[b.lv].name}」` : ''}</span></div></li>`
+    }
+    return html + '</ul>'
+  }
+  function caveFac(fac) {
+    const c = state.cave, F = CAVE_FACS[fac], job = c.jobs[fac], here = inCave(), now = serverNow()
+    const n = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(state.caveN) || 1)))
+    const descs = { dan: '以靈田作物、獸欄產物與妖獸材料煉製丹藥。', qi: '精煉煉器材料，或煉製通用裝備（不需宗門）。失敗只會損失那一份的材料。', fu: '以符紙、硃砂畫符，煉成可在戰鬥中使用的符籙。' }
+    let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
+    if (job) {
+      const r = R.caveRecipe(fac, job.r), def = ITEMS[r.item], done = now >= job.end
+      html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${def.icon}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 <span class="xs muted">成功率 ${Math.round(R.caveRate(state, r) * 100)}%</span></span>
+        ${done ? '<span class="xs" style="color:#ffd27a">已完成，可以出爐</span>' : `<span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span>${caveBar((now - job.at) / (job.end - job.at))}`}</div>
+        <div class="actions" style="gap:6px">${done ? caveBtn('出爐收取', 'caveClaim', { fac }, { disabled: !here, hi: here }) : caveBtn('熄爐', 'caveCancel', { fac }, { disabled: !here })}</div></div>`
+    } else html += `<p class="xs muted" style="margin-top:8px">爐火未起。</p>`
+    html += `<p class="xs" style="margin-top:8px">每次開爐份數：<input id="caveN" type="number" min="1" max="${CAVE_BATCH}" value="${n}" style="width:4.5em" />（最多 ${CAVE_BATCH} 份；材料、靈石、時間依份數加倍）</p></div>`
+    const card = (r) => {
+      const def = ITEMS[r.item], lock = c.lv < r.lv
+      const okMats = Object.entries(r.mats).every(([m, k]) => (state.inventory[m] || 0) >= k * n), stones = (r.stones || 0) * n
+      const can = here && !job && !lock && okMats && state.stones >= stones
+      const fx = def.equip ? equipText(r.item) : itemEffectText(r.item)
+      return `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${def.icon}</div><div class="col" style="flex:1;min-width:0">
+        <div class="row" style="align-items:baseline"><span class="bold">${def.name}${r.qty > 1 ? ` × ${r.qty}` : ''}</span><span class="xs muted">持有 ${state.inventory[r.item] || 0}</span></div>
+        <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${fx ? `<span class="muted">・${fx}</span>` : ''}</span>
+        <p style="margin-top:4px;line-height:1.8">${caveMats(r.mats, n)}${stones ? `　<span class="xs num" style="color:${state.stones >= stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${stones.toLocaleString()}</span>` : ''}</p>
+        <p class="xs muted">${n} 份約 ${R.fmtDur(Math.ceil(R.caveMs(state, r, n) / 60000))}・成功率 ${Math.round(R.caveRate(state, r) * 100)}%${lock ? `・需「${CAVE_LEVELS[r.lv].name}」` : ''}</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:4px">${caveBtn(`開爐 × ${n}`, 'caveCraft', { fac, r: r.id }, { disabled: !can })}</div></div></li>`
+    }
+    const list = CAVE_RECIPES[fac]
+    if (fac === 'qi') {
+      const groups = [['材料精煉', list.filter((r) => !ITEMS[r.item].equip)], ...[0, 2, 4, 6].map((q) => [`裝備・${REALMS[q]}期可用`, list.filter((r) => ITEMS[r.item].equip && ITEMS[r.item].equip.req === q)])]
+      for (const [t, rs] of groups) if (rs.length) html += `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${t}</h3><ul class="item-list">${rs.map(card).join('')}</ul>`
+    } else html += `<ul class="item-list" style="margin-top:10px">${list.map(card).join('')}</ul>`
+    return html
+  }
+  function caveShopHtml() {
+    let html = `<div class="card"><span class="bold" style="font-size:15px">🛒 洞府管事的貨架</span>${caveNote('種子、靈獸幼崽與畫符材料。到哪裡都能買，買好再回洞府種植、飼養。')}<p class="xs" style="margin-top:6px">靈石：<b class="num" style="color:var(--accent)">${state.stones.toLocaleString()}</b></p></div><ul class="item-list" style="margin-top:10px">`
+    for (const id of CAVE_SHOP) {
+      const def = ITEMS[id], price = buyPrice(id)
+      const need = CAVE_CROPS[id] ? CAVE_CROPS[id].lv : CAVE_BEASTS[id] ? CAVE_BEASTS[id].lv : 1
+      html += `<li class="item-card"><div class="item-icon">${def.icon}</div><div class="col" style="flex:1;min-width:0">
+        <div class="row" style="align-items:baseline"><span class="bold">${def.name}</span><span class="xs muted">持有 ${state.inventory[id] || 0}</span></div>
+        <span class="xs muted" style="line-height:1.6">${def.desc}${need > state.cave.lv ? `<span style="color:#ff9f8f">（你的洞府還不能用）</span>` : ''}</span>
+        <div class="actions" style="justify-content:flex-start;margin-top:4px;gap:6px">${[1, 5, 10].map((k) => caveBtn(`買 ${k}（${(price * k).toLocaleString()}）`, 'caveShop', { id, n: k }, { disabled: state.stones < price * k })).join('')}</div></div></li>`
+    }
+    return html + '</ul>'
+  }
+  async function caveGo() {
+    if (!isOnline()) return addLog('需要登入連線。', 'danger')
+    if (town.casting) return
+    const r = await api('cave', {})
+    if (!r || !r.ok) { addLog((r && r.error) || '無法傳送回洞府。', 'danger'); return }
+    applyServerState(r.state)
+    caveArrive(r.map, r.x, r.y)
+    addLog('掐訣遁回洞府，熟悉的靈氣撲面而來。', 'gold')
+    renderNav(); renderInfo()
+  }
+  function caveArrive(map, x, y) {
+    town.map = map; town.curMap = map.id; town.players = {}; town.mobs = {}; town.fx = []; town.inited = true
+    town.me.x = x; town.me.y = y; town.me.f = 'u'; town.lastSent = ''; town.barSig = ''; town.near = undefined; town.path = null; town.target = null
+    town.panelNpc = null
+    if (typeof roReset === 'function') roReset()
+    town.roMap = town.curMap
+    town.big = true; state.nav = 'town'
+  }
+  // 洞府地圖上的動態畫面：作物、靈獸、爐火、閉關光環、設施名牌
+  function caveDrawGround(ctx, m) {
+    const sp = m.deco && m.deco.cave, c = state.cave
+    if (!sp || !c) return
+    const now = serverNow(), t = (town.lastT || 0) / 1000
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    sp.plots.forEach((r, i) => {
+      const X = r.x * TS, Y = r.y * TS, Wd = r.w * TS, Ht = r.h * TS
+      if (i >= c.plots.length) { ctx.fillStyle = 'rgba(20,14,8,.55)'; ctx.fillRect(X, Y, Wd, Ht); ctx.font = '18px sans-serif'; ctx.fillText('🔒', X + Wd / 2, Y + Ht / 2); return }
+      const p = c.plots[i]; if (!p) return
+      const cr = CAVE_CROPS[p.seed]; if (!cr) return
+      const f = Math.min(1, (now - p.at) / (cr.min * 60000)), ripe = f >= 1
+      for (let ty = 0; ty < r.h; ty++) for (let tx = 0; tx < r.w; tx++) {
+        const cx = X + tx * TS + TS / 2, cy = Y + ty * TS + TS / 2 + 4, sway = Math.sin(t * 2 + tx + ty * 2) * 1.5
+        if (ripe) { ctx.font = '20px sans-serif'; ctx.fillText(ITEMS[cr.crop].icon, cx + sway, cy - 4) }
+        else {
+          const h = 4 + f * 14
+          ctx.strokeStyle = '#3f8a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy + 6); ctx.quadraticCurveTo(cx + sway, cy + 6 - h / 2, cx + sway, cy + 6 - h); ctx.stroke()
+          ctx.fillStyle = f < 0.4 ? '#7ccf4f' : '#58b23a'
+          ctx.beginPath(); ctx.ellipse(cx + sway - 4, cy + 6 - h * 0.7, 2 + f * 3, 1.5 + f * 1.5, -0.5, 0, 7); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(cx + sway + 4, cy + 6 - h * 0.55, 2 + f * 3, 1.5 + f * 1.5, 0.5, 0, 7); ctx.fill()
+        }
+      }
+      if (ripe) { ctx.strokeStyle = `rgba(255,215,110,${0.55 + 0.4 * Math.sin(t * 4)})`; ctx.lineWidth = 3; ctx.strokeRect(X + 2, Y + 2, Wd - 4, Ht - 4); ctx.font = '16px sans-serif'; ctx.fillText('✨', X + Wd - 8, Y + 4 + Math.sin(t * 4) * 2) }
+    })
+    sp.pens.forEach((r, i) => {
+      const X = r.x * TS, Y = r.y * TS, Wd = r.w * TS, Ht = r.h * TS
+      if (i >= c.pens.length) { ctx.fillStyle = 'rgba(20,14,8,.5)'; ctx.fillRect(X, Y, Wd, Ht); ctx.font = '18px sans-serif'; ctx.fillText('🔒', X + Wd / 2, Y + Ht / 2); return }
+      const p = c.pens[i]; if (!p) return
+      const b = CAVE_BEASTS[p.cub]; if (!b) return
+      const walk = Math.sin(t * 0.6 + i) * (Wd / 2 - 22), bob = Math.abs(Math.sin(t * 3 + i)) * 3
+      const bx = X + Wd / 2 + walk, by = Y + Ht / 2 + 4 - bob
+      ctx.save(); ctx.translate(bx, by); if (Math.cos(t * 0.6 + i) > 0) ctx.scale(-1, 1); ctx.font = '26px sans-serif'; ctx.fillText(b.icon, 0, 0); ctx.restore()
+      const ready = p.at && now >= beastEnd(p)
+      const bubble = !p.at ? '🍽️' : ready ? '✨' : ''
+      if (bubble) { ctx.font = '15px sans-serif'; ctx.fillText(bubble, bx + 14, by - 20 + Math.sin(t * 4) * 2) }
+      if (p.at && !ready) { const f = (now - p.at) / (beastEnd(p) - p.at); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(X + 8, Y + Ht - 8, Wd - 16, 4); ctx.fillStyle = '#8fd46a'; ctx.fillRect(X + 8, Y + Ht - 8, (Wd - 16) * f, 4) }
+      if (ready) { ctx.strokeStyle = `rgba(255,215,110,${0.5 + 0.4 * Math.sin(t * 4)})`; ctx.lineWidth = 2; ctx.strokeRect(X + 2, Y + 2, Wd - 4, Ht - 4) }
+    })
+    ctx.restore()
+  }
+  function caveDrawTop(ctx, m) {
+    const sp = m.deco && m.deco.cave, c = state.cave
+    if (!sp) return
+    const now = serverNow(), t = (town.lastT || 0) / 1000
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    if (c) for (const f of Object.keys(CAVE_FACS)) {
+      const j = c.jobs[f], q = sp.fac[f]; if (!j || !q) continue
+      const x = q.x * TS, y = q.y * TS
+      if (now >= j.end) { ctx.font = '18px sans-serif'; ctx.fillText('✨', x + 18, y - 26 + Math.sin(t * 4) * 3) }
+      else for (let k = 0; k < 4; k++) {   // 爐煙
+        const u = ((t * 0.5 + k / 4) % 1), r = 4 + u * 10
+        ctx.fillStyle = `rgba(235,235,240,${0.45 * (1 - u)})`; ctx.beginPath(); ctx.arc(x + Math.sin(u * 6 + k) * 6, y - 30 - u * 46, r, 0, 7); ctx.fill()
+      }
+    }
+    if (c && c.sec && sp.fac.sec) {   // 閉關：蒲團上的聚靈光環
+      const x = sp.fac.sec.x * TS, y = sp.fac.sec.y * TS
+      for (let k = 0; k < 3; k++) {
+        const u = ((t * 0.4 + k / 3) % 1)
+        ctx.strokeStyle = `rgba(255,220,130,${0.7 * (1 - u)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 6, 10 + u * 40, (10 + u * 40) * 0.45, 0, 0, 7); ctx.stroke()
+      }
+      for (let k = 0; k < 6; k++) { const a = t * 1.3 + k * 1.05, rr = 26 + Math.sin(t * 2 + k) * 6; ctx.fillStyle = 'rgba(190,240,255,.85)'; ctx.fillRect(x + Math.cos(a) * rr - 1.5, y - 14 + Math.sin(a) * rr * 0.5 - 1.5, 3, 3) }
+    }
+    ctx.font = 'bold 12px sans-serif'
+    for (const n of m.npcs) {   // 設施名牌
+      if (!n.obj) continue
+      const x = n.x * TS, y = n.y * TS - 46, near = town.near === n
+      const w = ctx.measureText(n.name).width + 14
+      ctx.fillStyle = near ? 'rgba(90,60,10,.92)' : 'rgba(30,22,12,.72)'; ctx.strokeStyle = near ? '#ffd27a' : 'rgba(231,195,90,.7)'; ctx.lineWidth = 1
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - 9, w, 18, 6) : ctx.rect(x - w / 2, y - 9, w, 18); ctx.fill(); ctx.stroke()
+      ctx.fillStyle = '#f6e7c0'; ctx.fillText(n.name, x, y + 1)
+    }
+    ctx.restore()
+  }
+  // 倒數歸零時重畫洞府面板（作物熟了、爐火好了）
+  setInterval(() => {
+    caveSecTick()
+    const els = document.querySelectorAll('[data-cave-until]')
+    if (!els.length) return
+    let done = false
+    els.forEach((el) => { const left = Number(el.dataset.caveUntil) - serverNow(); if (left <= 0) done = true; else el.textContent = fmtCd(left) })
+    if (done && infoView() === 'cave') renderInfo()
+  }, 1000)
 
   function refreshAfterItem() {
     render()
@@ -1380,7 +1732,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const es = new EventSource('/api/stream?token=' + net.token)
     net.es = es
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
-    on('hello', (d) => { hideDisconnect(); if (d.town) { town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos) } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; setNet(true); refreshNet('all') })
+    on('hello', (d) => { hideDisconnect(); if (d.town) { town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; setNet(true); refreshNet('all') })
     on('pos', (d) => townSetPlayers(d))
     on('mon', (d) => townSetMobs(d))
     on('hit', (d) => fieldHit(d))
@@ -1856,6 +2208,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       else { o.tx = p.x; o.ty = p.y; o.f = p.f }
       if (p.n === net.name && !town.inited) { town.me.x = p.x; town.me.y = p.y; town.inited = true }
     }
+    if (net.name && !seen[net.name]) { seen[net.name] = 1; if (!town.players[net.name]) town.players[net.name] = { x: town.me.x, y: town.me.y, tx: town.me.x, ty: town.me.y, f: town.me.f } }   // 【洞府】洞府裡的人不廣播，自己仍要畫出來
     for (const n of Object.keys(town.players)) if (!seen[n]) delete town.players[n]
   }
 
@@ -1874,14 +2227,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function closeTownPanel() { if (!state.townPanel) return; state.townPanel = null; town.panelNpc = null; renderInfo() }
   /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
-   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
+   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
    * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
   const ORPG = true
   const ORPG_MENU = [
     { id: 'core', label: '突破', key: 'v', icon: ICON('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>') },
     { id: 'character', label: '角色', key: 'c' }, { id: 'bag', label: '背包', key: 'i' }, { id: 'techniques', label: '功法', key: 'k' },
     { id: 'pets', label: '靈寵', key: 'p' }, { id: 'sect', label: '宗門', key: 'g' }, { id: 'tower', label: '試煉塔', key: 't' },
-    { id: 'world', label: '世界', key: 'o' }, { id: 'home', label: '回城', key: 'b', icon: ICON('<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>') }, { id: 'report', label: '回報', key: '' },
+    { id: 'cave', label: '洞府', key: 'f' }, { id: 'world', label: '世界', key: 'o' }, { id: 'home', label: '回城', key: 'b', icon: ICON('<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>') }, { id: 'report', label: '回報', key: '' },
     { id: 'help', label: '說明', key: 'h', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>') },
     { id: 'gm', label: 'GM', key: '', gm: true },
   ]
@@ -1927,8 +2280,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const w = town.wrap, req = required()
     w.querySelector('#orpgName').textContent = `${pname()}　${$('sectBadge').textContent}`
     w.querySelector('#orpgRealm').textContent = $('realmLine').textContent
-    w.querySelector('#orpgXp').style.width = Math.min(100, state.xp / req * 100) + '%'
-    w.querySelector('#orpgXpTxt').textContent = `修為 ${Math.floor(state.xp)} / ${req}${state.xp >= req ? '　可突破！' : ''}`
+    const secOn = state.cave && state.cave.sec, xpv = secOn ? caveEst().xp : state.xp   // 【洞府】閉關中：修為條即時推算
+    w.querySelector('#orpgXp').style.width = Math.min(100, xpv / req * 100) + '%'
+    w.querySelector('#orpgXpTxt').textContent = `修為 ${Math.floor(xpv)} / ${req}${xpv >= req ? '　可突破！' : ''}${secOn ? '　（閉關中）' : ''}`
     w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
     for (const b of w.querySelectorAll('[data-orpg]')) {
       const id = b.dataset.orpg
@@ -2061,6 +2415,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const n = town.near; if (!n) return
     if (n.panel === '__exit') return fieldLeave()
     if (n.panel === '__towerclear') return towerClearStone()   // 【試煉塔】
+    if (n.tab) state.caveTab = n.tab   // 【洞府】設施直接開到對應分頁
     if (town.big) { state.townPanel = n.panel; town.panelNpc = n; renderInfo(); return }   // 全螢幕：面板開在地圖右側
     state.lastNav = state.nav; state.nav = n.panel
     renderNav(); renderInfo()
@@ -2086,7 +2441,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (!townCollide(me.x, me.y + dy * step)) me.y += dy * step
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
-    if ((k.atk || p.atk) && town.curMap !== 'town') townBasicAttack()
+    if ((k.atk || p.atk) && inFieldMap()) townBasicAttack()
     if (!town.warping && !town.casting && m.deco && m.deco.portals) {   // 【野外世界】踩進傳點就傳送
       const i = m.deco.portals.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9)
       if (i >= 0) roWarp(i)
@@ -2106,7 +2461,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (best !== town.near) {
       town.near = best
       const el = town.wrap.querySelector('#townPrompt')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
     }
     if (state.townPanel && town.panelNpc && Math.hypot(town.panelNpc.x - town.me.x, town.panelNpc.y - town.me.y) > 3.5) closeTownPanel()   // 走遠自動關閉
     townDraw()
@@ -2239,7 +2594,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     } else if (town.pending && town.pending.ground) {   // 範圍功法：走到射程內再施放
       const pg = town.pending
       if (roApproach(pg.x, pg.y, pg.skill.range - 0.4, t)) { town.pending = null; roFace(pg.x, pg.y); roCast(pg.skill, { x: pg.x, y: pg.y }); return }
-    } else if (town.target != null && town.curMap !== 'town') {
+    } else if (town.target != null && inFieldMap()) {
       const o = roMob()
       if (!o || o.st === 2) { town.target = null; town.pending = null }
       else {
@@ -2277,7 +2632,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function roUseSkill(s) {
     if (!s.range) return castSkill(s)   // 回復、增益：照舊直接施展
-    if (town.curMap === 'town') return roTip('攻伐功法只能在野外施展')
+    if (!inFieldMap()) return roTip('攻伐功法只能在野外施展')
     if (town.casting) return
     if ((state.cooldowns[s.id] || 0) > 0) return roTip(`「${s.name}」冷卻中`)
     if (state.mp < s.cost) return roTip('靈力不足')
@@ -2301,7 +2656,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       return roTip('已取消')
     }
     town.pending = null; town.goalNpc = null
-    if (hit && hit.mob && town.curMap !== 'town') { town.target = hit.mob.i; town.path = null; return }
+    if (hit && hit.mob && inFieldMap()) { town.target = hit.mob.i; town.path = null; return }
     if (hit && hit.npc) { town.target = null; town.goalNpc = hit.npc; town.path = null; return }
     town.target = null
     if (roGo(p.x, p.y)) town.marker = { x: p.x, y: p.y, t0: performance.now() }
@@ -2310,7 +2665,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function roHover(e) {
     if (!town.map) return
     const p = roWorld(e), hit = roHit(p); town.mouse = p
-    town.cv.style.cursor = town.aim ? 'crosshair' : hit && hit.mob && town.curMap !== 'town' ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><path d=%22M3 3 L14 14 M14 14 L11 17 M14 14 L17 11 M15 15 L20 20%22 stroke=%22%23ffe08a%22 stroke-width=%223%22 stroke-linecap=%22round%22/><path d=%22M3 3 L14 14%22 stroke=%22%23222%22 stroke-width=%221%22/></svg>") 3 3, crosshair' : hit && hit.npc ? 'pointer' : 'default'
+    town.cv.style.cursor = town.aim ? 'crosshair' : hit && hit.mob && inFieldMap() ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><path d=%22M3 3 L14 14 M14 14 L11 17 M14 14 L17 11 M15 15 L20 20%22 stroke=%22%23ffe08a%22 stroke-width=%223%22 stroke-linecap=%22round%22/><path d=%22M3 3 L14 14%22 stroke=%22%23222%22 stroke-width=%221%22/></svg>") 3 3, crosshair' : hit && hit.npc ? 'pointer' : 'default'
     town.hover = hit
   }
 
@@ -2436,7 +2791,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (town.map && town.map.tower) towerDrawWarn(ctx)   // 【試煉塔 BOSS】地上的紅色預警範圍
     if (!hasTownArt) for (const b of deco.buildings || []) if (b.x * TS < cx + W + 64 && (b.x + b.w) * TS > cx - 64 && b.y * TS < cy + H + 64 && (b.y + b.h) * TS > cy - 64) townBuilding(ctx, b)
     // 依 y 排序畫 NPC 與玩家
-    const acts = m.npcs.map((n) => ({ y: n.y, f: () => townActor(ctx, n.x, n.y, n.color, n.name, 'd', true) }))
+    if (m.id === 'cave') caveDrawGround(ctx, m)   // 【洞府】作物、靈獸
+    const acts = m.npcs.filter((n) => !n.obj).map((n) => ({ y: n.y, f: () => townActor(ctx, n.x, n.y, n.color, n.name, 'd', true) }))
     if (!hasTownArt) for (let y = y0; y <= Math.min(m.h - 1, y1 + 1); y++) for (let x = x0; x <= x1; x++) if (m.rows[y][x] === '#') { const tx = x, ty = y; acts.push({ y: ty + 0.9, f: () => townTree(ctx, tx, ty) }) }
     for (const pr of deco.props || []) if (pr.x * TS > cx - 64 && pr.x * TS < cx + W + 64 && pr.y * TS > cy - 64 && pr.y * TS < cy + H + 64) acts.push({ y: pr.y, f: () => townProp(ctx, pr) })
     for (const [n, o] of Object.entries(town.players)) {
@@ -2444,11 +2800,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const px = self ? me.x : o.x, py = self ? me.y : o.y
       acts.push({ y: py, f: () => { townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self); townBubble(ctx, n, px, py) } })
     }
-    const tgt = town.curMap !== 'town' ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
+    const tgt = inFieldMap() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
     for (const p of deco.portals || []) if (p.to) townPortalLabel(ctx, p, m)   // 【野外世界】傳點名稱牌（畫在角色與樹之上）
+    if (m.id === 'cave') caveDrawTop(ctx, m)   // 【洞府】爐煙、閉關光環、設施名牌
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
     townDrawFx(ctx)
     SkillFX.drawWorld(ctx)   // 【招式動畫】
@@ -2458,7 +2815,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     townMinimap(ctx, m, W)
     ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(6, 6, 118, 20)
     ctx.fillStyle = '#e8e1c8'; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
-    ctx.fillText(`${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, 12, 16)
+    ctx.fillText(m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, 12, 16)
     if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
   }
 
@@ -2738,7 +3095,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const x = p.x * TS, y = p.y * TS, inTown = m.id === 'town'
     const label = `傳送陣 ➜ ${p.name}${inTown ? '（第一圈・煉氣期）' : ''}`
     ctx.font = `bold ${inTown ? 14 : 12}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    const w = ctx.measureText(label).width + 18, h = inTown ? 24 : 20, by = y - (inTown ? 172 : 140)
+    const w = ctx.measureText(label).width + 18, h = inTown ? 24 : 20, by = y - (inTown ? 172 : m.id === 'cave' ? 64 : 140)
     ctx.fillStyle = 'rgba(28,18,58,.88)'; ctx.strokeStyle = 'rgba(205,175,255,.95)'; ctx.lineWidth = 1.5
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, by - h / 2, w, h, 8) : ctx.rect(x - w / 2, by - h / 2, w, h); ctx.fill(); ctx.stroke()
     ctx.fillStyle = '#f3eaff'; ctx.fillText(label, x, by + 1)
@@ -2917,7 +3274,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const el = town.wrap && town.wrap.querySelector('#townBar'); if (!el || t - town.barAt < 200) return
     town.barAt = t
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
-    const sk = fieldSkills(), inField = town.curMap !== 'town'
+    const sk = fieldSkills(), inField = inFieldMap()
     const sig = [state.hp, state.mp, maxHp(), maxMp(), inField, town.hotEdit ? 'edit' : '', roHotbar().join(','), sk.map((s) => s.id + (state.cooldowns[s.id] || 0) + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
@@ -2936,7 +3293,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
 
   function townBasicAttack() {   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
-    if (town.curMap === 'town' || town.casting) return
+    if (!inFieldMap() || town.casting) return
     const o = roMob() && roMob().st !== 2 ? roMob() : fieldTarget(8)
     if (!o) return roTip('附近沒有妖獸')
     town.target = o.i; town.goalNpc = null
@@ -2965,7 +3322,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
-    for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'pwOld', 'pwNew', 'pwNew2']) { const el = $(id); if (el) keep[id] = el.value }
+    for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'pwOld', 'pwNew', 'pwNew2', 'caveN', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const focusId = document.activeElement && document.activeElement.id
     let html = ''
     switch (view) {
@@ -3003,6 +3360,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         break
       case 'tower':   // 【試煉塔】
         html = renderTower()
+        break
+      case 'cave':   // 【洞府】
+        html = renderCave()
         break
       case 'boss':
         html = renderBoss()
@@ -3069,11 +3429,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
    * 每個分類內依稀有度（高→低）再依名稱排序。 */
   const BAG_TABS = [
     { id: 'all', label: '全部' },
-    { id: 'pill', label: '丹藥', types: ['pill'] },
+    { id: 'pill', label: '丹藥符籙', types: ['pill', 'talisman'] },
     { id: 'equip', label: '裝備', types: ['equip'] },
     { id: 'material', label: '材料', types: ['material'] },
     { id: 'treasure', label: '天材地寶', types: ['treasure'] },
     { id: 'pet', label: '靈寵', types: ['egg', 'feed'] },
+    { id: 'cave', label: '洞府', types: ['seed', 'cub'] },
     { id: 'other', label: '其他' },
   ]
   const RARITY_RANK = { '史詩': 0, '稀有': 1, '精良': 2, '普通': 3 }
@@ -3674,7 +4035,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if ((skill.req || 0) > state.realm) { addLog(`「${skill.name}」需達到${REALMS[skill.req]}期方能施展。`, 'danger'); return }
     const isDmg = skill.effects.some((e) => e.t === 'dmg')
     const bossMode = !state.battle && infoView() === 'boss' && net.boss && net.boss.alive
-    const fieldMode = !state.battle && state.nav === 'town' && town.curMap !== 'town'
+    const fieldMode = !state.battle && state.nav === 'town' && inFieldMap()
     if (isDmg && bossMode) return attackBoss(skill)
     if (isDmg && fieldMode) return roUseSkill(skill)   // 【RO 操作】選目標／選位置、詠唱
     if (isDmg && !state.battle) { addLog(`「${skill.name}」是攻伐功法，需在秘境戰鬥、野外，或在「魔蛟」分頁對世界王施展。`, 'danger'); return }
@@ -3742,6 +4103,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const r = await api('warp', { i })
     if (!r || !r.ok) { if (r && r.error && !r.cd) roTip(r.error); setTimeout(() => { town.warping = false }, 800); return }
     applyServerState(r.state)
+    for (const [t, tone] of r.logs || []) addLog(t, tone)   // 【洞府】走出洞府時的出關訊息
     if (r.map.id === 'town') toTown(r.map, r.x, r.y)
     else { town.map = r.map; town.curMap = r.map.id; town.players = {}; town.mobs = {}; town.fx = []; town.me.x = r.x; town.me.y = r.y; town.lastSent = ''; town.barSig = ''; town.near = undefined }
     roReset(); town.roMap = town.curMap
@@ -3756,7 +4118,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   async function fieldLeave() {
     const r = await api('enter', { map: 'town' })
-    if (r.ok) { applyServerState(r.state); toTown(r.map, r.x, r.y); roReset(); addLog('施展遁術，回到主城。') }
+    if (r.ok) { applyServerState(r.state); for (const [t, tone] of r.logs || []) addLog(t, tone); const fromCave = town.curMap === 'cave'; toTown(r.map, r.x, r.y); roReset(); addLog(fromCave ? '走出洞府，回到主城。' : '施展遁術，回到主城。') }
     render(); renderInfo()
   }
   function fieldHit(d) {   // 伺服器已扣好氣血，這裡只顯示
@@ -4095,11 +4457,20 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ${p('中央圓環顯示目前修為進度；修為圓滿後，才能按「突破」晉升到下一層（第九層圓滿則晉入下一個境界）。')}
       ${h3('修為從哪裡來')}
       ${p('擊殺秘境妖獸、服用增加修為的丹藥、擊敗試煉塔 BOSS 與魔蛟都能獲得修為。悟性、悟道茶與部分佩飾會提高打怪獲得的修為。')}
+      ${h3('個人洞府')}
+      ${p(`在主城西南涼亭找「洞府管事」，花 ${CAVE_BUY.toLocaleString()} 靈石購置洞府，之後按 F 打開「洞府」即可隨時傳送回去（只有你自己看得到自己）。洞府裡可以：`)}
+      <ul style="margin:0 0 4px 18px">${[
+        `閉關：消耗靈石換修為，下線也會繼續（一次最長 ${CAVE_SEC_MAX_H} 小時）；本層修為滿了會先蘊藏起來，突破後自動灌注。走出洞府就會出關。`,
+        '靈田：向洞府管事買種子，播種後照真實時間生長，熟了就能收成。',
+        '獸欄：買靈獸幼崽放進獸欄，餵食後定時產出材料；收取後要再餵食。',
+        '丹房、煉器台、符案：煉丹、煉器、制符，開爐後離開也會照常煉成，時間到回來出爐。',
+        '擴建：花靈石（後期還要材料與境界）擴建，開放更多靈田、獸欄，提升閉關與煉製效率。',
+      ].map(li).join('')}</ul>
       ${h3('野外')}
       ${p('主城東、南、西、北四個傳點通往第一圈野外（煉氣期）。野外是以主城為中心的棋盤，共七圈，依序對應煉氣到大乘，第 N 圈有 8×N 張地圖；每張地圖上下左右都有傳點，走進去就到相鄰地圖，同圈可以繞一圈，往外圈更強、往內圈較弱。進出不需門票，境界不足也能闖，但妖獸很強。按 B 或右側「回城」可隨時回主城。')}
       ${h3('操作')}
       ${p('滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，範圍功法再點地面施放；右鍵或 Esc 取消。Enter 聊天。')}
-      ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
+      ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
       ${h3('突破')}
       ${p('按鈕上的百分比是目前的突破成功率。層數越高越難，第九層晉入下一境界最難。宗門加成、幸運屬性與突破類丹藥可以提高成功率。')}
       ${p('突破失敗會損失部分修為並受傷，但不會掉境界。')}
@@ -4145,8 +4516,27 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
 
   // 換選物品 → 自動帶入建議價；改價格／數量 → 即時更新判斷與總價
   $('infoBody').addEventListener('change', (e) => { if (e.target.id === 'listItemSelect') updateListSuggest(true) })
+  $('infoBody').addEventListener('change', (e) => {   // 【洞府】記住選擇的種子、幼崽、開爐份數
+    if (e.target.id === 'caveSeed') state.caveSeed = e.target.value
+    if (e.target.id === 'caveCub') state.caveCub = e.target.value
+    if (e.target.id === 'caveN') { state.caveN = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(e.target.value) || 1))); renderInfo() }
+  })
   $('infoBody').addEventListener('input', (e) => { if (e.target.id === 'listPrice' || e.target.id === 'listQty') updateListSuggest(false) })
   $('infoBody').addEventListener('click', (e) => {
+    const cvTab = e.target.closest('[data-cave-tab]'); if (cvTab) { state.caveTab = cvTab.dataset.caveTab; return renderInfo() }   // 【洞府】
+    const cvGo = e.target.closest('[data-cave-go]'); if (cvGo) return cvGo.dataset.caveGo === '1' ? caveGo() : fieldLeave()
+    const cvAct = e.target.closest('[data-cave-act]')
+    if (cvAct) {
+      const p = JSON.parse(cvAct.dataset.caveP || '{}')
+      if (p.seed === '@') p.seed = ($('caveSeed') || {}).value || ''
+      if (p.cub === '@') p.cub = ($('caveCub') || {}).value || ''
+      if (cvAct.dataset.caveAct === 'caveCraft') p.n = Number(($('caveN') || {}).value) || 1
+      cvAct.disabled = true
+      return act(cvAct.dataset.caveAct, p).then((r) => {   // 開始閉關：走到石室的蒲團上坐下
+        const q = town.map && town.map.deco && town.map.deco.cave && town.map.deco.cave.fac.sec
+        if (r && r.ok && p.on === true && inCave() && q) roGo(q.x, q.y + 0.3)
+      })
+    }
     const twBtn = e.target.closest('[data-tower-enter]'); if (twBtn) return fieldEnter(twBtn.dataset.towerEnter)   // 【試煉塔】
     if (e.target.closest('[data-suggest-apply]')) return updateListSuggest(true)
     if (e.target.closest('[data-gm-send]')) return sendGM()

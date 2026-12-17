@@ -441,6 +441,359 @@
   // 煉器材料被哪些配方用到（背包說明用）
   const forgeMatUsers = (id) => FORGE_RECIPES.some((r) => r.mats[id]) || Object.values(SECT_FORGE).some((f) => f.recipes.some((r) => r.mats[id]))
 
+  /* =====================================================================
+   * 【洞府】個人洞府：主城「洞府管事」購置後，可隨時傳送進入（只有自己能進）
+   *   s.cave = null（尚未購置）或 {
+   *     lv:    洞府等級 1–5（CAVE_LEVELS）
+   *     plots: [{ seed, at } | null]          靈田：種子、播種時間（伺服器時間 ms）
+   *     pens:  [{ cub, at } | null]           獸欄：靈獸、開始餵食的時間（0 = 餓著，要先餵食才會產出）
+   *     jobs:  { dan|qi|fu: { r, n, at, end, stones } | null }   丹房／煉器台／符案正在煉製的東西
+   *     sec:   null | { start, t, gain, paid, owe }             閉關：開始時間、已結算到的時間、累計修為、已扣靈石、未滿 1 的靈石零頭
+   *     bank:  蘊藏的修為（以「幾層」計）：本層修為滿了還在閉關，多出的修為先蘊藏起來，突破後自動灌注到下一層
+   *   }
+   *   作物、靈獸、煉製都照「真實時間」計算，離線也會繼續；閉關離線也累積，一次最長 CAVE_SEC_MAX_H 小時。
+   *   要調整數值：價格、格數、效率改 CAVE_LEVELS；作物改 CAVE_CROPS；靈獸改 CAVE_BEASTS；配方改 CAVE_RECIPES。
+   * ===================================================================== */
+  const CAVE_BUY = 3000          // 購置洞府的價格（靈石）
+  const CAVE_SEC_MAX_H = 12      // 閉關一次最長幾小時，離線也算
+  const CAVE_BATCH = 10          // 一爐最多煉幾份
+  const CAVE_BANK_MAX = 5        // 蘊藏修為上限（最多存幾層的量）
+  //   plots 靈田塊數｜pens 獸欄座數｜sec 閉關每小時得到「本層所需修為」的幾成｜craft 煉製成功率加成｜speed 煉製時間倍率｜cost 擴建到這一級的花費
+  const CAVE_LEVELS = [null,
+    { name: '簡陋洞府', plots: 2, pens: 1, sec: 0.30, craft: 0, speed: 1 },
+    { name: '清幽洞府', plots: 3, pens: 2, sec: 0.38, craft: 0.03, speed: 0.95, cost: { stones: 8000 } },
+    { name: '靈氣洞天', plots: 4, pens: 2, sec: 0.46, craft: 0.06, speed: 0.9, cost: { stones: 20000, realm: 1, mats: { spiritJade: 5 } } },
+    { name: '洞天福地', plots: 5, pens: 3, sec: 0.55, craft: 0.09, speed: 0.85, cost: { stones: 50000, realm: 2, mats: { spiritJade: 10, starIron: 2 } } },
+    { name: '仙府秘境', plots: 6, pens: 4, sec: 0.65, craft: 0.12, speed: 0.8, cost: { stones: 120000, realm: 3, mats: { spiritJade: 20, ancientRelic: 1 } } },
+  ]
+  const CAVE_MAX_LV = CAVE_LEVELS.length - 1
+
+  // 洞府用到的新道具：作物、種子、靈獸幼崽、符籙材料與新符籙
+  Object.assign(ITEMS, {
+    zhuguo: { name: '朱果', icon: '🍒', type: 'material', rarity: '普通', sell: 20, desc: '洞府靈田結出的朱紅靈果，煉丹常用，也是靈蠶的口糧' },
+    spiritEgg: { name: '靈禽蛋', icon: '🥚', type: 'material', rarity: '普通', sell: 6, desc: '洞府靈雞所產的蛋，可入丹藥' },
+    snowLotus: { name: '雪蓮', icon: '❄️', type: 'material', rarity: '稀有', sell: 70, desc: '要靈氣充沛的靈田才養得活的雪白蓮花，高階丹藥的主藥' },
+    talismanPaper: { name: '符紙', icon: '📄', type: 'material', rarity: '普通', sell: 4, buy: 10, currency: 'stones', desc: '以靈蠶絲漿製成的黃紙，畫符必備' },
+    cinnabar: { name: '硃砂', icon: '🟥', type: 'material', rarity: '普通', sell: 8, buy: 20, currency: 'stones', desc: '研成細粉的丹砂，調成符墨方能畫符' },
+    // 種子（洞府管事販售，種在洞府靈田）
+    seedGrass: { name: '靈草種子', icon: '🌱', type: 'seed', rarity: '普通', sell: 5, buy: 15, currency: 'stones', desc: '種在洞府靈田，半小時後可收成靈草' },
+    seedZhuguo: { name: '朱果種子', icon: '🌱', type: 'seed', rarity: '普通', sell: 10, buy: 30, currency: 'stones', desc: '種在洞府靈田，一小時後可收成朱果' },
+    seedFireLotus: { name: '火蓮種子', icon: '🌱', type: 'seed', rarity: '精良', sell: 25, buy: 80, currency: 'stones', desc: '需清幽洞府以上；兩小時後可收成火蓮' },
+    seedSnowLotus: { name: '雪蓮種子', icon: '🌱', type: 'seed', rarity: '精良', sell: 20, buy: 60, currency: 'stones', desc: '需靈氣洞天以上；四小時後可收成雪蓮' },
+    seedTea: { name: '悟道茶苗', icon: '🌱', type: 'seed', rarity: '稀有', sell: 30, buy: 100, currency: 'stones', desc: '需靈氣洞天以上；四小時後可採收悟道茶' },
+    seedLingzhi: { name: '靈芝孢子', icon: '🌱', type: 'seed', rarity: '稀有', sell: 70, buy: 220, currency: 'stones', desc: '需洞天福地以上；八小時後長成千年靈芝' },
+    // 靈獸幼崽（洞府管事販售，放進洞府獸欄飼養）
+    cubChicken: { name: '靈雞雛', icon: '🐣', type: 'cub', rarity: '普通', sell: 60, buy: 200, currency: 'stones', desc: '放進獸欄養成靈雞，餵靈草就會下靈禽蛋' },
+    cubSheep: { name: '雲紋羊羔', icon: '🐑', type: 'cub', rarity: '精良', sell: 150, buy: 500, currency: 'stones', desc: '放進獸欄養成雲紋羊，可剪取靈獸皮' },
+    cubSilkworm: { name: '吐絲靈蠶', icon: '🐛', type: 'cub', rarity: '精良', sell: 270, buy: 900, currency: 'stones', desc: '需清幽洞府以上；吃朱果吐絲，產出符紙與冰蠶絲' },
+    cubLizard: { name: '赤炎蜥幼崽', icon: '🦎', type: 'cub', rarity: '稀有', sell: 450, buy: 1500, currency: 'stones', desc: '需靈氣洞天以上；吞妖丹吐赤炭，偶爾吐出離火晶' },
+    cubTurtle: { name: '墨鱗玄龜苗', icon: '🐢', type: 'cub', rarity: '稀有', sell: 900, buy: 3000, currency: 'stones', desc: '需洞天福地以上；以雪蓮為食，產出硃砂、靈砂，偶有墨珠' },
+    // 洞府符案煉製的新符籙（背包「使用」即生效）
+    liehuoFu: { name: '烈火符', icon: '🔥', type: 'talisman', rarity: '精良', sell: 45, effect: { type: 'buff', stat: 'atk', value: 0.25, sec: 120 }, desc: '符成烈焰附身，出手更添三分火勁' },
+    yushouFu: { name: '御獸符', icon: '🐾', type: 'talisman', rarity: '精良', sell: 60, effect: { type: 'buff', stat: 'petAtk', value: 0.4, sec: 300 }, desc: '貼於靈寵額前，令其戰意大振' },
+    julingFu: { name: '聚靈符', icon: '🌀', type: 'talisman', rarity: '稀有', sell: 110, effect: { type: 'buff', stat: 'cultivate', value: 0.3, sec: 600 }, desc: '聚攏四方靈氣，斬妖所得修為更多' },
+    xiangmoFu: { name: '降魔符', icon: '⚔️', type: 'talisman', rarity: '稀有', sell: 140, effect: { type: 'buff', stat: 'atk', value: 0.45, sec: 300 }, desc: '降妖伏魔的古符，殺伐之氣沖天' },
+    tianleiFu: { name: '天雷護身符', icon: '🌩️', type: 'talisman', rarity: '史詩', sell: 380, effect: { type: 'buff', stat: 'def', value: 0.5, sec: 300 }, desc: '引天雷化作護罩，萬邪不侵' },
+  })
+  // 洞府管事的商品
+  const CAVE_SHOP = ['seedGrass', 'seedZhuguo', 'seedFireLotus', 'seedSnowLotus', 'seedTea', 'seedLingzhi', 'cubChicken', 'cubSheep', 'cubSilkworm', 'cubLizard', 'cubTurtle', 'talismanPaper', 'cinnabar']
+  // 靈田作物：種子 id → { crop 收成的道具, qty 數量範圍, min 生長分鐘, lv 需要的洞府等級 }
+  const CAVE_CROPS = {
+    seedGrass: { crop: 'spiritGrass', qty: [4, 6], min: 30, lv: 1 },
+    seedZhuguo: { crop: 'zhuguo', qty: [2, 4], min: 60, lv: 1 },
+    seedFireLotus: { crop: 'fireLotus', qty: [1, 3], min: 120, lv: 2 },
+    seedSnowLotus: { crop: 'snowLotus', qty: [1, 3], min: 240, lv: 3 },
+    seedTea: { crop: 'wudaoTea', qty: [1, 2], min: 240, lv: 3 },
+    seedLingzhi: { crop: 'lingzhi', qty: [1, 2], min: 480, lv: 4 },
+  }
+  // 獸欄靈獸：幼崽 id → { min 每輪分鐘, lv 需要的洞府等級, feed 每輪飼料, out 產出（p = 機率，不寫就是必定） }
+  const CAVE_BEASTS = {
+    cubChicken: { name: '靈雞', icon: '🐔', min: 60, lv: 1, feed: { spiritGrass: 2 }, out: [{ item: 'spiritEgg', qty: [2, 3] }] },
+    cubSheep: { name: '雲紋羊', icon: '🐑', min: 120, lv: 1, feed: { spiritGrass: 3 }, out: [{ item: 'beastHide', qty: [2, 3] }, { item: 'beastBlood', qty: [1, 1], p: 0.5 }] },
+    cubSilkworm: { name: '吐絲靈蠶', icon: '🐛', min: 180, lv: 2, feed: { zhuguo: 1 }, out: [{ item: 'talismanPaper', qty: [3, 5] }, { item: 'iceSilk', qty: [1, 1], p: 0.3 }] },
+    cubLizard: { name: '赤炎蜥', icon: '🦎', min: 240, lv: 3, feed: { demonCore: 1 }, out: [{ item: 'forgeCoal', qty: [4, 6] }, { item: 'fireCrystal', qty: [1, 1], p: 0.25 }] },
+    cubTurtle: { name: '墨鱗玄龜', icon: '🐢', min: 480, lv: 4, feed: { snowLotus: 1 }, out: [{ item: 'cinnabar', qty: [2, 3] }, { item: 'spiritSand', qty: [1, 2] }, { item: 'inkPearl', qty: [1, 1], p: 0.2 }] },
+  }
+  // 三種煉製設施
+  const CAVE_FACS = {
+    dan: { name: '丹房', verb: '煉丹', icon: '⚗️' },
+    qi: { name: '煉器台', verb: '煉器', icon: '🔨' },
+    fu: { name: '符案', verb: '制符', icon: '📜' },
+  }
+  // 煉器：通用裝備沿用 FORGE_RECIPES（成功率 = 1 − 原本的失敗率），時間與洞府等級依佩戴境界而定
+  const FORGE_CAVE_MIN = { 0: 20, 1: 30, 2: 45, 4: 90, 6: 150 }, FORGE_CAVE_LV = { 0: 1, 1: 1, 2: 2, 4: 3, 6: 4 }
+  // 配方：{ id, item 產物, qty 每份產出幾個, mats 每份材料, stones 每份靈石, min 每份分鐘, lv 需要的洞府等級, rate 基礎成功率 }
+  const CAVE_RECIPES = {
+    dan: [
+      { id: 'qi', item: 'qi', qty: 3, mats: { spiritGrass: 2 }, min: 5, lv: 1, rate: 0.95 },
+      { id: 'hpPill', item: 'hpPill', qty: 3, mats: { spiritGrass: 2, spiritEgg: 1 }, min: 5, lv: 1, rate: 0.95 },
+      { id: 'bigQi', item: 'bigQi', qty: 2, mats: { spiritGrass: 3, zhuguo: 1 }, min: 10, lv: 1, rate: 0.9 },
+      { id: 'foundation', item: 'foundation', qty: 1, mats: { spiritGrass: 3, zhuguo: 2, spiritEgg: 1 }, min: 15, lv: 1, rate: 0.85 },
+      { id: 'beastPill', item: 'beastPill', qty: 2, mats: { demonCore: 1, spiritEgg: 2 }, min: 15, lv: 1, rate: 0.85 },
+      { id: 'huichun', item: 'huichun', qty: 1, mats: { zhuguo: 2, spiritGrass: 2, beastBlood: 1 }, min: 20, lv: 2, rate: 0.85 },
+      { id: 'kuangbao', item: 'kuangbao', qty: 1, mats: { fireLotus: 1, beastBlood: 1 }, min: 20, lv: 2, rate: 0.8 },
+      { id: 'xisui', item: 'xisui', qty: 1, mats: { snowLotus: 2, fireLotus: 1, demonCore: 2 }, min: 40, lv: 3, rate: 0.7 },
+      { id: 'pojing', item: 'pojing', qty: 1, mats: { snowLotus: 2, zhuguo: 3, spiritJade: 1 }, min: 45, lv: 3, rate: 0.7 },
+      { id: 'bigHpPill', item: 'bigHpPill', qty: 1, mats: { lingzhi: 1, fireLotus: 2 }, min: 60, lv: 4, rate: 0.65 },
+      { id: 'ningyuan', item: 'ningyuan', qty: 1, mats: { lingzhi: 2, snowLotus: 3, demonCore: 4 }, min: 90, lv: 5, rate: 0.55 },
+    ],
+    qi: [
+      { id: 'steelIngot', item: 'steelIngot', qty: 1, mats: { pigIron: 3, forgeCoal: 2 }, min: 15, lv: 1, rate: 0.9 },
+      { id: 'fireCrystal', item: 'fireCrystal', qty: 1, mats: { forgeCoal: 6, fireLotus: 1 }, min: 30, lv: 2, rate: 0.8 },
+      { id: 'iceIronEssence', item: 'iceIronEssence', qty: 1, mats: { blackIron: 3, snowLotus: 1 }, min: 30, lv: 3, rate: 0.8 },
+      ...FORGE_RECIPES.map((r) => { const req = ITEMS[r.item].equip.req; return { id: r.item, item: r.item, qty: 1, mats: r.mats, stones: r.stones, min: FORGE_CAVE_MIN[req] || 60, lv: FORGE_CAVE_LV[req] || 1, rate: Math.round((1 - forgeFailRate(r)) * 100) / 100 } }),
+    ],
+    fu: [
+      { id: 'jinzhong', item: 'jinzhong', qty: 2, mats: { talismanPaper: 2, cinnabar: 1, spiritSand: 1 }, min: 10, lv: 1, rate: 0.9 },
+      { id: 'liehuoFu', item: 'liehuoFu', qty: 2, mats: { talismanPaper: 2, cinnabar: 1, forgeCoal: 2 }, min: 10, lv: 1, rate: 0.9 },
+      { id: 'yushouFu', item: 'yushouFu', qty: 1, mats: { talismanPaper: 2, cinnabar: 1, beastBlood: 1 }, min: 15, lv: 2, rate: 0.85 },
+      { id: 'julingFu', item: 'julingFu', qty: 1, mats: { talismanPaper: 3, cinnabar: 2, spiritJade: 1 }, min: 30, lv: 2, rate: 0.8 },
+      { id: 'xiangmoFu', item: 'xiangmoFu', qty: 1, mats: { talismanPaper: 3, cinnabar: 2, fireCrystal: 1 }, min: 40, lv: 3, rate: 0.75 },
+      { id: 'tianleiFu', item: 'tianleiFu', qty: 1, mats: { talismanPaper: 4, cinnabar: 3, thunderEssence: 1 }, min: 60, lv: 4, rate: 0.65 },
+      { id: 'dujie', item: 'dujie', qty: 1, mats: { talismanPaper: 4, cinnabar: 3, thunderCrystal: 1, inkPearl: 1 }, min: 90, lv: 4, rate: 0.6 },
+    ],
+  }
+  const caveLv = (s) => (s.cave && CAVE_LEVELS[s.cave.lv]) || null
+  // 閉關每小時得到的修為：本層所需修為 × 洞府效率 × (1 + 悟性、宗門與裝備加成)；不吃丹藥、符籙的暫時增益（避免離線十二小時都吃到）
+  const caveSecFrac = (s) => { const L = caveLv(s); return L ? L.sec * (1 + sectBonus(s, 'cultivate') + statBonus(s, 'insight')) : 0 }   // 每小時得到幾層的修為
+  const caveSecRate = (s) => required(s) * caveSecFrac(s)
+  const caveSecCost = (s) => (s.gm ? 0 : Math.round(40 * Math.pow(1.5, s.realm)))   // 閉關每小時消耗的靈石
+  const caveRate = (s, r) => Math.min(0.98, r.rate + (caveLv(s) ? caveLv(s).craft : 0))   // 煉製成功率
+  const caveMs = (s, r, n = 1) => Math.round(r.min * 60000 * n * (caveLv(s) ? caveLv(s).speed : 1))   // 煉製所需時間
+  const caveRecipe = (fac, id) => (CAVE_RECIPES[fac] || []).find((r) => r.id === id) || null
+  const fmtDur = (min) => { min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分鐘` }
+  const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: null, qi: null, fu: null }, sec: null, bank: 0 })
+  function fitCave(c) {
+    const L = CAVE_LEVELS[c.lv]
+    while (c.plots.length < L.plots) c.plots.push(null)
+    while (c.pens.length < L.pens) c.pens.push(null)
+  }
+  // 存檔檢查：去掉不存在的作物、靈獸、配方，修正長度
+  function cleanCave(c) {
+    if (!c || typeof c !== 'object') return null
+    const fin = (v) => typeof v === 'number' && isFinite(v)
+    const lv = Math.min(CAVE_MAX_LV, Math.max(1, Math.floor(Number(c.lv) || 1))), L = CAVE_LEVELS[lv]
+    const plots = (Array.isArray(c.plots) ? c.plots : []).slice(0, L.plots).map((x) => (x && CAVE_CROPS[x.seed] && fin(x.at) ? { seed: x.seed, at: x.at } : null))
+    const pens = (Array.isArray(c.pens) ? c.pens : []).slice(0, L.pens).map((x) => (x && CAVE_BEASTS[x.cub] && fin(x.at) ? { cub: x.cub, at: Math.max(0, x.at) } : null))
+    const jobs = {}
+    for (const f of Object.keys(CAVE_FACS)) { const j = c.jobs && c.jobs[f]; jobs[f] = j && caveRecipe(f, j.r) && fin(j.end) && fin(j.at) && j.n >= 1 ? { r: j.r, n: Math.min(CAVE_BATCH, Math.floor(j.n)), at: j.at, end: j.end, stones: Math.max(0, Number(j.stones) || 0) } : null }
+    const sc = c.sec, sec = sc && fin(sc.start) && fin(sc.t) ? { start: sc.start, t: sc.t, gain: Number(sc.gain) || 0, paid: Number(sc.paid) || 0, owe: Number(sc.owe) || 0 } : null
+    const out = { lv, plots, pens, jobs, sec, bank: Math.min(CAVE_BANK_MAX, Math.max(0, Number(c.bank) || 0)) }
+    fitCave(out)
+    return out
+  }
+  // 蘊藏的修為灌注到本層（突破後下一次動作就會自動補上）
+  function caveFlow(s) {
+    const c = s.cave
+    if (!c || !(c.bank > 0)) return
+    const req = required(s), room = req - s.xp
+    if (room <= 0) return
+    const mv = Math.min(room, c.bank * req)
+    s.xp = Math.min(req, Math.round((s.xp + mv) * 100) / 100)
+    c.bank = c.bank - mv / req < 1e-6 ? 0 : c.bank - mv / req
+  }
+  // 閉關結算：把 sec.t 到 now 這段時間的修為、靈石算進存檔（先蘊藏、再灌注到本層）；靈石不足、蘊藏已滿、滿 12 小時都會自動出關
+  function caveSettle(s, now, out) {
+    if (!s.cave) return
+    caveFlow(s)
+    const c = s.cave, sec = c.sec
+    if (!sec) return
+    const HR = 3600000, endAt = sec.start + CAVE_SEC_MAX_H * HR
+    const want = Math.max(0, (Math.min(now, endAt) - sec.t) / HR)
+    const frac = caveSecFrac(s), req = required(s), cost = caveSecCost(s)
+    const hPay = cost > 0 ? Math.max(0, (s.stones - sec.owe) / cost) : Infinity
+    const hRoom = frac > 0 ? Math.max(0, CAVE_BANK_MAX - (c.bank || 0) + (req - s.xp) / req) / frac : 0
+    const h = Math.min(want, hPay, hRoom)
+    if (h > 0) {
+      c.bank = (c.bank || 0) + frac * h
+      sec.gain += frac * h * req
+      caveFlow(s)
+      if (c.bank > CAVE_BANK_MAX) c.bank = CAVE_BANK_MAX
+      const total = sec.owe + cost * h, pay = Math.floor(total + 1e-9)
+      s.stones = Math.max(0, s.stones - pay); sec.paid += pay; sec.owe = total - pay
+      sec.t += h * HR
+    }
+    if (h < want && h >= hRoom) caveSecStop(s, out, 'bank')
+    else if (h < want && h >= hPay) caveSecStop(s, out, 'stones')
+    else if (now >= endAt) caveSecStop(s, out, 'time')
+  }
+  function caveSecStop(s, out, why) {
+    const sec = s.cave && s.cave.sec
+    if (!sec) return
+    s.cave.sec = null
+    const txt = { bank: `洞府蘊藏的修為已滿（${CAVE_BANK_MAX} 層），你緩緩出關，先去突破吧。`, stones: '靈石耗盡，聚靈陣停止運轉，你被迫出關。', time: `閉關已滿 ${CAVE_SEC_MAX_H} 小時，你緩緩出關。`, leave: '你離開洞府，閉關中止。' }[why] || '你收功出關。'
+    const bank = s.cave.bank > 0 ? `尚有相當於 ${Math.round(s.cave.bank * 100)}% 本層的修為蘊藏於洞府，突破後會自動灌注。` : ''
+    log(out, `${txt}此次閉關 ${fmtDur((sec.t - sec.start) / 60000)}，共得修為 ${Math.round(sec.gain)}，耗費 ${sec.paid} 靈石。${bank}`, why === 'stones' ? 'danger' : 'gold')
+  }
+  const needCave = (s) => { if (!s.cave) fail('你還沒有洞府，請到主城找「洞府管事」購置。'); return s.cave }
+  const atCave = (s, ctx) => { const c = needCave(s); if (!ctx || !ctx.inCave) fail('要回到自己的洞府才能使用這裡的設施。'); return c }
+  const pickIdx = (arr, i) => (i == null ? arr.map((_, k) => k) : [Math.floor(Number(i))].filter((k) => k >= 0 && k < arr.length))
+  function rollBeast(b) {
+    const got = []
+    for (const o of b.out) if (o.p == null || Math.random() < o.p) got.push({ item: o.item, qty: randomInt(o.qty[0], o.qty[1]) })
+    return got
+  }
+  const sumLoot = (list) => { const m = {}; for (const l of list) m[l.item] = (m[l.item] || 0) + l.qty; return Object.entries(m).map(([item, qty]) => ({ item, qty })) }
+  const CAVE_ACTIONS = {
+    caveBuy(s, p, out) {   // 主城洞府管事：購置洞府
+      if (s.cave) fail('你已經擁有洞府了。')
+      if (s.stones < CAVE_BUY) fail(`購置洞府需要 ${CAVE_BUY} 靈石，靈石不足。`)
+      s.stones -= CAVE_BUY
+      s.cave = newCave()
+      log(out, `花費 ${CAVE_BUY} 靈石，購得一處「${CAVE_LEVELS[1].name}」！從此有了自己的修行之所：可閉關、種田、養殖、煉丹、煉器、制符。`, 'gold')
+    },
+    caveUpgrade(s, p, out) {
+      const c = needCave(s), next = CAVE_LEVELS[c.lv + 1]
+      if (!next) fail('洞府已擴建到最高等級。')
+      const cost = next.cost
+      if (cost.realm && s.realm < cost.realm) fail(`擴建為「${next.name}」需要${REALMS[cost.realm]}期以上的修為。`)
+      const lack = Object.entries(cost.mats || {}).find(([m, n]) => have(s, m) < n)
+      if (lack) fail(`擴建材料不足：「${ITEMS[lack[0]].name}」還差 ${lack[1] - have(s, lack[0])} 個。`)
+      if (s.stones < cost.stones) fail(`擴建需要 ${cost.stones} 靈石，靈石不足。`)
+      s.stones -= cost.stones
+      for (const [m, n] of Object.entries(cost.mats || {})) consumeItem(s, m, n)
+      c.lv++
+      fitCave(c)
+      log(out, `洞府擴建為「${next.name}」！靈田 ${next.plots} 塊、獸欄 ${next.pens} 座，閉關與煉製效率提升。`, 'gold')
+    },
+    caveShop(s, p, out) {
+      const id = String(p.id || ''), def = ITEMS[id]
+      if (!def || !def.buy || !CAVE_SHOP.includes(id)) fail('洞府管事沒有販售這個。')
+      const n = Math.max(1, Math.min(99, Math.floor(Number(p.n) || 1))), price = buyPrice(s, id) * n
+      if (s.stones < price) fail(`靈石不足：${def.name} × ${n} 需要 ${price} 靈石。`)
+      s.stones -= price
+      addItem(s, id, n)
+      log(out, `花費 ${price} 靈石，向洞府管事購得「${def.name}」× ${n}。`, 'gold')
+    },
+    caveSeclude(s, p, out, ctx) {
+      const c = needCave(s)
+      if (p.on === false) { if (!c.sec) fail('你目前沒有在閉關。'); return caveSecStop(s, out, 'stop') }
+      if (!ctx.inCave) fail('要回到自己的洞府才能閉關。')
+      if (c.sec) fail('你已經在閉關了。')
+      if ((c.bank || 0) >= CAVE_BANK_MAX - 1e-6) fail(`洞府蘊藏的修為已滿（${CAVE_BANK_MAX} 層），請先突破境界。`)
+      const cost = caveSecCost(s)
+      if (cost > 0 && s.stones < cost) fail(`靈石不足：閉關每小時消耗 ${cost} 靈石，至少要備妥一小時的份量。`)
+      c.sec = { start: ctx.now, t: ctx.now, gain: 0, paid: 0, owe: 0 }
+      log(out, `你盤坐蒲團、開啟聚靈陣閉關：每小時約得修為 ${Math.round(caveSecRate(s))}、耗費 ${cost} 靈石。下線也會繼續，最長 ${CAVE_SEC_MAX_H} 小時；本層修為滿了會先蘊藏起來，突破後自動灌注。離開洞府即出關。`, 'gold')
+    },
+    cavePlant(s, p, out, ctx) {
+      const c = atCave(s, ctx), seed = String(p.seed || ''), crop = CAVE_CROPS[seed]
+      if (!crop) fail('沒有這種種子。')
+      if (c.lv < crop.lv) fail(`「${ITEMS[seed].name}」需要洞府擴建到「${CAVE_LEVELS[crop.lv].name}」才能種植。`)
+      const idx = pickIdx(c.plots, p.i)
+      if (!idx.length) fail('沒有這塊靈田。')
+      if (p.i != null && c.plots[idx[0]]) fail('這塊靈田已經種了東西。')
+      let n = 0
+      for (const i of idx) { if (c.plots[i] || have(s, seed) <= 0) continue; consumeItem(s, seed); c.plots[i] = { seed, at: ctx.now }; n++ }
+      if (!n) fail(c.plots.every(Boolean) ? '靈田都種滿了。' : `沒有「${ITEMS[seed].name}」了，可向洞府管事購買。`)
+      log(out, `在 ${n} 塊靈田播下「${ITEMS[seed].name}」，約 ${fmtDur(crop.min)}後可收成。`, 'success')
+    },
+    caveHarvest(s, p, out, ctx) {
+      const c = atCave(s, ctx), got = []
+      let n = 0
+      for (const i of pickIdx(c.plots, p.i)) {
+        const pl = c.plots[i], crop = pl && CAVE_CROPS[pl.seed]
+        if (!crop || ctx.now < pl.at + crop.min * 60000) continue
+        const q = randomInt(crop.qty[0], crop.qty[1])
+        addItem(s, crop.crop, q); got.push({ item: crop.crop, qty: q })
+        c.plots[i] = null; n++
+      }
+      if (!n) fail('還沒有可以收成的作物。')
+      log(out, `收成 ${n} 塊靈田：${lootText(sumLoot(got))}。`, 'gold')
+    },
+    caveClear(s, p, out, ctx) {   // 剷除還沒長好的作物（種子不退）
+      const c = atCave(s, ctx), i = Math.floor(Number(p.i))
+      if (!c.plots[i]) fail('這塊靈田是空的。')
+      c.plots[i] = null
+      log(out, '你剷除了靈田上的作物。')
+    },
+    caveCub(s, p, out, ctx) {   // 把靈獸幼崽放進獸欄
+      const c = atCave(s, ctx), cub = String(p.cub || ''), b = CAVE_BEASTS[cub]
+      if (!b) fail('沒有這種靈獸。')
+      if (c.lv < b.lv) fail(`「${b.name}」需要洞府擴建到「${CAVE_LEVELS[b.lv].name}」才能飼養。`)
+      if (have(s, cub) <= 0) fail(`沒有「${ITEMS[cub].name}」，可向洞府管事購買。`)
+      const i = p.i == null ? c.pens.findIndex((x) => !x) : Math.floor(Number(p.i))
+      if (!(i >= 0 && i < c.pens.length)) fail('獸欄都滿了。')
+      if (c.pens[i]) fail('這座獸欄已經有靈獸了。')
+      consumeItem(s, cub)
+      c.pens[i] = { cub, at: 0 }
+      log(out, `「${b.icon} ${b.name}」住進了獸欄。餵牠${Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')}就會開始產出。`, 'success')
+    },
+    caveFeed(s, p, out, ctx) {
+      const c = atCave(s, ctx)
+      let n = 0, lack = null
+      for (const i of pickIdx(c.pens, p.i)) {
+        const pen = c.pens[i], b = pen && CAVE_BEASTS[pen.cub]
+        if (!b || pen.at) continue
+        const miss = Object.entries(b.feed).find(([m, k]) => have(s, m) < k)
+        if (miss) { lack = lack || `「${b.name}」要吃的「${ITEMS[miss[0]].name}」不夠（每次 ${miss[1]} 個）`; continue }
+        for (const [m, k] of Object.entries(b.feed)) consumeItem(s, m, k)
+        pen.at = ctx.now; n++
+      }
+      if (!n) fail(lack ? `${lack}。` : '沒有需要餵食的靈獸。')
+      log(out, `餵食了 ${n} 隻靈獸${lack ? `（${lack}）` : ''}。`, 'success')
+    },
+    caveCollect(s, p, out, ctx) {
+      const c = atCave(s, ctx), got = []
+      let n = 0
+      for (const i of pickIdx(c.pens, p.i)) {
+        const pen = c.pens[i], b = pen && CAVE_BEASTS[pen.cub]
+        if (!b || !pen.at || ctx.now < pen.at + b.min * 60000) continue
+        const g = rollBeast(b); g.forEach((l) => addItem(s, l.item, l.qty)); got.push(...g)
+        pen.at = 0; n++
+      }
+      if (!n) fail('靈獸還沒有產出。')
+      log(out, `從 ${n} 座獸欄收取：${lootText(sumLoot(got))}。靈獸餓了，記得再餵食。`, 'gold')
+    },
+    caveRelease(s, p, out, ctx) {
+      const c = atCave(s, ctx), i = Math.floor(Number(p.i)), pen = c.pens[i]
+      if (!pen) fail('這座獸欄是空的。')
+      c.pens[i] = null
+      log(out, `你將「${(CAVE_BEASTS[pen.cub] || {}).name || '靈獸'}」放歸山林。`)
+    },
+    caveCraft(s, p, out, ctx) {
+      const c = atCave(s, ctx), fac = String(p.fac || ''), F = CAVE_FACS[fac]
+      if (!F) fail('沒有這個設施。')
+      if (c.jobs[fac]) fail(`${F.name}正在${F.verb}，完成並收取後才能再開爐。`)
+      const r = caveRecipe(fac, String(p.r || ''))
+      if (!r) fail('沒有這個配方。')
+      if (c.lv < r.lv) fail(`這個配方需要洞府擴建到「${CAVE_LEVELS[r.lv].name}」。`)
+      const n = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(p.n) || 1)))
+      const lack = Object.entries(r.mats).find(([m, k]) => have(s, m) < k * n)
+      if (lack) fail(`材料不足：「${ITEMS[lack[0]].name}」需要 ${lack[1] * n} 個，你只有 ${have(s, lack[0])} 個。`)
+      const stones = (r.stones || 0) * n
+      if (s.stones < stones) fail(`需要 ${stones} 靈石，靈石不足。`)
+      s.stones -= stones
+      for (const [m, k] of Object.entries(r.mats)) consumeItem(s, m, k * n)
+      const ms = caveMs(s, r, n)
+      c.jobs[fac] = { r: r.id, n, at: ctx.now, end: ctx.now + ms, stones }
+      log(out, `${F.name}開爐${F.verb}：「${ITEMS[r.item].name}」× ${n} 份${stones ? `，耗費 ${stones} 靈石` : ''}，約 ${fmtDur(Math.ceil(ms / 60000))}後完成。`, 'success')
+    },
+    caveClaim(s, p, out, ctx) {
+      const c = atCave(s, ctx), fac = String(p.fac || ''), F = CAVE_FACS[fac], job = F && c.jobs[fac]
+      if (!job) fail('爐中沒有東西。')
+      if (ctx.now < job.end) fail(`還要 ${fmtCd(job.end - ctx.now)} 才完成。`)
+      const r = caveRecipe(fac, job.r)
+      c.jobs[fac] = null
+      const rate = caveRate(s, r)
+      let ok = 0
+      for (let i = 0; i < job.n; i++) if (Math.random() < rate) ok++
+      if (ok) addItem(s, r.item, ok * r.qty)
+      const def = ITEMS[r.item]
+      log(out, ok ? `${F.name}出爐：成功 ${ok} / ${job.n} 份，獲得 ${def.icon}「${def.name}」× ${ok * r.qty}${ok < job.n ? `（${job.n - ok} 份失敗，材料化為灰燼）` : ''}。` : `${F.name}出爐：${job.n} 份全部失敗，材料化為灰燼……`, ok ? 'gold' : 'danger')
+    },
+    caveCancel(s, p, out, ctx) {   // 中途熄爐：材料與靈石全數退回
+      const c = atCave(s, ctx), fac = String(p.fac || ''), F = CAVE_FACS[fac], job = F && c.jobs[fac]
+      if (!job) fail('爐中沒有東西。')
+      if (ctx.now >= job.end) fail('已經煉好了，直接收取吧。')
+      const r = caveRecipe(fac, job.r)
+      for (const [m, k] of Object.entries(r.mats)) addItem(s, m, k * job.n)
+      s.stones += job.stones || 0
+      c.jobs[fac] = null
+      log(out, `${F.name}熄爐，材料${job.stones ? '與靈石' : ''}已全數取回。`)
+    },
+  }
+
   /* 寶箱（秘境寶箱、萬寶令）開出的物品池：weight 越大越容易開到 */
   const LOOTBOX_POOL = [
     { item: 'stonePouch', weight: 20, min: 1, max: 2 },
@@ -869,7 +1222,7 @@
    * ===================================================================== */
   const SAVE_FMT = 2                       // 存檔格式版本（2 = 伺服器權威版）
   const OFFLINE_TICK_CAP = 60              // 太久沒連線時，最多補算幾息（避免離線也一直閉關、回血）
-  const STATE_KEYS = ['realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle']
+  const STATE_KEYS = ['realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -1031,6 +1384,7 @@
   function fillGM(s) { if (s.gm) for (const id of Object.keys(ITEMS)) s.inventory[id] = 99999 }
   // 補算到 now：每過一整秒跑一次 tickSecond；太久沒動作最多補 OFFLINE_TICK_CAP 息
   function advance(s, now, out) {
+    caveSettle(s, now, out)   // 【洞府】閉關照真實時間結算（離線也算）
     if (!s.t) { s.t = now; fillGM(s); return }
     let n = Math.floor((now - s.t) / 1000)
     if (n > 0) {
@@ -1046,7 +1400,7 @@
     return { fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, breakBonus: 0, cooldowns: {},
-      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
+      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
   }
   const N = (c) => c.charCodeAt(0) - 97
   // 第一階段以前的存檔把靈寵、任務、功法、屬性、裝備編碼在 inventory 的 zq 開頭欄位裡，這裡解開成正式欄位
@@ -1088,12 +1442,14 @@
     for (const k of ['xp', 'hp', 'mp', 'stones', 'jade', 'contribution', 'breakBonus']) s[k] = Math.max(0, Number(s[k]) || 0)
     s.xp = Math.min(s.xp, required(s)); s.hp = Math.min(s.hp, maxHp(s)); s.mp = Math.min(s.mp, maxMp(s))
     if (!s.acc || typeof s.acc !== 'object') s.acc = { hp: 0, mp: 0 }
+    s.cave = cleanCave(s.cave)
     return s
   }
   // 傳給前端的狀態（回合制戰鬥補上妖獸完整資料，方便顯示）
   function publicSave(s) {
     const o = { v: s.v || 0, gm: !!s.gm }
     for (const k of STATE_KEYS) o[k] = s[k]
+    o.cave = s.cave || null
     if (s.battle) { const loc = findLoc(s.battle.loc), m = loc && loc.monsters.find((x) => x.id === s.battle.mon); o.battle = m ? { monster: m, monsterHp: s.battle.monsterHp, log: s.battle.log } : null }
     return JSON.parse(JSON.stringify(o))
   }
@@ -1234,7 +1590,7 @@
    *   s = 存檔（會被修改）、p = 參數、out = 要顯示的日誌、ctx = { now: 伺服器時間 }
    *   不合法的操作用 fail('原因') 中止，存檔不會被改動（伺服器會先複製一份再執行）
    * ===================================================================== */
-  const NO_CULTIVATE = '運功與閉關已停用：請靠擊殺妖獸、服用丹藥、擊敗 BOSS 獲得修為。'
+  const NO_CULTIVATE = '運功已停用：請靠擊殺妖獸、服用丹藥、擊敗 BOSS 獲得修為；想閉關請到主城找「洞府管事」購置個人洞府。'
   const ACTIONS = {
     sync() {},   // 只是要最新狀態（時間流逝由 advance 處理）
 
@@ -1254,6 +1610,7 @@
         else log(out, '你已臻大乘圓滿，只待飛升之日。', 'gold')
         s.hp = Math.min(maxHp(s), s.hp + Math.max(0, maxHp(s) - oldHp))
         s.mp = Math.min(maxMp(s), s.mp + Math.max(0, maxMp(s) - oldMp))
+        if (s.cave && s.cave.bank > 0) { const x0 = s.xp; caveFlow(s); if (s.xp > x0) log(out, `洞府蘊藏的修為灌注而下，修為 +${Math.round(s.xp - x0)}。`, 'gold') }   // 【洞府】
       } else {
         s.xp = Math.floor(s.xp * 0.5)
         s.hp = Math.max(1, s.hp - Math.round(40 * hpRatio(s)))
@@ -1528,22 +1885,24 @@
     },
   }
 
+  Object.assign(ACTIONS, CAVE_ACTIONS)   // 【洞府】
+
   // 伺服器執行動作：先補算時間，再在「複本」上執行，成功才寫回（失敗不會留下半套修改）
-  function runAction(save, type, p, now) {
+  function runAction(save, type, p, now, extra) {   // extra：伺服器補充的情境（例如 inCave = 人在自己的洞府裡）
     const fn = Object.prototype.hasOwnProperty.call(ACTIONS, type) && ACTIONS[type]
     if (!fn) fail('未知的操作')
     const out = []
     advance(save, now, out)
     save.v = (save.v || 0) + 1
     const work = JSON.parse(JSON.stringify(save))
-    try { fn(work, p || {}, out, { now }) } catch (e) { e.out = out; throw e }   // 失敗：存檔只保留時間流逝的部分
+    try { fn(work, p || {}, out, Object.assign({}, extra || {}, { now })) } catch (e) { e.out = out; throw e }   // 失敗：存檔只保留時間流逝的部分
     work.v = save.v + 1
     for (const k of Object.keys(save)) delete save[k]
     Object.assign(save, work)
     return out
   }
 
-  const API = { RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond }
+  const API = { RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)

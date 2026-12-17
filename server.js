@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 3000
 // 伺服器是唯一計算與保存數值的地方：前端只送出「我要做什麼」，結果由這裡算好、存檔，再傳回前端顯示。
 const R = require('./shared/game-rules.js')
 const TOWER = require('./tower.js')   // 【試煉塔】樓層地圖與 BOSS 設定
+const CAVE_MAP = require('./cave.json')   // 【洞府】個人洞府地圖（由地圖產生器輸出：碰撞、設施位置）
 const WORLD = require('./world.json')   // 【野外世界】15×15 棋盤、主城在正中央，第 N 圈有 8N 張地圖（共 224 張），上下左右互通（由地圖產生器輸出：碰撞、傳點、妖獸）
 const ITEM_DEFS = R.ITEMS
 
@@ -354,6 +355,7 @@ const TOWN_NPCS = [
   { id: 'pets', name: '靈寵司', x: 6.5, y: 37.5, panel: 'pets', color: '#3a9a6a' },               // 西：魚池邊沙地
   { id: 'sect', name: '宗門長老', x: 21.5, y: 51.5, panel: 'sect', color: '#4a7fb5' },            // 西南：宗門大殿台階下
   { id: 'boss', name: '鎮魔使', x: 63.5, y: 43.5, panel: 'boss', color: '#a33' },                // 東南：殿前廣場
+  { id: 'cave', name: '洞府管事', x: 17.5, y: 47.5, panel: 'cave', color: '#9a7a3a' },             // 西南：涼亭前（購置、擴建、傳送洞府）
 ]
 const TOWN_SPAWN = { x: 36.5, y: 33.5 }   // 中央噴泉南側
 /* 天玄城：整張背景圖 img/new.jpg（1200×896）切成 75×56 格，每格對應原圖 16px（畫面上放大成 32px）。
@@ -483,7 +485,7 @@ TOWN_ROWS.splice(0, TOWN_ROWS.length,
   '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~'
 )
 {
-  const pos = { realm: [33.5, 28.5], character: [37.5, 11.5], techniques: [11.5, 12.5], world: [64.5, 11.5], market: [9.5, 28.5], auction: [65.5, 29.5], pets: [13.5, 49.5], sect: [37.5, 51.5], boss: [64.5, 50.5] }
+  const pos = { realm: [33.5, 28.5], character: [37.5, 11.5], techniques: [11.5, 12.5], world: [64.5, 11.5], market: [9.5, 28.5], auction: [65.5, 29.5], pets: [13.5, 49.5], sect: [37.5, 51.5], boss: [64.5, 50.5], cave: [17.5, 47.5] }
   const spare = [[41.5,28.5],[33.5,31.5],[41.5,31.5],[35.5,24.5],[39.5,24.5],[30.5,28.5],[44.5,28.5]]   // 之後新增、這裡沒列到的 NPC 會依序放到中央廣場
   for (const n of TOWN_NPCS) { const p = pos[n.id] || spare.shift(); if (p) { n.x = p[0]; n.y = p[1] } }
 }
@@ -508,6 +510,13 @@ MAPS.town = { id: 'town', name: '天玄城', rows: mkTownRows(), npcs: TOWN_NPCS
 MAPS.town.deco.props = mkTownProps(MAPS.town.rows)
 MAPS.town.theme = { g1: '#7cc24f', g2: '#79be4c' }
 MAPS.town.name = TOWN_NAME   // 【主城：雲頂仙京】
+// 【洞府】個人洞府：大家共用同一張地圖，但洞府裡的人不會廣播給別人（posList 排除），所以只看得到自己
+const CAVE_EXIT = { x: 18.5, y: 48.6 }   // 走出洞府回到主城的位置（洞府管事旁）
+MAPS.cave = {
+  id: 'cave', name: '個人洞府', rows: CAVE_MAP.rows, npcs: CAVE_MAP.npcs, spawn: { x: CAVE_MAP.spawn[0], y: CAVE_MAP.spawn[1] }, cave: true,
+  theme: { g1: '#5f8f4a', g2: '#628f4c' }, bg: 'img/cave.jpg', occ: 'img/cave-occ.png',
+  deco: { portals: [{ x: CAVE_MAP.exit.x, y: CAVE_MAP.exit.y, name: '主城・雲頂仙京', to: 'town', ax: CAVE_EXIT.x, ay: CAVE_EXIT.y, kind: 's' }], cave: CAVE_MAP.spots },
+}
 
 let LOCS = []
 // 【野外世界】妖獸出生點：從傳點走得到、離傳點與中央 5 格以上的空地（中央可能是湖，所以從第一個傳點開始找）
@@ -721,9 +730,18 @@ loadGameData()
 loadTower()   // 【試煉塔】
 const positions = new Map()   // key -> { x, y, f, t, m }（只存在記憶體，不寫入雲端）
 let posDirty = false
-const posList = () => [...positions.entries()].filter(([k]) => onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m }))
+const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m }))
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town' }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
+// 【洞府】換到別張地圖（主城、野外、試煉塔）時閉關中止（先結算到現在）；回傳要顯示的訊息
+function caveLeave(me, s) {
+  if (!s.cave || !s.cave.sec) return []
+  const out = []
+  R.caveSettle(s, now(), out)
+  R.caveSecStop(s, out, 'leave')
+  s.v = (s.v || 0) + 1; dirty = true
+  return out
+}
 setInterval(() => { if (posDirty) { posDirty = false; broadcast('pos', posList()) } }, 150)
 
 const casting = new Map()   // 【RO 戰鬥】詠唱中的功法：key -> { skill, end, x, y, m }
@@ -829,8 +847,12 @@ async function handle(req, res) {
     const wasOnline = onlineKeys().includes(key)
     clients.set(token + Math.random(), { res, key })
     const cid = [...clients.entries()].find(([, c]) => c.res === res)[0]
-    { const me = ensurePos(key); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); posDirty = true }
-    send(res, 'hello', { town: townInfo(), pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
+    let here = null
+    { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
+      if (sv.cave && sv.cave.sec) { me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(MAPS.cave), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府
+      else { me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
+      me.t = Date.now(); posDirty = true }
+    send(res, 'hello', { town: townInfo(), here, pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
     if (!wasOnline) { broadcast('presence', presence()); sysChat(`「${db.players[key].name}」進入了修仙界。`) }
     const hb = setInterval(() => res.write(': hb\n\n'), 20000)
     req.on('close', () => {
@@ -891,7 +913,8 @@ async function handle(req, res) {
       if (type === 'sync' ? limited(key, 'sync', 900) : limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
       const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect
       let logs, error = null
-      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now()) }
+      const at = positions.get(key)
+      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { inCave: !!at && at.m === 'cave' }) }   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
       dirty = true
       if (before !== s.realm + '|' + s.layer + '|' + s.sect) broadcast('presence', presence())
@@ -1029,6 +1052,7 @@ async function handle(req, res) {
     if (p === '/api/enter') {   // 換地圖：主城 <-> 秘境野外
       const id = String(b.map || ''), map = MAPS[id]
       if (!map) return json(res, 400, { error: '地圖不存在' })
+      if (map.cave) return json(res, 403, { error: '請用「洞府」選單傳送回洞府' })
       if (limited(key, 'enter', 600)) return json(res, 429, { error: '操作太頻繁' })
       const s = getSave(key), me = ensurePos(key)
       if (map.tower) {   // 【試煉塔】要先通關上一層，不需門票
@@ -1041,9 +1065,11 @@ async function handle(req, res) {
         if (s.selectedLocation !== id) return json(res, 403, { error: '請先在「秘境」購買此地門票。' })
         s.battle = null
       } else if (me.m !== 'town') s.selectedLocation = null   // 離開野外：門票作廢
+      const logs = caveLeave(me, s)   // 【洞府】
+      const back = me.m === 'cave' && id === 'town'   // 從洞府回城：出現在洞府管事旁
       s.v = (s.v || 0) + 1; dirty = true
-      me.m = id; me.x = map.spawn.x; me.y = map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
-      return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, state: R.publicSave(s) })
+      me.m = id; me.x = back ? CAVE_EXIT.x : map.spawn.x; me.y = back ? CAVE_EXIT.y : map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+      return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
     if (p === '/api/warp') {   // 【野外世界】踩進傳點：伺服器確認人真的站在傳點上，再送到相連地圖的對應傳點旁
       const me = ensurePos(key), cur = MAPS[me.m] || MAPS.town
@@ -1053,10 +1079,21 @@ async function handle(req, res) {
       if (Math.hypot(me.x - pt.x, me.y - pt.y) > 2.2) return json(res, 200, { ok: false, far: true, error: '離傳點太遠' })
       if (limited(key, 'warp', 800)) return json(res, 200, { ok: false, cd: true })
       const map = MAPS[pt.to], s = getSave(key)
+      const logs = caveLeave(me, s)   // 【洞府】
       s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
       casting.delete(key)
       me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
-      return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, state: R.publicSave(s) })
+      return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
+    }
+    if (p === '/api/cave') {   // 【洞府】傳送回自己的洞府（任何地方都能回去；只有自己看得到自己）
+      const s = getSave(key), me = ensurePos(key)
+      if (!s.cave) return json(res, 200, { ok: false, error: '你還沒有洞府，請到主城找「洞府管事」購置。' })
+      if (me.m === 'cave') return json(res, 200, { ok: false, error: '你已在洞府中。' })
+      if (limited(key, 'enter', 600)) return json(res, 429, { error: '操作太頻繁' })
+      s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
+      casting.delete(key)
+      me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; me.t = Date.now(); me.f = 'u'; posDirty = true
+      return json(res, 200, { ok: true, map: mapInfo(MAPS.cave), x: me.x, y: me.y, state: R.publicSave(s) })
     }
     if (p === '/api/tower') return json(res, 200, Object.assign({ ok: true }, towerInfo(key)))   // 【試煉塔】進度
     if (p === '/api/tower/clear') {   // 【試煉塔】暫代：BOSS 尚未設定的樓層，走到試煉石碑旁觸碰即通關
