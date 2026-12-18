@@ -2764,6 +2764,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
    * 只要在 TOWN_ASSETS 填入圖片網址（key 為地形字元或 'player' / 'npc'），有載入成功就會改用圖片。 */
   const TOWN_ASSETS = { /* 地形 32×32：'.': 'img/tiles/grass.png', ',': 'img/tiles/pave.png', '=': 'img/tiles/road.png', '~': 'img/tiles/water.png', H: 'img/tiles/bridge.png', W: 'img/tiles/wall.png'；樹 40×50：tree: 'img/tiles/tree.png'；建築（依 kind 整張貼）：bld_palace / bld_hall / bld_shop / bld_garden / bld_house / bld_forge / bld_gate；角色：player / npc */ }
   const townImgs = {}
+  const mobImgs = {}
+  const MOB_SCALE = 1.5
   for (const [k, u] of Object.entries(TOWN_ASSETS)) { const im = new Image(); im.onload = () => { townImgs[k] = im }; im.src = u }
   // 天玄仙城整張美術底圖：放在專案的 img/tianxuan-city.png
   const townMapBackground = new Image()
@@ -3848,13 +3850,38 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (ty.boss && towerBossDraw(ctx, o, ty, isTarget)) return   // 【試煉塔 BOSS】
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 11, 4, 0, 0, 7); ctx.fill()
     if (isTarget) { ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py + 8, 15, 6, 0, 0, 7); ctx.stroke() }
-    const img = townImgs['mob_' + ty.id]
-    if (img) ctx.drawImage(img, px - 18, py - 30, 36, 40)
-    else { ctx.font = '28px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff'; ctx.fillText(ty.icon, px, py + 4) }
+    if (!Object.prototype.hasOwnProperty.call(mobImgs, ty.id)) {
+      mobImgs[ty.id] = undefined
+      const im = new Image()
+      im.onload = () => {
+        try {
+          const c = document.createElement('canvas'); c.width = 48; c.height = 48
+          const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 48, 48)
+          const data = g.getImageData(0, 0, 48, 48).data
+          let topPad = 48
+          for (let y = 0; y < 48 && topPad === 48; y++) for (let x = 0; x < 48; x++) if (data[(y * 48 + x) * 4 + 3]) { topPad = y; break }
+          im.topPad = topPad
+        } catch (_) { im.topPad = 0 }
+        mobImgs[ty.id] = im
+      }
+      im.onerror = () => { mobImgs[ty.id] = null }
+      im.src = `./img/monsters/${ty.id}.png`
+    }
+    const img = mobImgs[ty.id]
+    let barY = py - 32, nameY = py - 35
+    if (img) {
+      const floatY = Math.round(Math.sin(performance.now() / 1000 * 2.5 + o.i * 1.7) * 1.5)
+      const drawY = py + 8 - 46 * MOB_SCALE + floatY
+      ctx.save(); ctx.imageSmoothingEnabled = false
+      ctx.drawImage(img, px - 24 * MOB_SCALE, drawY, 48 * MOB_SCALE, 48 * MOB_SCALE)
+      ctx.restore()
+      barY = drawY + img.topPad * MOB_SCALE - 8
+      nameY = barY - 3
+    } else { ctx.font = '28px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff'; ctx.fillText(ty.icon, px, py + 4) }
     const w = 34, r = Math.max(0, Math.min(1, o.hp / ty.hp))
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px - w / 2, py - 32, w, 5)
-    ctx.fillStyle = o.st === 1 ? '#e0533d' : '#5cc26a'; ctx.fillRect(px - w / 2 + 1, py - 31, (w - 2) * r, 3)
-    ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#f3e3b0'; ctx.fillText(ty.name, px, py - 35)
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px - w / 2, barY, w, 5)
+    ctx.fillStyle = o.st === 1 ? '#e0533d' : '#5cc26a'; ctx.fillRect(px - w / 2 + 1, barY + 1, (w - 2) * r, 3)
+    ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#f3e3b0'; ctx.fillText(ty.name, px, nameY)
   }
 
   const fieldSkills = () => usableSkills().slice(0, 8)
