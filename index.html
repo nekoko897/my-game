@@ -2334,6 +2334,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <input id="gmMsg" class="exchange-input" maxlength="60" placeholder="選填" autocomplete="off" />
         </label>
         <button type="button" class="small-btn" data-gm-send>發送</button>
+      </div>
+      <div class="card stack" style="gap:10px;margin-top:14px">
+        <h3 class="xs muted" style="letter-spacing:.2em">天道傳書 · 全服發放</h3>
+        <p class="xs muted">發給目前全服所有玩家；離線玩家下次登入時自動入帳。</p>
+        <label class="xs">靈石數量（可留空）<input id="gmBroadcastStones" class="exchange-input" type="number" min="0" max="1000000000" placeholder="0" /></label>
+        <label class="xs">道具（可留空）<select id="gmBroadcastItem" class="exchange-input"><option value="">— 不送道具 —</option>${opts}</select></label>
+        <label class="xs">道具數量<input id="gmBroadcastQty" class="exchange-input" type="number" min="1" max="99999" value="1" /></label>
+        <label class="xs">傳書備註<input id="gmBroadcastMsg" class="exchange-input" maxlength="60" placeholder="選填" autocomplete="off" /></label>
+        <button type="button" class="small-btn" data-gm-broadcast>全服發放</button>
       </div>${renderGMRename()}${renderGMResetPw()}${renderGMChat()}${renderGMReports()}`
   }
   async function sendGM() {
@@ -2349,6 +2358,19 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (!r.ok) return addLog(r.error || '發送失敗', 'danger')
     addLog(`已發送給「${r.to}」：${parts.join('、')}（${r.online ? '對方在線，已即時送達' : '對方離線，下次登入入帳'}）`, 'gold')
     $('gmStones').value = ''; $('gmItem').value = ''; $('gmQty').value = '1'; $('gmMsg').value = ''
+  }
+  async function sendGMBroadcast() {
+    const stones = Math.floor(Number($('gmBroadcastStones').value) || 0)
+    const item = $('gmBroadcastItem').value, qty = Math.floor(Number($('gmBroadcastQty').value) || 1), text = $('gmBroadcastMsg').value.trim()
+    if (stones <= 0 && !item) return addLog('請至少填寫靈石數量或選擇道具', 'danger')
+    const parts = []
+    if (stones > 0) parts.push(`${stones} 靈石`)
+    if (item) parts.push(`${(ITEMS[item] || {}).name || item} × ${qty}`)
+    if (!confirm(`確定發放給全服所有玩家？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
+    const r = await api('gm/broadcast', { stones: Math.max(0, stones), item, qty, text })
+    if (!r.ok) return addLog(r.error || '全服發放失敗', 'danger')
+    addLog(`已全服發放：${parts.join('、')}（共 ${r.count} 人，其中 ${r.online} 人在線已即時送達）`, 'gold')
+    $('gmBroadcastStones').value = ''; $('gmBroadcastItem').value = ''; $('gmBroadcastQty').value = '1'; $('gmBroadcastMsg').value = ''
   }
 
   /* ---------- GM：聊天紀錄與禁言 ----------
@@ -4579,6 +4601,26 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (r && !r.state && (type === 'sync' || r.error === '操作太快')) return r   // 點太快被伺服器擋下：安靜略過，不洗版
     return showResult(r, opt)
   }
+  const mailPopup = { el: null, ids: [], messages: [] }
+  function mailBuild() {
+    if (mailPopup.el) return mailPopup.el
+    const el = document.createElement('div')
+    el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mailTitle')
+    el.style.cssText = 'position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.65);backdrop-filter:blur(3px)'
+    el.innerHTML = '<div class="panel" style="width:min(480px,92vw);padding:24px"><h2 id="mailTitle" class="panel-title">天道傳書</h2><div id="mailMessages" class="stack" style="max-height:55vh;overflow:auto;margin:16px 0"></div><div style="text-align:center"><button type="button" class="btn btn-gold" id="mailAccept">收下</button></div></div>'
+    document.body.appendChild(el)
+    const close = () => { el.style.display = 'none'; const ids = mailPopup.ids.splice(0); mailPopup.messages.length = 0; if (ids.length) { api('mail/ack', { ids }); render(); if (['bag', 'market', 'auction', 'pets'].includes(infoView())) renderInfo() } }
+    el.querySelector('#mailAccept').addEventListener('click', close)
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.style.display === 'flex') { e.preventDefault(); e.stopPropagation(); close() } })
+    mailPopup.el = el
+    return el
+  }
+  function mailPaint() {
+    const el = mailBuild()
+    el.querySelector('#mailMessages').innerHTML = mailPopup.messages.map((m) => `<p class="xs" style="white-space:pre-wrap">${esc(m)}</p>`).join('')
+    el.style.display = 'flex'
+    setTimeout(() => el.querySelector('#mailAccept').focus(), 0)
+  }
   function applyMail(list) {   // 傳書已由伺服器入帳，這裡只顯示訊息並標記已讀
     const ids = []
     for (const m of list || []) {
@@ -4586,7 +4628,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       net.seenMail.add(m.id); ids.push(m.id)
       addLog(m.text || '收到一封傳書。', m.kind === 'stones' && m.amount < 0 ? 'danger' : 'gold')
     }
-    if (ids.length) { api('mail/ack', { ids }); render(); if (['bag', 'market', 'auction', 'pets'].includes(infoView())) renderInfo() }
+    if (ids.length) { mailPopup.ids.push(...ids); mailPopup.messages.push(...(list || []).filter((m) => ids.includes(m.id)).map((m) => m.text || '收到一封傳書。')); mailPaint() }
   }
 
   /* ---------- 修煉 ---------- */
@@ -5107,6 +5149,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     const twBtn = e.target.closest('[data-tower-enter]'); if (twBtn) return fieldEnter(twBtn.dataset.towerEnter)   // 【試煉塔】
     if (e.target.closest('[data-suggest-apply]')) return updateListSuggest(true)
     if (e.target.closest('[data-gm-send]')) return sendGM()
+    if (e.target.closest('[data-gm-broadcast]')) return sendGMBroadcast()
     if (e.target.closest('[data-chatlog-load]')) return loadChatLog()
     if (e.target.closest('[data-pw-change]')) return changePw()
     if (e.target.closest('[data-rn-bad]')) return gmNames('')   // 【GM 改名】
