@@ -1292,9 +1292,16 @@ async function handle(req, res) {
       if (a.bidder === key) return json(res, 400, { error: '你已是最高出價者' })
       
       const basePrice = a.bidder ? a.current : a.start;
-      const amount = b.amount ? num(b.amount, basePrice + 1, 1e12) : (a.bidder ? a.current + a.inc : a.start);
-
-      if (amount <= basePrice) return json(res, 400, { error: '出價必須高於目前底價' })
+      const minInc = Math.max(1, Math.ceil(basePrice * 0.1));
+      const minBid = basePrice + minInc;
+      let amount;
+      if (b.amount === undefined || b.amount === null) {
+        amount = minBid;
+      } else {
+        amount = Math.floor(Number(b.amount));
+        if (!Number.isFinite(amount) || amount < minBid) return json(res, 400, { error: `出價至少要 ${minBid} 靈石（最少加價 10%）` })
+      }
+      if (amount > 1e12) return json(res, 400, { error: '出價金額超出上限' })
       // 【第一階段】伺服器自己檢查並扣款（舊版只有前端扣，直接呼叫 API 出價不用錢、被超價還會退錢 = 印鈔機）
       const ps = getSave(key)
       if (ps.stones < amount) return json(res, 400, { error: '靈石不足，無法出價' })
