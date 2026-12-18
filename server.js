@@ -329,12 +329,38 @@ function duel(a, b) {
 /* ---------- HTTP ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif' }
 function body(req) {
+  // 先把收到的位元組全部接起來再一次轉成文字：中文一個字是 3 個位元組，
+  // 若逐段轉文字，剛好被切在一個字中間時會變成「�」（例：道號「貓貓者」變成「貓���者」）
   return new Promise((resolve) => {
-    let s = ''; req.on('data', (c) => { s += c; if (s.length > 30000) { req.destroy(); resolve({}) } })
-    req.on('end', () => { try { resolve(JSON.parse(s || '{}')) } catch (e) { resolve({}) } })
+    const parts = []; let n = 0
+    req.on('data', (c) => { parts.push(c); n += c.length; if (n > 30000) { req.destroy(); resolve({}) } })
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')) } catch (e) { resolve({}) } })
   })
 }
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)) }
+// 【修正亂碼道號】找出道號含「�」、其餘字都對得上、密碼也正確的舊帳號，改成正確道號（只會找到唯一一個才改）
+//   回傳：修好的帳號；'badpw' = 有對得上的亂碼帳號但密碼錯；null = 沒有對得上的
+function repairBrokenName(key, name, pw) {
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const like = Object.entries(db.players).filter(([k, v]) => {
+    if (!v || !v.name || !v.name.includes('\ufffd') || isGMKey(k)) return false
+    const rx = new RegExp('^' + v.name.split(/\ufffd+/).map(esc).join('.{1,4}') + '$', 'i')
+    return rx.test(name)
+  })
+  if (!like.length) return null
+  const found = like.filter(([, v]) => hashPw(pw, v.salt) === v.hash)
+  if (found.length !== 1) return 'badpw'
+  const [old, pl] = found[0]
+  delete db.players[old]; db.players[key] = pl
+  console.log(`[道號修正] ${JSON.stringify(pl.name)} → ${name}`)
+  pl.name = name
+  for (const a of db.auctions) { if (a.seller === old) a.seller = key; if (a.bidder === old) a.bidder = key }
+  if (db.mutes && db.mutes[old]) { db.mutes[key] = db.mutes[old]; delete db.mutes[old] }
+  for (const [t, k] of sessions) if (k === old) { sessions.delete(t); clients.delete(t) }
+  positions.delete(old)
+  dirty = true
+  return pl
+}
 const cleanName = (n) => String(n || '').trim().replace(/[<>&"'\s]/g, '').slice(0, 12)
 const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0)))
 
@@ -895,6 +921,11 @@ async function handle(req, res) {
         if (!GM_PASSWORD) return json(res, 403, { error: '伺服器尚未設定 GM_PASSWORD，GM 帳號停用' })
         if (pw !== GM_PASSWORD) return failLogin()
         if (!pl) { const salt = crypto.randomBytes(16).toString('hex'); pl = db.players[key] = { name, salt, hash: hashPw(pw, salt), save: null, mail: [], created: now() }; created = true; dirty = true }
+      } else if (!pl && (pl = repairBrokenName(key, name, pw)) === 'badpw') {
+        return failLogin()   // 【修正亂碼道號】有對應的亂碼舊帳號但密碼不對：不要另外開新帳號
+      } else if (pl) {
+        // 【修正亂碼道號】以前收資料的 bug 讓少數道號變成「貓���者」；用正確道號＋原密碼登入時，自動把舊帳號改回正確道號
+        if (!db.players[key] || db.players[key] !== pl || hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       } else if (!pl) {
         if (pw.length < 6) return json(res, 400, { error: '建立新角色時，密碼至少 6 字元' })   // 舊帳號仍可用原本的 4 字密碼登入
         const salt = crypto.randomBytes(16).toString('hex')
