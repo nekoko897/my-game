@@ -2334,7 +2334,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <input id="gmMsg" class="exchange-input" maxlength="60" placeholder="選填" autocomplete="off" />
         </label>
         <button type="button" class="small-btn" data-gm-send>發送</button>
-      </div>${renderGMResetPw()}${renderGMChat()}${renderGMReports()}`
+      </div>${renderGMRename()}${renderGMResetPw()}${renderGMChat()}${renderGMReports()}`
   }
   async function sendGM() {
     const target = $('gmTarget').value.trim(), stones = Math.floor(Number($('gmStones').value) || 0)
@@ -2394,6 +2394,43 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (!r.ok) return addLog(r.error || '修改密碼失敗', 'danger')
     $('pwOld').value = ''; $('pwNew').value = ''; $('pwNew2').value = ''
     addLog('密碼已修改，下次登入請使用新密碼。', 'gold')
+  }
+  // 【GM 改名】列出道號有亂碼（�）的帳號，或搜尋道號，直接幫玩家改正確的道號
+  function renderGMRename() {
+    const list = state.gmNames
+    const rows = !list ? '<p class="xs muted">按「列出亂碼道號」或輸入關鍵字搜尋。</p>' : !list.length ? '<p class="xs muted">沒有符合的帳號。</p>' : list.map((x, i) => `
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0;border-bottom:1px dashed var(--border)">
+        <span style="min-width:8em"><b>${esc(x.name)}</b> <span class="xs muted">${REALMS[x.realm] || ''}期 ${x.layer} 層${x.online ? '・在線' : ''}${x.created ? '・' + new Date(x.created).toLocaleDateString('zh-TW') + ' 建立' : ''}</span></span>
+        <input class="exchange-input" data-rn-new="${i}" maxlength="12" placeholder="正確的新道號" autocomplete="off" style="min-width:110px" />
+        <button type="button" class="small-btn" data-rn-go="${i}">改名</button>
+      </div>`).join('')
+    return `
+      <div class="card stack" style="gap:8px;margin-top:14px">
+        <h3 class="xs muted" style="letter-spacing:.2em">修改玩家道號</h3>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button type="button" class="small-btn" data-rn-bad>列出亂碼道號（含 �）</button>
+          <input id="gmRnQ" class="exchange-input" maxlength="12" placeholder="或輸入道號關鍵字" autocomplete="off" style="min-width:110px" />
+          <button type="button" class="small-btn" data-rn-find>搜尋</button>
+        </div>
+        ${rows}
+        <p class="xs muted">改名後玩家會被登出，請他用新道號＋原本的密碼重新登入；等級、道具、造型都不變。</p>
+      </div>`
+  }
+  async function gmNames(q) {
+    const r = await api('gm/names', { q: q || '' })
+    if (!r.ok) return addLog(r.error || '查詢失敗', 'danger')
+    state.gmNames = r.list; renderInfo()
+  }
+  async function gmRename(i) {
+    const x = (state.gmNames || [])[i], el = document.querySelector(`[data-rn-new="${i}"]`)
+    const name = el ? el.value.trim() : ''
+    if (!x) return
+    if (name.length < 2) return addLog('請輸入 2–12 字的新道號。', 'danger')
+    if (!confirm(`確定把「${x.name}」改名為「${name}」？\n該玩家會被登出，需用新道號＋原密碼重新登入。`)) return
+    const r = await api('gm/rename', { key: x.key, name })
+    if (!r.ok) return addLog(r.error || '改名失敗', 'danger')
+    addLog(`已把「${r.from}」改名為「${r.name}」。`, 'gold')
+    state.gmNames = state.gmNames.filter((y) => y !== x); renderInfo()
   }
   function renderGMResetPw() {
     return `
@@ -3851,7 +3888,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
-    for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'pwOld', 'pwNew', 'pwNew2', 'caveN', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
+    for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'caveN', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const focusId = document.activeElement && document.activeElement.id
     let html = ''
     switch (view) {
@@ -5072,6 +5109,9 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (e.target.closest('[data-gm-send]')) return sendGM()
     if (e.target.closest('[data-chatlog-load]')) return loadChatLog()
     if (e.target.closest('[data-pw-change]')) return changePw()
+    if (e.target.closest('[data-rn-bad]')) return gmNames('')   // 【GM 改名】
+    if (e.target.closest('[data-rn-find]')) { const q = ($('gmRnQ') || {}).value || ''; if (!q.trim()) return addLog('請輸入要搜尋的道號關鍵字。', 'danger'); return gmNames(q) }
+    const rn = e.target.closest('[data-rn-go]'); if (rn) return gmRename(Number(rn.dataset.rnGo))
     if (e.target.closest('[data-pw-gen]')) return genPw()
     if (e.target.closest('[data-pw-reset]')) return resetPw()
     const muteDo = e.target.closest('[data-mute-do]')

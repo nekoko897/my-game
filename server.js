@@ -54,9 +54,12 @@ function supabaseRequest(method, endpoint, data = null) {
     }
 
     const req = https.request(options, (res) => {
-      let rawData = ''
-      res.on('data', (chunk) => { rawData += chunk })
+      // 收完全部位元組再一次轉文字：整份存檔很大、會分很多段收到，逐段轉文字時切在中文字中間就會變成「�」
+      // （這就是道號偶爾變成「貓���者」的原因：伺服器每次重啟讀雲端時隨機弄壞，之後又存回雲端）
+      const parts = []
+      res.on('data', (chunk) => { parts.push(chunk) })
       res.on('end', () => {
+        const rawData = Buffer.concat(parts).toString('utf8')
         try {
           const json = rawData ? JSON.parse(rawData) : null
           resolve({ status: res.statusCode, data: json })
@@ -351,14 +354,21 @@ function repairBrokenName(key, name, pw) {
   const found = like.filter(([, v]) => hashPw(pw, v.salt) === v.hash)
   if (found.length !== 1) return 'badpw'
   const [old, pl] = found[0]
-  delete db.players[old]; db.players[key] = pl
   console.log(`[道號修正] ${JSON.stringify(pl.name)} → ${name}`)
+  renamePlayer(old, name)
+  return pl
+}
+// 把帳號 old（db.players 的鍵）改成新道號 name：搬移帳號、拍賣、禁言；該帳號所有裝置登出，要用新道號＋原密碼重新登入
+function renamePlayer(old, name) {
+  const key = name.toLowerCase(), pl = db.players[old]
+  if (!pl) return null
+  if (key !== old) { delete db.players[old]; db.players[key] = pl }
   pl.name = name
   for (const a of db.auctions) { if (a.seller === old) a.seller = key; if (a.bidder === old) a.bidder = key }
-  if (db.mutes && db.mutes[old]) { db.mutes[key] = db.mutes[old]; delete db.mutes[old] }
-  for (const [t, k] of sessions) if (k === old) { sessions.delete(t); clients.delete(t) }
+  if (db.mutes && db.mutes[old] && key !== old) { db.mutes[key] = db.mutes[old]; delete db.mutes[old] }
+  for (const [t, k] of [...sessions]) if (k === old) { const c = clients.get(t); if (c && c.res) try { c.res.end() } catch (e) {} sessions.delete(t); clients.delete(t) }
   positions.delete(old)
-  dirty = true
+  dirty = true; posDirty = true
   return pl
 }
 const cleanName = (n) => String(n || '').trim().replace(/[<>&"'\s]/g, '').slice(0, 12)
@@ -1060,6 +1070,32 @@ async function handle(req, res) {
       if (db.gmLog.length > 500) db.gmLog.shift()
       console.log(`[GM] ${key} 重設了 ${tk} 的密碼`)
       return json(res, 200, { ok: true, name: tp.name })
+    }
+    if (p === '/api/gm/names') {
+      // GM 專用：列出道號裡有「�」（亂碼）的帳號；q 有值時改成搜尋道號包含 q 的帳號
+      if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
+      const q = String(b.q || '').trim().toLowerCase()
+      const list = Object.entries(db.players).filter(([k, v]) => v && !isNpc(k) && (q ? k.includes(q) : String(v.name).includes('\ufffd')))
+        .slice(0, 50).map(([k, v]) => ({ key: k, name: v.name, realm: v.save ? v.save.realm : 0, layer: v.save ? v.save.layer : 0, created: v.created || 0, online: onlineKeys().includes(k) }))
+      return json(res, 200, { ok: true, list })
+    }
+    if (p === '/api/gm/rename') {
+      // GM 專用：幫玩家改道號（key = 目前帳號的鍵，可以含亂碼，由上面的列表帶入）。玩家會被登出，改用新道號＋原密碼登入
+      if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
+      if (limited(key, 'gmrename', 1000)) return json(res, 429, { error: '操作太頻繁' })
+      const old = String(b.key || ''), tp = db.players[old], name = cleanName(b.name), nk = name.toLowerCase()
+      if (!tp || isNpc(old)) return json(res, 404, { error: '找不到這個帳號' })
+      if (isGMKey(old) || isGMKey(nk)) return json(res, 400, { error: '不能更改 GM 帳號' })
+      if (name.length < 2) return json(res, 400, { error: '新道號需 2–12 字' })
+      if (name.includes('\ufffd') || nk.startsWith(NPC_PREFIX)) return json(res, 400, { error: '新道號含有不允許的字' })
+      if (nk !== old && db.players[nk]) return json(res, 400, { error: `道號「${db.players[nk].name}」已經有人使用` })
+      const from = tp.name
+      renamePlayer(old, name)
+      db.gmLog = db.gmLog || []
+      db.gmLog.push({ t: now(), gm: key, to: nk, rename: from })
+      if (db.gmLog.length > 500) db.gmLog.shift()
+      console.log(`[GM] ${key} 把道號 ${JSON.stringify(from)} 改成 ${name}`)
+      return json(res, 200, { ok: true, from, name })
     }
     if (p === '/api/gm/mute') {
       // GM 專用：禁言／解除禁言。minutes = 0 代表解除；上限 525600（一年，視為永久）
