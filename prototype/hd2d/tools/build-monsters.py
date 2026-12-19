@@ -39,10 +39,14 @@ def extract(source, index):
     return frame
 
 
+def pixel_data(image):
+    return image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+
+
 def indexed(sheet):
     # 按透明度分組量化，完全透明固定為第零色。
     groups = [[] for _ in range(8)]
-    for pos, (r, g, b, a) in enumerate(sheet.get_flattened_data() if hasattr(sheet, "get_flattened_data") else sheet.getdata()):
+    for pos, (r, g, b, a) in enumerate(pixel_data(sheet)):
         if a:
             groups[min(7, a // 36)].append((pos, (r, g, b), a))
     data = bytearray(sheet.width * sheet.height)
@@ -66,6 +70,25 @@ def indexed(sheet):
     result = Image.frombytes("P", sheet.size, bytes(data))
     result.putpalette(bytes(palette), "RGBA")
     return result
+
+
+def largest_patch(sheet, candidate):
+    # 忽略全透明底色，任一通道相差至少 32 階即計入八方向連通區。
+    pixels = set()
+    for pos, (src, dst) in enumerate(zip(pixel_data(sheet), pixel_data(candidate.convert("RGBA")))):
+        if (src[3] or dst[3]) and any(abs(a-b) >= 32 for a, b in zip(src, dst)):
+            pixels.add(divmod(pos, sheet.width))
+    largest = 0
+    while pixels:
+        queue = [pixels.pop()]
+        for y, x in queue:
+            for j in range(y-1, y+2):
+                for i in range(x-1, x+2):
+                    if (j, i) in pixels:
+                        pixels.remove((j, i))
+                        queue.append((j, i))
+        largest = max(largest, len(queue))
+    return largest
 
 
 def build(name, config):
@@ -99,7 +122,18 @@ def build(name, config):
         assert box[0] >= 4 and box[1] >= 4 and box[2] < 188 and box[3] < 140
         sheet.paste(sprite, (192*(i%4)+dx, 144*(i//4)+dy))
         print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}　視覺高度 {b-t}")
-    indexed(sheet).save(ART / f"mon-{name}.png", optimize=True)
+    output = ART / f"mon-{name}.png"
+    result = indexed(sheet)
+    if name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
+        patch = largest_patch(sheet, result)
+        if patch >= 8:
+            result = sheet
+        result.save(output, optimize=True)
+        with Image.open(output) as saved:
+            final = largest_patch(sheet, saved)
+        print(f"{name} 最大連通色差區 {patch} → {final} 像素，{output.stat().st_size} 位元組")
+    else:
+        result.save(output, optimize=True)
 
 
 if __name__ == "__main__":
