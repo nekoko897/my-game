@@ -882,9 +882,35 @@ setInterval(() => {
 }, 100)
 
 
+const HD2D_FILE = /^(?:[\w-][\w.-]*\.js|town-data\.json|art\/(?:town\/)?[\w-][\w.-]*\.png)$/
+function serveHd2d(req, res, rawPath) {
+  const missing = () => { res.writeHead(404); res.end('Not found') }
+  const file = rawPath.slice('/hd2d/'.length)
+  if (req.method !== 'GET' || !rawPath.startsWith('/hd2d/') || !HD2D_FILE.test(file) ||
+      file.includes('..') || /^(?:serve\.js$|embed-test\.)/i.test(file)) return missing()
+
+  fs.readFile(path.join(__dirname, 'prototype', 'hd2d', file), (err, buf) => {
+    if (err) return missing()
+    const tag = '"' + crypto.createHash('sha256').update(buf).digest('hex') + '"'
+    const headers = { 'Cache-Control': 'no-cache', ETag: tag }
+    const tags = (req.headers['if-none-match'] || '').split(',').map(t => t.trim().replace(/^W\//, ''))
+    if (tags.includes('*') || tags.includes(tag)) {
+      res.writeHead(304, headers)
+      return res.end()
+    }
+    headers['Content-Type'] = file === 'town-data.json' ? 'application/json' : MIME[path.extname(file)]
+    res.writeHead(200, headers)
+    res.end(buf)
+  })
+}
+
 async function handle(req, res) {
+  // 用原始路徑驗證，避免 URL 正規化消除 .. 或轉換反斜線。
+  const rawPath = req.url.split('?', 1)[0]
+  if (/^\/hd2d(?:[\/\\%#]|$)/.test(rawPath)) return serveHd2d(req, res, rawPath)
   const url = new URL(req.url, 'http://x')
   const p = url.pathname
+  if (p.startsWith('/hd2d/')) { res.writeHead(404); return res.end('Not found') }
 
   if (req.method === 'GET' && p === '/api/stream') {
     const token = url.searchParams.get('token'), key = sessions.get(token)
