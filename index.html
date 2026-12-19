@@ -4249,7 +4249,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const pending = town.pending
     if (manual && !pending) return
     if (manual && pending.until == null) pending.until = t + 1500
-    if (pending && t >= pending.until) {
+    if (!manual && pending) pending.until = null
+    if (manual && t >= pending.until) {
       town.pending = town.target = town.path = null
       roTip('距離太遠')
       return
