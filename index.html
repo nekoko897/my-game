@@ -12,6 +12,9 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#14232b" />
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./hd2d/art/app-icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./hd2d/art/app-icon-192.png">
 <meta name="color-scheme" content="dark" />
 <title>問道長生 · 修仙界</title>
 <!-- 加上這三行手機 PWA 全螢幕設定 -->
@@ -417,7 +420,15 @@
 #townWrap.orpg #orpgStatus .xpbar { height: 6px; background: var(--track-bg); border-radius: 3px; overflow: hidden; margin: 3px 0 }
 #townWrap.orpg #orpgStatus .xpbar div { height: 100%; background: linear-gradient(90deg, var(--xp-start), var(--xp-end)) }
 #townWrap.orpg #orpgMenu { top: 50%; right: 8px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 6px }
-#townCol #townDisplay { position:absolute; left:var(--display-left,132px); top:5px; height:22px; z-index:4; padding:0 5px; font-size:11px; white-space:nowrap; background:var(--display-bg); color:var(--tone-gold-2); border:1px solid var(--display-border); border-radius:7px }
+#displayControls { position:absolute; left:var(--display-left,132px); top:1px; z-index:4; display:flex; gap:4px; width:max-content; transform-origin:left center; transform:scale(var(--display-scale,1)) }
+#btnFullscreen {
+  white-space:nowrap; height:32px; padding:0 8px; font:bold 12px sans-serif;
+  color:#4a2c17; background:#ffe6ba; border:2px solid #753611;
+  border-image:url(./hd2d/art/ui-btn.png) 24 fill / 12px; cursor:pointer;
+}
+body > #btnFullscreen { position:fixed; top:6px; right:8px; z-index:21 }
+body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:44px }
+#townCol #townDisplay { height:22px; z-index:4; padding:0 5px; font-size:11px; white-space:nowrap; background:var(--display-bg); color:var(--tone-gold-2); border:1px solid var(--display-border); border-radius:7px }
 #townWrap.orpg #orpgMenu button { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; padding: 5px 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--tone-text-2); font-size: 11px; cursor: pointer }
 @media (hover:hover) { #townWrap.orpg #orpgMenu button:hover { background: var(--btn-hover-bg) } }
 #townWrap.orpg #orpgMenu button[aria-pressed="true"] { border-color: var(--accent); background: var(--btn-active-bg) }
@@ -826,6 +837,51 @@ button { white-space:nowrap; flex-shrink:0 }
 </style>
 </head>
 <body>
+<button id="btnFullscreen" type="button" aria-label="全螢幕" title="全螢幕">全螢幕</button>
+<script>
+const fullscreenButton = document.getElementById('btnFullscreen')
+const fullscreenRoot = document.documentElement
+const installedLaunch = navigator.standalone ||
+  matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
+fullscreenButton.hidden = !!installedLaunch
+let orientationRequested = false
+
+function isFullscreen() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement || document.webkitIsFullScreen)
+}
+
+function fullscreenChanged() {
+  const active = isFullscreen()
+  const label = active ? '離開全螢幕' : '全螢幕'
+  fullscreenButton.textContent = fullscreenButton.title = label
+  fullscreenButton.setAttribute('aria-label', label)
+  if (active && !orientationRequested && navigator.maxTouchPoints > 0 &&
+      matchMedia('(pointer: coarse)').matches && screen.orientation?.lock) {
+    orientationRequested = true
+    try { screen.orientation.lock('landscape')?.catch(() => {}) } catch {}
+  } else if (!active && orientationRequested) {
+    orientationRequested = false
+    try { screen.orientation.unlock?.() } catch {}
+  }
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+}
+
+async function toggleFullscreen() {
+  const request = fullscreenRoot.requestFullscreen || fullscreenRoot.webkitRequestFullscreen || fullscreenRoot.webkitRequestFullScreen
+  const exit = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen
+  try {
+    if (isFullscreen()) return await exit.call(document)
+    if (request && exit && document.fullscreenEnabled !== false && document.webkitFullscreenEnabled !== false) {
+      if (fullscreenRoot.requestFullscreen) return await request.call(fullscreenRoot, { navigationUI:'hide' })
+      return await request.call(fullscreenRoot)
+    }
+  } catch {}
+  alert('請點瀏覽器的分享，選『加入主畫面』，從主畫面開啟就沒有網址列')
+}
+fullscreenButton.addEventListener('click', toggleFullscreen)
+document.addEventListener('fullscreenchange', fullscreenChanged)
+document.addEventListener('webkitfullscreenchange', fullscreenChanged)
+</script>
 
 <!-- 1. 遊戲首頁畫面（封面） -->
 <div id="start-screen" class="screen">
@@ -3474,7 +3530,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (e.pointerType !== 'touch') return roClick(e)
     e.preventDefault()
     town.cv.setPointerCapture(e.pointerId)
-    const point = { down: e, time: performance.now(), x: e.clientX, y: e.clientY, tap: !townTouches.size }
+    const point = { down: e, x: e.clientX, y: e.clientY, tap: !townTouches.size }
     townTouches.set(e.pointerId, point)
     if (townTouches.size === 2) {
       const [a, b] = townTouches.values()
@@ -3499,7 +3555,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (up) townPointerMove(e)
     townTouches.delete(e.pointerId)
     if (townPinch && !p.extra) finishTownPinch()
-    if (up && p.tap && performance.now() - p.time < 500) roClick(p.down)
+    if (up && p.tap) roClick(p.down)
   }
   function townWheel(e) {
     if (e.ctrlKey || e.metaKey) return
@@ -3533,7 +3589,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     button.type = 'button'
     button.id = 'townDisplay'
     button.hidden = true
-    menu.append(button)
+    const controls = document.createElement('div')
+    controls.id = 'displayControls'
+    controls.append(button, fullscreenButton)
+    menu.append(controls)
     hd.button = button
     button.onclick = () => {
       const list = document.createElement('div')
@@ -4814,20 +4873,20 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     townMinimap(ctx, m, W)
     ctx.font = 'bold 12px sans-serif'
     const edge = town.miniRect ? town.miniRect.x : W
-    const location = locationLabel(ctx, m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, edge - (m.id === 'town' ? 100 : 12))
+    const location = locationLabel(ctx, m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, edge - (fullscreenButton.hidden ? (m.id === 'town' ? 100 : 12) : (m.id === 'town' ? 190 : 110)))
     const left = location.w + 14
-    if (m.id === 'town' && hd.button) {
+    if (hd.button) {
       const room = edge - left - 8
       const offset = town.cv.offsetLeft
-      if (room !== hd.room || offset !== hd.offset || left !== hd.labelLeft) {
+      const reserved = (m.id === 'town' ? 124 : 0) + (fullscreenButton.hidden ? 0 : 88)
+      if (reserved !== hd.reserved || room !== hd.room || offset !== hd.offset || left !== hd.labelLeft) {
+        hd.reserved = reserved
         hd.room = room
         hd.labelLeft = left
         hd.offset = offset
-        const style = hd.button.parentElement.style
+        const style = hd.button.parentElement.parentElement.style
         style.setProperty('--display-left', offset + left + 'px')
-        style.setProperty('--display-scale', Math.max(0, Math.min(1, room / 124)))
-        hd.button.style.transformOrigin = 'left center'
-        hd.button.style.transform = 'scale(var(--display-scale))'
+        style.setProperty('--display-scale', Math.max(0, Math.min(1, room / Math.max(124, reserved))))
       }
     }
     const parchment = ctx.createLinearGradient(0, 3, 0, 31)
