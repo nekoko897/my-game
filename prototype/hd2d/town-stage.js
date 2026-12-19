@@ -72,7 +72,7 @@ export function createStage(canvas, panel = false) {
       shadow.map?.dispose();
       shadow.map = null;
       shadow.mapSize.set(pixels, pixels);
-      shadowStep = 52 / pixels;
+      shadowStep = 2 * shadow.camera.right / pixels;
     }
     postfx.settings.enabled = !low;
     scene.traverse(object => {
@@ -82,6 +82,38 @@ export function createStage(canvas, panel = false) {
     });
   }
 
+  let scale = 1;
+  let sky;
+  function setZoom(z) {
+    if (!Number.isFinite(z)) return;
+    const next = 1 / Math.min(1.8, Math.max(.75, z));
+    if (scale === next) return;
+    scale = next;
+    // 城鎮沒有硬性鏡頭邊界。擴大雲海底板與遠裁切面，避免廣角畫面露出底板邊緣。
+    const spread = Math.max(1, scale);
+    if (!sky) {
+      for (let i = 0; i < scene.children.length; i++) {
+        const child = scene.children[i];
+        if (child.material?.isShaderMaterial && child.geometry?.parameters?.width === 520 &&
+            child.position.y === -22) {
+          sky = child;
+          break;
+        }
+      }
+    }
+    if (sky) sky.scale.set(spread, spread, 1);
+    camera.far = 260 * spread;
+    camera.updateProjectionMatrix();
+    const shadow = sunLight.shadow;
+    const extent = 26 * Math.max(1, scale);
+    shadow.camera.left = shadow.camera.bottom = -extent;
+    shadow.camera.right = shadow.camera.top = extent;
+    shadow.camera.updateProjectionMatrix();
+    shadowStep = 2 * extent / shadow.mapSize.x;
+  }
+
+  const sight = new THREE.Vector3();
+  const baseDistance = cameraOffset.distanceTo(cameraLookOffset);
   let framing = 0;
   function follow(dt, world, position, snap, goal, inset, actorHeight) {
     if (snap) followTarget.copy(position);
@@ -118,8 +150,32 @@ export function createStage(canvas, panel = false) {
       // 橫向手機展開聊天欄時再拉遠，替頭頂和名字留空間。
       zoom += .25 * smooth(covered, .5, .63) * (1 + zoom);
     }
-    camera.position.copy(lookPoint).addScaledVector(cameraOffset, 1 + zoom);
-    camera.position.addScaledVector(cameraLookOffset, -1 - zoom);
+    // 以腳底為縮放中心，保留原構圖及跟隨時的畫面偏移。
+    const distance = (1 + zoom) * scale;
+    if (scale !== 1) lookPoint.lerp(position, 1 - scale);
+    camera.position.copy(lookPoint).addScaledVector(cameraOffset, distance);
+    camera.position.addScaledVector(cameraLookOffset, -distance);
+    let retreat = 0;
+    if (scale < 1) {
+      // 靠近高塔時沿腳底視線退到屋頂外，注視點同步平移以維持俯角與距離。
+      sight.subVectors(camera.position, position);
+      for (let i = 0; i < world.buildings.length; i++) {
+        const building = world.buildings[i];
+        const origin = building.group.position;
+        const box = building.geometry.boundingBox;
+        const x = camera.position.x - origin.x;
+        const z = camera.position.z - origin.z;
+        if (x < box.min.x - .2 || x > box.max.x + .2 ||
+            z < box.min.z - .2 || z > box.max.z + .2) continue;
+        retreat = Math.max(retreat, (origin.y + box.max.y + .2 - camera.position.y) / sight.y);
+      }
+      camera.position.addScaledVector(sight, retreat);
+      lookPoint.addScaledVector(sight, retreat);
+    }
+    // 霧帶隨視距平移，保留原本的霧帶寬度。
+    const fogOffset = baseDistance * (1 + zoom) * (scale - 1 + scale * retreat);
+    scene.fog.near = 61 + fogOffset;
+    scene.fog.far = 140 + fogOffset;
     camera.lookAt(lookPoint);
     if (inset !== undefined) {
       // 先清除上一幀的偏移，再依腳底與頭頂的位置限制畫面上移量。
@@ -138,7 +194,7 @@ export function createStage(canvas, panel = false) {
 
     // 陰影中心對齊陰影貼圖的像素，避免移動時閃爍。
     const target = sunLight.target.position;
-    target.set(followTarget.x, 0, followTarget.z - 6);
+    target.set(followTarget.x, 0, followTarget.z - 6 * Math.max(1, scale));
     const u = target.dot(shadowRight);
     const v = target.dot(shadowUp);
     target.addScaledVector(shadowRight, Math.round(u / shadowStep) * shadowStep - u);
@@ -158,5 +214,5 @@ export function createStage(canvas, panel = false) {
     settings.band = band;
     settings.focusRange = range;
   }
-  return { renderer, scene, camera, postfx, size, quality, follow, render, followTarget, sunLight };
+  return { renderer, scene, camera, postfx, size, quality, setZoom, follow, render, followTarget, sunLight };
 }
