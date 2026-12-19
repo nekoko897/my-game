@@ -907,8 +907,6 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
     &.held { filter:brightness(1.25) }
     &.held i { transition:none }
   }
-  & #orpgChat { left:calc(var(--sl) + 170px); margin-left:0; width:min(34vw,260px); top:auto; bottom:calc(var(--bar-h) - 10px) }
-  & #townBar { left:calc(var(--sl) + 170px); right:var(--sr); max-width:none }
   & #phFight { right:var(--sr); bottom:var(--sb); width:var(--fight-w); height:var(--fight-h) }
   & #phChat { left:var(--sl); right:var(--sr); margin:auto; bottom:var(--sb); width:var(--chat-w) }
   &:has(#townSide[style*="block"],#orpgCoreWin:not([hidden]),#wmWin:not([hidden]))::after {
@@ -922,7 +920,11 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
   & #wmWin { z-index:9; overflow:auto }
   & :is(#townSideClose,[data-core-close],[data-wm=close]) { min-height:36px !important; min-width:36px; flex:none }
   --map-size:96px;
-  --fight-h:min(210px,100dvh - var(--st) - var(--sb) - 148px);
+  --fight-w:200px; --fight-h:192px;
+  @media (max-height:365px) {
+    --map-size:72px;
+    & #phFight { transform:scale(.875); transform-origin:right bottom }
+  }
   --glass:rgba(40,24,12,.68);
   --rim:1px solid #edc779;
   & #orpgStatus, & #townBar > div:first-child { display:none !important }
@@ -975,11 +977,45 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
     & button { flex:none; font-size:11px; padding:2px 5px; min-height:28px }
   }
   & #townPrompt {
-    inset:auto calc(var(--sr) + var(--fight-w)) var(--bar-h) calc(var(--sl) + max(34%,var(--stick-size)) + 6px);
-    width:auto; transform:none; margin:0 !important; min-height:0 !important; text-align:center; white-space:normal;
+    transform:none; min-height:0 !important; text-align:center; white-space:normal;
     & > :is(button,span) { max-width:100%; background:var(--glass); border:var(--rim); color:#fff3cb; font:11px/15px sans-serif; padding:3px 5px; min-height:0; white-space:normal }
     & > button { min-height:40px }
   }
+  --mid-l:calc(var(--sl) + var(--stick-size) + 6px);
+  --mid-r:calc(var(--sr) + var(--fight-w) + 6px);
+  & #townBar { display:none !important }
+  & :is(#phTL,#phTR,#phMenu,#phTask,#phStick,#phFight,#phChat,#townPrompt,#navBar) {
+    &, & * { touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none }
+  }
+  & :is(.displayList,#orpgChatLog) { touch-action:pan-y }
+  & #orpgChat, & #townPrompt {
+    inset:auto var(--mid-r) var(--sb) var(--mid-l); width:auto; max-width:320px; margin:auto !important;
+  }
+  & #orpgChat { box-sizing:border-box; height:84px; padding:4px 6px }
+  & #orpgChatLog { flex:1; min-height:0 }
+  & #townPrompt { bottom:calc(var(--sb) + 90px) }
+  & #phFight {
+    & button {
+      position:absolute; transform:translate(50%,50%); box-sizing:border-box; width:48px; height:48px;
+      min-width:0; min-height:0; padding:0; border:var(--rim); border-radius:50%; background:#311b10cf;
+      color:#ffebbc; font:bold 18px sans-serif; box-shadow:0 2px 5px #16090088; overflow:hidden;
+    }
+    & #phAttack { width:76px; height:76px; right:40px; bottom:40px; border-width:2px }
+    & :is(#phPage,#phSettings) { width:34px; height:34px; font-size:12px; right:27px; bottom:173px }
+    & #phSettings { right:174px; bottom:153px; font-size:21px }
+    & .empty { opacity:.62; border-style:dashed }
+    & .skillFace { display:block; height:100% }
+    & .skillArt { border-radius:50% }
+    & .dim .skillArt { filter:grayscale(1) brightness(.6) }
+    & small { position:absolute; bottom:1px; right:7px; padding:0 3px; border-radius:6px; background:#120c09dc; color:#aaf1ff; font:bold 11px sans-serif }
+    & em:not(:empty) { position:absolute; inset:0; display:grid; place-items:center; color:white; font:900 24px sans-serif; text-shadow:0 1px 3px black; background:linear-gradient(#080917cc var(--remaining),#08091788 var(--remaining)) }
+    & .chant { outline:3px solid #ffc449 }
+    & .aiming { outline:3px solid #fffbc0; box-shadow:0 0 12px 5px #ffac13 }
+    & button:active { filter:brightness(1.35) }
+  }
+  & #phEditor[open] { position:absolute; inset:var(--st) var(--sr) var(--sb) var(--sl); margin:auto; box-sizing:border-box; width:min(510px,var(--safe-width)); max-height:var(--safe-height); overflow:auto; background:#352012; color:#ffedbe; border:var(--rim); border-radius:14px; text-align:center }
+  & #phEditor :is(select,button) { min-height:42px; font-size:16px }
+  & #phEditor button { touch-action:none; user-select:none; -webkit-touch-callout:none }
 }
 dialog.wood {
   inset:var(--safe-padding); max-width:var(--safe-width); max-height:min(90dvh,var(--safe-height));
@@ -3727,6 +3763,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     reset()
   }
   function resetTownTouches() {
+    town.stopPhoneAttack?.()
     town.resetStick?.()
     finishTownPinch()
     townTouches.clear()
@@ -4025,12 +4062,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         const fight = parseFloat(css.getPropertyValue('--fight-w'))
         const menu = wrap.querySelector('#phMenu')
         const menuBottom = menu.offsetTop + menu.offsetHeight
-        const fightTop = wrap.clientHeight - Math.max(8,townSafe.b) - parseFloat(css.getPropertyValue('--fight-h'))
         const stick = parseFloat(css.getPropertyValue('--stick-size'))
-        return { left:Math.max(8,townSafe.l) + stick + 24, right:Math.max(8,townSafe.r) + (wrap.clientHeight - barH >= fightTop ? Math.max(100, fight) : 100) + 24,
-          top:Math.max(top + 26, menu.offsetWidth > fight ? menuBottom + 26 : 0), bottom:barH + 26 }
+        return { left:Math.max(8,townSafe.l) + stick + 24, right:Math.max(8,townSafe.r) + fight + 24,
+          top:Math.max(top + 26, menu.offsetWidth > fight ? menuBottom + 26 : 0), bottom:wrap.clientHeight - wrap.querySelector('#orpgChat').offsetTop + 26 }
       }
-      if (kind !== 'hd') return { ...insets, top, left:townSafe.l, right:townSafe.r }
+      if (kind !== 'hd') return { top, left:townSafe.l, right:townSafe.r, bottom:townSafe.b }
     }
     if (kind === 'arrow') return { left:40, right:ORPG ? 110 : 40, top:44, bottom:ORPG ? barH + 26 : 40 }
     if (kind !== 'hd') return insets
@@ -4329,7 +4365,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     <div class="phoneSlot" id="phMenu"><button type="button" id="phToggle" aria-label="展開選單" aria-expanded="false" aria-controls="orpgMenu displayControls">☰</button></div>
     <div class="phoneSlot" id="phTask"></div>
     <div class="phoneSlot" id="phStick"><i></i></div>
-    <div class="phoneSlot" id="phFight"></div>
+    <div class="phoneSlot" id="phFight">
+      <button type="button" id="phAttack" aria-label="普攻"></button>
+      <button type="button" id="phPage" aria-label="切換快捷列">1-6</button>
+      <button type="button" id="phSettings" aria-label="快捷列設定">⚙</button>
+    </div>
+    <dialog id="phEditor" aria-label="快捷列設定"></dialog>
     <div class="phoneSlot" id="phChat"></div>
     <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
@@ -4345,6 +4386,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function orpgBind(w) {
     bindTownStick(w.querySelector('#phStick'))
+    bindPhoneFight(w)
     const menu = w.querySelector('#orpgMenu')
     menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}"><i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i><span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
     hdMenu(w.querySelector('#townCol'))
@@ -4566,6 +4608,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   const townTyping = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) }
   window.addEventListener('keydown', (e) => {
+    if (townPhone() && (town.hotEdit || (['Enter',' '].includes(e.key) && e.target.closest?.('#townWrap button')))) return
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
     if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
     const k = e.key.toLowerCase()
@@ -4589,7 +4632,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (e.key === ' ' || e.key.toLowerCase() === 'j') town.keys.atk = false
   })
   window.addEventListener('blur', () => { resetTownTouches(); town.keys = {}; town.pad = {} })
-  window.addEventListener('pointerup', () => { town.pad.atk = false })
+  window.addEventListener('pointerup', () => { if (!townPhone()) town.pad.atk = false })
 
   function townInteract() {
     resetTownTouches()
@@ -4617,6 +4660,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     // 移動（客戶端預測，伺服器會再驗證）
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
+    if (townPhone() && town.pad.atk && phoneFightBlocked()) town.stopPhoneAttack()
     if (state.hp <= 0 && townPhone()) town.resetStick?.()
     if (town.stick) {
       dx += town.stick.x
@@ -5079,8 +5123,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function updateTimers(el, bar) {
     for (const timer of el.querySelectorAll('.skillFace em')) {
-      const slot = timer.closest('[data-fslot]')
-      const id = bar[slot.dataset.fslot], cd = state.cooldowns[id] || 0
+      const slot = timer.closest('[data-fslot],[data-phone-slot]')
+      const id = bar[slot.dataset.fslot ?? slot.dataset.phoneSlot], cd = state.cooldowns[id] || 0
       const label = cd > 0 ? String(Math.ceil(cd)) : ''
       if (timer.textContent === label) continue
       timer.textContent = label
@@ -5968,6 +6012,116 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
 
 
+  function phoneFightBlocked() {
+    return state.hp <= 0 || state.townPanel || wm.open || town.hotEdit ||
+      document.querySelector('#orpgCoreWin:not([hidden]),#bag-modal:not(.hidden),#help-modal:not([hidden]),#lookWin,dialog[open],[role=alertdialog]:not([hidden])')
+  }
+  function bindPhoneFight(w) {
+    const fight = w.querySelector('#phFight'), editor = w.querySelector('#phEditor')
+    const attack = fight.querySelector('#phAttack'), page = fight.querySelector('#phPage')
+    attack.innerHTML = skillArt('basic','攻')
+    let offset = 0
+    // 圓心相對右下角的距離，內圈與外圈各三格
+    const centers = [[118,28],[103,103],[28,118],[172,28],[156,91],[91,156]]
+    const slots = centers.map(([x,y]) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.style.right = x + 'px'
+      b.style.bottom = y + 'px'
+      fight.append(b)
+      return b
+    })
+    town.refreshFight = (bar = roHotbar(), skills = usableSkills(), field = inFieldMap()) => {
+      slots.forEach((b,j) => {
+        const i = offset + j
+        b.hidden = i >= bar.length
+        const s = skills.find(skill => skill.id === bar[i])
+        if (b.dataset.phoneSlot !== String(i) || b.skill !== s) {
+          b.dataset.phoneSlot = i
+          b.skill = s
+          b.classList.toggle('empty', !s)
+          b.setAttribute('aria-label', (i+1) + ' ' + (s ? s.name + ' 靈力' + s.cost : '設定空格'))
+          b.innerHTML = s ? `<span class="skillFace">${skillArt(s.id,s.element)}<small>${s.cost}</small><em></em></span>` : '＋'
+        }
+        b.classList.toggle('dim', !!s && (state.mp < s.cost || !!s.range && !field))
+        b.classList.toggle('chant', !!s && town.casting?.skill.id === s.id)
+        b.classList.toggle('aiming', !!s && town.aim?.id === s.id)
+      })
+      updateTimers(fight,bar)
+    }
+    const owners = new Map()
+    town.stopPhoneAttack = () => {
+      if (!owners.delete(attack) || !town.pad.atk) return
+      town.pad.atk = false
+      if (!town.pending && town.target != null) town.target = town.path = null
+    }
+    function finishEdit() {
+      editor.close()
+      editor.replaceChildren()
+      town.hotEdit = false
+      town.barSig = ''
+      town.barAt = -Infinity
+    }
+    editor.oncancel = e => { e.preventDefault(); finishEdit() }
+    window.addEventListener('phoneui', () => {
+      town.stopPhoneAttack()
+      town.pad.atk = false
+      owners.clear()
+      finishEdit()
+      if (townPhone()) town.refreshFight()
+    })
+    function trigger(b, pointer) {
+      if (editor.contains(b)) return finishEdit()
+      if (!fight.contains(b)) return b.click()
+      if (phoneFightBlocked()) return
+      if (b === attack) {
+        if (pointer) town.pad.atk = true
+        return townBasicAttack()
+      }
+      if (b === page) {
+        offset = offset ? 0 : 6
+        page.textContent = offset ? '7-9' : '1-6'
+      } else if (!b.skill) {
+        resetTownTouches()
+        town.hotEdit = true
+        editor.innerHTML = roHotbarHtml(inFieldMap())
+        editor.showModal()
+        editor.querySelectorAll('select')[Number(b.dataset.phoneSlot) || 0].focus()
+      } else if (town.aim?.id === b.skill.id) {
+        town.aim = null
+        roTip('已取消指定地點')
+      } else roUseSlot(Number(b.dataset.phoneSlot))
+      town.refreshFight()
+    }
+    const controls = '#phFight button,#phEditor button,#phMap,#phToggle,#phMenu [data-orpg=bag],#townPrompt button'
+    w.addEventListener('pointerdown', e => {
+      const b = e.target.closest(controls)
+      if (!townPhone() || !b || e.button !== 0) return
+      e.preventDefault()
+      if (owners.has(b)) return
+      owners.set(b,e.pointerId)
+      b.setPointerCapture(e.pointerId)
+      trigger(b,true)
+    }, true)
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+      window.addEventListener(type, e => {
+        for (const [b,id] of owners) {
+          if (id !== e.pointerId || (type === 'lostpointercapture' && b !== e.target)) continue
+          if (b === attack) town.stopPhoneAttack()
+          else owners.delete(b)
+        }
+      }, true)
+    }
+    window.addEventListener('blur', () => owners.clear())
+    w.addEventListener('click', e => {
+      const b = e.target.closest(controls)
+      if (!townPhone() || !b) return
+      if (e.detail === 0 && !fight.contains(b) && !editor.contains(b)) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.detail === 0) trigger(b,false)
+    }, true)
+  }
   function townBarUpdate(t) {
     const el = town.wrap && town.wrap.querySelector('#townBar'); if (!el || t - town.barAt < 200) return
     town.barAt = t
@@ -5983,6 +6137,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
     const bar = roHotbar(), sk = usableSkills(), inField = inFieldMap()
+    if (townPhone()) return town.refreshFight(bar, sk, inField)
     const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, '', bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && document.activeElement?.tagName === 'SELECT' && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
@@ -6015,9 +6170,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   function townBasicAttack() {   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
     if (!inFieldMap() || town.casting) return
+    if (townPhone() && town.pending) return
     const o = roMob() && roMob().st !== 2 ? roMob() : fieldTarget(8)
     if (!o) return roTip('附近沒有妖獸')
     town.target = o.i; town.goalNpc = null
+    // 搖桿移動時 roStep 不會自動追擊，按住普攻仍可攻擊近身目標。
+    if (townPhone() && town.pad.atk && performance.now() - town.atkAt >= RO_ASPD_MS &&
+        Math.hypot(o.x - town.me.x, o.y - town.me.y) <= RO_MELEE_REACH) fieldAttack(null, { target:o.i })
   }
 
   /* 快捷列事件（用 pointerdown，避免快捷列每 0.2 秒重繪而吃掉 click） */
@@ -6159,14 +6318,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const battleOnly = s.effects.some((e) => e.t === 'dmg')
     const drag = ORPG && usableSkills().includes(s)   // 【RO 操作】已會的功法可以拖到快捷列
     return `
-      <li class="tech" ${drag ? `draggable="true" data-skill-drag="${s.id}" title="拖到下方快捷列的格子" style="cursor:grab"` : ''}>
+      <li class="tech" ${drag && !townPhone() ? `draggable="true" data-skill-drag="${s.id}" title="拖到下方快捷列的格子" style="cursor:grab"` : ''}>
         <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
         <div class="col" style="flex:1;min-width:0">
           <div class="row" style="align-items:baseline"><span class="bold">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
           <span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>
           <span class="xs muted">消耗 ${s.cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
-          ${drag ? `<span class="xs" style="color:var(--tone-gold-2)">⇩ 拖到下方快捷列${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
+          ${drag ? `<span class="xs" style="color:var(--tone-gold-2)">${townPhone() ? '在快捷列設定中選用' : '⇩ 拖到下方快捷列'}${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
           ${s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
           ${extra}
         </div>
@@ -6986,7 +7145,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (r.state) applyServerState(r.state)
     for (const [t, tone] of r.logs || []) addLog(t, tone)
     if (!r.ok) {
-      if (r.dead) { town.resetStick?.(); town.target = null; return }
+      if (r.dead) { town.stopPhoneAttack?.(); town.resetStick?.(); town.target = null; return }
       if (r.far) { if (skill) roTip(r.error || '距離太遠'); return }   // 普攻：下一格畫面會自動再走近
       if (r.error) { roTip(r.error); if (!r.interrupted) addLog(r.error, 'danger') }
       render(); return
