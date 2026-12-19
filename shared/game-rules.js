@@ -1889,15 +1889,16 @@
 
   Object.assign(ACTIONS, CAVE_ACTIONS)   // 【洞府】
 
-  /* 【人物造型】s.look = 6 個字的字串「性別 髮型 髮色 膚色 衣色 服裝」，例如 'm00000'（男・束髻・墨黑・自然・雪白・道袍）
-   * 新帳號、還沒創建過造型的舊帳號都可以創建一次；創建後不能再改。各選項的名稱與顏色在前端（index.html 的 Looks）。 */
+  /* 【人物造型】s.look 前 6 個字「性別 髮型 髮色 膚色 衣色 服裝」保留原本造型，每個帳號只能創建一次。舊存檔缺服裝時補 0。
+   * 第 7 個字為 1 表示穿新造型（男：雲逸、女：師妹），為 0 或省略表示穿原本造型，清理後只保留前 6 個字。可隨時切換。 */
   const LOOK_OPTS = { g: ['m', 'f'], s: 4, h: 6, k: 3, r: 6, o: 5 }   // s：每個性別的髮型數；o：服裝（道袍、鎧甲、長袍、勁裝、仙衣）
   function cleanLook(v) {
-    const m = /^([mf])([0-9])([0-9])([0-9])([0-9])([0-9]?)$/.exec(String(v || ''))
+    if (typeof v !== 'string') return null
+    const m = /^([mf])([0-9])([0-9])([0-9])([0-9])(?:([0-9])([01])?)?$/.exec(v)
     if (!m) return null
     const [, g, st, h, k, r] = m, o = m[6] || '0'
     if (+st >= LOOK_OPTS.s || +h >= LOOK_OPTS.h || +k >= LOOK_OPTS.k || +r >= LOOK_OPTS.r || +o >= LOOK_OPTS.o) return null
-    return g + st + h + k + r + o
+    return g + st + h + k + r + o + (m[7] === '1' ? '1' : '')
   }
   ACTIONS.setLook = (s, p, out) => {
     if (s.look) fail('造型已經創建過了。')
@@ -1905,6 +1906,13 @@
     if (!lk) fail('造型資料不正確。')
     s.look = lk
     log(out, `造型創建完成！以${lk[0] === 'f' ? '仙子' : '修士'}之姿行走修仙界。`, 'gold')
+  }
+  ACTIONS.setHeroLook = (s, p, out) => {
+    if (!p || typeof p.on !== 'boolean') fail('造型資料不正確。')
+    if (!s.look) fail('請先創建人物造型。')
+    if ((s.look[6] === '1') === p.on) fail(p.on ? '已經穿著新造型了。' : '已經穿著原本的造型了。')
+    s.look = s.look.slice(0, 6) + (p.on ? '1' : '')
+    log(out, p.on ? `已換上「${s.look[0] === 'm' ? '雲逸' : '師妹'}」造型。` : '已換回原本的造型。', 'gold')
   }
 
   // 伺服器執行動作：先補算時間，再在「複本」上執行，成功才寫回（失敗不會留下半套修改）
