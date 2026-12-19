@@ -1,5 +1,6 @@
-﻿import * as THREE from 'three';
+import * as THREE from 'three';
 import { createWorld } from './world.js';
+import { createPlayer } from './player.js';
 
 const canvas = document.createElement('canvas');
 const renderer = new THREE.WebGLRenderer({ antialias: true, canvas });
@@ -35,10 +36,18 @@ sunLight.shadow.bias = -0.0002;
 scene.add(sunLight);
 
 const world = createWorld(scene);
-// 後續由 player.js 的 createPlayer(scene, world) 建立角色。
-// 後續由 postfx.js 的 createPostFX(renderer, scene, camera) 接管後製與焦點。
+const player = createPlayer(scene, world);
+// 後續可由 postfx.js 的 createPostFX(renderer, scene, camera) 接管後製與焦點。
+const cameraOffset = camera.position.clone();
+const cameraLookOffset = new THREE.Vector3(0, 1.8, 0);
+const followTarget = player.object.position.clone();
+const lookPoint = new THREE.Vector3();
+const sunOffset = sunLight.position.clone();
+const texel = 40 / sunLight.shadow.mapSize.x;
+scene.add(sunLight.target);
 
 const keys = new Set();
+window.__hd2d = { player, world, camera, scene, renderer, keys };
 const movementKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 window.addEventListener('keydown', (event) => {
   if (movementKeys.has(event.code)) {
@@ -69,9 +78,15 @@ function animate(timestamp) {
   requestAnimationFrame(animate);
   const dt = previousTime === 0 ? 0 : Math.min((timestamp - previousTime) / 1000, 0.05);
   previousTime = timestamp;
-  void dt;
-  void keys;
-  void world;
+  player.update(dt, keys);
+  followTarget.lerp(player.object.position, 1 - Math.exp(-6 * dt));
+  camera.position.copy(followTarget).add(cameraOffset);
+  camera.lookAt(lookPoint.copy(followTarget).add(cameraLookOffset));
+
+  // 光源和目標共用同一個對齊點，保持光照方向固定。
+  const aligned = sunLight.target.position;
+  aligned.copy(followTarget).divideScalar(texel).round().multiplyScalar(texel);
+  sunLight.position.copy(aligned).add(sunOffset);
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
