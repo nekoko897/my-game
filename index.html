@@ -700,6 +700,31 @@ const SkillFX = (() => {
     blood:   ['#ffd0d0', '#ff5a5a', '#8a1020'],
     orb:     ['#ffffff', '#9fe8ff', '#4f8fd8'],
   }
+  const images = {}, balls = 'fire water ice wood wind dark poison blood orb'.split(' ')
+  const names = [...Object.keys(KINDS).map(k => k + '-hit'), ...balls.map(k => k + '-ball'),
+    'heal-self', 'mp', 'shield', 'buff-atk', 'buff', 'hurt', 'digits-l', 'digits-s']
+  function preload() {
+    if (images.hurt) return
+    for (const name of names) {
+      const im = images[name] = new Image()
+      im.decoding = 'async'
+      im.src = 'img/characters/fx/' + name + '.png'
+    }
+  }
+  const loaded = name => images[name] && ready(images[name])
+  const assetsReady = () => names.every(loaded)
+  function size(layer, st, skill, opt) {
+    const base = st.tier === 2 || st.power >= 2.2 || skill?.aoe ? 1.5 : 1
+    return Math.max(layer === 'screen' ? 1.5 : 0.75, Math.min(2, Math.round((opt.art ?? opt.scale ?? base) * 4) / 4))
+  }
+  function sprite(ctx, name, frame, x, y, z, flip = false, anchor = 64) {
+    const h = name === 'thunder-hit' ? 192 : 128
+    ctx.save()
+    ctx.translate(Math.round(x), Math.round(y))
+    if (flip) ctx.scale(-1, 1)
+    ctx.drawImage(images[name], frame * 128, 0, 128, h, -64 * z, -anchor * z, 128 * z, h * z)
+    ctx.restore()
+  }
   const CHAR_KIND = {
     '火': 'fire', '炎': 'fire', '焰': 'fire', '烈': 'fire', '陽': 'light',
     '水': 'water', '浪': 'water', '潮': 'water', '雨': 'water',
@@ -714,7 +739,7 @@ const SkillFX = (() => {
     '毒': 'poison', '蠱': 'poison',
     '血': 'blood',
   }
-  const OVERRIDE = {}
+  const OVERRIDE = { jgQuan: 'earth', jgZhang: 'earth', ysBen: 'earth', ymLun: 'dark', ysHou: 'wind' }
   function styleOf(skill) {
     if (!skill) return { kind: 'sword', c: KINDS.sword, power: 1, tier: 0 }
     let kind = OVERRIDE[skill.id]
@@ -732,7 +757,7 @@ const SkillFX = (() => {
     if (p.sel) {
       const el = document.querySelector(p.sel); if (!el) return null
       const r = el.getBoundingClientRect(); if (!r.width && !r.height) return null
-      return { x: r.left + r.width / 2 + (p.dx || 0), y: r.top + r.height / 2 + (p.dy || 0) }
+      return { h: r.height, x: r.left + r.width / 2 + (p.dx || 0), y: r.top + r.height / 2 + (p.dy || 0) }
     }
     return p
   }
@@ -758,11 +783,95 @@ const SkillFX = (() => {
       if (k < 0) continue
       if (k >= 1) { list.splice(i, 1); continue }
       ctx.save(); ctx.imageSmoothingEnabled = false
-      try { e.draw(ctx, k) } catch (err) { list.splice(i, 1) }
+      try { e.draw(ctx, k, t - e.t0) } catch (err) { list.splice(i, 1) }
       ctx.restore()
     }
   }
-  const drawWorld = (ctx) => run(ctx, layers.world)
+  // 數字獨立成層，讓較晚加入的招式也不會蓋住數字
+  const numbers = { world: [], screen: [] }
+  const smallWidths = [18, 16, 17, 17, 18, 17, 18, 17, 17, 18, 17, 17, 8]
+  const largeWidths = [28, 24, 27, 27, 28, 27, 28, 27, 27, 27, 27, 27, 8]
+  function number(layer, at, value, row, delay = 0, suffix = '', target) {
+    if (!Number.isFinite(value) || value < 0 || (row < 3 && !Number.isSafeInteger(value))) return
+    const p = P(at)
+    if (!p) return
+    const list = numbers[layer], t0 = now() + delay
+    const text = (row === 2 ? '-' : row >= 3 ? '+' : '') + Number(value.toFixed(2))
+    const small = row === 2, widths = small ? smallWidths : largeWidths
+    const sheetName = small ? 'digits-s' : 'digits-l', cw = small ? 20 : 30, h = small ? 24 : 36
+    const chars = Array.from(text, ch => '0123456789+-.'.indexOf(ch))
+    const width = chars.reduce((w, i) => w + widths[i] - 2, 2)
+    const color = ['#ffffff', '#ffb347', '#de99ff', '#94ff98', '#89daff'][row]
+    const step = small ? 18 : 26, span = width + (suffix ? 40 : 0)
+    // 各層記錄最近佔用的數字，時間相同時以加入順序判斷。
+    const occupied = Array(small ? 3 : 5).fill(-1)
+    for (let j = 0; j < list.length; j++) {
+      const n = list[j]
+      if (n.row !== row || Math.abs(t0 - n.t0) > 500) continue
+      const same = target != null && target === n.target
+      const near = Math.abs(n.x - p.x) < (span + n.span) / 2 + 4
+      if (!same && !near) continue
+      for (let i = 0; i < occupied.length; i++) {
+        const overlap = near && Math.abs(p.y - i * step - n.baseY) < step
+        if (!overlap && !(same && i === n.lane)) continue
+        if (occupied[i] < 0 || n.t0 >= list[occupied[i]].t0) occupied[i] = j
+      }
+    }
+    let lane = occupied.indexOf(-1)
+    if (lane < 0) {
+      const oldest = occupied.reduce((a, b) => list[a].t0 === list[b].t0 ? Math.min(a, b) : list[a].t0 < list[b].t0 ? a : b)
+      lane = occupied.indexOf(oldest)
+    }
+    const useDigits = loaded(sheetName), offset = lane * step
+    list.push({ t0, dur: 950, lane, row, target, x: p.x, baseY: p.y - offset, span, draw(ctx, k) {
+      const ms = k * 950, fade = seg(ms, 650, 950)
+      const z = reduce ? 1 : 1.5 - 0.5 * easeOut(clamp01(ms / 120))
+      const rise = reduce ? 0 : 22 * easeOut(clamp01(ms / 180)) - 5 * easeOut(seg(ms, 180, 330)) + fade * 20
+      const y = Math.round(p.y - 28 - offset - rise)
+      ctx.globalAlpha = (reduce ? clamp01(ms / 100) : 1) * (1 - fade)
+      ctx.font = '900 18px sans-serif'
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 5
+      ctx.strokeStyle = row === 4 ? '#102961' : '#24172e'
+      ctx.fillStyle = color
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      if (!useDigits) {
+        ctx.strokeText(text + suffix, p.x, y)
+        ctx.fillText(text + suffix, p.x, y)
+        return
+      }
+      let x = p.x - (width * z + (suffix ? 40 : 0)) / 2
+      for (let j = 0; j < chars.length; j++) {
+        const i = chars[j], w = widths[i]
+        if (i === 12) {
+          ctx.save()
+          ctx.beginPath()
+          ctx.arc(Math.round(x + 4 * z), Math.round(y + 12 * z), 2 * z, 0, Math.PI * 2)
+          ctx.lineWidth = 4 * z
+          ctx.strokeStyle = '#fff'
+          ctx.stroke()
+          ctx.lineWidth = 2 * z
+          ctx.strokeStyle = '#102961'
+          ctx.stroke()
+          ctx.fill()
+          ctx.restore()
+        } else {
+          const left = i === 1 ? (small ? 2 : 3) : 1
+          ctx.drawImage(images[sheetName], i * cw + left, row * h, w, h,
+            Math.round(x), Math.round(y - h / 2 * z) + (j % 2) * 3, Math.round(w * z), Math.round(h * z))
+        }
+        x += (w - 2) * z
+      }
+      if (suffix) {
+        ctx.strokeText(suffix, Math.round(x + 23), y)
+        ctx.fillText(suffix, Math.round(x + 23), y)
+      }
+    } })
+    if (layer === 'screen') startOverlay()
+    return offset
+  }
+  const drawWorld = ctx => { run(ctx, layers.world); run(ctx, numbers.world) }
 
   // 覆蓋層（魔蛟、回合制戰鬥用）：有效果時才建立並跑動畫迴圈
   let ov = null, ovRaf = 0
@@ -781,7 +890,8 @@ const SkillFX = (() => {
     const ctx = ov.getContext('2d')
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h); ctx.imageSmoothingEnabled = false
     run(ctx, layers.screen)
-    ovRaf = layers.screen.length ? requestAnimationFrame(ovFrame) : 0
+    run(ctx, numbers.screen)
+    ovRaf = layers.screen.length || numbers.screen.length ? requestAnimationFrame(ovFrame) : 0
     if (!ovRaf) ctx.clearRect(0, 0, w, h)
   }
 
@@ -833,11 +943,23 @@ const SkillFX = (() => {
     if (owner && (st.kind === 'sword')) busy[owner] = now() + T
     const impactFx = () => { if (big) shake(layer === 'world' ? 3 : 5, 200) }
     let impacted = false
-    add(layer, T, (ctx, k) => {
+    // 飛行與收劍維持原時鐘，命中圖另留七格播放時間
+    const hit = Math.round(T * hitAt), duration = Math.max(T, hit + 420)
+    const art = st.kind + '-hit', ball = st.kind + '-ball', scale = size(layer, st, skill, opt)
+    const useHit = loaded(art), useBall = loaded(ball)
+    add(layer, duration, (ctx, progress, ms) => {
+      const k = ms / T
       const a = P(from), b = P(to); if (!a || !b) return
       const ang = Math.atan2(b.y - a.y, b.x - a.x)
-      if (k >= hitAt && !impacted) { impacted = true; impactFx() }
+      if (ms >= hit && !impacted) { impacted = true; impactFx() }
       const kt = seg(k, 0, hitAt), ki = seg(k, hitAt, 1)
+      if (useHit) {
+        const frame = 1 + Math.floor((ms - hit) / 60)
+        const mirror = b.x < a.x && (st.kind === 'sword' || st.kind === 'blood')
+        if (frame >= 0 && frame < 8) sprite(ctx, art, frame, b.x, b.y, scale, mirror, st.kind === 'thunder' ? 152 : 64)
+        if (st.kind !== 'sword' && (!balls.includes(st.kind) || ms >= hit)) return
+      }
+      if (ms >= T) return
       switch (st.kind) {
         case 'sword': {   // 御劍：飛出 → 斬擊 → 收劍
           let x, y
@@ -849,7 +971,7 @@ const SkillFX = (() => {
           ctx.globalAlpha = 1
           glow(ctx, x, y, 10 * z, 'rgba(127,216,255,.55)')
           drawSword(ctx, x, y, k < hitAt ? ang : ang + Math.PI, z * (layer === 'screen' ? 1 : 1))
-          if (k >= hitAt && ki < 0.45) {
+          if (!useHit && k >= hitAt && ki < 0.45) {
             const e = ki / 0.45
             ctx.globalAlpha = 1 - e; ctx.strokeStyle = c[0]; ctx.lineWidth = 3 * z
             ctx.beginPath(); ctx.arc(b.x, b.y, 14 * z, ang - 1.2 + e * 0.6, ang + 0.6 + e * 0.6); ctx.stroke()
@@ -918,7 +1040,18 @@ const SkillFX = (() => {
             const e = st.kind === 'wind' ? kt : easeIn(kt * 0.6 + 0.4 * kt)
             const x = lerp(a.x, b.x, e), y = lerp(a.y, b.y, e) - Math.sin(e * Math.PI) * (st.kind === 'fire' ? 18 : 6) * z
             trail.push({ x, y }); if (trail.length > 10) trail.shift()
-            projectile(ctx, st, x, y, ang, z, k, trail)
+            if (useBall) {
+              ctx.fillStyle = c[1]
+              for (let i = 0; i < trail.length; i += 2) {
+                ctx.beginPath()
+                ctx.arc(trail[i].x, trail[i].y, (1 + i / 4) * scale, 0, Math.PI * 2)
+                ctx.fill()
+              }
+              ctx.translate(x, y)
+              ctx.rotate(Math.atan2(b.y - y, b.x - x))
+              if (b.x < a.x) ctx.scale(1, -1)
+              ctx.drawImage(images[ball], Math.floor(ms / 70) % 4 * 64, 0, 64, 48, -32 * scale, -24 * scale, 64 * scale, 48 * scale)
+            } else projectile(ctx, st, x, y, ang, z, k, trail)
           } else impact(ctx, st, b.x, b.y, ki, z, sparks, ang)
         }
       }
@@ -1031,12 +1164,30 @@ const SkillFX = (() => {
 
   /* ---------- 自身施展：回復、靈力、增益 ---------- */
   function selfCast(layer, skill, at, opt = {}) {
+    const effects = skill.effects || []
+    const scale = size(layer, styleOf(skill), skill, opt)
+    const list = effects.length ? effects.filter(e => e.t !== 'dmg') : [{ t: 'buff' }]
+    list.forEach((e, i) => {
+      const name = ({ heal: 'heal-self', mp: 'mp', def: 'shield', atk: 'buff-atk' })[e.stat || e.t] || 'buff'
+      if (!loaded(name)) {
+        const fallback = { ...skill, effects: [e] }
+        legacyCast(layer, fallback, at, opt, i * 150)
+        return
+      }
+      add(layer, 720, (ctx, k) => {
+        const p = P(at)
+        if (p) sprite(ctx, name, Math.floor(k * 8), p.x, p.foot ?? p.y + (p.h ? p.h / 2 : 14 * scale), scale, false, 118)
+      }, i * 150)
+    })
+  }
+  function legacyCast(layer, skill, at, opt, delay) {
+    const enqueue = (ms, draw) => add(layer, ms, draw, delay)
     const z = opt.scale || (layer === 'screen' ? 1.6 : 1), st = styleOf(skill)
     const ef = (skill.effects || [])
     const has = (t) => ef.some((e) => e.t === t)
     const buff = ef.find((e) => e.t !== 'dmg' && e.t !== 'heal' && e.t !== 'mp')
     const pts = parts(14, (i) => ({ a: i / 14 * Math.PI * 2 + rnd(-0.2, 0.2), r: rnd(14, 24), s: rnd(0.6, 1.2), d: rnd(0, 0.3) }))
-    if (has('heal')) add(layer, 1100, (ctx, k) => {   // 回復：綠光上升的「十」字
+    if (has('heal')) enqueue(1100, (ctx, k) => {   // 回復：綠光上升的「十」字
       const p = P(at); if (!p) return
       ring(ctx, p.x, p.y + 14 * z, 22 * z * easeOut(k), '#8fe36a', 3, 1 - k)
       glow(ctx, p.x, p.y, 26 * z, 'rgba(140,240,140,.55)', 1 - k)
@@ -1047,7 +1198,7 @@ const SkillFX = (() => {
         ctx.globalAlpha = 1 - e; ctx.fillRect(x - s * 1.5, y - s / 2, s * 3, s); ctx.fillRect(x - s / 2, y - s * 1.5, s, s * 3)
       }
     })
-    if (has('mp')) add(layer, 1000, (ctx, k) => {   // 回靈：藍色靈氣向內收攏
+    if (has('mp')) enqueue(1000, (ctx, k) => {   // 回靈：藍色靈氣向內收攏
       const p = P(at); if (!p) return
       for (const q of pts) {
         const e = easeIn(seg(k, q.d, q.d + 0.7)); if (e >= 1) continue
@@ -1059,7 +1210,7 @@ const SkillFX = (() => {
     })
     if (buff) {
       const stat = buff.stat || buff.t
-      if (stat === 'def') add(layer, 1300, (ctx, k) => {   // 減傷：金色護體罩
+      if (stat === 'def') enqueue(1300, (ctx, k) => {   // 減傷：金色護體罩
         const p = P(at); if (!p) return
         const r = 22 * z * (k < 0.2 ? easeOut(k / 0.2) : 1), a = k < 0.7 ? 0.9 : 0.9 * (1 - seg(k, 0.7, 1))
         ctx.globalAlpha = a * 0.25; ctx.fillStyle = '#ffe08a'
@@ -1067,7 +1218,7 @@ const SkillFX = (() => {
         ctx.globalAlpha = a; ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2.5; hex(ctx, p.x, p.y, r); ctx.stroke()
         ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 1; hex(ctx, p.x, p.y, r * 0.75 + Math.sin(k * 20) * 1.5); ctx.stroke()
       })
-      else add(layer, 1200, (ctx, k) => {   // 攻擊／修煉／靈寵等增益：腳下陣圖 + 上升氣柱
+      else enqueue(1200, (ctx, k) => {   // 攻擊／修煉／靈寵等增益：腳下陣圖 + 上升氣柱
         const p = P(at); if (!p) return
         const col = stat === 'atk' ? ['#ffe0a0', '#ff8a3c', '#c0301c'] : stat === 'cultivate' ? ['#ffffff', '#b8f0d8', '#4fb8a0'] : st.c
         const fy = p.y + 14 * z
@@ -1085,7 +1236,7 @@ const SkillFX = (() => {
         glow(ctx, p.x, p.y, 24 * z, col[1] === '#ff8a3c' ? 'rgba(255,140,60,.45)' : 'rgba(180,240,210,.45)', 1 - k)
       })
     }
-    if (!has('heal') && !has('mp') && !buff && !has('dmg')) add(layer, 900, (ctx, k) => { const p = P(at); if (p) glow(ctx, p.x, p.y, 26 * z, 'rgba(180,235,255,.7)', 1 - k) })
+    if (!has('heal') && !has('mp') && !buff && !has('dmg')) enqueue(900, (ctx, k) => { const p = P(at); if (p) glow(ctx, p.x, p.y, 26 * z, 'rgba(180,235,255,.7)', 1 - k) })
   }
   function hex(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 1.1) } ctx.closePath() }
 
@@ -1102,6 +1253,10 @@ const SkillFX = (() => {
   }
   function hurt(layer, at) {
     const z = layer === 'screen' ? 1.6 : 1
+    if (loaded('hurt')) return add(layer, 480, (ctx, k) => {
+      const p = P(at)
+      if (p) sprite(ctx, 'hurt', Math.floor(k * 8), p.x, p.chest ?? p.y, layer === 'screen' ? 1.5 : 1)
+    })
     add(layer, 380, (ctx, k) => {
       const p = P(at); if (!p) return
       glow(ctx, p.x, p.y, 22 * z, 'rgba(255,60,40,.7)', 1 - k)
@@ -1142,7 +1297,7 @@ const SkillFX = (() => {
     return true
   }
 
-  return { strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+  return { preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()
 </script>
 <script>
@@ -2675,6 +2830,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   })
   function enterOnline(r) {
     $('game-screen').classList.remove('hidden')
+    setTimeout(SkillFX.preload, 0)
     addLog(r.created ? `道友「${net.name}」初入修仙界，願你早登大道。` : `歡迎回來，${net.name}。`, 'gold')
     if (ORPG) { state.nav = 'town'; state.townPanel = null; town.big = true }   // 【ORPG 介面】登入後直接進主城全螢幕
     renderNav(); renderInfo(); render(); setNet(false)
@@ -3429,8 +3585,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (m.id === 'cave') caveDrawTop(ctx, m)   // 【洞府】爐煙、閉關光環、設施名牌
     navDrawPortal(ctx)   // 【世界地圖】導航的下一個傳點亮金光
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
+    SkillFX.drawWorld(ctx)
     townDrawFx(ctx)
-    SkillFX.drawWorld(ctx)   // 【招式動畫】
     if (deco.zones) townZoneLabels(ctx, deco.zones)
     ctx.restore()
     townPortalArrows(ctx, m, Math.round(cx), Math.round(cy), W, H)   // 【野外世界】
@@ -3907,21 +4063,22 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const o of Object.values(town.mobs)) { if (o.st === 2) continue; const d = Math.hypot(o.x - town.me.x, o.y - town.me.y); if (d < bd) { bd = d; best = o } }
     return best
   }
-  function townFloat(x, y, txt, color) { town.fx.push({ x, y, txt, color, t0: performance.now(), k: 'txt' }) }
+  function townFloat(x, y, txt, color, delay = 0) { town.fx.push({ x, y, txt, color, t0: performance.now() + delay, k: 'txt' }) }
   function townDrawFx(ctx) {
     const now = performance.now()
     town.fx = town.fx.filter((f) => now - f.t0 < 1000)
     for (const f of town.fx) {
+      if (now < f.t0) continue
       const a = (now - f.t0) / (f.k === 'slash' ? 160 : 1000)
       if (f.k === 'slash') {
         if (a >= 1) continue
         ctx.strokeStyle = `rgba(255,240,180,${1 - a})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x * TS, f.y * TS - 10); ctx.lineTo(f.x2 * TS, f.y2 * TS - 10); ctx.stroke()
         continue
       }
-      ctx.globalAlpha = 1 - a * a; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+      ctx.save(); ctx.lineJoin = 'round'; ctx.globalAlpha = 1 - a * a; ctx.font = '900 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
       const y = f.y * TS - 30 - a * 28
-      ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3; ctx.strokeText(f.txt, f.x * TS, y)
-      ctx.fillStyle = f.color; ctx.fillText(f.txt, f.x * TS, y); ctx.globalAlpha = 1
+      ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 5; ctx.strokeText(f.txt, f.x * TS, y)
+      ctx.fillStyle = f.color; ctx.fillText(f.txt, f.x * TS, y); ctx.restore()
     }
   }
   function townMob(ctx, o, isTarget) {
@@ -4786,7 +4943,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (isDmg && bossMode) return attackBoss(skill)
     if (isDmg && fieldMode) return roUseSkill(skill)   // 【RO 操作】選目標／選位置、詠唱
     if (isDmg && !state.battle) { addLog(`「${skill.name}」是攻伐功法，需在秘境戰鬥、野外，或在「魔蛟」分頁對世界王施展。`, 'danger'); return }
-    return act('cast', { skill: skill.id }).then((r) => { if (r && r.ok !== false && !r.error) fxSkillCast(skill); return r })   // 【招式動畫】
+    const before = { hp: state.hp, mp: state.mp, v: state.v }
+    return act('cast', { skill: skill.id }).then((r) => { if (r && r.ok !== false && !r.error) fxSkillCast(skill, r, before); return r })   // 【招式動畫】
   }
 
   /* ---------- 背包、交易所 ---------- */
@@ -4830,7 +4988,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const enterLocation = (id) => act('enterLoc', { id })
   const backToLocations = () => act('leaveLoc')
   const startBattle = (monster) => act('battleStart', { mon: monster.id })
-  const attackMonster = () => { const hp0 = state.hp; return act('battleAttack').then((r) => { if (r && r.ok !== false && !r.error) fxBattleHit(hp0); return r }) }   // 【招式動畫】
+  const attackMonster = () => { const hp0 = state.hp; return act('battleAttack').then((r) => { if (r && r.ok !== false && !r.error) fxBattleHit(hp0, r); return r }) }   // 【招式動畫】
   const fleeBattle = () => act('battleFlee')
 
   /* ---------- 野外即時戰鬥 ---------- */
@@ -4871,7 +5029,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function fieldHit(d) {   // 伺服器已扣好氣血，這裡只顯示
     if (d.v != null && d.v >= (state.v || 0)) { state.hp = d.hp; state.v = d.v }
     for (const [t, tone] of d.logs || []) addLog(t, tone)
-    if (town.curMap !== 'town') { townFloat(town.me.x, town.me.y, `-${d.dmg}`, '#ff6b5a'); if (fxTownOn()) SkillFX.hurt('world', fxMe) }   // 【招式動畫】受擊
+    if (town.curMap !== 'town') { SkillFX.number('world', fxMe, d.dmg, 2); if (fxTownOn()) SkillFX.hurt('world', fxMe) }   // 【招式動畫】受擊
     render()
   }
   function fieldDefeat(d) {   // 伺服器判定重傷：已扣修為、門票作廢、送回主城
@@ -4880,14 +5038,41 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     toTown(d.map, d.x, d.y)
     render(); renderInfo()
   }
+  // 擊殺通知只有名稱，同名妖獸依序配對。只等待畫面，結算照常進行。
+  fieldKill.rewardFx = function (map, name, due, reward) {
+    if (map !== town.map || town.curMap === 'town') return
+    const queue = town.rewardFx || (town.rewardFx = [])
+    const index = queue.findIndex(e => e.map === map && !!e.reward !== !!reward && (!name || !e.name || e.name === name))
+    function show(d, time) {
+      const wait = time - performance.now()
+      if (wait > 0) return setTimeout(() => show(d, time), wait)
+      if (town.map !== map) return
+      const offset = SkillFX.number('world', fxMe, d.exp, 4, 0, '修為') || 0
+      const { x, y } = town.me
+      if (d.loot?.length) setTimeout(() => {
+        if (town.map !== map) return
+        let line = 0
+        for (const l of d.loot) if (ITEMS[l.item]) townFloat(x, y - (58 + offset + line++ * 18) / TS, `${ITEMS[l.item].name}×${l.qty}`, '#8fd0ff')
+      }, 250)
+    }
+    if (index >= 0) {
+      const [other] = queue.splice(index, 1)
+      clearTimeout(other.timer)
+      show(reward || other.reward, due ?? other.due)
+      return
+    }
+    const entry = { map, name, due, reward }
+    queue.push(entry)
+    entry.timer = setTimeout(() => {
+      queue.splice(queue.indexOf(entry), 1)
+      if (reward) show(reward, 0)
+    }, reward ? 400 : Math.max(400, due - performance.now()))
+  }
   function fieldKill(d) {   // 伺服器已結算修為、掉落、任務進度
     if (town.map && town.map.tower) towerBossDeath()   // 【試煉塔 BOSS】
     applyServerState(d.state)
     for (const [t, tone] of d.logs || []) addLog(t, tone)
-    if (town.curMap !== 'town') {
-      townFloat(town.me.x, town.me.y - 0.6, `+${d.exp} 修為`, '#ffd966')
-      for (const l of d.loot || []) if (ITEMS[l.item]) townFloat(town.me.x, town.me.y - 1.2, `${ITEMS[l.item].name}×${l.qty}`, '#8fd0ff')
-    }
+    fieldKill.rewardFx(town.map, d.name, null, d)
     render()
     if (bagOpen()) renderBagPanel(true)
   }
@@ -4896,7 +5081,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const tg = opt.target != null ? town.mobs[opt.target] : null
     const aim = tg || (opt.x != null ? { x: opt.x, y: opt.y } : null)
     if (aim) roFace(aim.x, aim.y)
-    if (!skill && tg && fxTownOn()) SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS - 10 }, { owner: net.name })   // 【招式動畫】普攻：御劍出擊
+    let impactAt = 0
+    if (!skill && tg && fxTownOn()) impactAt = performance.now() + SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS - 6 }, { owner: net.name })   // 【招式動畫】普攻：御劍出擊
+    const map = town.map
+    const targets = skill?.aoe ? { ...town.mobs } : null
     const r = await api('attack', { skill: skill ? skill.id : null, target: opt.target != null ? opt.target : null, x: opt.x, y: opt.y })
     if (r.state) applyServerState(r.state)
     for (const [t, tone] of r.logs || []) addLog(t, tone)
@@ -4910,11 +5098,18 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     let hitMs = 0
     if (skill && fxTownOn()) {   // 【招式動畫】功法動畫，傷害數字等打中才跳
       const at = skill.aoe ? { x: opt.x, y: opt.y } : { x: r.mx, y: r.my }
-      hitMs = SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS - 10 }, { owner: net.name })
+      hitMs = SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS - 6 }, { owner: net.name })
       SkillFX.callout('world', fxMe, skill.name)   // 出招時喊出功法名
     }
-    for (const h of hits) {
-      setTimeout(() => townFloat(h.mx, h.my, `${h.dmg}`, skill ? '#ffb347' : '#ffffff'), hitMs)
+    if (impactAt) hitMs = Math.max(0, impactAt - performance.now())
+    for (const [i, h] of hits.entries()) {
+      const delay = hitMs + i * 40
+      const offset = SkillFX.number('world', { x: h.mx * TS, y: h.my * TS - 6 }, h.dmg, skill ? 1 : 0, delay, '', h.mi)
+      if (h.hp === 0 && offset != null && map === town.map) {
+        const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
+        const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
+        fieldKill.rewardFx(map, name, performance.now() + delay + 450)
+      }
       const o = town.mobs[h.mi]; if (o) o.hp = h.hp
     }
     if (skill && skill.aoe && !hits.length) roTip('範圍內沒有妖獸')
@@ -4922,29 +5117,65 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
 
   /* ---------- 【招式動畫】把戰鬥事件接到 SkillFX（引擎在檔案開頭的 <script>） ---------- */
-  const fxMe = () => ({ x: town.me.x * TS, y: town.me.y * TS - 12 })
+  const fxMe = () => {
+    const foot = town.me.y * TS + 9
+    return { x: town.me.x * TS, y: foot - 21, foot, chest: foot - Looks.cell(Looks.sheet(state.look)).h * 0.56 }
+  }
   const fxTownOn = () => state.nav === 'town' && !!town.cv && town.cv.isConnected
   function fxFieldSkill(skill, r) {   // 野外施展攻伐功法；回傳打中目標的時間（毫秒）
     if (!fxTownOn()) return 0
     SkillFX.callout('world', fxMe, skill.name)
-    return SkillFX.strike('world', skill, fxMe, { x: r.mx * TS, y: r.my * TS - 10 }, { owner: net.name })
+    return SkillFX.strike('world', skill, fxMe, { x: r.mx * TS, y: r.my * TS - 6 }, { owner: net.name })
   }
-  function fxSkillCast(skill) {   // 野外以外施展成功：回合制的攻伐功法、各處的回復／靈力／增益功法
+  function fxSkillCast(skill, r, before) {   // 野外以外施展成功：回合制的攻伐功法、各處的回復／靈力／增益功法
     const dmg = skill.effects.some((e) => e.t === 'dmg')
     const me = '#infoBody .combatant .avatar', mon = '#infoBody .combatant .monster-icon'
-    if (dmg) { if (state.battle) { SkillFX.callout('screen', me, skill.name); SkillFX.strike('screen', skill, me, mon) } return }
-    if (fxTownOn()) { SkillFX.callout('world', fxMe, skill.name); SkillFX.selfCast('world', skill, fxMe); return }
-    const at = state.battle && document.querySelector(me) ? me : '#game-screen .who .avatar'
+    if (dmg) {
+      if (state.battle) {
+        SkillFX.callout('screen', me, skill.name)
+        const hit = SkillFX.strike('screen', skill, me, mon)
+        fxBattleNumbers(r, skill, hit)
+      }
+      return
+    }
+    const world = fxTownOn(), anchor = world ? fxMe : state.battle && document.querySelector(me) ? me : '#game-screen .who .avatar'
+    const layer = world ? 'world' : 'screen'
+    const hp = r.state?.hp - before.hp, mp = r.state?.mp - before.mp + skill.cost
+    if (hp > 0 && skill.effects.some(e => e.t === 'heal')) SkillFX.number(layer, anchor, hp, 3)
+    // 成功操作的版本會增加兩次。若夾有其他更新或超過戰報回靈量，就略過。
+    const consecutive = before.v == null || r.state?.v == null || r.state.v === before.v + 2
+    const reported = r.logs?.find(([line]) => line.startsWith('施展「' + skill.name + '」'))?.[0].match(/靈力 \+(\d+)/)
+    if (consecutive && (!reported || mp <= Number(reported[1])) && mp > 0 && Number.isSafeInteger(skill.cost) && skill.effects.some(e => e.t === 'mp')) SkillFX.number(layer, anchor, mp, 4)
+    if (r.state?.battle) fxBattleNumbers(r, skill, 0)
+    if (world) { SkillFX.callout('world', fxMe, skill.name); SkillFX.selfCast('world', skill, fxMe); return }
+    const at = anchor
     SkillFX.callout('screen', { sel: at, dy: at === me ? 0 : 70 }, skill.name); SkillFX.selfCast('screen', skill, at)
   }
-  function fxBattleHit(hp0) {   // 回合制普攻：御劍出擊，被反擊時頭像閃紅
+  // 戰報最新在前，只讀本回合反擊、靈寵之後的第一筆玩家紀錄
+  function fxBattleNumbers(r, skill, hit) {
+    const log = r.state?.battle?.log
+    if (!log?.length) return
+    const counter = log[0].match(/反擊，你受到 (\d+) 點傷害。$/)
+    let i = counter ? 1 : 0
+    if (log[i]?.startsWith('靈寵「')) i++
+    const line = log[i] || ''
+    if (!line.startsWith(skill ? '你施展「' + skill.name + '」' : '你攻擊「')) return
+    const dealt = line.match(/，造成 (\d+) 點傷害。$/)
+    if (dealt) SkillFX.number('screen', '#infoBody .combatant .monster-icon', Number(dealt[1]), skill ? 1 : 0, hit)
+    if (counter) SkillFX.number('screen', '#infoBody .combatant .avatar', Number(counter[1]), 2, hit + 250)
+  }
+  function fxBattleHit(hp0, r) {   // 回合制普攻：御劍出擊，被反擊時頭像閃紅
     const me = '#infoBody .combatant .avatar', hit = SkillFX.strike('screen', null, me, '#infoBody .combatant .monster-icon')
+    fxBattleNumbers(r, null, hit)
     if (state.hp < hp0) setTimeout(() => SkillFX.hurt('screen', me), hit + 250)
   }
-  function fxBossHit(skill) {   // 魔蛟：從魔蛟卡片下方出招
+  function fxBossHit(skill, r) {   // 魔蛟：從魔蛟卡片下方出招
     const boss = '#infoBody .monster-icon'
     if (skill) SkillFX.callout('screen', { sel: boss, dy: 110 }, skill.name)
-    SkillFX.strike('screen', skill, { sel: boss, dy: 150 }, boss)
+    const hit = SkillFX.strike('screen', skill, { sel: boss, dy: 150 }, boss)
+    SkillFX.number('screen', boss, r.dmg, skill ? 1 : 0, hit)
+    const counter = r.bossLog?.[1]?.match(/你受到 (\d+) 點傷害/)
+    if (counter) SkillFX.number('screen', '#game-screen .who .avatar', Number(counter[1]), 2, hit + 250)
   }
 
   /* ---------- 【試煉塔】九層試煉：進度由伺服器保存；擊敗該層 BOSS（BOSS 未設定的樓層為試煉石碑）才能挑戰下一層 ---------- */
@@ -5122,9 +5353,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const wc = TB_WAVE[d.fx] || '#c08aff', t0 = performance.now()
     for (const a of d.at || []) tb.waves.push({ x: a.x, y: a.y, r: a.r, c: wc, start: t0 + (d.kind === 'nova' ? 0 : 320), end: t0 + (d.kind === 'nova' ? 700 : 900) })
     switch (d.kind) {
-      case 'bolt': case 'rain': d.at.forEach((a, j) => setTimeout(() => SkillFX.strike('world', sk, boss, pt(a), { scale: sc }), j * 60)); break
-      case 'aoe': { const a = d.at[0]; SkillFX.strike('world', sk, boss, pt(a), { scale: sc * 1.2 }); for (const k of [0, 2.1, 4.2]) SkillFX.strike('world', sk, boss, { x: a.x * TS + Math.cos(k) * a.r * TS * 0.6, y: a.y * TS + Math.sin(k) * a.r * TS * 0.35 - 8 }, { scale: sc }); break }
-      case 'nova': { const a = d.at[0], n = d.rage ? 12 : 8; for (let j = 0; j < n; j++) { const k = j / n * Math.PI * 2; SkillFX.strike('world', sk, () => ({ x: a.x * TS, y: a.y * TS - 20 }), { x: a.x * TS + Math.cos(k) * a.r * TS, y: a.y * TS + Math.sin(k) * a.r * TS * 0.6 }, { scale: sc }) } SkillFX.shake(d.rage ? 6 : 3, 300); break }
+      case 'bolt': case 'rain': d.at.forEach((a, j) => setTimeout(() => SkillFX.strike('world', sk, boss, pt(a), { scale: sc, art: d.kind === 'rain' || d.at.length > 1 ? 1 : sc }), j * 60)); break
+      case 'aoe': { const a = d.at[0]; SkillFX.strike('world', sk, boss, pt(a), { scale: sc * 1.2 }); for (const k of [0, 2.1, 4.2]) SkillFX.strike('world', sk, boss, { x: a.x * TS + Math.cos(k) * a.r * TS * 0.6, y: a.y * TS + Math.sin(k) * a.r * TS * 0.35 - 8 }, { scale: sc, art: 1 }); break }
+      case 'nova': { const a = d.at[0], n = d.rage ? 12 : 8; for (let j = 0; j < n; j++) { const k = j / n * Math.PI * 2; SkillFX.strike('world', sk, () => ({ x: a.x * TS, y: a.y * TS - 20 }), { x: a.x * TS + Math.cos(k) * a.r * TS, y: a.y * TS + Math.sin(k) * a.r * TS * 0.6 }, { scale: sc, art: 1 }) } SkillFX.shake(d.rage ? 6 : 3, 300); break }
       case 'line': SkillFX.strike('world', tbSkill('光', 3), boss, tbPx(d.line ? { x: d.line.x2, y: d.line.y2 } : d.to), { scale: 2 }); if (d.fx !== '光') SkillFX.strike('world', sk, boss, tbPx(d.to || { x: d.line.x2, y: d.line.y2 }), { scale: sc }); break
       case 'dash': { const a = d.at[0]; SkillFX.strike('world', tbSkill(d.fx || '刀', 3), { x: a.x * TS - 30, y: a.y * TS - 60 }, pt(a), { scale: sc }); SkillFX.shake(3, 250); break }
     }
@@ -5134,7 +5365,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function towerBossDeath() {   // BOSS 倒下：爆散特效
     if (!tb.last) return
     const p = { x: tb.last.x * TS, y: tb.last.y * TS - 40 }
-    for (let j = 0; j < 10; j++) { const k = j / 10 * Math.PI * 2; SkillFX.strike('world', tbSkill('光', 3), p, { x: p.x + Math.cos(k) * 70, y: p.y + Math.sin(k) * 45 }, { scale: 1.6 }) }
+    for (let j = 0; j < 10; j++) { const k = j / 10 * Math.PI * 2; SkillFX.strike('world', tbSkill('光', 3), p, { x: p.x + Math.cos(k) * 70, y: p.y + Math.sin(k) * 45 }, { scale: 1.6, art: 1 }) }
     SkillFX.shake(6, 400)
     tb.st = {}; tb.warns = []
   }
@@ -5143,7 +5374,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const r = await api('boss/attack', skill ? { skill: skill.id } : {})
     for (const t of (r && r.bossLog) || []) bossLogPush(t)
     showResult(r, { info: infoView() === 'boss' })
-    if (r && r.ok) fxBossHit(skill)   // 【招式動畫】
+    if (r && r.ok) fxBossHit(skill, r)   // 【招式動畫】
   }
 
   /* ---------- 拍賣 ---------- */
