@@ -628,14 +628,28 @@ const Looks = (() => {
   const MARK = { '43,36,51': ['h', 0], '78,66,96': ['h', 1], '35,29,42': ['h', 2], '242,193,156': ['k', 0], '211,154,120': ['k', 1],
     '236,241,245': ['r', 0], '168,184,202': ['r', 1], '59,111,182': ['r', 2], '40,74,128': ['r', 3] }
   const DEFAULT = 'm00000'
-  const RX = /^([mf])(\d)(\d)(\d)(\d)(\d?)$/
-  const parse = (lk) => { const m = RX.exec(lk || '') || RX.exec(DEFAULT); return { g: m[1], s: +m[2], h: +m[3], k: +m[4], r: +m[5], o: +(m[6] || 0) } }
-  const str = (o) => `${o.g}${o.s}${o.h}${o.k}${o.r}${o.o}`
-  const bases = {}, cache = {}
-  const base = (g) => { let im = bases[g]; if (!im) { im = bases[g] = new Image(); im.src = `img/characters/look-${g}.png` } return im }
+  const RX = /^([mf])(\d)(\d)(\d)(\d)(\d?)(1?)$/
+  const parse = (lk) => { const m = RX.exec(lk || '') || RX.exec(DEFAULT); return { g: m[1], s: +m[2], h: +m[3], k: +m[4], r: +m[5], o: +(m[6] || 0), n: +m[7] } }
+  const str = (o) => `${o.g}${o.s}${o.h}${o.k}${o.r}${o.o}${o.n === 1 ? '1' : ''}`
+  const bases = {}, heroes = {}, cache = {}
+  const heroName = g => g === 'f' ? '師妹' : '雲逸'
+  const customCell = { w: 32, h: 48 }, heroCell = { w: 48, h: 72 }
+  const cell = sh => sh && sh.width === 288 ? heroCell : customCell
+  function loadSheet(file) {
+    const im = new Image()
+    im.onload = () => document.dispatchEvent(new Event('lookLoaded'))
+    im.src = 'img/characters/' + file + '.png'
+    return im
+  }
+  const base = g => bases[g] || (bases[g] = loadSheet('look-' + g))
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
   function sheet(lk) {
     lk = lk || DEFAULT
+    if (lk.length === 7 && RX.test(lk)) {
+      const g = lk[0], hero = heroes[g] || (heroes[g] = loadSheet('hero-' + g))
+      if (hero.complete && hero.naturalWidth === 288 && hero.naturalHeight === 288) return hero
+      lk = lk.slice(0, 6)   // 載入中或失敗時只快取自訂造型
+    }
     if (cache[lk]) return cache[lk]
     const o = parse(lk), im = base(o.g)
     if (!im.complete || !im.naturalWidth) return null
@@ -652,7 +666,7 @@ const Looks = (() => {
     return (cache[lk] = cv)
   }
   base('m'); base('f')   // 先載入底圖
-  return { GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet }
+  return { GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, heroName }
 })()
 
 const SkillFX = (() => {
@@ -1110,17 +1124,19 @@ const SkillFX = (() => {
     s.x = px; s.y = py
     const moving = t - s.mv < 140
     const col = moving ? Math.floor(t / 125) % 4 : 4 + (Math.floor(t / 500) % 2)
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 10, 4, 0, 0, Math.PI * 2); ctx.fill()
+    const { w, h } = Looks.cell(sh)
+    const scale = w / Looks.cell(null).w
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2); ctx.fill()
     const [sx, sy, behind] = SWORD_AT[dir]
     const showSword = !(busy[name] > t)
     const drawIdleSword = () => {
       if (!showSword || !ready(sword)) return
-      const x = Math.round(px + sx), y = Math.round(py + sy + Math.sin(t / 330) * 2)
+      const x = Math.round(px + (sx + 5) * scale - 5), y = Math.round(py + sy * scale + Math.sin(t / 330) * 2)
       glow(ctx, x + 5, y + 14, 9, 'rgba(127,216,255,.35)')
       ctx.drawImage(sword, x, y)
     }
     if (behind) drawIdleSword()
-    ctx.drawImage(sh, col * 32, ROW[dir] * 48, 32, 48, Math.round(px - 16), Math.round(py + 9 - 48), 32, 48)
+    ctx.drawImage(sh, col * w, ROW[dir] * h, w, h, Math.round(px - w / 2), Math.round(py + 9 - h), w, h)
     if (!behind) drawIdleSword()
     ctx.restore()
     return true
@@ -2686,7 +2702,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         <div class="look-opts" id="lookOpts"></div>
       </div>
       <div class="actions look-foot"><button type="button" class="small-btn" id="lookRand">🎲 隨機</button>${isNew ? '' : '<button type="button" class="small-btn" id="lookLater">稍後再說</button>'}<button type="button" class="btn btn-primary" id="lookOk">確定造型</button></div>
-      <p class="xs muted" style="text-align:center;margin-top:6px">造型創建後就不能再更改，請仔細挑選。</p></div>`
+      <p class="xs muted" style="text-align:center;margin-top:6px">自訂造型創建後不能再修改，但可隨時在角色頁切換自訂與新造型。</p></div>`
     document.body.appendChild(w)
     w.addEventListener('click', (e) => {
       const b = e.target.closest('[data-lk]')
@@ -2696,7 +2712,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     })
     $('lookRand').addEventListener('click', () => {
       const rnd = (n) => Math.floor(Math.random() * n)
-      lookUI.o = { g: rnd(2) ? 'f' : 'm', s: rnd(Looks.STYLE.m.length), h: rnd(Looks.HAIR.length), k: rnd(Looks.SKIN.length), r: rnd(Looks.ROBE.length), o: rnd(Looks.OUTFIT.length) }
+      lookUI.o = { n: 0, g: rnd(2) ? 'f' : 'm', s: rnd(Looks.STYLE.m.length), h: rnd(Looks.HAIR.length), k: rnd(Looks.SKIN.length), r: rnd(Looks.ROBE.length), o: rnd(Looks.OUTFIT.length) }
       lookOpts()
     })
     if ($('lookLater')) $('lookLater').addEventListener('click', () => { lookClose(); addLog('之後再次登入時，還可以創建人物造型。') })
@@ -2715,8 +2731,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const o = lookUI.o, el = $('lookOpts'); if (!el) return
     const chip = (k, v, label, on) => `<button type="button" class="look-chip" data-lk="${k}:${v}" aria-pressed="${on}">${label}</button>`
     const sw = (k, i, it) => `<button type="button" class="look-sw" data-lk="${k}:${i}" aria-pressed="${o[k] === i}" title="${it.name}" aria-label="${it.name}"><span style="background:${it.c[0]}"></span><small>${it.name}</small></button>`
+    $('lookRand').disabled = !!o.n
     el.innerHTML = `
-      <div class="look-row"><b>性別</b><div>${Looks.GENDER.map((g) => chip('g', g.id, g.name, o.g === g.id)).join('')}</div></div>
+      <div class="look-row"><b>造型</b><div>${chip('n', 0, '自訂', !o.n)}${chip('n', 1, Looks.heroName(o.g), !!o.n)}</div></div>
+      <div class="look-row"><b>性別</b><div>${Looks.GENDER.map((g) => chip('g', g.id, g.name, o.g === g.id)).join('')}</div></div>`
+    if (o.n) {
+      el.innerHTML += '<p class="xs muted">固定造型，之後可在角色頁換回自訂造型。</p>'
+      return
+    }
+    el.innerHTML += `
       <div class="look-row"><b>髮型</b><div>${Looks.STYLE[o.g].map((n, i) => chip('s', i, n, o.s === i)).join('')}</div></div>
       <div class="look-row"><b>髮色</b><div>${o.g === 'm' && o.s === 3 ? '<span class="xs muted">光頭沒有頭髮</span>' : Looks.HAIR.map((it, i) => sw('h', i, it)).join('')}</div></div>
       <div class="look-row"><b>膚色</b><div>${Looks.SKIN.map((it, i) => sw('k', i, it)).join('')}</div></div>
@@ -2737,7 +2760,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const sh = Looks.sheet(Looks.str(lookUI.o)); if (!sh) return
     const col = Math.floor(t / 160) % 4, row = LOOK_ROW[LOOK_DIRS[lookUI.dir]]
     g.imageSmoothingEnabled = false
-    g.drawImage(sh, col * 32, row * 48, 32, 48, W / 2 - 64, H - 30 - 182, 128, 192)
+    const { w, h } = Looks.cell(sh), zoom = Math.floor(Math.min(W / w, (H - 20) / h))
+    g.drawImage(sh, col * w, row * h, w, h, (W - w * zoom) / 2, H - 20 - h * zoom, w * zoom, h * zoom)
   }
 
   function addLog(text, tone = 'normal') {
@@ -3383,7 +3407,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const [n, o] of Object.entries(town.players)) {
       const self = n === net.name
       const px = self ? me.x : o.x, py = self ? me.y : o.y
-      acts.push({ y: py, f: () => { townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, self ? state.look : o.lk); townBubble(ctx, n, px, py) } })
+      acts.push({ y: py, f: () => { townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, self ? state.look : o.lk); townBubble(ctx, n, px, py, self ? state.look : o.lk) } })
     }
     const tgt = inFieldMap() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
@@ -3771,9 +3795,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
     if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-      const w = ctx.measureText(name).width + 8
-      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, py - 42, w, 15)
-      ctx.fillStyle = self ? '#ffe28a' : '#fff'; ctx.fillText(name, px, py - 30)
+      const w = ctx.measureText(name).width + 8, labelY = py - townLookOffset(lk)
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, labelY - 42, w, 15)
+      ctx.fillStyle = self ? '#ffe28a' : '#fff'; ctx.fillText(name, px, labelY - 30)
       return
     }
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 9, 9, 4, 0, 0, 7); ctx.fill()
@@ -3793,12 +3817,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.fillStyle = self ? '#ffe28a' : (isNpc ? '#ffd27a' : '#fff'); ctx.fillText(name, px, py - 28)
   }
 
-  function townBubble(ctx, name, x, y) {
+  function townLookOffset(lk) {
+    return Looks.cell(Looks.sheet(lk)).h === Looks.cell(null).h ? 0 : 36
+  }
+  function townBubble(ctx, name, x, y, lk) {
     let m = null
     for (let i = net.chat.length - 1; i >= 0; i--) { const c = net.chat[i]; if (!c.sys && !c.to && c.from === name) { m = c; break } }
     if (!m || serverNow() - m.t > 6000) return
     const txt = m.text.length > 16 ? m.text.slice(0, 16) + '…' : m.text
-    const px = x * TS, py = y * TS - 48
+    const px = x * TS, py = y * TS - 48 - townLookOffset(lk)
     ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
     const w = ctx.measureText(txt).width + 12
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(px - w / 2, py - 15, w, 18)
@@ -3932,6 +3959,31 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   // 目前右側面板顯示哪一頁：主城全螢幕時，跟 NPC 交談會在地圖旁開啟對應面板（state.townPanel）
   function infoView() { return (state.nav === 'town' && state.townPanel) || state.nav }
+  let switchingLook = false
+  function drawLookPreview() {
+    const cv = $('characterLookCv')
+    if (!cv) return
+    const sh = Looks.sheet(state.look)
+    if (!sh) return
+    const { w, h } = Looks.cell(sh), ctx = cv.getContext('2d')
+    ctx.imageSmoothingEnabled = false
+    ctx.clearRect(0, 0, cv.width, cv.height)
+    ctx.drawImage(sh, 4 * w, 0, w, h, (cv.width - w) / 2, cv.height - h, w, h)
+  }
+  document.addEventListener('lookLoaded', drawLookPreview)
+
+  function renderCharacterLook() {
+    const lk = state.look || '', o = Looks.parse(lk), hero = Looks.heroName(o.g)
+    const label = !lk ? '創建人物造型' : o.n ? '換回自訂造型' : `換上『${hero}』造型`
+    return `<section id="characterLook" style="margin-bottom:12px"><b>人物造型</b>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${lk ? '<canvas id="characterLookCv" width="48" height="72"></canvas>' : ''}
+        <div style="max-width:100%">
+          ${lk ? `<div>${o.n ? hero : '自訂造型'}</div>` : ''}
+          <button type="button" class="small-btn" id="changeLook" style="max-width:100%;white-space:normal" ${switchingLook ? 'disabled' : ''}>${label}</button>
+        </div>
+      </div></section><div id="characterDetails"></div>`
+  }
   function renderInfo() {
     const view = infoView()
     $('info-title').textContent = NAV.find((n) => n.id === view).label
@@ -3992,7 +4044,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         html = renderGM()
         break
     }
-    $('infoBody').innerHTML = html
+    if (view === 'character') {
+      // 同一造型只更新屬性，保留畫布與按鈕焦點
+      if (!$('characterLook') || $('characterLook').dataset.look !== (state.look || '')) {
+        $('infoBody').innerHTML = renderCharacterLook()
+        $('characterLook').dataset.look = state.look || ''
+        drawLookPreview()
+      }
+      $('characterDetails').innerHTML = html
+    } else $('infoBody').innerHTML = html
     for (const [id, v] of Object.entries(keep)) { const el = $(id); if (el) el.value = v }
     if (focusId && $(focusId)) $(focusId).focus()
     if (state.nav === 'town') townMount(); else townUnmount()
@@ -5158,6 +5218,17 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (e.target.id === 'caveN') { state.caveN = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(e.target.value) || 1))); renderInfo() }
   })
   $('infoBody').addEventListener('input', (e) => { if (e.target.id === 'listPrice' || e.target.id === 'listQty') updateListSuggest(false) })
+  $('infoBody').addEventListener('click', async (e) => {
+    if (e.target.id !== 'changeLook' || switchingLook) return
+    if (!state.look) return lookOpen(false)
+    switchingLook = e.target.disabled = true
+    try {
+      await act('setHeroLook', { on: !Looks.parse(state.look).n })
+    } finally {
+      switchingLook = false
+      if ($('changeLook')) $('changeLook').disabled = false
+    }
+  })
   $('infoBody').addEventListener('click', (e) => {
     const cvTab = e.target.closest('[data-cave-tab]'); if (cvTab) { state.caveTab = cvTab.dataset.caveTab; return renderInfo() }   // 【洞府】
     const cvGo = e.target.closest('[data-cave-go]'); if (cvGo) return cvGo.dataset.caveGo === '1' ? caveGo() : fieldLeave()
