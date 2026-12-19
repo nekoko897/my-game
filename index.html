@@ -10,7 +10,7 @@
   }
 }
 </script>
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#14232b" />
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./hd2d/art/app-icon-180.png">
@@ -834,6 +834,89 @@ button { white-space:nowrap; flex-shrink:0 }
       & .skillFace small { right:max(-6px,calc(50% - 49cqw)) }
     }
   }
+
+:root {
+  --safe-l:env(safe-area-inset-left,0px); --safe-r:env(safe-area-inset-right,0px);
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  --safe-width:calc(100dvw - var(--safe-l) - var(--safe-r));
+  --safe-height:calc(100dvh - var(--safe-t) - var(--safe-b));
+}
+#start-screen { padding:var(--safe-padding) }
+#start-screen .start-stage { max-width:min(var(--safe-width),calc(var(--safe-height) * 1358 / 768)) }
+#login-screen, .shell, #help-modal, #lookWin, [role=alertdialog] {
+  --gap-safe:12px;
+  padding:calc(var(--gap-safe) + var(--safe-t)) calc(var(--gap-safe) + var(--safe-r))
+          calc(var(--gap-safe) + var(--safe-b)) calc(var(--gap-safe) + var(--safe-l)) !important;
+}
+@media (min-width:768px) { .shell { --gap-safe:16px } }
+#lookWin, [role=alertdialog] { --gap-safe:16px }
+@media (max-width:640px) { #lookWin { --gap-safe:8px } }
+body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:calc(44px + var(--safe-t)) !important }
+body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--safe-r)) }
+#bag-modal { margin:var(--safe-padding) }
+#townWrap {
+  --edge:8px;
+  --sl:max(var(--safe-l),var(--edge)); --sr:max(var(--safe-r),var(--edge));
+  --st:max(var(--safe-t),var(--edge)); --sb:max(var(--safe-b),var(--edge));
+  --stick-size:150px; --fight-w:230px; --fight-h:210px;
+  --map-size:100px; --chat-w:min(38vw,320px);
+}
+#townWrap.orpg {
+  & :is(#orpgStatus,#displayControls,.displayList) { margin-top:var(--safe-t); margin-left:var(--safe-l) }
+  & .displayList { max-height:calc(var(--safe-height) - 36px) }
+  & #orpgMenu { margin-right:var(--safe-r) }
+  & #orpgChat { margin-left:var(--safe-l) }
+  & #townBar { margin-bottom:var(--safe-b) !important }
+  @media (max-width:1100px), (max-height:480px) {
+    & #townBar { left:calc(5px + var(--safe-l)); right:calc(5px + var(--safe-r)) }
+    & #navBar { margin-right:var(--safe-r) }
+  }
+  &:not(.phoneUi) :is(#townSide,#orpgCoreWin,#wmWin) { margin:var(--safe-padding) }
+}
+#townWrap .phoneSlot { display:none; pointer-events:none }
+html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; overscroll-behavior:none }
+#townWrap.orpg.phoneUi {
+  width:100dvw; height:100dvh; border:0;
+  & #townCol > canvas { border:0 !important; border-radius:0 !important }
+  & .phoneSlot { display:block; position:absolute; z-index:3 }
+  & .phoneSlot :is(button,input,select,textarea,a,[role=button],[data-control]) { pointer-events:auto }
+  & #phTL { left:var(--sl); top:var(--st) }
+  & #phTR { right:var(--sr); top:var(--st); width:var(--map-size); height:var(--map-size) }
+  & #phMenu { right:var(--sr); top:calc(var(--st) + var(--map-size) + var(--edge)) }
+  & #phTask { left:var(--sl); top:calc((100% + var(--st) - var(--sb)) / 2); transform:translateY(-50%) }
+  & #phStick { left:var(--sl); bottom:var(--sb); width:var(--stick-size); height:var(--stick-size) }
+  & #phFight { right:var(--sr); bottom:var(--sb); width:var(--fight-w); height:var(--fight-h) }
+  & #phChat { left:var(--sl); right:var(--sr); margin:auto; bottom:var(--sb); width:var(--chat-w) }
+  &:has(#townSide[style*="block"],#orpgCoreWin:not([hidden]),#wmWin:not([hidden]))::after {
+    content:""; position:absolute; inset:0; z-index:7; pointer-events:auto;
+  }
+  & :is(#townSide,#orpgCoreWin,#wmWin) {
+    inset:var(--st) var(--sr) var(--sb) auto; z-index:8;
+    width:min(520px,100% - var(--sl) - var(--sr)); max-height:none; height:auto;
+    overscroll-behavior:contain;
+  }
+  & #wmWin { z-index:9; overflow:auto }
+  & :is(#townSideClose,[data-core-close],[data-wm=close]) { min-height:36px; min-width:36px }
+}
+dialog.wood {
+  inset:var(--safe-padding); max-width:var(--safe-width); max-height:min(90dvh,var(--safe-height));
+}
+body:has(#townWrap.phoneUi) {
+  --popup-inset:max(8px,var(--safe-t)) max(8px,var(--safe-r)) max(8px,var(--safe-b)) max(8px,var(--safe-l));
+  & :is(#help-modal,#lookWin,[role=alertdialog]) { padding:var(--popup-inset) !important }
+  & :is(#help-modal,[role=alertdialog]) > .panel, & #lookWin .look-card {
+    width:min(520px,100%) !important; height:100%; max-height:100% !important; overflow:auto;
+  }
+  & :is(#bag-modal:not(.hidden),dialog.wood[open]) {
+    inset:var(--popup-inset) !important; margin:auto; z-index:70 !important;
+    width:min(520px,100dvw - max(8px,var(--safe-l)) - max(8px,var(--safe-r))) !important;
+    height:calc(100dvh - max(8px,var(--safe-t)) - max(8px,var(--safe-b)));
+    max-width:none; max-height:none !important; overflow:auto;
+  }
+  &:has(#bag-modal:not(.hidden)) #townWrap::after { content:""; position:absolute; inset:0; z-index:10 }
+  & :is(#help-modal,#bag-modal,#lookWin .look-foot,[role=alertdialog],dialog.wood) button { min-height:36px; min-width:36px }
+}
 </style>
 </head>
 <body>
@@ -869,14 +952,26 @@ function fullscreenChanged() {
 async function toggleFullscreen() {
   const request = fullscreenRoot.requestFullscreen || fullscreenRoot.webkitRequestFullscreen || fullscreenRoot.webkitRequestFullScreen
   const exit = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen
-  try {
-    if (isFullscreen()) return await exit.call(document)
-    if (request && exit && document.fullscreenEnabled !== false && document.webkitFullscreenEnabled !== false) {
+  if (isFullscreen()) {
+    try { await exit.call(document) } catch {}
+    return
+  }
+  let message = '請點瀏覽器的分享，選『加入主畫面』，從主畫面開啟就沒有網址列'
+  if (request) {
+    try {
       if (fullscreenRoot.requestFullscreen) return await request.call(fullscreenRoot, { navigationUI:'hide' })
       return await request.call(fullscreenRoot)
+    } catch {
+      message = '無法進入全螢幕，請再按一次'
     }
-  } catch {}
-  alert('請點瀏覽器的分享，選『加入主畫面』，從主畫面開啟就沒有網址列')
+  }
+  if (document.querySelector('#townWrap.orpg') && typeof roTip === 'function') return roTip(message)
+  const note = document.createElement('div')
+  note.setAttribute('role', 'status')
+  note.style.cssText = 'position:fixed;top:max(12px,var(--safe-t));left:50%;transform:translateX(-50%);z-index:100;background:#302219;color:white;padding:10px;border-radius:8px;pointer-events:none'
+  note.textContent = message
+  document.body.append(note)
+  setTimeout(() => note.remove(), request ? 2500 : 6000)
 }
 fullscreenButton.addEventListener('click', toggleFullscreen)
 document.addEventListener('fullscreenchange', fullscreenChanged)
@@ -3568,6 +3663,29 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const town = { zoom: initialZoom, zoomTo: initialZoom, map: null, players: {}, me: { x: 20.5, y: 13.5, f: 'd' }, inited: false, keys: {}, pad: {}, host: null, cv: null, raf: 0, lastT: 0, lastSend: 0, lastSent: '', sending: false, near: null, wrap: null, big: true, curMap: 'town', townMap: null, mobs: {}, fx: [], atkAt: 0, barSig: '', barAt: 0 }
   // 主城共用一個場景，換地圖只暫停繪製。
   window.town = town
+  const controlModes = { auto:'自動', phone:'手機', desktop:'電腦' }
+  let townControls = 'auto', phoneUi = false
+  try {
+    const saved = localStorage.getItem('townControls')
+    if (saved && Object.hasOwn(controlModes, saved)) townControls = saved
+  } catch {}
+  const coarsePointer = matchMedia('(pointer: coarse)')
+  const landscape = matchMedia('(orientation: landscape)')
+  function townPhone() { return phoneUi }
+  function syncPhoneUi() {
+    const wrap = town.wrap
+    const next = !!(ORPG && town.big && wrap?.isConnected && wrap.classList.contains('orpg') &&
+      landscape.matches && (townControls === 'phone' ||
+        (townControls === 'auto' && coarsePointer.matches && innerHeight <= 560)))
+    wrap?.classList.toggle('phoneUi', next)
+    if (next === phoneUi) return
+    phoneUi = next
+    if (wm.open && wrap?.isConnected) wmSize()
+    window.dispatchEvent(new CustomEvent('phoneui', { detail:next }))
+  }
+  for (const query of [coarsePointer, landscape]) query.addEventListener('change', syncPhoneUi)
+  for (const type of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(type, syncPhoneUi)
+
   const hdModes = { auto: '自動', high: '立體', low: '立體（省電）', flat: '平面' }
   const hd = town.view3d = {
     view: null, mode: 'auto', quality: 'high', active: false, loading: false,
@@ -3608,6 +3726,22 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         item.onclick = () => {
           list.remove()
           hdMode(mode)
+        }
+        list.append(item)
+      }
+      const heading = document.createElement('strong')
+      heading.textContent = '操作介面'
+      list.append(heading)
+      for (const [mode, label] of Object.entries(controlModes)) {
+        const item = document.createElement('button')
+        item.type = 'button'
+        item.className = 'small-btn'
+        item.textContent = (mode === townControls ? '✓ ' : '') + label
+        item.onclick = () => {
+          list.remove()
+          townControls = mode
+          try { localStorage.setItem('townControls', mode) } catch {}
+          syncPhoneUi()
         }
         list.append(item)
       }
@@ -3745,9 +3879,19 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     hd.last = t
   }
   // 只計入遮住主角所在欄的介面，每秒最多量四次。
-  function hdInset(t) {
-    if (t < hd.nextMeasure) return
-    hd.nextMeasure = t + 250
+  // CSS 定位和各繪製模式共用快捷列量測。只有立體鏡頭需要量中央遮擋。
+  function townInsets(kind, wrap = town.wrap) {
+    if (kind === 'layout') {
+      const bar = wrap.querySelector('#townBar')
+      if (bar) {
+        const safeBottom = parseFloat(getComputedStyle(wrap).getPropertyValue('--safe-b')) || 0
+        wrap.style.setProperty('--bar-h', bar.offsetHeight + 18 + safeBottom + 'px')
+      }
+    }
+    const barH = ORPG && wrap ? parseFloat(wrap.style.getPropertyValue('--bar-h')) || 130 : 0
+    const insets = { top:0, left:0, right:ORPG ? 100 : 0, bottom:barH ? barH - 10 : 0 }
+    if (kind === 'arrow') return { left:40, right:ORPG ? 110 : 40, top:44, bottom:ORPG ? barH + 26 : 40 }
+    if (kind !== 'hd') return insets
     const rect = town.cv.getBoundingClientRect()
     const center = rect.left + rect.width / 2
     let bottom = 0
@@ -3759,7 +3903,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         bottom = Math.max(bottom, rect.bottom - r.top)
       }
     }
-    const px = Math.min(rect.height * .66, bottom)
+    return { ...insets, bottom:Math.min(rect.height * .66, bottom) }
+  }
+  function hdInset(t) {
+    if (t < hd.nextMeasure) return
+    hd.nextMeasure = t + 250
+    const { bottom:px } = townInsets('hd')
     if (px === hd.inset) return
     hd.view.setInset?.(px)
     hd.inset = px
@@ -4026,6 +4175,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   ]
   const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
   const ORPG_HUD = `
+    <div class="phoneSlot" id="phTL"></div>
+    <div class="phoneSlot" id="phTR"></div>
+    <div class="phoneSlot" id="phMenu"></div>
+    <div class="phoneSlot" id="phTask"></div>
+    <div class="phoneSlot" id="phStick"></div>
+    <div class="phoneSlot" id="phFight"></div>
+    <div class="phoneSlot" id="phChat"></div>
     <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
@@ -4099,7 +4255,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       b.setAttribute('aria-pressed', id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
       if (b.hasAttribute('data-gm-only')) b.style.display = state.isGM ? '' : 'none'
     }
-    const bar = w.querySelector('#townBar'); if (bar) w.style.setProperty('--bar-h', bar.offsetHeight + 18 + 'px')
+    townInsets('layout', w)
     // 聊天＋日誌合併成一個視窗
     const last = net.chat[net.chat.length - 1], hl = town.hudLog[town.hudLog.length - 1]
     const sig = net.chat.length + ':' + (last ? last.t : 0) + ':' + town.hudLog.length + ':' + (hl ? hl.t : 0)
@@ -4164,7 +4320,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     const wr = town.wrap, tg = wr.querySelector('#townToggle')
     if (town.big && ORPG) {   // 【ORPG 介面】全螢幕地圖，HUD 疊在上面
-      wr.className = 'orpg'; wr.style.cssText = ''
+      wr.classList.add('orpg'); wr.style.cssText = ''
       if (wr.parentNode !== document.body) document.body.appendChild(wr)
       document.body.style.overflow = 'hidden'
     } else if (town.big) {
@@ -4175,6 +4331,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     if (!isOnline() || !town.map) { town.wrap.querySelector('#townPrompt').innerHTML = '<p class="muted">需要登入連線後才能進入主城。</p>'; town.near = undefined }   // 連上後下一格畫面會換成正常提示
     townResize()
+    syncPhoneUi()
     // NPC 面板：寬螢幕放地圖右側，窄螢幕（手機）放地圖下方
     const side = wr.querySelector('#townSide'), main = wr.querySelector('#townMain')
     if (town.big && state.townPanel && ORPG) {   // 【ORPG 介面】面板是疊在地圖上的視窗
@@ -4189,7 +4346,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     } else { side.style.display = 'none'; main.style.flexDirection = 'row'; infoSecHome() }
     if (!town.raf) { town.lastT = performance.now(); town.raf = requestAnimationFrame(townFrame) }
   }
-  function townUnmount() { infoSecHome(); if (town.wrap && town.wrap.parentNode) town.wrap.parentNode.removeChild(town.wrap); if (town.raf) { cancelAnimationFrame(town.raf); town.raf = 0 }; town.keys = {}; town.pad = {} }
+  function townUnmount() { infoSecHome(); if (town.wrap && town.wrap.parentNode) town.wrap.parentNode.removeChild(town.wrap); syncPhoneUi(); if (town.raf) { cancelAnimationFrame(town.raf); town.raf = 0 }; town.keys = {}; town.pad = {} }
   function townResize() {
     const cv = town.cv; if (!cv) return
     let w, h
@@ -4204,7 +4361,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     cv.style.height = h + 'px'
     town.vw = w; town.vh = h; town.dpr = dpr
   }
-  window.addEventListener('resize', () => { if (state.nav === 'town') townMount() })
+  window.addEventListener('resize', () => { if (state.nav === 'town') townMount(); else syncPhoneUi() })
 
   function useBattleHotkeys() {
     return !!state.battle || (infoView() === 'boss' && !!net.boss?.alive)
@@ -4800,7 +4957,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.fillStyle = m.id === 'town' ? '#d3e4f4' : '#141a20'; ctx.fillRect(0, 0, town.vw, town.vh)   // 地圖外的底色（主城是雲海）
     const me = town.me
     // 【ORPG 介面】鏡頭可以多捲過地圖右緣與下緣一點，讓地圖邊上的傳點不會被右側選單、下方快捷列蓋住
-    const padR = ORPG ? 100 : 0, padB = ORPG && town.wrap ? (parseFloat(town.wrap.style.getPropertyValue('--bar-h')) || 130) - 10 : 0
+    const { right:padR, bottom:padB } = townInsets('camera')
     const fxSh = SkillFX.shakeOffset()
     const snap = (v, shake) => z === 1 ? Math.round(v) - shake : Math.round((v * z - shake) * dpr) / (z * dpr)
     const cx = snap(townAxis(me.x * TS, m.w * TS, W, padR / z), fxSh.x)
@@ -5197,8 +5354,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const sy = (point.y - cy) * z
       if (sx > 20 && sx < W - 20 && sy > 20 && sy < H - 20) continue
       // 箭頭只放在 HUD 之間的空白區：右邊讓出選單、下面讓出快捷列
-      const barH = ORPG && town.wrap ? (parseFloat(town.wrap.style.getPropertyValue('--bar-h')) || 130) : 0
-      const L = 40, R = W - (ORPG ? 110 : 40), T = 44, B = H - (ORPG ? barH + 26 : 40)
+      const { left:L, right, top:T, bottom } = townInsets('arrow')
+      const R = W - right, B = H - bottom
       const ccx = (L + R) / 2, ccy = (T + B) / 2, dx = sx - ccx, dy = sy - ccy
       const k = Math.min((R - L) / 2 / Math.abs(dx || 1e-6), (B - T) / 2 / Math.abs(dy || 1e-6))
       const ax = ccx + dx * k, ay = ccy + dy * k, ang = Math.atan2(dy, dx)
