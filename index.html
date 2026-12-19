@@ -2455,6 +2455,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function wmToggle(force, tab) {
     const open = force == null ? !wm.open : force
     if (open && !town.wrap) return
+    resetTownTouches()
     if (!open) { wm.open = false; const w = $('wmWin'); if (w) w.hidden = true; return }
     wmLoad().then((ok) => {
       if (!ok) return
@@ -3443,9 +3444,62 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     } catch {}
     return 1
   }
-  function setTownZoom(z) {
+  function setTownZoom(z, save = true) {
     town.zoomTo = Math.max(0.75, Math.min(1.8, z))
+    if (!save) return
     try { localStorage.setItem('townZoom', String(town.zoomTo)) } catch {}
+  }
+  // 只收畫布上開始的觸控。多指操作後，等全部放開才接受下一次短按。
+  const townTouches = new Map()
+  let townPinch = null
+  function finishTownPinch() {
+    if (townPinch?.changed) setTownZoom(town.zoomTo)
+    townPinch = null
+  }
+  function resetTownTouches() {
+    finishTownPinch()
+    townTouches.clear()
+  }
+  function updateTownPinch() {
+    const { a, b } = townPinch
+    const distance = Math.hypot(a.x - b.x, a.y - b.y)
+    if (!townPinch.start) {
+      if (distance >= 20) townPinch.start = distance
+      return
+    }
+    setTownZoom(townPinch.zoom * distance / townPinch.start, false)
+    townPinch.changed = true
+  }
+  function townPointerDown(e) {
+    if (e.pointerType !== 'touch') return roClick(e)
+    e.preventDefault()
+    town.cv.setPointerCapture(e.pointerId)
+    const point = { down: e, time: performance.now(), x: e.clientX, y: e.clientY, tap: !townTouches.size }
+    townTouches.set(e.pointerId, point)
+    if (townTouches.size === 2) {
+      const [a, b] = townTouches.values()
+      if (a.extra) { b.extra = true; return }
+      a.tap = false
+      townPinch = { a, b, zoom: town.zoomTo }
+      updateTownPinch()
+    } else if (townTouches.size > 2) point.extra = true
+  }
+  function townPointerMove(e) {
+    const p = townTouches.get(e.pointerId)
+    if (!p || p.extra) return
+    p.x = e.clientX
+    p.y = e.clientY
+    if (Math.hypot(p.x - p.down.clientX, p.y - p.down.clientY) >= 10) p.tap = false
+    if (townPinch) updateTownPinch()
+  }
+  function townPointerEnd(e) {
+    const p = townTouches.get(e.pointerId)
+    if (!p) return
+    const up = e.type === 'pointerup'
+    if (up) townPointerMove(e)
+    townTouches.delete(e.pointerId)
+    if (townPinch && !p.extra) finishTownPinch()
+    if (up && p.tap && performance.now() - p.time < 500) roClick(p.down)
   }
   function townWheel(e) {
     if (e.ctrlKey || e.metaKey) return
@@ -3937,12 +3991,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   const orpgCoreOpen = () => { const c = $('orpgCoreWin'); return !!c && !c.hidden }
   function orpgToggleCore(force) {
+    resetTownTouches()
     const win = $('orpgCoreWin'); if (!win) return
     const open = force == null ? win.hidden : force
     if (open && $('core').parentNode !== win) win.appendChild($('core'))   // 把原本的修為圓盤（運功、突破、閉關）搬進視窗
     win.hidden = !open
   }
   function orpgOpen(id) {
+    resetTownTouches()
     if (id === 'core') return orpgToggleCore()
     if (id === 'map') return wmToggle()   // 【世界地圖】
     if (id === 'help') return $('btnHelp').click()
@@ -4016,7 +4072,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <span></span><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="u" aria-label="上">▲</button><span></span>
           <button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="l" aria-label="左">◀</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="d" aria-label="下">▼</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="r" aria-label="右">▶</button>
         </div>
-        <p class="xs muted" id="townHelp">滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放，右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。WASD／方向鍵也能移動。</p>
+        <p class="xs muted" id="townHelp">滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。手機可用兩指張開拉近、捏合拉遠。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放，右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。WASD／方向鍵也能移動。</p>
         </div>
         <div id="townSide" style="display:none"><div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button type="button" class="small-btn" id="townSideClose">關閉面板 ✕（Esc）</button></div></div>
         </div>
@@ -4028,10 +4084,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       town.cv.addEventListener('mousedown', e => {
         if (e.button === 1) { e.preventDefault(); setTownZoom(1) }
       })
-      town.cv.addEventListener('pointerdown', roClick)   // 【RO 操作】點地移動、點怪攻擊、點 NPC 交談
+      town.cv.addEventListener('pointerdown', townPointerDown)
+      town.cv.addEventListener('pointermove', townPointerMove)
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        town.cv.addEventListener(type, townPointerEnd)
+      }
+      town.cv.addEventListener('gesturestart', e => e.preventDefault(), { passive: false })
       town.cv.addEventListener('pointermove', roHover)
       town.cv.addEventListener('pointerleave', () => { town.pointer = null })
-      town.cv.addEventListener('contextmenu', (e) => { e.preventDefault(); town.aim = null })
+      town.cv.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!townTouches.size || e.pointerType === 'mouse' || e.pointerType === 'pen') town.aim = null })
       w.querySelectorAll('[data-pad]').forEach((b) => {
         const k = b.dataset.pad
         const on = (e) => { e.preventDefault(); town.pad[k] = true }
@@ -4113,10 +4174,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const k = map[e.key.toLowerCase()]; if (k) town.keys[k] = false
     if (e.key === ' ' || e.key.toLowerCase() === 'j') town.keys.atk = false
   })
-  window.addEventListener('blur', () => { town.keys = {}; town.pad = {} })
+  window.addEventListener('blur', () => { resetTownTouches(); town.keys = {}; town.pad = {} })
   window.addEventListener('pointerup', () => { town.pad.atk = false })
 
   function townInteract() {
+    resetTownTouches()
     const n = town.near; if (!n) return
     if (n.panel === '__exit') return fieldLeave()
     if (n.panel === '__towerclear') return towerClearStone()   // 【試煉塔】
@@ -4210,7 +4272,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const RO_MELEE_REACH = 1.6    // 普攻要走到多近（伺服器判定 2 格）
   Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null, mouse: null, roMap: null, chaseAt: 0, stuck: 0 })
 
-  function roReset() { town.moveEpoch = (town.moveEpoch || 0) + 1; Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
+  function roReset() { resetTownTouches(); town.moveEpoch = (town.moveEpoch || 0) + 1; Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
   const roMob = () => (town.target != null ? town.mobs[town.target] : null)
   const roTip = (txt, color) => townFloat(town.me.x, town.me.y - 1.2, txt, color || '#ddd')
 
@@ -4656,7 +4718,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const cv = town.cv, m = town.map, ctx = cv.getContext('2d')
     const changing = town.zoom !== town.zoomTo
     if (changing) {
-      town.zoom += (town.zoomTo - town.zoom) * (1 - Math.exp(-dt / 0.15))
+      town.zoom += (town.zoomTo - town.zoom) * (1 - Math.exp(-dt / (townPinch ? 0.035 : 0.15)))
       if (townNpcMotion?.matches || Math.abs(town.zoomTo - town.zoom) < 0.001) town.zoom = town.zoomTo
     }
     const dpr = town.dpr
@@ -5804,7 +5866,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       Object.assign(m.style, { width: 'auto', left: '8px', right: '8px', top: 'auto', bottom: '8px', maxHeight: Math.max(160, Math.min(room, window.innerHeight * 0.5)) + 'px' })
     }
   }
-  function openBagModal() { $('bag-modal').classList.remove('hidden'); placeBagPanel(); renderBagPanel(true) }
+  function openBagModal() { resetTownTouches(); $('bag-modal').classList.remove('hidden'); placeBagPanel(); renderBagPanel(true) }
   function closeBagPanel() {
     $('bag-modal').classList.add('hidden'); bagHtmlCache = ''
     const grid = document.querySelector('.grid'); grid.classList.remove('bag-open'); grid.style.gridTemplateColumns = ''
@@ -6825,7 +6887,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ${h3('野外')}
       ${p('主城東、南、西、北四個傳點通往第一圈野外（煉氣期）。野外是以主城為中心的棋盤，共七圈，依序對應煉氣到大乘，第 N 圈有 8×N 張地圖；每張地圖上下左右都有傳點，走進去就到相鄰地圖，同圈可以繞一圈，往外圈更強、往內圈較弱。進出不需門票，境界不足也能闖，但妖獸很強。按 B 或右側「回城」可隨時回主城。')}
       ${h3('操作')}
-      ${p('滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放；右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。Enter 聊天。')}
+      ${p('滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。手機可用兩指張開拉近、捏合拉遠。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放；右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。Enter 聊天。')}
       ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、地圖 M、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
       ${p('地圖（M，或點右上角小地圖）：「世界」看整個野外棋盤，拖曳移動、滾輪縮放，點地圖看妖獸與相連地圖，可「導航」或「自動前往」；導航時下一個要走的傳點會亮金光。「區域」是目前所在地圖的全圖，點哪裡角色就自動走過去。')}
       ${h3('突破')}
@@ -6845,7 +6907,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const helpModal = $('help-modal')
   const openHelp = () => { $('helpBody').innerHTML = helpHTML(); helpModal.hidden = false; $('helpBody').scrollTop = 0 }
   const closeHelp = () => { helpModal.hidden = true }
-  $('btnHelp').addEventListener('click', openHelp)
+  $('btnHelp').addEventListener('click', () => { resetTownTouches(); openHelp() })
   $('closeHelpBtn').addEventListener('click', closeHelp)
   helpModal.addEventListener('click', (e) => { if (e.target === helpModal) closeHelp() })
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !helpModal.hidden) closeHelp() })
@@ -6861,6 +6923,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   if (btn.dataset.nav !== 'report') state.lastNav = state.nav
   state.townPanel = null; town.panelNpc = null
+  resetTownTouches()
   state.nav = btn.dataset.nav
   renderNav()
   renderInfo()
