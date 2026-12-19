@@ -140,10 +140,8 @@ function createLeafTexture(kind) {
   const palettes = kind === 0
     ? ['#355b38', '#477642', '#68964c', '#91b65b']
     : ['#294e3e', '#3d7550', '#60965b', '#8daf63'];
-  const clumps = kind === 0
-    ? [[39, 45, 18], [25, 37, 13], [51, 34, 14], [37, 27, 14], [20, 49, 11], [56, 49, 12], [31, 57, 13], [48, 59, 11], [40, 39, 16], [24, 28, 10]]
-    : [[40, 18, 10], [28, 31, 13], [50, 31, 13], [22, 45, 12], [40, 43, 16], [58, 45, 12], [29, 58, 12], [50, 58, 12], [39, 67, 9]];
-  for (let i = 0; i < clumps.length; i += 1) {
+  const clumps = [[39, 45, 18], [25, 37, 13], [51, 34, 14], [37, 27, 14], [20, 49, 11], [56, 49, 12], [31, 57, 13], [48, 59, 11], [40, 39, 16], [24, 28, 10]];
+  for (let i = 0; kind === 0 && i < clumps.length; i += 1) {
     const [x, y, radius] = clumps[i];
     context.fillStyle = palettes[0];
     context.beginPath();
@@ -163,18 +161,28 @@ function createLeafTexture(kind) {
     context.fill();
   }
   if (kind === 1) {
-    context.clearRect(0, 0, 80, 80);
-    for (let layer = 0; layer < 4; layer += 1) {
-      const top = 10 + layer * 15;
-      const halfWidth = 23 - layer * 4;
-      context.fillStyle = palettes[layer % palettes.length];
-      context.beginPath();
-      context.moveTo(40, top - 8);
-      context.lineTo(40 + halfWidth, top + 16);
-      context.lineTo(40, top + 11);
-      context.lineTo(40 - halfWidth, top + 16);
-      context.closePath();
-      context.fill();
+    const widths = [11, 17, 24, 30, 36];
+    for (let layer = widths.length - 1; layer >= 0; layer -= 1) {
+      const w = widths[layer];
+      const y = 3 + 14 * layer;
+      for (let row = 0; row < 17; row += 1) {
+        const half = Math.round(w * (0.35 + 0.65 * row / 16));
+        const left = 40 - half;
+        context.fillStyle = palettes[row >= 14 ? 0 : 1];
+        context.fillRect(left, y + row, half * 2, 1);
+        if (row < 14) {
+          context.fillStyle = palettes[2];
+          context.fillRect(left, y + row, Math.round(half * 2 / 3), 1);
+          if (row < 6 - layer) {
+            context.fillStyle = palettes[3];
+            context.fillRect(left, y + row, 2, 1);
+          }
+        }
+      }
+      for (let x = 40 - w; x + 4 <= 40 + w; x += 5) {
+        context.fillRect(x, y + 17, 4, 1);
+        context.fillRect(x + 1, y + 18, 2, 1 + (x + layer) % 2);
+      }
     }
   }
   return makePixelTexture(canvas);
@@ -249,11 +257,12 @@ function createGrassTexture(flower) {
   canvas.width = 24;
   canvas.height = 16;
   const context = canvas.getContext('2d');
+  const textureRandom = makeRandom(flower ? 3209 : 3208);
   const bladeCount = flower ? 7 : 9;
   const colors = ['#315b3d', '#477a48', '#63964e', '#8ab65a'];
   for (let i = 0; i < bladeCount; i += 1) {
     const x = 11 + Math.round((i - (bladeCount - 1) / 2) * 1.7);
-    const top = 3 + Math.floor(random() * 5);
+    const top = 3 + Math.floor(textureRandom() * 5);
     const bend = i < bladeCount / 2 ? -1 : 1;
     context.fillStyle = colors[i % colors.length];
     context.fillRect(x + bend, top, 1, 12 - top);
@@ -261,9 +270,13 @@ function createGrassTexture(flower) {
   }
   if (flower) {
     const petals = ['#f5e8b4', '#f4c94c', '#e49bac'];
-    for (let i = 0; i < 3; i += 1) {
+    const flowers = [{ x: 5, y: 5 }, { x: 12, y: 2 }, { x: 19, y: 6 }];
+    for (let i = 0; i < flowers.length; i += 1) {
+      const { x, y } = flowers[i];
+      context.fillStyle = '#477a48';
+      context.fillRect(x, y + 2, 1, 11 - y);
       context.fillStyle = petals[i];
-      context.fillRect(5 + i * 7, 3 + (i % 2), 2, 2);
+      context.fillRect(x - 1, y, 3, 2);
     }
   }
   return makePixelTexture(canvas);
@@ -281,7 +294,6 @@ function createGrassInstances(scene, colliders) {
   const secondGrassPlane = new THREE.PlaneGeometry(0.94, 0.81);
   secondGrassPlane.rotateY(Math.PI / 2);
   setUpNormals(secondGrassPlane);
-  geometry.addGroup(0, geometry.index.count, 0);
   const grassGeometry = new THREE.BufferGeometry();
   grassGeometry.copy(geometry);
   const flowerGeometry = grassGeometry.clone();
@@ -294,7 +306,12 @@ function createGrassInstances(scene, colliders) {
     positions.push(...source.attributes.position.array);
     uvs.push(...source.attributes.uv.array);
     normals.push(...source.attributes.normal.array);
-    for (const index of source.index.array) indices.push(index + offset);
+    for (let i = 0; i < source.index.array.length; i += 3) {
+      const a = source.index.array[i] + offset;
+      const b = source.index.array[i + 1] + offset;
+      const c = source.index.array[i + 2] + offset;
+      indices.push(a, b, c, a, c, b);
+    }
   }
   grassGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   grassGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
@@ -329,7 +346,7 @@ function createGrassInstances(scene, colliders) {
     const isFlower = flowerPlaced < flowerCount && (placed % 5 === 0);
     const h = 0.35 + random() * 0.35;
     dummy.position.set(x, terrainHeight(x, z) + h / 2, z);
-    dummy.rotation.set(0, 0, 0);
+    dummy.rotation.set(0, (random() * 1.2) - 0.6, 0);
     dummy.scale.set(0.75 + random() * 0.7, h / 0.62, 1);
     dummy.updateMatrix();
     if (isFlower) {
