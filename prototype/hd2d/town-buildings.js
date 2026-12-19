@@ -246,7 +246,7 @@ export function createHall(options) {
           outgoingLight += opacity*glow*${indigo ? 'vec3(.65,.085,.012)' : 'vec3(.21,.11,.025)'};
         }
       } else if (slot.z > 3.5) {
-        outgoingLight = min(outgoingLight,vec3(1.35,.56,.125));
+        outgoingLight = min(outgoingLight + paint.rgb * vec3(1.25,1.55,1.1),vec3(1.65,.62,.14));
       } else if (slot.z > 2.5) {
         outgoingLight = outgoingLight*vec3(1.,.76,.49)+vec3(.118,.061,.027);
       }
@@ -260,9 +260,14 @@ export function createHall(options) {
   const hall = { group, opacity: 1, update };
   function update(dt, player) {
     const hidden = player.z < z - front && player.z > z - 30 && Math.abs(player.x - x) <= span;
-    hall.opacity = T.MathUtils.damp(hall.opacity, hidden ? .22 : 1, 9, dt);
+    const near = 1 - T.MathUtils.smoothstep(z - front - player.z, 2, 6);
+    const target = hidden ? .22 * near : 1;
+    hall.opacity = T.MathUtils.damp(hall.opacity, target, 9, dt);
+    if (target === 0 && hall.opacity < .001) hall.opacity = 0;
+    mask.visible = hall.opacity > 0;
+    facade.visible = mask.visible;
     material.opacity = hall.opacity;
-    shadowWeight.value = .35 + .65 * (hall.opacity-.22)/.78;
+    shadowWeight.value = hall.opacity < .22 ? .35 * hall.opacity / .22 : .35 + .65 * (hall.opacity-.22)/.78;
   }
   return hall;
 }

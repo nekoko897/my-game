@@ -161,8 +161,8 @@ function paving(parent, map, width, depth, height, z = 0) {
 }
 
 function bridge(scene, rect, maps) {
-  const [x, y, endX, endY] = rect;
-  const horizontal = endX - x > endY - y;
+  const [x, y, endX, endY, axis, start, stop] = rect;
+  const horizontal = axis === 'x';
   const length = (horizontal ? endX - x + 1 : endY - y + 1) * TILE;
   const p = tileToWorld((x + endX + 1) / 2, (y + endY + 1) / 2);
   const group = new T.Group();
@@ -170,15 +170,18 @@ function bridge(scene, rect, maps) {
   if (horizontal) group.rotation.y = Math.PI / 2;
   scene.add(group);
   paving(group, maps.stone, 4, length, 0.022);
+  // ??????????????????????
+  const span = (stop - start) * TILE;
+  const offset = (start + stop - (horizontal ? x + endX : y + endY) - 1) * TILE / 2;
   const v = [];
   const uv = [];
   const indices = [];
   for (let i = 0; i <= 32; i++) {
     const t = i / 16 - 1;
-    const z = length * t / 2;
-    const h = 0.65 + 4 * (1 - Math.sqrt(1 - t * t));
+    const z = t / 2;
+    const h = 0.54 + 0.72 * t * t;
     v.push(0, 0.021, z, 0, -h, z);
-    uv.push(z / 5, 0, z / 5, -h / 5);
+    uv.push(z * 1.4, 0, z * 1.4, -h / 5);
     const k = i * 2;
     if (i) indices.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
   }
@@ -186,7 +189,7 @@ function bridge(scene, rect, maps) {
   arch.receiveShadow = true;
   group.add(arch);
 
-  const count = Math.ceil(length / 2.4);
+  const count = Math.ceil(span / 2.4);
   const rails = new T.InstancedMesh(blockGeometry, surface(maps.marble, { color: 0xffe2b9, emissive: 0x61462e }), 2 * (3 * (count + 1) + 2));
   const part = new T.Object3D();
   let index = 0;
@@ -198,11 +201,11 @@ function bridge(scene, rect, maps) {
   }
   for (const sign of [-1, 1]) {
     const side = sign * 2.23;
-    arch.setMatrixAt(sign < 0 ? 0 : 1, new T.Matrix4().makeTranslation(side, 0, 0));
-    block(side, 0, 0, 0.46, 0.32, length);
-    block(side, 0.75, 0, 0.25, 0.24, length);
+    arch.setMatrixAt(sign < 0 ? 0 : 1, new T.Matrix4().makeScale(1, 1, span).setPosition(side, 0, offset));
+    block(side, 0, offset, 0.46, 0.32, span);
+    block(side, 0.75, offset, 0.25, 0.24, span);
     for (let i = 0; i <= count; i++) {
-      const z = (length - 0.46) * (i / count - 0.5);
+      const z = offset + (span - 0.48) * (i / count - 0.5);
       block(side, 0.54, z, 0.38, 1.2, 0.38);
       block(side, 1.18, z, 0.48, 0.16, 0.48);
       block(side, 1.32, z, 0.32, 0.14, 0.32);
@@ -306,16 +309,20 @@ function props(scene, rows, maps, data, batches) {
       if (island && !fixed) fixed = x < 31 ? west[left++ % 3] : east[right++ % 3];
       const name = fixed || (trees++ % 2 ? 'cherry-b' : 'cherry-a');
       const map = maps[name];
-      const scale = ['hedge','fence'].includes(name) ? TILE / map.image.width : (fixed ? 1 : 1 + Math.random() / 4) / 24;
-      const height = map.image.height * scale;
+      const scale = name === 'fence' ? TILE / map.image.width : (fixed ? 1 : 1 + Math.random() / 4) / 24;
+      const hedge = name === 'hedge';
+      const height = hedge ? 1.25 : map.image.height * scale;
       const p = tileToWorld(x + 0.5, y + 0.5);
       const foot = data.paths ? .025 : island ? .046 : Math.hypot(p.x / 12, p.z / 8.667) <= 1 ? 0.05 : 0;
-      const matrix = new T.Matrix4().makeScale(map.image.width * scale, height, 1);
+      const matrix = new T.Matrix4().makeScale(hedge ? 2.6 : map.image.width * scale, height, 1);
+      if (hedge) p.x += ([61,68].includes(x) ? -1 : 1) * (1.3 - TILE / 2);
+      if (name === 'lantern-pole') p.x += x < 65 ? .65 : -.65;
       matrix.setPosition(p.x, height / 2 + foot, p.z);
       if (!batches.has(map)) batches.set(map, []);
       batches.get(map).push(matrix);
       if (name === 'lantern-pole') {
-        glow.color.setRGB(1,.06,.025);
+        glow.color.setRGB(1,.08,.035);
+        glow.opacity = .65;
         const light = new T.Sprite(glow);
         light.position.set(p.x, height*.76, p.z+.09);
         light.scale.setScalar(2.7);
