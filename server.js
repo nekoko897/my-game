@@ -330,7 +330,7 @@ function duel(a, b) {
 }
 
 /* ---------- HTTP ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif' }
+const MIME = { '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif' }
 function body(req) {
   // 先把收到的位元組全部接起來再一次轉成文字：中文一個字是 3 個位元組，
   // 若逐段轉文字，剛好被切在一個字中間時會變成「�」（例：道號「貓貓者」變成「貓���者」）
@@ -1423,10 +1423,11 @@ async function handle(req, res) {
   if (!full.startsWith(__dirname + path.sep)) { res.writeHead(403); return res.end('Forbidden') }
   fs.readFile(full, (err, buf) => {
     if (err) { res.writeHead(404); return res.end('Not found') }
+    if (f.toLowerCase() === '/manifest.webmanifest') res.setHeader('Cache-Control', 'no-cache')
     res.writeHead(200, { 'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream' }); res.end(buf)
   })
 }
-const PUBLIC_FILE = /^\/(?:index\.html|style\.css|shared\/game-rules\.js|[^/]+\.(?:jpe?g|png|webp|gif|svg|ico)|img\/(?:[^/]+\/)*[^/]+\.(?:jpe?g|png|webp|gif|svg|ico))$/i
+const PUBLIC_FILE = /^\/(?:index\.html|style\.css|manifest\.webmanifest|shared\/game-rules\.js|[^/]+\.(?:jpe?g|png|webp|gif|svg|ico)|img\/(?:[^/]+\/)*[^/]+\.(?:jpe?g|png|webp|gif|svg|ico))$/i
 // 【第一階段】任何請求出錯都只回 500，不會讓整個伺服器當掉
 // （舊版：瀏覽器打開 /%E0 這種壞網址，decodeURIComponent 會丟錯，Node 會直接結束程序 → 全服斷線）
 const server = http.createServer((req, res) => {
