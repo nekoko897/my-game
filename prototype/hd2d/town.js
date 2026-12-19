@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { islands, bridges, landscape } from './town-isles.js';
 import { createHall } from './town-buildings.js';
 import * as T from 'three';
@@ -7,10 +8,10 @@ export const TILE = 4 / 3;
 const card = new T.PlaneGeometry();
 const normals = card.attributes.normal;
 for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 1, 0);
-const cardMaterials = new WeakMap();
-const blade = new T.ConeGeometry(.055, .34, 4);
-const bud = new T.IcosahedronGeometry(.075);
-const vine = new T.ConeGeometry(1, 1, 5);
+
+const blade = new T.ConeGeometry(.055, .34, 3, 1, true);
+const bud = new T.OctahedronGeometry(.075);
+const vine = new T.ConeGeometry(1, 1, 4, 1, true);
 const blockGeometry = new T.BoxGeometry();
 const leafMaterial = surface(null, { color: 0x91ac46 });
 const instanceMaterial = surface(null);
@@ -67,7 +68,7 @@ export function buildIsland(scene, rows, rect, maps) {
       }
     }
   }
-  const n = 144;
+  const n = 112;
   const radii = [];
   for (let i = 0; i < n; i++) {
     const a = tau * i / n;
@@ -82,13 +83,13 @@ export function buildIsland(scene, rows, rect, maps) {
   const uv = [0, 0];
   const colors = [1, 1, 1];
   const faces = [];
-  for (let j = 1; j <= 24; j++) {
+  for (let j = 1; j <= 14; j++) {
     for (let i = 0; i < n; i++) {
       const a = i * tau / n;
-      const r = edge[i] * j / 24;
+      const r = edge[i] * j / 14;
       const x = r * Math.cos(a);
       const z = r * Math.sin(a);
-      const b = (0.83 + 0.14 * Math.sin(x * 0.51 + z * 0.23) + 0.11 * Math.cos(z * 0.85)) * (j === 24 ? 0.46 : 1);
+      const b = (0.83 + 0.14 * Math.sin(x * 0.51 + z * 0.23) + 0.11 * Math.cos(z * 0.85)) * (j === 14 ? 0.46 : 1);
       colors.push(b, b, b);
       vertices.push(x, 0, z);
       uv.push(x / 8, -z / 8);
@@ -161,16 +162,11 @@ function paving(parent, map, width, depth, height, z = 0) {
 
 function bridge(scene, rect, maps) {
   const [x, y, endX, endY] = rect;
-  // 三格長的短橋與橋寬相同，需由資料指定方向。
-  const horizontal = rect[5] === 'x' || endX > x + 2;
-  const extension = rect[4] ? 3 * TILE : 0;
-  const length = extension + (horizontal ? endX - x + 1 : endY - y + 1) * TILE;
+  const horizontal = endX - x > endY - y;
+  const length = (horizontal ? endX - x + 1 : endY - y + 1) * TILE;
   const p = tileToWorld((x + endX + 1) / 2, (y + endY + 1) / 2);
   const group = new T.Group();
   group.position.set(p.x, 0, p.z);
-  const end = rect[4] || 0;
-  if (horizontal) group.position.x += end * extension / 2;
-  else group.position.z += end * extension / 2;
   if (horizontal) group.rotation.y = Math.PI / 2;
   scene.add(group);
   paving(group, maps.stone, 4, length, 0.022);
@@ -189,7 +185,7 @@ function bridge(scene, rect, maps) {
   const arch = new T.InstancedMesh(geometry(v, uv, indices), surface(maps.stone, { side: T.DoubleSide }), 2);
   arch.receiveShadow = true;
   group.add(arch);
-  const stone = arch.material;
+
   const count = Math.ceil(length / 2.4);
   const rails = new T.InstancedMesh(blockGeometry, surface(maps.marble, { color: 0xffe2b9, emissive: 0x61462e }), 2 * (3 * (count + 1) + 2));
   const part = new T.Object3D();
@@ -215,31 +211,35 @@ function bridge(scene, rect, maps) {
   rails.castShadow = true;
   rails.receiveShadow = true;
   group.add(rails);
-  if (!extension) return;
-  // 延伸段只供顯示，以世界座標讓拱壁、橋面和所有實例同步淡出。
-  const limit = end * (horizontal ? group.position.x : group.position.z) + length / 2;
-  const axis = horizontal ? 'x' : 'z';
-  function fade(shader) {
-    shader.vertexShader = 'varying float remaining;\n' + shader.vertexShader.replace('#include <project_vertex>', `
-      #include <project_vertex>
-      vec4 localPoint = vec4(transformed, 1.);
-      #ifdef USE_INSTANCING
-        localPoint = instanceMatrix * localPoint;
-      #endif
-      remaining = ${limit.toFixed(4)} - ${end.toFixed(1)} * (modelMatrix * localPoint).${axis};
-    `);
-    shader.fragmentShader = 'varying float remaining;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
-      diffuseColor.a *= smoothstep(0., 5.3333, remaining);
-      #include <opaque_fragment>
-    `);
-  }
-  for (const material of [group.children[0].material, stone, rails.material]) {
-    material.forceSinglePass = true;
-    material.transparent = true;
-    material.onBeforeCompile = fade;
-    material.customProgramCacheKey = () => axis + limit;
+}
+
+// 橋面、拱壁和欄杆各共用一批，將局部座標轉到世界座標。
+function buildBridges(scene, maps) {
+  const root = new T.Group();
+  for (const rect of bridges) bridge(root, rect, maps);
+  root.updateMatrixWorld();
+  for (let i = 0; i < 3; i++) {
+    const parts = root.children.map(group => group.children[i]);
+    const first = parts[0];
+    if (!first.isInstancedMesh) {
+      mesh(scene, mergeGeometries(parts.map(p => p.geometry.applyMatrix4(p.matrixWorld))), first.material);
+      continue;
+    }
+    const batch = new T.InstancedMesh(first.geometry, first.material, parts.reduce((n,p) => n+p.count,0));
+    const matrix = new T.Matrix4();
+    let index = 0;
+    for (const part of parts) {
+      for (let j = 0; j < part.count; j++) {
+        part.getMatrixAt(j,matrix);
+        batch.setMatrixAt(index++,matrix.premultiply(part.matrixWorld));
+      }
+    }
+    batch.receiveShadow = true;
+    batch.castShadow = first.castShadow;
+    scene.add(batch);
   }
 }
+
 function plaza(scene, maps) {
   paving(scene, maps.stone, 4, 24, 0.012);
   const road = new T.Group();
@@ -266,9 +266,9 @@ function plaza(scene, maps) {
   return portal;
 }
 
-function props(scene, rows, maps, data) {
+function props(scene, rows, maps, data, batches) {
   const [l,t,r,b] = data.rect;
-  const batches = new Map();
+
   const names = new Map();
   for (const x of [31, 44]) {
     names.set(x + 24 * 100, 'lantern');
@@ -298,13 +298,15 @@ function props(scene, rows, maps, data) {
   for (let y = t; y <= b; y++) {
     for (let x = l; x <= r; x++) {
       if (data.footprint && inside(data.footprint,x,y)) continue;
-      if (rows[y][x] !== 'B') continue;
+      if (data.annex && inside(data.annex.footprint,x,y)) continue;
       let fixed = names.get(x + y * 100);
+      if (!fixed && rows[y][x] !== 'B') continue;
+      if (data.trees && !fixed) fixed = data.trees[trees++ % data.trees.length];
       if (data.objects && !fixed) fixed = 'tree-green';
       if (island && !fixed) fixed = x < 31 ? west[left++ % 3] : east[right++ % 3];
       const name = fixed || (trees++ % 2 ? 'cherry-b' : 'cherry-a');
       const map = maps[name];
-      const scale = name === 'fence' ? TILE / map.image.width : (fixed ? 1 : 1 + Math.random() / 4) / 24;
+      const scale = ['hedge','fence'].includes(name) ? TILE / map.image.width : (fixed ? 1 : 1 + Math.random() / 4) / 24;
       const height = map.image.height * scale;
       const p = tileToWorld(x + 0.5, y + 0.5);
       const foot = data.paths ? .025 : island ? .046 : Math.hypot(p.x / 12, p.z / 8.667) <= 1 ? 0.05 : 0;
@@ -312,6 +314,13 @@ function props(scene, rows, maps, data) {
       matrix.setPosition(p.x, height / 2 + foot, p.z);
       if (!batches.has(map)) batches.set(map, []);
       batches.get(map).push(matrix);
+      if (name === 'lantern-pole') {
+        glow.color.setRGB(1,.06,.025);
+        const light = new T.Sprite(glow);
+        light.position.set(p.x, height*.76, p.z+.09);
+        light.scale.setScalar(2.7);
+        scene.add(light);
+      }
       if (name === 'lantern') {
         const light = new T.Sprite(glow);
         light.position.set(p.x, height / 2 + foot + .13, p.z + .06);
@@ -320,19 +329,40 @@ function props(scene, rows, maps, data) {
       }
     }
   }
+}
+
+// 全城立牌合併到同一張記憶體圖集，陰影沿用相同的透明裁切。
+function plant(scene, batches) {
+  const canvas = document.createElement('canvas');
+  canvas.width = [...batches.keys()].reduce((n,m) => n+m.image.width+2,0);
+  canvas.height = Math.max(...[...batches.keys()].map(m => m.image.height))+2;
+  const ctx = canvas.getContext('2d');
+  const parts = [];
+  let offset = 1;
   for (const [map, matrices] of batches) {
-    if (!cardMaterials.has(map)) cardMaterials.set(map, surface(map, { alphaTest: .5, side: T.DoubleSide }));
-    const batch = new T.InstancedMesh(card, cardMaterials.get(map), matrices.length);
-    matrices.forEach((matrix, i) => batch.setMatrixAt(i, matrix));
-    batch.castShadow = true;
-    scene.add(batch);
+    const { width, height } = map.image;
+    ctx.drawImage(map.image,offset,1);
+    const plane = card.clone();
+    const uv = plane.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i,(offset+uv.getX(i)*width)/canvas.width,1-(1+(1-uv.getY(i))*height)/canvas.height);
+    }
+    for (const matrix of matrices) parts.push(plane.clone().applyMatrix4(matrix));
+    offset += width+2;
   }
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = map.magFilter = T.NearestFilter;
+  const batch = new T.Mesh(mergeGeometries(parts),surface(map,{ alphaTest: .5, side: T.DoubleSide }));
+  batch.castShadow = true;
+  scene.add(batch);
 }
 
 function meadow(scene, rows, data) {
   const [l,t,r,b] = data.rect;
   const area = (r-l+1)*(b-t+1);
-  const count = Math.floor(area * .83);
+  const count = Math.floor(area * .61);
   const grass = new T.InstancedMesh(blade, leafMaterial, count * 3);
   const flowers = new T.InstancedMesh(bud, instanceMaterial, count * 2);
   const part = new T.Object3D();
@@ -386,6 +416,9 @@ function distantIslands(scene, maps) {
     map: maps['tree-pine2'], alphaTest: .45, color: 0x999989
   }), 55);
   const roof = new T.MeshBasicMaterial({ color: 0x785445 });
+  const cliffs = [];
+  const caps = [];
+  const silhouettes = [];
   const mist = new T.Color(0xffe6cc);
   const part = new T.Object3D();
   for (let i = 0; i < 5; i++) {
@@ -406,16 +439,16 @@ function distantIslands(scene, maps) {
       colors.push(c.r, c.g, c.b, 1 - depth ** 2);
     }
     cliff.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
-    mesh(scene, cliff, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }), x, y - 6.5, z);
     const cap = new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2);
     const ring = cap.attributes.position;
     ring.setY(0, .85);
     for (let j = 0; j <= 24; j++) ring.setXYZ(j + 1, pos.getX(j), 0, pos.getZ(j));
-    mesh(scene, cap, new T.MeshBasicMaterial({ color: 0x849556 }), x, y, z);
+    cliffs.push(cliff.translate(x,y-6.5,z));
+    caps.push(cap.translate(x,y,z));
     if (i === 1 || i === 3) {
-      mesh(scene, new T.BoxGeometry(4, 3, 3), roof, x, y + 1.8, z);
+      silhouettes.push(new T.BoxGeometry(4,3,3).translate(x,y+1.8,z));
       const hip = new T.CylinderGeometry(.55, 2.9, 2, 4).rotateY(Math.PI / 4);
-      mesh(scene, hip, roof, x, y + 4.2, z).scale.x = 1.55;
+      silhouettes.push(hip.scale(1.55,1,1).translate(x,y+4.2,z));
     }
     for (let j = 0; j < 11; j++) {
       const h = 2 + Math.random() * 4;
@@ -425,6 +458,9 @@ function distantIslands(scene, maps) {
       tree.setMatrixAt(i * 11 + j, part.matrix);
     }
   }
+  mesh(scene,mergeGeometries(cliffs),new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+  mesh(scene,mergeGeometries(caps),new T.MeshBasicMaterial({ color: 0x849556 }));
+  mesh(scene,mergeGeometries(silhouettes),roof);
   scene.add(tree);
 }
 
@@ -536,7 +572,7 @@ function sunbeams(scene) {
   });
   const rays = mesh(scene, new T.PlaneGeometry(2, 2), material);
   rays.frustumCulled = false;
-  rays.renderOrder = 20;
+  rays.renderOrder = 4;
   return time;
 }
 
@@ -544,7 +580,7 @@ function particles(scene, petals, halo) {
   const g = new T.BufferGeometry();
   const positions = new Float32Array(3 * (petals ? 160 : 110));
   for (let i = 0; i < positions.length; i += 3) {
-    positions[i] = Math.random() * 84 - 52;
+    positions[i] = Math.random() * 104 - 52;
     positions[i + 1] = Math.random() * 9;
     positions[i + 2] = Math.random() * 74 - 36;
   }
@@ -558,7 +594,7 @@ function particles(scene, petals, halo) {
   return function drift(dt, time) {
     for (let i = 0; i < positions.length; i += 3) {
       positions[i] += dt * (0.41 + 0.56 * Math.sin(i + time));
-      if (positions[i] > 32) positions[i] -= 84;
+      if (positions[i] > 52) positions[i] -= 104;
       positions[i + 1] += dt * (petals ? -0.78 : 0.27);
       if (positions[i + 1] < 0) positions[i + 1] += 9;
       if (positions[i + 1] > 9) positions[i + 1] -= 9;
@@ -569,10 +605,10 @@ function particles(scene, petals, halo) {
 async function textures() {
   const maps = {};
   const loader = new T.TextureLoader();
-  const repeat = ['roof-teal', 'ridge-teal', 'tower-white', 'water', 'dirt', 'roof-gold', 'wall-side', 'ridge-gold', 'eave', 'platform', 'beast', 'grass', 'cliff', 'stone', 'marble'];
-  const cards = ['finial', 'lotus', ...new Set(islands.flatMap(data => Object.keys(data.objects || {}))), 'tree-pine2', 'pine', 'tree-green', 'flag', 'burner', 'stone-lion', 'bush', 'lantern', 'statue', 'cherry-a', 'cherry-b'];
-  const names = [...repeat, ...cards, 'door-dark', 'bay-white', 'bay-shop', 'bay-red', 'door-red', 'steps', 'plaza', 'portal', 'cloud-a', 'cloud-b'];
-  await Promise.all(names.map(async name => {
+  const repeat = ['roof-purple','ridge-purple','roof-indigo','ridge-indigo','tower-red','roof-teal', 'ridge-teal', 'tower-white', 'water', 'dirt', 'roof-gold', 'wall-side', 'ridge-gold', 'eave', 'platform', 'beast', 'grass', 'cliff', 'stone', 'marble'];
+  const cards = ['maple','ginkgo','finial', 'lotus', ...new Set(islands.flatMap(data => Object.keys(data.objects || {}))), 'tree-pine2', 'pine', 'tree-green', 'flag', 'burner', 'stone-lion', 'bush', 'lantern', 'statue', 'cherry-a', 'cherry-b'];
+  const names = new Set([...repeat, ...cards, 'door-dark', 'bay-white', 'bay-shop', 'bay-red', 'door-red', 'steps', 'plaza', 'portal', 'cloud-a', 'cloud-b']);
+  await Promise.all([...names].map(async name => {
     const url = new URL('./art/town/' + name + '.png', import.meta.url);
     const map = await loader.loadAsync(url.href);
     map.colorSpace = T.SRGBColorSpace;
@@ -606,25 +642,28 @@ export async function createTown(scene) {
   const { rows, speed, r } = await response.json();
   const maps = await textures();
   const buildings = [];
+  const batches = new Map();
   const isles = islands.map(data => {
     const group = new T.Group();
     group.name = data.name;
     scene.add(group);
     const ground = buildIsland(group, rows, data.rect, maps);
     const animate = data.paths && landscape(group, data, rows, maps, tileToWorld, TILE, ground);
-    props(group, rows, maps, data);
+    props(group, rows, maps, data, batches);
     meadow(group, rows, data);
-    if (data.building) {
-      const [l,t,r,b] = data.footprint;
-      const spec = data.building;
+    for (const entry of [data,data.annex]) {
+      if (!entry?.building) continue;
+      const [l,t,r,b] = entry.footprint;
+      const spec = entry.building;
+      const hue = spec.hue || (spec.tower || spec.pavilion ? 'teal' : 'gold');
       const building = createHall({
         ...spec, maps, ...tileToWorld((l+r+1)/2,(t+b+1)/2),
         width: (r-l+1)*TILE, depth: (b-t+1)*TILE,
         wall: maps[spec.wall], door: maps[spec.door],
-        roof: maps[spec.tower || spec.pavilion ? 'roof-teal' : 'roof-gold']
+        roof: maps['roof-'+hue], ridgeMap: maps['ridge-'+hue]
       });
-      building.name = data.name;
-      building.camera = data.camera;
+      building.name = entry.name;
+      building.camera = entry === data ? data.camera : null;
       building.column = (l+r+1)/2;
       buildings.push(building);
       group.add(building.group);
@@ -643,7 +682,8 @@ export async function createTown(scene) {
   const burner = mesh(north, new T.PlaneGeometry(1.44, 1.44), surface(maps.burner, { alphaTest: .5 }), incense.x, .77, incense.z);
   burner.castShadow = true;
 
-  for (const rect of bridges) bridge(scene, rect, maps);
+  buildBridges(scene, maps);
+  plant(scene,batches);
   const portal = plaza(isles[0], maps);
   const bounds = isles.map(group => new T.Box3().setFromObject(group).expandByScalar(3));
   const frustum = new T.Frustum();

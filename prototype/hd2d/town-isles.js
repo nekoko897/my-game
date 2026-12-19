@@ -26,7 +26,7 @@ export const islands = [
     paths: [[9.5,29,14,9.5,'oval'],[16,28.5,4,3],[10.5,34,3,4]]
   },
   {
-    name: '靈寵園', rect: [1, 40, 19, 54], footprint: [14, 45, 18, 46],
+    name: '靈寵園', rect: [1, 40, 20, 54], footprint: [14, 45, 18, 46],
     building: { pavilion: true, height: 3.6, doorWidth: 2, rise: 2.6, overhang: 1.1 },
     camera: [8, 44, 47, 50, 54, .02, 1, .6],
     objects: {
@@ -35,19 +35,53 @@ export const islands = [
     },
     pond: [4,45,12,49],
     paths: [[10.5,42,3,4.5],[19,47.5,4,3],[13.5,50.5,8,3.2,'oval']]
+  },
+  {
+    name: '傳訊處', rect: [55,1,73,16], footprint: [60,7,68,9],
+    building: { height: 4.2, bays: 2, doorWidth: 2.8, rise: 3.8, overhang: 1.2, wall: 'bay-white', door: 'door-dark', hue: 'teal' },
+    annex: { name: '金瓦涼亭', footprint: [70,8,72,9], building: { pavilion: true, height: 3.2, doorWidth: 1.8, rise: 2, overhang: .75, hue: 'gold' } },
+    camera: [12,7,10,14,20,.1,2.7,1.6],
+    objects: { lantern: [[58,12],[70,12]] },
+    trees: ['ginkgo'],
+    paths: [[64.5,12,11,4],[64.5,15.5,3,3],[57,8.5,4,3],[59.5,9,1,2]]
+  },
+  {
+    name: '拍賣行', rect: [57,21,74,35], footprint: [60,25,70,27],
+    building: { height: 4.8, bays: 2, doorWidth: 3.5, rise: 4.3, overhang: 1.4, wall: 'bay-white', door: 'door-dark', hue: 'purple' },
+    camera: [11,25,28,32,38,.12,3,2],
+    objects: { 'lantern-pole': [[59,30],[71,30]], hedge: [[61,32],[62,32],[68,32],[69,32]] },
+    trees: ['maple'],
+    paths: [[65,30,14,4],[57.5,28.5,1,3],[64.5,34,3,4],[64.5,23,3,4]]
+  },
+  {
+    name: '鎮魔塔', rect: [55,38,74,53], footprint: [60,47,68,48],
+    building: { tower: true, height: 4.2, bays: 2, doorWidth: 2.8, rise: 1.35, overhang: 1.3, wall: 'bay-red', hue: 'indigo' },
+    camera: [12,45,49,53,58,.39,7.3,3],
+    objects: { flag: [[59,50],[69,50]], rock: [[58,47],[70,47]] },
+    trees: ['pine','tree-pine2'],
+    paths: [[64.5,50.5,11,3],[64.5,42.5,3,9]]
+  },
+  {
+    name: '宗門大殿', rect: [25,40,49,55], footprint: [30,46,44,48],
+    building: { height: 5, bays: 3, doorWidth: 3.5, rise: 5.2, overhang: 1.6, wall: 'bay-red' },
+    camera: [14,45,49,53,58,.24,4.3,3],
+    objects: { flag: [[29,50],[46,50]], 'cherry-a': [[46,47]] },
+    trees: ['pine','tree-pine2'],
+    paths: [[37.5,50.5,19,3],[37.5,50.5,5,3,false,true],[37.5,44,3,4]]
   }
 ];
 
-// 第五欄指定未完成橋的延伸正負方向，第六欄可指定橫向。
+// 橋端與島面銜接。
 export const bridges = [
-  [36,14,38,20], [36,36,38,41,1], [18,27,25,29], [49,27,59,29,1],
-  [20,7,24,9], [49,7,53,9,1], [9,16,11,20], [9,36,11,39], [20,46,22,48,1,'x']
+  [36,14,38,20], [36,36,38,41], [18,27,25,29], [49,27,56,29],
+  [20,7,24,9], [51,7,54,9], [9,16,11,20], [9,36,11,39],
+  [21,46,25,48], [50,46,55,48], [63,17,65,20], [63,36,65,37]
 ];
 
 export function landscape(group, data, rows, maps, tile, unit, ground) {
   const { pond, paths } = data;
   const stone = new T.MeshStandardMaterial({ map: maps.stone });
-  for (const [x,y,w,h,oval] of paths) {
+  for (const [x,y,w,h,oval,center] of paths) {
     const p = tile(x,y);
     const shape = oval ? new T.CircleGeometry(.5, 80) : new T.PlaneGeometry();
     shape.rotateX(-Math.PI / 2);
@@ -55,7 +89,7 @@ export function landscape(group, data, rows, maps, tile, unit, ground) {
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, uv.getX(i) * w / 4, uv.getY(i) * h / 4);
     }
-    const material = pond ? new T.MeshStandardMaterial({ map: maps.dirt, transparent: true, depthWrite: false }) : stone;
+    const material = pond ? new T.MeshStandardMaterial({ map: maps.dirt, transparent: true, depthWrite: false }) : center ? new T.MeshStandardMaterial({ map: maps.stone, color: 0xcde1ff, emissive: 0x48484e }) : stone;
     if (pond) {
       material.onBeforeCompile = shader => {
         shader.vertexShader = 'varying vec2 pathCoord;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
@@ -63,6 +97,8 @@ export function landscape(group, data, rows, maps, tile, unit, ground) {
           pathCoord = position.xz * 2.;
         `);
         shader.fragmentShader = 'varying vec2 pathCoord;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+          float gray = dot(outgoingLight,vec3(.213,.715,.072));
+          outgoingLight = .82 * mix(outgoingLight,vec3(gray),.45);
           diffuseColor.a *= 1.-smoothstep(.78,1.,${oval ? 'length(pathCoord)' : 'max(abs(pathCoord.x),abs(pathCoord.y))'});
           #include <opaque_fragment>
         `);
@@ -71,13 +107,19 @@ export function landscape(group, data, rows, maps, tile, unit, ground) {
     }
     const path = new T.Mesh(shape, material);
     path.scale.set(w * unit, 1, h * unit);
-    path.position.set(p.x, oval ? .045 : .027 + y * .0001, p.z);
+    path.position.set(p.x, center ? .04 : oval ? .045 : .027 + y * .0001, p.z);
     path.receiveShadow = true;
     group.add(path);
     if (oval && !pond) {
       const rim = new T.Mesh(shape, new T.MeshStandardMaterial({ map: maps.stone, color: 0x725142 }));
       rim.scale.set(w * unit + .44, 1, h * unit + .44);
       rim.position.set(p.x, .02, p.z);
+      rim.material.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+          if (vMapUv.y < .5 && vMapUv.x > 1.62 && vMapUv.x < 2.37) discard;
+          #include <map_fragment>
+        `);
+      };
       group.add(rim);
     }
   }
@@ -108,12 +150,13 @@ export function landscape(group, data, rows, maps, tile, unit, ground) {
       #include <map_fragment>
     `);
   };
-  const stones = new T.InstancedMesh(new T.DodecahedronGeometry(1), stone, edges.length);
+  const stones = new T.InstancedMesh(new T.IcosahedronGeometry(1,1), new T.MeshStandardMaterial({ color: 0x929dad }), edges.length);
   const part = new T.Object3D();
   edges.forEach((p,i) => {
-    part.position.set(p.x,-.12,p.z);
+    part.position.set(p.x+.06*Math.sin(i),-.1,p.z+.07*Math.cos(i));
     part.rotation.y = i * 2.4;
-    part.scale.set(.49 + Math.random()*.14,.45 + Math.random()*.14,.49);
+    const size = .23 + Math.random()*.2;
+    part.scale.set(size*1.15,size*.76,size*.91);
     part.updateMatrix();
     stones.setMatrixAt(i,part.matrix);
     stones.setColorAt(i,new T.Color().setScalar(.42 + Math.random()*.48));

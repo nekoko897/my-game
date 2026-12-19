@@ -49,9 +49,10 @@ const characterName = document.getElementById('character-name');
 player.object.addEventListener('characterchange', () => {
   characterName.textContent = player.character.name;
 });
+// 將天空和雲頂的亮度留在柔光門檻下，避免亮色向屋脊擴散。
 const postfx = createPostFX(renderer, scene, camera, {
   blur: 0.004, focusRange: 8, band: 0.54, strength: 0.075, warmth: 0.002,
-  radius: 0.16, threshold: 1.42, saturation: 1.09, darkness: 0.18
+  radius: 0.16, threshold: 2.25, saturation: 1.09, darkness: 0.18
 });
 const calls = document.createElement('div');
 document.querySelector('#hd2d-fx summary').after(calls);
@@ -142,6 +143,7 @@ function animate(timestamp) {
   for (let i = 0; i < world.buildings.length; i++) {
     const building = world.buildings[i];
     const c = building.camera;
+    if (!c) continue;
     const horizontal = smooth(c[0] - Math.abs(viewTile.x - building.column), 0, 5);
     const weight = horizontal * smooth(viewTile.y, c[1], c[2]) * (1 - smooth(viewTile.y, c[3], c[4]));
     framing = Math.min(1, framing + weight);
