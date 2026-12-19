@@ -1,12 +1,20 @@
+import { islands, bridges, landscape } from './town-isles.js';
 import { createHall } from './town-buildings.js';
 import * as T from 'three';
 
 export const TILE = 4 / 3;
+// 重複出現的小物只保留一份幾何與材質。
+const card = new T.PlaneGeometry();
+const normals = card.attributes.normal;
+for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 1, 0);
+const cardMaterials = new WeakMap();
+const blade = new T.ConeGeometry(.055, .34, 4);
+const bud = new T.IcosahedronGeometry(.075);
+const vine = new T.ConeGeometry(1, 1, 5);
+const blockGeometry = new T.BoxGeometry();
+const leafMaterial = surface(null, { color: 0x91ac46 });
+const instanceMaterial = surface(null);
 const tau = Math.PI * 2;
-const center = [24, 18, 51, 37];
-const north = [24, 0, 50, 15];
-const bridges = [[36, 14, 38, 20], [36, 36, 38, 41], [15, 27, 25, 29], [49, 27, 59, 29], [22, 7, 25, 9], [49, 7, 53, 9]];
-
 export function tileToWorld(x, y) {
   return { x: (x - 37.5) * TILE, z: (y - 28) * TILE };
 }
@@ -59,7 +67,7 @@ export function buildIsland(scene, rows, rect, maps) {
       }
     }
   }
-  const n = 192;
+  const n = 144;
   const radii = [];
   for (let i = 0; i < n; i++) {
     const a = tau * i / n;
@@ -90,9 +98,9 @@ export function buildIsland(scene, rows, rect, maps) {
       else faces.push(k - n, next, k, k - n, next - n, next);
     }
   }
-  mesh(scene, geometry(vertices, uv, faces, colors), surface(maps.grass, { vertexColors: true }), origin.x, 0, origin.z);
+  const ground = mesh(scene, geometry(vertices, uv, faces, colors), surface(maps.grass, { vertexColors: true }), origin.x, 0, origin.z);
 
-  const vines = new T.InstancedMesh(new T.ConeGeometry(1, 1, 5), surface(null), n * 4);
+  const vines = new T.InstancedMesh(vine, instanceMaterial, n * 4);
   const twig = new T.Object3D();
   const green = new T.Color();
   let leaves = 0;
@@ -111,6 +119,7 @@ export function buildIsland(scene, rows, rect, maps) {
         twig.position.set(origin.x + (radius + .15) * Math.cos(angle), .12 - h / 2, origin.z + (radius + .15) * Math.sin(angle));
         const col = twig.position.x / TILE + 37.5;
         const row = twig.position.z / TILE + 28;
+        if (bridges.some(([x,y,u,v]) => col > x-.6 && col < u+1.6 && row > y-.6 && row < v+1.6)) continue;
         if (col > 35.7 && col < 39.3 && row > 13) continue;
         if (row > 6.7 && row < 10.3 || row > 26.7 && row < 30.3) continue;
         if (row > 9 && row < 14.3 && col > 28.7 && col < 46.3) continue;
@@ -137,6 +146,7 @@ export function buildIsland(scene, rows, rect, maps) {
   vines.count = leaves;
   scene.add(vines);
   mesh(scene, geometry(wall, coords, triangles, shades), surface(maps.cliff, { vertexColors: true }), origin.x, 0, origin.z);
+  return ground;
 }
 
 function paving(parent, map, width, depth, height, z = 0) {
@@ -151,13 +161,14 @@ function paving(parent, map, width, depth, height, z = 0) {
 
 function bridge(scene, rect, maps) {
   const [x, y, endX, endY] = rect;
-  const horizontal = endX > x + 2;
-  const extension = rect === bridges[0] ? 0 : 3 * TILE;
+  // 三格長的短橋與橋寬相同，需由資料指定方向。
+  const horizontal = rect[5] === 'x' || endX > x + 2;
+  const extension = rect[4] ? 3 * TILE : 0;
   const length = extension + (horizontal ? endX - x + 1 : endY - y + 1) * TILE;
   const p = tileToWorld((x + endX + 1) / 2, (y + endY + 1) / 2);
   const group = new T.Group();
   group.position.set(p.x, 0, p.z);
-  const end = horizontal ? Math.sign(p.x) : Math.sign(p.z);
+  const end = rect[4] || 0;
   if (horizontal) group.position.x += end * extension / 2;
   else group.position.z += end * extension / 2;
   if (horizontal) group.rotation.y = Math.PI / 2;
@@ -175,10 +186,12 @@ function bridge(scene, rect, maps) {
     const k = i * 2;
     if (i) indices.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
   }
-  const arch = geometry(v, uv, indices);
-  const stone = surface(maps.stone, { side: T.DoubleSide });
+  const arch = new T.InstancedMesh(geometry(v, uv, indices), surface(maps.stone, { side: T.DoubleSide }), 2);
+  arch.receiveShadow = true;
+  group.add(arch);
+  const stone = arch.material;
   const count = Math.ceil(length / 2.4);
-  const rails = new T.InstancedMesh(new T.BoxGeometry(), surface(maps.marble, { color: 0xffe2b9, emissive: 0x61462e }), 2 * (3 * (count + 1) + 2));
+  const rails = new T.InstancedMesh(blockGeometry, surface(maps.marble, { color: 0xffe2b9, emissive: 0x61462e }), 2 * (3 * (count + 1) + 2));
   const part = new T.Object3D();
   let index = 0;
   function block(x, y, z, w, h, d) {
@@ -189,7 +202,7 @@ function bridge(scene, rect, maps) {
   }
   for (const sign of [-1, 1]) {
     const side = sign * 2.23;
-    mesh(group, arch, stone, side).rotation.y = sign < 0 ? Math.PI : 0;
+    arch.setMatrixAt(sign < 0 ? 0 : 1, new T.Matrix4().makeTranslation(side, 0, 0));
     block(side, 0, 0, 0.46, 0.32, length);
     block(side, 0.75, 0, 0.25, 0.24, length);
     for (let i = 0; i <= count; i++) {
@@ -204,7 +217,7 @@ function bridge(scene, rect, maps) {
   group.add(rails);
   if (!extension) return;
   // 延伸段只供顯示，以世界座標讓拱壁、橋面和所有實例同步淡出。
-  const limit = Math.abs(horizontal ? group.position.x : group.position.z) + length / 2;
+  const limit = end * (horizontal ? group.position.x : group.position.z) + length / 2;
   const axis = horizontal ? 'x' : 'z';
   function fade(shader) {
     shader.vertexShader = 'varying float remaining;\n' + shader.vertexShader.replace('#include <project_vertex>', `
@@ -213,7 +226,7 @@ function bridge(scene, rect, maps) {
       #ifdef USE_INSTANCING
         localPoint = instanceMatrix * localPoint;
       #endif
-      remaining = ${limit.toFixed(4)} - abs((modelMatrix * localPoint).${axis});
+      remaining = ${limit.toFixed(4)} - ${end.toFixed(1)} * (modelMatrix * localPoint).${axis};
     `);
     shader.fragmentShader = 'varying float remaining;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
       diffuseColor.a *= smoothstep(0., 5.3333, remaining);
@@ -221,6 +234,7 @@ function bridge(scene, rect, maps) {
     `);
   }
   for (const material of [group.children[0].material, stone, rails.material]) {
+    material.forceSinglePass = true;
     material.transparent = true;
     material.onBeforeCompile = fade;
     material.customProgramCacheKey = () => axis + limit;
@@ -252,7 +266,8 @@ function plaza(scene, maps) {
   return portal;
 }
 
-function props(scene, rows, maps) {
+function props(scene, rows, maps, data) {
+  const [l,t,r,b] = data.rect;
   const batches = new Map();
   const names = new Map();
   for (const x of [31, 44]) {
@@ -273,22 +288,26 @@ function props(scene, rows, maps) {
   names.set(1142, 'stone-lion');
   const west = ['tree-pine2', 'cherry-a', 'pine'];
   const east = ['tree-green', 'pine', 'tree-pine2'];
+  for (const [name, cells] of Object.entries(data.objects || {})) {
+    for (const [x,y] of cells) names.set(x + y * 100, name);
+  }
   let left = 0;
   let right = 0;
   let trees = 0;
-  for (let y = 0; y <= 37; y++) {
-    const island = y <= 15;
-    for (let x = 24; x <= 51; x++) {
-      if (island && (x > 50 || (y <= 9 && x >= 31 && x <= 43))) continue;
+  const island = data === islands[1];
+  for (let y = t; y <= b; y++) {
+    for (let x = l; x <= r; x++) {
+      if (data.footprint && inside(data.footprint,x,y)) continue;
       if (rows[y][x] !== 'B') continue;
       let fixed = names.get(x + y * 100);
+      if (data.objects && !fixed) fixed = 'tree-green';
       if (island && !fixed) fixed = x < 31 ? west[left++ % 3] : east[right++ % 3];
       const name = fixed || (trees++ % 2 ? 'cherry-b' : 'cherry-a');
       const map = maps[name];
-      const scale = (fixed ? 1 : 1 + Math.random() / 4) / 24;
+      const scale = name === 'fence' ? TILE / map.image.width : (fixed ? 1 : 1 + Math.random() / 4) / 24;
       const height = map.image.height * scale;
       const p = tileToWorld(x + 0.5, y + 0.5);
-      const foot = island ? .046 : Math.hypot(p.x / 12, p.z / 8.667) <= 1 ? 0.05 : 0;
+      const foot = data.paths ? .025 : island ? .046 : Math.hypot(p.x / 12, p.z / 8.667) <= 1 ? 0.05 : 0;
       const matrix = new T.Matrix4().makeScale(map.image.width * scale, height, 1);
       matrix.setPosition(p.x, height / 2 + foot, p.z);
       if (!batches.has(map)) batches.set(map, []);
@@ -301,30 +320,37 @@ function props(scene, rows, maps) {
       }
     }
   }
-  const card = new T.PlaneGeometry();
-  const normals = card.attributes.normal;
-  for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 1, 0);
   for (const [map, matrices] of batches) {
-    const batch = new T.InstancedMesh(card, surface(map, { alphaTest: .5, side: T.DoubleSide }), matrices.length);
+    if (!cardMaterials.has(map)) cardMaterials.set(map, surface(map, { alphaTest: .5, side: T.DoubleSide }));
+    const batch = new T.InstancedMesh(card, cardMaterials.get(map), matrices.length);
     matrices.forEach((matrix, i) => batch.setMatrixAt(i, matrix));
     batch.castShadow = true;
     scene.add(batch);
   }
 }
 
-function meadow(scene, rows) {
-  const grass = new T.InstancedMesh(new T.ConeGeometry(0.055, 0.34, 4), surface(null, { color: 0x91ac46 }), 3000);
-  const flowers = new T.InstancedMesh(new T.IcosahedronGeometry(0.075), surface(null), 2000);
+function meadow(scene, rows, data) {
+  const [l,t,r,b] = data.rect;
+  const area = (r-l+1)*(b-t+1);
+  const count = Math.floor(area * .83);
+  const grass = new T.InstancedMesh(blade, leafMaterial, count * 3);
+  const flowers = new T.InstancedMesh(bud, instanceMaterial, count * 2);
   const part = new T.Object3D();
   const color = new T.Color();
   let blades = 0;
   let buds = 0;
-  for (let i = 0; i < 980; i++) {
-    const x = i < 750 ? 24 + Math.random() * 28 : 29 + Math.random() * 17;
-    const y = i < 750 ? 18 + Math.random() * 20 : 2 + Math.random() * 4.7;
+  for (let i = 0; i < count; i++) {
+    const x = l + Math.random() * (r-l+1);
+    const y = t + Math.random() * (b-t+1);
     if (!'.oO'.includes(rows[Math.floor(y)][Math.floor(x)])) continue;
-    if (y > 7 && (Math.abs(x - 37.5) < 2 || Math.abs(y - 28.5) < 2)) continue;
-    if (Math.hypot((x - 37.5) / 9, (y - 28) / 6.5) < 1.04) continue;
+    if (bridges.some(([a,b,c,d]) => x>a-.45 && x<c+1.45 && y>b-.45 && y<d+1.45)) continue;
+    if (data.paths?.some(([a,b,w,h,oval]) => {
+      const u = Math.abs(x-a)/(w/2+.34);
+      const v = Math.abs(y-b)/(h/2+.34);
+      return oval ? u*u+v*v < 1 : Math.max(u,v)<1;
+    })) continue;
+    if (data === islands[1] && x>28.6 && x<46.4 && y>6.8) continue;
+    if (data === islands[0] && (Math.abs(x-37.5)<2 || Math.abs(y-28.5)<2 || Math.hypot((x-37.5)/9,(y-28)/6.5)<1.04)) continue;
     const p = tileToWorld(x, y);
     part.scale.setScalar(1);
     part.rotation.set(0, 0, 0);
@@ -347,7 +373,7 @@ function meadow(scene, rows) {
     if (pebble) part.scale.set(2.3, 1.3, 1.7);
     else part.scale.set(1.4, 0.22, 0.7);
     part.updateMatrix();
-    flowers.setColorAt(buds, color.set(pebble ? 0xa08d77 : 0xffa5bf));
+    flowers.setColorAt(buds, color.set(pebble ? 0xa08d77 : data.objects?.bamboo?.some(([a,b]) => Math.hypot(a+.5-x,b+.5-y)<4) ? 0xbbba53 : 0xffa5bf));
     flowers.setMatrixAt(buds++, part.matrix);
   }
   grass.count = blades;
@@ -505,7 +531,7 @@ function sunbeams(scene) {
           float delta = (u + .09 - .124*k - .021*sin(k*4.)) / (.019 + .015*cos(k*3.) + .018*(1.-coord.y));
           glow += exp(-delta*delta) * (.76 + .24*sin(.48*time+k));
         }
-        gl_FragColor = vec4(vec3(1.,.73,.33), .065*glow*coord.y*coord.y);
+        gl_FragColor = vec4(vec3(1.,.73,.33), .016*glow*coord.y*coord.y);
       }`
   });
   const rays = mesh(scene, new T.PlaneGeometry(2, 2), material);
@@ -518,9 +544,9 @@ function particles(scene, petals, halo) {
   const g = new T.BufferGeometry();
   const positions = new Float32Array(3 * (petals ? 160 : 110));
   for (let i = 0; i < positions.length; i += 3) {
-    positions[i] = Math.random() * 68 - 34;
+    positions[i] = Math.random() * 84 - 52;
     positions[i + 1] = Math.random() * 9;
-    positions[i + 2] = Math.random() * 46 - 23;
+    positions[i + 2] = Math.random() * 74 - 36;
   }
   g.setAttribute('position', new T.BufferAttribute(positions, 3));
   const m = new T.PointsMaterial({
@@ -532,7 +558,7 @@ function particles(scene, petals, halo) {
   return function drift(dt, time) {
     for (let i = 0; i < positions.length; i += 3) {
       positions[i] += dt * (0.41 + 0.56 * Math.sin(i + time));
-      if (positions[i] > 34) positions[i] -= 68;
+      if (positions[i] > 32) positions[i] -= 84;
       positions[i + 1] += dt * (petals ? -0.78 : 0.27);
       if (positions[i + 1] < 0) positions[i + 1] += 9;
       if (positions[i + 1] > 9) positions[i + 1] -= 9;
@@ -543,9 +569,9 @@ function particles(scene, petals, halo) {
 async function textures() {
   const maps = {};
   const loader = new T.TextureLoader();
-  const repeat = ['roof-gold', 'wall-side', 'ridge-gold', 'eave', 'platform', 'beast', 'grass', 'cliff', 'stone', 'marble'];
-  const cards = ['tree-pine2', 'pine', 'tree-green', 'flag', 'burner', 'stone-lion', 'bush', 'lantern', 'statue', 'cherry-a', 'cherry-b'];
-  const names = [...repeat, ...cards, 'bay-red', 'door-red', 'steps', 'plaza', 'portal', 'cloud-a', 'cloud-b'];
+  const repeat = ['roof-teal', 'ridge-teal', 'tower-white', 'water', 'dirt', 'roof-gold', 'wall-side', 'ridge-gold', 'eave', 'platform', 'beast', 'grass', 'cliff', 'stone', 'marble'];
+  const cards = ['finial', 'lotus', ...new Set(islands.flatMap(data => Object.keys(data.objects || {}))), 'tree-pine2', 'pine', 'tree-green', 'flag', 'burner', 'stone-lion', 'bush', 'lantern', 'statue', 'cherry-a', 'cherry-b'];
+  const names = [...repeat, ...cards, 'door-dark', 'bay-white', 'bay-shop', 'bay-red', 'door-red', 'steps', 'plaza', 'portal', 'cloud-a', 'cloud-b'];
   await Promise.all(names.map(async name => {
     const url = new URL('./art/town/' + name + '.png', import.meta.url);
     const map = await loader.loadAsync(url.href);
@@ -579,25 +605,49 @@ export async function createTown(scene) {
   const response = await fetch(new URL('./town-data.json', import.meta.url));
   const { rows, speed, r } = await response.json();
   const maps = await textures();
-  buildIsland(scene, rows, center, maps);
-  buildIsland(scene, rows, north, maps);
+  const buildings = [];
+  const isles = islands.map(data => {
+    const group = new T.Group();
+    group.name = data.name;
+    scene.add(group);
+    const ground = buildIsland(group, rows, data.rect, maps);
+    const animate = data.paths && landscape(group, data, rows, maps, tileToWorld, TILE, ground);
+    props(group, rows, maps, data);
+    meadow(group, rows, data);
+    if (data.building) {
+      const [l,t,r,b] = data.footprint;
+      const spec = data.building;
+      const building = createHall({
+        ...spec, maps, ...tileToWorld((l+r+1)/2,(t+b+1)/2),
+        width: (r-l+1)*TILE, depth: (b-t+1)*TILE,
+        wall: maps[spec.wall], door: maps[spec.door],
+        roof: maps[spec.tower || spec.pavilion ? 'roof-teal' : 'roof-gold']
+      });
+      building.name = data.name;
+      building.camera = data.camera;
+      building.column = (l+r+1)/2;
+      buildings.push(building);
+      group.add(building.group);
+    }
+    group.userData.animate = animate;
+    return group;
+  });
+  const hall = buildings[0];
+  const north = isles[1];
   const court = tileToWorld(37.5, 12);
   const rim = surface(maps.marble, { color: 0xffe2b9, emissive: 0x61462e });
-  mesh(scene, new T.BoxGeometry(17 * TILE, .12, 4 * TILE), rim, 0, -.023, court.z);
-  paving(scene, maps.stone, 17 * TILE - .26, 4 * TILE - .26, .044, court.z);
-  paving(scene, maps.stone, 4, .3, .039, court.z + 2 * TILE - .14);
+  mesh(north, new T.BoxGeometry(17 * TILE, .12, 4 * TILE), rim, 0, -.023, court.z);
+  paving(north, maps.stone, 17 * TILE - .26, 4 * TILE - .26, .044, court.z);
+  paving(north, maps.stone, 4, .3, .039, court.z + 2 * TILE - .14);
   const incense = tileToWorld(37.5, 13.2);
-  const burner = mesh(scene, new T.PlaneGeometry(1.44, 1.44), surface(maps.burner, { alphaTest: .5 }), incense.x, .77, incense.z);
+  const burner = mesh(north, new T.PlaneGeometry(1.44, 1.44), surface(maps.burner, { alphaTest: .5 }), incense.x, .77, incense.z);
   burner.castShadow = true;
-  const hall = createHall({
-    ...tileToWorld(37.5, 8.5), width: 13 * TILE, depth: 3 * TILE, height: 5.5,
-    bays: 2, doorWidth: 4, maps, roof: maps['roof-gold'], wall: maps['bay-red'], rise: 5, overhang: 1.6
-  });
-  scene.add(hall.group);
+
   for (const rect of bridges) bridge(scene, rect, maps);
-  const portal = plaza(scene, maps);
-  props(scene, rows, maps);
-  meadow(scene, rows);
+  const portal = plaza(isles[0], maps);
+  const bounds = isles.map(group => new T.Box3().setFromObject(group).expandByScalar(3));
+  const frustum = new T.Frustum();
+  const projection = new T.Matrix4();
   const rayTime = sunbeams(scene);
   const layers = atmosphere(scene, maps);
   const petals = particles(scene, true, maps.halo);
@@ -608,7 +658,9 @@ export async function createTown(scene) {
     y = Math.floor(y);
     const cell = rows[y]?.[x];
     if (!cell || cell === '~' || cell === 'B') return false;
-    if (inside(north, x, y) || inside(center, x, y)) return true;
+    for (let i = 0; i < islands.length; i++) {
+      if (inside(islands[i].rect, x, y)) return true;
+    }
     for (let i = 0; i < bridges.length; i++) {
       if (inside(bridges[i], x, y)) return true;
     }
@@ -622,9 +674,16 @@ export async function createTown(scene) {
       && open(u - r, y + r) && open(u + r, y + r);
   }
   let time = 0;
-  function update(dt, player) {
-    hall.update(dt, player);
+  function update(dt, player, camera) {
     time += dt;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (let i = 0; i < isles.length; i++) {
+      const group = isles[i];
+      group.visible = frustum.intersectsBox(bounds[i]);
+      if (group.visible) group.userData.animate?.(time);
+    }
+    for (let i = 0; i < buildings.length; i++) buildings[i].update(dt, player);
     rayTime.value = time;
     portal.rotation.y = time * 0.17;
     portal.material.emissiveIntensity = 1.42 + 0.45 * Math.sin(time * 1.6);
@@ -634,5 +693,5 @@ export async function createTown(scene) {
     petals(dt, time);
     sparks(dt, time);
   }
-  return { hall, rows, speed, canWalk, getHeight: () => 0, shadowHeight: 0.075, characterBrightness: 0.84, update };
+  return { hall, isles, buildings, rows, speed, canWalk, getHeight: () => 0, shadowHeight: 0.075, characterBrightness: 0.84, update };
 }
