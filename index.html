@@ -5234,8 +5234,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const seen = {}
     for (const [i, t, x, y, hp, st] of d.list) {
       seen[i] = 1
-      const o = town.mobs[i]
-      if (st === 2 && o) {
+      const o = town.mobs[i]?.st === 2 ? null : town.mobs[i]
+      if (st === 2) {
+        if (!o) continue
         const sheet = mobSheet(mobType(o))
         if (sheet && !townNpcMotion.matches) {
           o.sheet = sheet; o.group = town.mobs
