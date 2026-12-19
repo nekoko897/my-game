@@ -393,6 +393,7 @@
     padding: 8px 12px;
   }
 }
+
 </style>
 <style>
 /* 【ORPG 介面】登入後直接進入主城全螢幕；各功能以浮動視窗疊在地圖上 */
@@ -471,7 +472,7 @@
 @media (max-width: 640px) { #lookWin .look-main { flex-direction: column; align-items: stretch } #lookWin .look-pv { flex: none } #lookWin { padding: 8px } #lookWin .look-card { padding: 14px } }
 #btnCultivate, #btnSeclude { display: none !important }   /* 【停用修煉】只保留突破 */
 #townWrap.orpg #orpgCoreWin .core { margin: 0; padding: 0; background: none; border: 0; box-shadow: none }
-#townWrap.orpg #orpgCoreWin .orb { transform: scale(.78); transform-origin: top center; margin-bottom: -60px }
+#townWrap.orpg #orpgCoreWin .orb { zoom:.78; max-width:100%; overflow:clip }
 #townWrap.orpg #townSide section.info { max-height: none !important; margin: 0; border: 0; box-shadow: none; padding: 0; background: none }
 @media (max-width: 760px) {
   #townWrap.orpg #orpgStatus { width: 170px; top: 30px; padding: 6px 8px }
@@ -620,12 +621,12 @@
   & > div:first-child { grid-area:1/2; margin:0 !important }
   & section.info { display:contents }
   & #info-title { grid-area:1/1; margin:0 }
-  & #infoBody { grid-area:2/1/3/-1; align-self:stretch; overflow:auto; padding:2px 4px 4px 2px }
+  & #infoBody { grid-area:2/1/3/-1; align-self:stretch; overflow:auto; padding:2px 12px 4px 2px }
 }
 #townWrap.orpg #orpgCoreWin:not([hidden]) {
   display:flex; flex-direction:column; overflow:hidden;
   & > div:first-child { flex:none; gap:4px }
-  & .core { overflow:auto; min-height:0; padding:4px }
+  & .core { overflow-y:auto; overflow-x:hidden; gap:8px; min-height:0; padding:4px }
   & .orb { flex:none; background:radial-gradient(circle,#fff9e5 54%,transparent 55%) }
   & .glow { display:none }
   & .orbit circle { stroke:#975411; stroke-opacity:.8 }
@@ -633,7 +634,7 @@
   & #ring { stroke:#087159 !important }
   & .ready #ring { stroke:#ad5b05 !important }
 }
-:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#bag-modal,#help-modal > .panel,[role=alertdialog] > .panel,dialog.wood) {
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmWin,#loginForm,#lookWin .look-card,#game-screen .shell .panel,#bag-modal,#help-modal > .panel,[role=alertdialog] > .panel,dialog.wood) {
   --background:#ffe6ba; --card:#fff6df; --secondary:#ffedce; --border:#bb8650;
   --foreground:#4a2c17; --muted-fg:#715036; --primary:#145d48; --accent:#814900;
   --tone-text:var(--foreground); --tone-text-2:var(--foreground); --tone-gold-2:#66300c;
@@ -665,12 +666,12 @@
     background:#f7dba8; border:1px solid #874819; border-image:url(./hd2d/art/ui-slot.png) 24 fill / 10px;
   }
   & .seal { color:var(--foreground) !important }
-  & button {
+  & button:where(:not(.look-sw)) {
     background:#ffe6ba !important; color:#4a2c17 !important; border:2px solid #753611;
     border-image:url(./hd2d/art/ui-btn.png) 24 fill / 12px;
-    min-height:32px; max-width:100%; padding:5px 10px; white-space:normal; letter-spacing:normal; border-radius:9px;
+    min-height:32px; max-width:100%; padding:5px 10px; white-space:nowrap; flex-shrink:0; letter-spacing:normal; border-radius:9px;
   }
-  & button:is(.btn-gold,.btn-primary,[aria-pressed=true],[style*="background:color-mix"],[data-buy-item],[data-forge],
+  & button:where(:not(.look-sw)):is(.btn-gold,.btn-primary,[aria-pressed=true],[style*="background:color-mix"],[data-buy-item],[data-forge],
     [data-field-enter],[data-tower-enter],[data-location],[data-quest-accept],[data-quest-done],[data-use-item],
     [data-modal-use],[data-modal-equip],[data-equip-item],[data-pet-active],[data-pet-feed],[data-hatch],[data-cave-act],
     [data-net-list],[data-net-bid-rate],[data-exchange],[data-sect],[data-sect-buy],[data-sect-skill],[data-report-send],[data-gm-send],[type=submit]) {
@@ -708,6 +709,56 @@
 dialog.wood { margin:auto; width:min(380px,92vw); text-align:center }
 dialog.wood::backdrop { background:var(--modal-overlay) }
 dialog.wood p { white-space:pre-wrap; margin:14px 0; max-height:50dvh; overflow:auto }
+
+/* 暖木卷軸：小格、訊息與獨立視窗 */
+button { white-space:nowrap; flex-shrink:0 }
+#infoBody .tower-head { align-items:flex-start; flex-wrap:wrap; gap:6px }
+#infoBody .tower-head .col { flex:1 1 9em }
+#infoBody .tower-head > span { flex:none; max-width:100% }
+:is(#infoBody,#bagModalBody) .worn-grid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:0;
+  & .card { padding:6px 8px; margin:0 !important; min-width:0 }
+  & .row { flex-wrap:wrap; gap:3px }
+}
+#townWrap.orpg #orpgChatLog {
+  flex:none; line-height:18px; height:144px; scrollbar-width:thin; scrollbar-color:#975722 #f9deaf;
+  & li, & li * { line-height:18px; margin:0; padding:0 }
+  @media (max-width:1100px), (max-height:480px) { height:54px }
+}
+#townWrap.orpg #wmWin {
+  --divider:#b88042;
+  & #wmHead { padding:0 0 6px; flex:none }
+  & #wmInfo { background:var(--card); padding-right:14px }
+  @media (max-width:760px) {
+    & #wmHead { gap:4px; justify-content:center }
+    & #wmHead b { flex:none; padding-inline:12px; margin:0 !important; font-size:13px }
+    & #wmHead .sp { flex:0 0 100%; height:0 }
+    & #wmHead button { padding:4px 5px; min-width:32px }
+    & #wmHead [data-wm=out], & #wmHead [data-wm=in] { width:32px }
+  }
+}
+#login-screen {
+  position:fixed; height:100dvh; min-height:0; overflow:auto; padding:12px;
+  background:radial-gradient(ellipse at top,#fff1ce,#e0b579 65%,#97613b) !important;
+}
+#loginForm { margin:auto; flex:none; max-width:100% }
+#loginForm input { flex:none; min-height:40px }
+#loginForm input:-webkit-autofill {
+  -webkit-text-fill-color:var(--foreground);
+  box-shadow:inset 0 2px 4px #66300c29,inset 0 0 0 100px var(--field-bg);
+}
+#lookWin .look-card {
+  min-width:0; overscroll-behavior:contain;
+  & .look-pv { background:linear-gradient(#b9d5b6,#fff0ca) }
+  & .look-row > div { min-width:0 }
+  & button.look-sw {
+    min-height:32px; padding:4px; border:2px solid transparent; border-image:none; background:transparent !important;
+    & span { border-color:#885c36 }
+    & small { opacity:1 }
+    &[aria-pressed=true] { border-color:#834209; box-shadow:inset 0 0 0 2px #eaa324; background:#fff1be !important }
+  }
+}
+#homeSettings h2 { margin-bottom:14px }
 </style>
 </head>
 <body>
@@ -721,7 +772,7 @@ dialog.wood p { white-space:pre-wrap; margin:14px 0; max-height:50dvh; overflow:
   </div>
   <div class="start-actions">
     <button id="btn-start" class="clickable-area" onclick="showLogin()" aria-label="開始遊戲"><span class="start-fallback btn btn-gold">開始遊戲</span></button>
-    <button id="btn-settings-home" class="clickable-area" onclick="alert('開啟設定選單')" aria-label="設定"><span class="start-fallback btn btn-ghost">設定</span></button>
+    <button id="btn-settings-home" class="clickable-area" onclick="document.getElementById('homeSettings').showModal()" aria-label="設定"><span class="start-fallback btn btn-ghost">設定</span></button>
   </div>
  </div>
 </div>
@@ -733,6 +784,8 @@ dialog.wood p { white-space:pre-wrap; margin:14px 0; max-height:50dvh; overflow:
     img.src = 'bg.jpg'
   })()
 </script>
+
+<dialog class="wood" id="homeSettings" aria-labelledby="homeSettingsTitle"><h2 id="homeSettingsTitle">開啟設定選單</h2><form method="dialog"><button class="btn-gold">確定</button></form></dialog>
 
 <!-- 1.5 登入畫面（連線模式） -->
 <div id="login-screen" class="screen hidden" style="z-index:20;display:flex;align-items:center;justify-content:center;background:color-mix(in oklch, var(--background) 82%, transparent);backdrop-filter:blur(6px)">
@@ -2471,7 +2524,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       : `<div class="actions" style="justify-content:flex-start;gap:6px;margin-top:10px;flex-wrap:wrap"><button type="button" class="small-btn" data-wm-nav="go" style="border-color:var(--accent);color:var(--accent)">🧭 導航到這裡</button><button type="button" class="small-btn" data-wm-nav="auto">▶ 自動前往</button></div>`
     const route = !here ? wmRoute(wmHere(), c.id) : null
     el.innerHTML = `<b style="font-size:16px;color:${c.id === 'town' ? 'var(--tone-gold)' : 'var(--accent)'}">${esc(c.name)}</b>
-      <p class="xs" style="margin:2px 0 0;color:${WM_RING[c.ring]}">${wmRealmTxt(c)}</p>${danger}
+      <p class="xs" style="margin:2px 0 0;color:var(--primary)">${wmRealmTxt(c)}</p>${danger}
       ${route ? `<p class="xs muted" style="margin-top:4px">從這裡出發要換 ${route.length - 1} 次地圖</p>` : ''}
       ${nav}
       <h4 class="xs" style="margin:12px 0 2px;color:var(--accent);letter-spacing:.15em">妖獸</h4>${mons}
@@ -3729,7 +3782,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ...town.hudLog.map((l) => ({ t: l.t, h: `<span style="color:${ORPG_TONE[l.tone] || ORPG_TONE.normal}">${esc(l.text)}</span>` })),
     ].sort((a, b) => a.t - b.t).slice(-60)
     el.innerHTML = rows.map((r) => `<li>${r.h}</li>`).join('')
-    if (stick) el.scrollTop = el.scrollHeight
+    if (stick || matchMedia('(max-width:760px)').matches) el.scrollTop = el.scrollHeight
   }
 
   function townMount() {
@@ -5172,7 +5225,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }).join('') : `<li class="xs muted">${allEntries.length ? '此分類沒有物品。' : '行囊空空，去秘境歷練拾取些物件吧。'}</li>`
     return `
       <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">已穿戴裝備</h3>
-      <ul class="stack">${equipped}</ul>
+      <ul class="worn-grid">${equipped}</ul>
       <h3 class="panel-title" style="font-size:12px;margin:18px 0 8px">物品欄</h3>
       ${bagTabsHtml(allEntries)}${bagSlotTabsHtml(allEntries)}
       <ul class="item-list">${items}</ul>`
@@ -5185,7 +5238,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const body = $('bagModalBody')
     const allEntries = bagSorted(), entries = bagFiltered(allEntries)
     const curTab = state.bagTab || 'all'
-    const worn = (curTab === 'all' || curTab === 'equip') ? `<h3 class="panel-title" style="font-size:12px;margin:0 0 8px">已穿戴裝備</h3><ul style="padding:0;margin:0 0 12px">${wornCards('data-modal-unequip')}</ul>` : ''
+    const worn = (curTab === 'all' || curTab === 'equip') ? `<h3 class="panel-title" style="font-size:12px;margin:0 0 8px">已穿戴裝備</h3><ul class="worn-grid" style="margin-bottom:12px">${wornCards('data-modal-unequip')}</ul>` : ''
     const html = (allEntries.length ? bagTabsHtml(allEntries) + bagSlotTabsHtml(allEntries) : '') + worn + (entries.length ? entries.map(([id, qty]) => {
       const def = ITEMS[id]
       return `
@@ -6008,10 +6061,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const cleared = f.floor <= t.best, open = f.floor <= t.best + 1
       const status = cleared ? '<span class="xs" style="color:var(--primary);white-space:nowrap">已通關</span>'
         : open ? '<span class="xs" style="color:var(--accent);white-space:nowrap">可挑戰</span>'
-        : `<span class="xs muted" style="white-space:nowrap">需通關第 ${f.floor - 1} 層</span>`
+        : `<span class="xs muted">需通關第 ${f.floor - 1} 層</span>`
       return `
         <li class="card" style="${open ? '' : 'opacity:.55'}">
-          <div class="row" style="align-items:flex-start">
+          <div class="row tower-head">
             <div class="col"><span class="bold">第${NUM[f.floor - 1] || f.floor}層 · ${esc(f.realm)}</span>
               <span class="xs muted" style="margin-top:4px">守關：${f.boss ? esc(f.boss) : 'BOSS 尚未降臨（暫以試煉石碑代替，觸碰即通關）'}</span>${f.advice ? `<span class="xs" style="margin-top:2px;color:var(--accent)">建議：${esc(f.advice)}</span>` : ''}</div>
             ${status}
