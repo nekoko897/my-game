@@ -967,7 +967,7 @@ async function handle(req, res) {
       const at = positions.get(key)
       try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { inCave: !!at && at.m === 'cave' }) }   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
-      if (type === 'setLook' && !error) posDirty = true   // 【人物造型】讓其他人看到新造型
+      if ((type === 'setLook' || type === 'setHeroLook') && !error) posDirty = true   // 【人物造型】建立或切換造型成功時通知其他玩家
       dirty = true
       if (before !== s.realm + '|' + s.layer + '|' + s.sect) broadcast('presence', presence())
       return json(res, 200, { ok: !error, error, logs, state: R.publicSave(s) })
