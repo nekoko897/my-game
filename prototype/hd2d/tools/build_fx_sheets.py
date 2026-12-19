@@ -108,7 +108,7 @@ new_rows = [
     ("orb-hurt","orb-hit",0,120,[72,162,296,431,542,646,735]),
     ("orb-hurt","hurt",120,240,[72,161,295,434,546,646,735]),
     ("mana-shield","mp",0,117,[76,182,307,421,533,637,720]),
-    ("mana-shield","shield",117,240,[78,181,305,424,530,636,720]),
+    ("shield","shield",0,0,[]),
     ("boosts","buff-atk",0,120,[83,179,305,415,528,630,721]),
     ("boosts","buff",120,240,[83,179,305,415,528,630,721]),
     ("recovery","heal-self",0,135,[87,190,312,431,538,640,740]),
@@ -142,6 +142,25 @@ def isolate(tile, ball, single):
 
 for file,name,top,bottom,gaps in new_rows:
     src = source(file)
+    if name=="shield":
+        # ???????????????
+        sheet = Image.new("RGBA",(1024,128))
+        frames = [(16,18),(68,78),(96,112),(104,96),
+                  (92,108),(106,100),(64,44),(34,20)]
+        for i,(tw,th) in enumerate(frames):
+            x,y = i%4*src.width//4, i//4*src.height//2
+            tile = src.crop((x,y,(i%4+1)*src.width//4,(i//4+1)*src.height//2))
+            tile.putalpha(tile.getchannel("A").point(lambda a: 255 if a>=220 else 0))
+            tile = tile.crop(tile.getbbox()).resize((tw,th),N)
+            if 1<=i<=4:
+                # ???????????????????
+                ImageDraw.Draw(tile).ellipse((round(tw*.21),round(th*.20),
+                                              round(tw*.79),round(th*.73)),
+                                             fill=(0,0,0,0))
+            sheet.paste(tile,(128*i+(128-tw)//2,(128-th)//2))
+        save(name,sheet,128,128,8)
+        rows.append(sheet)
+        continue
     ball = file=="spirits"
     aura = file in ("mana-shield","boosts","recovery")
     w,h = (64,48) if ball else (128,128)
@@ -168,23 +187,17 @@ for file,name,top,bottom,gaps in new_rows:
         if aura and 1<=i<=5:
             tw = [0,104,120,118,112,94][i]
             th = [0,101,120,94,114,90][i]
-            if name=="shield":
-                th = [0,108,120,103,114,93][i]
         if aura and 1<=i<=5:
             # ???????????????????
-            if name=="shield":
-                tw,th = [116,122,124,120,100][i-1],[118,122,116,120,96][i-1]
             if name=="heal-self":
                 th = [114,122,108,120,104][i-1]
-            margins = {"shield":(34,26,19),"heal-self":(36,29,27),
+            margins = {"heal-self":(36,29,27),
                        "mp":(32,30,22)}
             mx,mt,mb = margins.get(name,(33,34,24))
             xs = [0,mx,tw-mx,tw]
             ys = [0,mt,th-mb,th]
             sx = [round(tile.width*t) for t in (0,.34,.66,1)]
             sy = [round(tile.height*t) for t in (0,.35,.74,1)]
-            if name=="shield":
-                sy[1] = round(tile.height*(.45 if i==3 else .36))
             parts = Image.new("RGBA",(tw,th))
             for u in range(3):
                 for v in range(3):
