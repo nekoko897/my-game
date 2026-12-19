@@ -35,27 +35,58 @@ effects = {
     "heal": ([0,235,505,848,1149,1418,1697,1963,2172], [17,84,118,110,106,84,66,35]),
     "fire-ball": ([0,530,1060,1610,2172], [60]*4),
 }
+# ?????????????????????
+elements = {
+    "water": ("water-ice", 0, 350, (182,448,816,1170,1495,1775,2000), (1780,145,1916,245)),
+    "ice": ("water-ice", 350, 724, (182,448,816,1170,1495,1775,2000), (1780,470,1916,590)),
+    "wood": ("wood-earth", 0, 350, (182,435,794,1168,1485,1760,2000), (1780,100,1940,213)),
+    "earth": ("wood-earth", 350, 724, (182,435,794,1168,1485,1760,2000), (1810,470,1930,587)),
+    "wind": ("wind-light", 0, 350, (182,448,806,1160,1490,1760,2000), (1780,120,1920,229)),
+    "light": ("wind-light", 350, 724, (182,443,796,1148,1467,1760,2000), (1820,450,1920,579)),
+}
+regions = {}
+for element,(file,top,bottom,gaps,spark) in elements.items():
+    name = element+"-hit"
+    effects[name] = ([0,*gaps,2172], effects["fire-hit"][1])
+    regions[name] = file,top,bottom,spark
+for element,top,bottom in zip(("water","ice","wood","wind"),(0,270,500,760),(270,500,760,1024)):
+    name = element+"-ball"
+    effects[name] = ([0,380,760,1140,1536], [60]*4)
+    regions[name] = "balls",top,bottom,None
+
 for name,(cuts,sizes) in effects.items():
-    src = source(name)
-    w,h = (64,48) if name=="fire-ball" else (128,192 if name=="thunder-hit" else 128)
+    file,top,bottom,spark = regions.get(name,(name,0,724,None))
+    src = source(file)
+    w,h = (64,48) if name.endswith("-ball") else (128,192 if name=="thunder-hit" else 128)
     sheet = Image.new("RGBA",(w*len(sizes),h))
     for i,size in enumerate(sizes):
-        box = (cuts[i],0,cuts[i+1],724)
+        box = (cuts[i],top,cuts[i+1],bottom)
         if i==0:
             box = {"fire-hit":(1809,302,1889,386),"heal":(103,291,144,335),
-                   "thunder-hit":(90,447,145,499),"sword-hit":(46,322,103,376)}.get(name,box)
+                   "thunder-hit":(90,447,145,499),"sword-hit":(46,322,103,376)}.get(name,spark or box)
         tile = src.crop(box)
         if i==0 and name=="sword-hit":
-            top = tile.crop((0,0,57,30))
+            upper = tile.crop((0,0,57,30))
             tile = Image.new("RGBA",(57,60))
-            tile.paste(top)
-            tile.paste(top.transpose(Image.Transpose.FLIP_TOP_BOTTOM),(0,30))
+            tile.paste(upper)
+            tile.paste(upper.transpose(Image.Transpose.FLIP_TOP_BOTTOM),(0,30))
         mask = tile.getchannel("A").point(lambda v: 255 if v>=165 else 0)
+        if spark and i==0:
+            # ?????????????????
+            while mask.getextrema()[1]==255:
+                seed = divmod(mask.tobytes().index(255),mask.width)
+                ImageDraw.floodfill(mask,seed[::-1],128)
+                if mask.histogram()[128]>800:
+                    break
+                mask = mask.point(lambda v: 0 if v==128 else v)
+            mask = mask.point(lambda v: 255 if v==128 else 0)
         tile = Image.composite(tile,Image.new("RGBA",tile.size),mask)
         tile.putalpha(mask)
         x,y,r,b = mask.getbbox()
         scale = size/max(r-x,b-y)
         tw,th = round((r-x)*scale),round((b-y)*scale)
+        if name in regions and h==48:
+            th = min(th,44)
         tile = tile.crop((x,y,r,b)).resize((tw,th),N)
         dx,dy = (w-tw)//2,(h-th)//2
         if h==192:
