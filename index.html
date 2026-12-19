@@ -1,5 +1,4 @@
 <!doctype html>
-<!-- :root ? --tone-* ?? HTML ????????????????????????Canvas ?????????????? -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8" />
@@ -26,6 +25,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700;900&display=swap" rel="stylesheet" />
 <style>
   /* 墨青 · 宣紙 · 翡翠 · 鎏金 · 硃砂 */
+  /* :root 的 --tone-* 統一管理 HTML 文字色彩，Canvas 繪圖另行設定。 */
   :root {
     --start-bg: #0b131a;
     --title-glow: rgba(255, 255, 255, 0.6);
@@ -483,6 +483,127 @@
   #townWrap.orpg #orpgMenu button { width: 44px; font-size: 10px }
   #townWrap.orpg #orpgMenu kbd { display: none }
   #townWrap.orpg #townSide, #townWrap.orpg #orpgCoreWin { left: 6px; right: 62px; width: auto; top: 30px; max-height: calc(100% - var(--bar-h, 130px) - 40px) }
+}
+
+/* 暖木卷軸只套用於常駐介面。框線獨立切片，圖片失效時保留底色及實線。 */
+#townWrap.orpg {
+  & :is(#orpgStatus,#orpgChat,#orpgMenu,#townBar,#townPrompt,#navBar,#townDisplay,.displayList) {
+    --tone-text: #4a2c17; --tone-text-2: #4a2c17; --tone-gold-2: #66300c;
+    --tone-sys: #8a5a00; --tone-gold: #8a5a00; --tone-success: #2f6b2f;
+    --tone-danger-2: #a8281c; --tone-info: #1f5f94; --accent: #b94109;
+    --display-bg: #ffe6ba; color: var(--tone-text); color-scheme: light;
+  }
+  & :is(#orpgStatus,#orpgChat,#orpgMenu,#townBar,#navBar,.displayList) {
+    background: #ffe6ba; border: 2px solid #713410; border-radius: 15px;
+    border-image: url(./hd2d/art/ui-hud.png) 36 fill / 19px;
+    padding: 10px 12px; backdrop-filter: none;
+  }
+  & :is(#townDisplay,#orpgChat button,#navBar button,.displayList button,#townPrompt > *) {
+    background: #ffe6ba; color: #4a2c17; border: 2px solid #753611; outline: none;
+    border-image: url(./hd2d/art/ui-btn.png) 24 fill / 12px;
+    padding: 4px 10px; min-height: 32px; letter-spacing: normal; display: inline-block;
+  }
+  & #townDisplay[hidden] { display:none }
+  & #townDisplay { top:1px; height:32px; padding:0 8px }
+  & .displayList { top:34px !important; padding:10px !important; max-height:calc(100% - 36px); overflow:auto }
+  & #townPrompt button, & #orpgMenu button[aria-pressed=true] {
+    background:#ffcf69; color:#462007; border-image:url(./hd2d/art/ui-btn-gold.png) 24 fill / 12px;
+  }
+  & #orpgStatus { width:248px; line-height:1.4; top:36px; overflow-wrap:anywhere }
+  & #orpgStatus canvas { float:left; width:54px; height:54px; margin:0 7px 3px 0; border-radius:50%; border:2px solid #924b19; background:#ffd381 }
+  & #orpgRealm { display:flow-root; background:#793617; color:#fff2bc; border:1px solid #b97824; border-image:url(./hd2d/art/ui-title.png) 12 48 fill / 6px 24px; text-align:center; font-size:11px }
+  & #orpgStatus .xpbar { height:10px; border-radius:8px; background:#522712; border:1px solid #843909 }
+  & #orpgXp { background:linear-gradient(#f2ccff,#bc63ef 40%,#8333b2); border-radius:8px }
+  & #orpgStatus .xs { clear:both; opacity:1 !important }
+  & #orpgMenu {
+    padding:11px 6px; gap:0; max-height:calc(100% - 16px); overflow:auto; scrollbar-width:none;
+  }
+  & #orpgMenu button { position:relative; flex:none; width:52px; height:clamp(32px,7.1vh,64px); padding:0; gap:0; justify-content:center; color:#50260f; font-size:11px; line-height:13px }
+  & #orpgMenu button:hover { background-color:#ffd581 }
+  & #orpgMenu kbd { display:block; position:absolute; right:1px; top:1px; opacity:1; font-weight:bold }
+  & #orpgMenu i { width:clamp(18px,4.6vh,42px); aspect-ratio:1; background:url(./hd2d/art/ui-icons.png) var(--icon) / 700% 200% no-repeat }
+  & #orpgChatForm input { background:#fff0cf; border-color:#925227; box-shadow:inset 0 2px 4px #79371844 }
+  & #orpgChatForm input::placeholder { color:#765339 }
+  & #townBar {
+    --hp-fill:linear-gradient(#ffbbb1,#fa5044 35%,#b5141e);
+    --mp-fill:linear-gradient(#baffff,#28d6de 35%,#008eaa);
+    padding:8px 11px; right:82px; font-weight:700;
+  }
+  & #townBar > div:first-child { height:18px; margin-bottom:4px !important; gap:4px !important }
+  & #townBar span { min-width:0 !important; color:#4a2c17 }
+  & #townBar > div:first-child > div {
+    height:18px !important; background:#492516 !important; border:2px solid #713410;
+    border-image:url(./hd2d/art/ui-bar.png) 10 16 fill / 5px 8px; border-radius:10px !important; padding:1px 2px;
+  }
+  & #townBar > div:first-child > div > div { border-radius:9px; box-shadow:inset 0 2px #ffffff66 }
+  & #townBar > div:last-child { display:grid !important; grid-template-columns:repeat(11,minmax(0,1fr)); gap:2px !important }
+  & #townBar > div:last-child > div { display:contents !important }
+  & #townBar label { min-width:0; gap:1px !important; color:#642c0d }
+  & #townBar select { height:32px; padding:0; background:#fff1cb; color:#522408; border:1px solid #a55318 }
+  & #townBar button {
+    min-width:0 !important; margin:0 !important; height:48px; padding:2px !important; letter-spacing:0;
+    border:1px solid #874819; border-image:url(./hd2d/art/ui-slot.png) 24 fill / 12px;
+    background:#ffe6ba; color:#482006; font-size:12px; line-height:14px; white-space:nowrap;
+  }
+  & #townBar button[draggable] { padding-top:11px !important }
+  & #townBar button b { left:0 !important; top:-2px !important; width:15px; line-height:15px; border-radius:50%; color:#fff5c5 !important; background:#712f0a; box-shadow:0 0 0 1px #f2ad36 }
+  & #townBar button:not([draggable]) b { opacity:.45 }
+  & #townBar small { display:block; color:#18546c; font-size:11px }
+  & #townBar button:is(:disabled,.unavailable) { filter:grayscale(.85); opacity:.76 }
+  & #townBar .cooling small { color:#a8281c }
+  & #townBar .chant { outline:2px solid #7334a6 }
+  & :is(#orpgMenu,#townBar,#orpgChat,#navBar,#townPrompt,.displayList) button, & #townDisplay { transition:none }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #townWrap.orpg #orpgMenu i { transition:transform .14s }
+  #townWrap.orpg #orpgMenu button:hover i { transform:scale(1.09) }
+  #townWrap.orpg :is(#orpgMenu,#townBar,#orpgChat,#navBar,#townPrompt,.displayList) button:active,
+  #townWrap.orpg #townDisplay:active { transform:translateY(2px) !important }
+}
+
+@media (max-width:1100px), (max-height:480px) {
+  #townWrap.orpg {
+    & #townBar { left:5px; right:5px; bottom:4px; padding:5px 8px; max-width:none }
+    & #orpgChat { left:5px; top:auto; bottom:calc(var(--bar-h) - 10px); width:min(320px,100% - 76px); padding:7px 9px }
+    & #orpgChatLog { height:54px; line-height:18px }
+    & #orpgMenu { right:4px; top:114px; transform:none; max-height:calc(100% - 114px - var(--bar-h)); padding:9px 5px }
+    & #orpgMenu button { height:40px; width:48px }
+    & #orpgMenu i { width:24px }
+    & #townPrompt { bottom:calc(var(--bar-h) + 100px); width:75%; margin:0 !important }
+    & #navBar { left:5px; right:70px; bottom:calc(var(--bar-h) + 148px); padding:7px; flex-wrap:nowrap }
+    & #townBar button { font-size:11px !important; overflow:hidden; text-overflow:ellipsis }
+    & #townBar button b { top:0 !important; width:12px; line-height:12px }
+  }
+}
+@media (max-width:760px) {
+  #townWrap.orpg {
+    & #orpgStatus { width:218px; padding:8px; left:5px }
+    & #orpgStatus canvas { width:43px; height:43px }
+    & #townBar { padding-block:3px }
+    & #townBar > div:last-child { row-gap:0 !important; grid-template-columns:repeat(6,minmax(0,1fr)) }
+    & #townBar > div:first-child { height:16px; margin-bottom:0 !important; font-size:11px !important }
+    & #townBar button { height:32px; line-height:12px }
+    & #townBar button[draggable] { padding:0 0 0 9px !important }
+    & #townBar button small { display:block; font-size:10px }
+    & #townBar [data-hotset] { grid-column:span 2 }
+  }
+}
+@media (max-width:519px) {
+  #townWrap.orpg #orpgMenu { top:78px; max-height:calc(100% - 78px - var(--bar-h)) }
+}
+@media (max-height:480px) and (orientation:landscape) {
+  #townWrap.orpg {
+    & #townBar > div:last-child { grid-template-columns:repeat(11,minmax(0,1fr)) }
+    & #townBar [data-hotset] { grid-column:auto }
+    & #townBar button { height:36px; line-height:12px }
+    & #townBar button[draggable] { padding:0 0 0 9px !important }
+    & #townBar .skillName { display:inline-block; max-width:2em; overflow:hidden; vertical-align:bottom }
+    & #orpgChat { width:min(34%,275px); padding:6px 8px }
+    & #orpgChatLog { height:min(54px,12vh) }
+    & #townPrompt { left:auto; right:72px; transform:none; bottom:var(--bar-h); width:32% }
+    & #navBar { left:auto; width:35%; bottom:calc(var(--bar-h) + 60px) }
+    & #orpgStatus { padding:7px 10px; line-height:1.2 }
+  }
 }
 </style>
 </head>
@@ -3063,7 +3184,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     hd.button = button
     button.onclick = () => {
       const list = document.createElement('div')
-      list.className = 'hud'
+      list.className = 'hud displayList'
       list.style.cssText = 'position:absolute;left:var(--display-left,132px);top:30px;padding:6px;display:grid;gap:4px;z-index:5;background:var(--display-bg);border-radius:8px;transform-origin:top left;transform:scale(var(--display-scale,1))'
       if (hd.list?.isConnected) return hd.list.remove()
       hd.list = list
@@ -3403,7 +3524,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   ]
   const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
   const ORPG_HUD = `
-    <div id="orpgStatus" class="hud"><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
+    <div id="orpgStatus" class="hud"><canvas width="96" height="96" aria-label="目前造型"></canvas><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
       <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
@@ -3417,7 +3538,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function orpgBind(w) {
     const menu = w.querySelector('#orpgMenu')
-    menu.innerHTML = ORPG_MENU.map((m) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${m.icon || (NAV.find((n) => n.id === m.id) || {}).icon || ''}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}"><i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i><span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
     hdMenu(w.querySelector('#townCol'))
     menu.addEventListener('click', (e) => { const b = e.target.closest('[data-orpg]'); if (b) orpgOpen(b.dataset.orpg) })
     w.querySelector('[data-core-close]').addEventListener('click', () => orpgToggleCore(false))
@@ -3446,6 +3567,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (t - (town.hudAt || 0) < 250 || !town.wrap) return
     town.hudAt = t
     const w = town.wrap, req = required()
+    const face = w.querySelector('#orpgStatus canvas'), sheet = Looks.sheet(state.look)
+    if (sheet && face.sourceSheet !== sheet) {
+      const { w: width, h } = Looks.cell(sheet), size = Math.min(width, h * .65)
+      const ctx = face.getContext('2d')
+      ctx.imageSmoothingEnabled = false
+      ctx.clearRect(0, 0, 96, 96)
+      ctx.drawImage(sheet, 4.5 * width - size / 2, h * .04, size, size, 0, 0, 96, 96)
+      face.sourceSheet = sheet
+    }
     w.querySelector('#orpgName').textContent = `${pname()}　${$('sectBadge').textContent}`
     w.querySelector('#orpgRealm').textContent = $('realmLine').textContent
     const secOn = state.cave && state.cave.sec, xpv = secOn ? caveEst().xp : state.xp   // 【洞府】閉關中：修為條即時推算
@@ -3960,11 +4090,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const base = 'position:relative;padding:4px 6px 4px 16px;font-size:12px;min-width:58px'
     return bar.map((id, i) => {
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
-      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base};opacity:.35" data-fslot="${i}" title="空格：把功法拖到這裡">${key(i)}<br><small>—</small></button>`
+      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" title="空格：把功法拖到這裡">${key(i)}</button>`
       const cd = state.cooldowns[s.id] || 0, off = cd > 0 || state.mp < s.cost || (s.range && !inField)
       const tag = s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
-      return `<button type="button" class="btn btn-ghost" style="${base};${off ? 'opacity:.45' : ''}" draggable="true" data-fslot="${i}" title="${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">${key(i)}${esc(s.name)}<br><small>${cd > 0 ? cd + ' 息' : s.cost + ' 靈力・' + tag}</small></button>`
-    }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="用選單設定快捷列（手機用）">⚙ 設定</button>`
+      return `<button type="button" class="btn btn-ghost ${cd ? 'cooling' : off ? 'unavailable' : ''} ${town.casting?.skill.id === id ? 'chant' : ''}" style="${base}" draggable="true" data-fslot="${i}" title="${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">${key(i)}<span class="skillName">${esc(s.name)}</span><small>${town.casting?.skill.id === id ? '詠唱中' : cd > 0 ? cd + ' 息' : s.cost + ' 靈力'}</small></button>`
+    }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="用選單設定快捷列（手機用）">設定</button>`
   }
   function roSwapSlots(a, b) {
     const bar = roHotbar(); [bar[a], bar[b]] = [bar[b], bar[a]]
@@ -4080,8 +4210,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         hd.button.style.transform = 'scale(var(--display-scale))'
       }
     }
-    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(6, 6, 118, 20)
-    ctx.fillStyle = '#e8e1c8'; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
+    ctx.fillStyle = '#ffe6ba'; ctx.beginPath(); ctx.roundRect(6, 6, 118, 20, 7); ctx.fill()
+    ctx.strokeStyle = '#753611'; ctx.lineWidth = 2; ctx.stroke()
+    ctx.fillStyle = '#4a2c17'; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
     ctx.fillText(m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, 12, 16, m.id === 'town' ? 112 : W)
     if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
   }
@@ -4408,11 +4539,17 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { g.fillStyle = MINI_C[m.rows[y][x]] || MINI_C['.']; g.fillRect(x * 2, y * 2, 2, 2) }
       m._mini = c
     }
-    const s = W < 520 ? 1 : 1.6, mw = m.w * s, mh = m.h * s, ox = W - mw - 8, oy = 8
+    const s = W < 520 ? 1 : 1.6, mw = m.w * s, mh = m.h * s, ox = W - mw - (innerWidth > 1100 && innerHeight > 480 ? 86 : 8), oy = 8
     town.miniRect = { x: ox, y: oy, w: mw, h: mh }   // 【世界地圖】點小地圖開區域地圖
-    ctx.globalAlpha = .9; ctx.fillStyle = '#3b2412'; ctx.fillRect(ox - 3, oy - 3, mw + 6, mh + 6)
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(ox, oy, mw, mh, 9)
+    ctx.strokeStyle = '#602c10'; ctx.lineWidth = 9; ctx.stroke()
+    ctx.strokeStyle = '#ffcc64'; ctx.lineWidth = 5; ctx.stroke()
+    ctx.clip()
+    ctx.globalAlpha = .9
     const bgi = m.id === 'town' ? townMapBackground : m.bg ? towerBgImgs[m.bg] : null, art = bgi && bgi.complete && bgi.naturalWidth > 0
-    ctx.drawImage(art ? bgi : m._mini, ox, oy, mw, mh); ctx.globalAlpha = 1   // 有背景圖的地圖（主城、野外）小地圖直接用背景圖縮圖
+    ctx.drawImage(art ? bgi : m._mini, ox, oy, mw, mh); ctx.restore()   // 有背景圖的地圖（主城、野外）小地圖直接用背景圖縮圖
     for (const p of (m.deco && m.deco.portals) || []) if (p.to) { ctx.fillStyle = '#fff'; ctx.fillRect(ox + p.x * s - 4, oy + p.y * s - 4, 8, 8); ctx.fillStyle = '#9a5cff'; ctx.fillRect(ox + p.x * s - 3, oy + p.y * s - 3, 6, 6) }   // 【野外世界】傳點
     ctx.fillStyle = '#ffd27a'; for (const n of m.npcs) ctx.fillRect(ox + n.x * s - 1, oy + n.y * s - 1, 3, 3)
     ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(ox + town.me.x * s, oy + town.me.y * s, 3, 0, 7); ctx.fill()
@@ -4646,7 +4783,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     town.barAt = t
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
     const sk = fieldSkills(), inField = inFieldMap()
-    const sig = [state.hp, state.mp, maxHp(), maxMp(), inField, town.hotEdit ? 'edit' : '', roHotbar().join(','), sk.map((s) => s.id + (state.cooldowns[s.id] || 0) + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
+    const sig = [state.hp, state.mp, maxHp(), maxMp(), inField, town.casting?.skill.id, town.hotEdit ? 'edit' : '', roHotbar().join(','), sk.map((s) => s.id + (state.cooldowns[s.id] || 0) + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
     if (sig === town.barSig) return
@@ -4658,7 +4795,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         <span style="min-width:34px">靈力</span><div style="flex:1;height:10px;background:var(--track-bg-2);border-radius:5px;overflow:hidden"><div style="width:${pct(state.mp, maxMp())}%;height:100%;background:var(--mp-fill)"></div></div><span class="num" style="min-width:60px;text-align:right">${Math.round(state.mp)}/${maxMp()}</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
-        <button type="button" class="btn btn-primary" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'} title="攻擊最近的妖獸（空白鍵）">⚔ 普攻</button>
+        <button type="button" class="btn btn-primary" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'} title="攻擊最近的妖獸（空白鍵）">普攻</button>
         ${roHotbarHtml(inField)}
       </div>`
   }
