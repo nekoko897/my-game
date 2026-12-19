@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="./hd2d/art/app-icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="./hd2d/art/app-icon-192.png">
 <meta name="color-scheme" content="dark" />
-<title>問道長生 · 修仙界</title>
+<title>問道長生</title>
 <!-- 加上這三行手機 PWA 全螢幕設定 -->
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -116,14 +116,20 @@
   }
   #start-screen::before {
     content: ''; position: absolute; inset: -40px;
-    background: url('bg.jpg') center / cover no-repeat;
+    background: url('bg.jpg') center bottom / cover no-repeat;
     filter: blur(18px) brightness(.55);
   }
   .start-stage {
     position: relative;
     width: min(100vw, calc(100dvh * 1358 / 768));
     aspect-ratio: 1358 / 768;
-    background: url('bg.jpg') center / 100% 100% no-repeat;
+  }
+  #start-screen.art-ready .start-stage {
+    /* 百分比定位以容器扣除補丁後的剩餘空間為基準 */
+    background:
+      var(--start-title-image, none) calc(35000% / 683) calc(3500% / 518)
+        / calc(67500% / 1358) calc(25000% / 768) no-repeat,
+      url('bg.jpg') center / 100% 100% no-repeat;
   }
   .clickable-area {
     position: absolute;
@@ -1157,11 +1163,23 @@ document.addEventListener('webkitfullscreenchange', fullscreenChanged)
  </div>
 </div>
 <script>
-  // 封面圖 bg.jpg 載不到時，改用備用封面（文字標題＋可見按鈕）
   (function () {
-    const img = new Image()
-    img.onerror = () => document.getElementById('start-screen').classList.add('no-art')
-    img.src = 'bg.jpg'
+    const screen = document.getElementById('start-screen')
+    function preload(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image()
+        img.onload = () => resolve(src)
+        img.onerror = reject
+        img.src = src
+      })
+    }
+    const title = preload('./hd2d/art/start-title.png')
+      .catch(() => preload('./prototype/hd2d/art/start-title.png'))
+      .catch(() => null)
+    Promise.all([preload('bg.jpg'), title]).then(([, src]) => {
+      if (src) screen.style.setProperty('--start-title-image', 'url("' + src + '")')
+      screen.classList.add('art-ready')
+    }, () => screen.classList.add('no-art'))
   })()
 </script>
 
