@@ -12,7 +12,16 @@ BATCH3 = {
     "snowleopard": {"attack": (0, -4, -8, 0), "air": {9: 16, 10: 10}},
     "icebear": {"attack": (0, 0, -5, 0)},
 }
+BATCH4 = {
+    "thunderhawk": {"lift": 14, "air": {1: 4, 2: 6, 5: 7, 6: 4, 8: 6}, "attack": (0, -4, -8, 0)},
+    "thunderrhino": {"air": {6: 10}, "attack": (0, -5, -8, 0)},
+    "voideye": {"lift": 16, "air": {1: 3, 2: 5, 5: 6, 6: 3}, "attack": (0, 0, -6, 0)},
+    "shadow": {"lift": 13, "air": {1: 4, 2: 6, 5: 5, 6: 3}, "attack": (0, -4, -8, 0)},
+    "guardian": {"attack": (0, 0, -6, 0)},
+    "emperor": {"attack": (0, 0, -6, 0)},
+}
 MONSTERS = {
+    **BATCH4,
     **BATCH3,
     "tiger": {"attack": (0, -4, -5, 0), "air": {10: 10}},
     "serpent": {"lift": 9, "air": {1: 4, 2: 5, 5: 5, 6: 9}, "attack": (0, -2, -8, 0)},
@@ -133,7 +142,7 @@ def build(name, config):
         print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}　視覺高度 {b-t}")
     output = ART / f"mon-{name}.png"
     result = indexed(sheet)
-    if name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
+    if name in BATCH4 or name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
         patch = largest_patch(sheet, result)
         if patch >= 8:
             result = sheet
