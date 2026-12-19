@@ -647,7 +647,7 @@ async function textures() {
 
 export async function createTown(scene) {
   const response = await fetch(new URL('./town-data.json', import.meta.url));
-  const { rows, speed, r, npcs = [] } = await response.json();
+  const { rows, speed, r, portals, npcs = [] } = await response.json();
   const maps = await textures();
   const buildings = [];
   const batches = new Map();
@@ -696,6 +696,7 @@ export async function createTown(scene) {
   buildBridges(scene, maps);
   plant(scene,batches);
   const portal = plaza(isles[0], maps);
+  const gates = portals.filter(p => p.to).map(p => makeGate(scene, maps, p));
   const bounds = isles.map(group => new T.Box3().setFromObject(group).expandByScalar(3));
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
@@ -725,7 +726,8 @@ export async function createTown(scene) {
       && open(u - r, y + r) && open(u + r, y + r);
   }
   let time = 0;
-  function update(dt, player, camera) {
+  function update(dt, player, camera, goal) {
+    for (let i = 0; i < gates.length; i++) gates[i](time, goal);
     time += dt;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -745,4 +747,42 @@ export async function createTown(scene) {
     sparks(dt, time);
   }
   return { npcs, hall, isles, buildings, rows, speed, canWalk, getHeight: () => 0, shadowHeight: 0.075, characterBrightness: 0.84, update };
+}
+
+function makeGate(scene, maps, portal) {
+  const { x, z } = tileToWorld(portal.x, portal.y);
+  const material = new T.MeshBasicMaterial({
+    map: maps.portal, transparent: true, depthWrite: false, blending: T.AdditiveBlending
+  });
+  // 保留原圖明暗紋理，讓目的地色彩不受原色影響。
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      vec4 rune = texture2D(map, vMapUv);
+      diffuseColor *= vec4(vec3(max(max(rune.r, rune.g), rune.b)), rune.a);
+    `);
+  };
+  const disc = new T.Mesh(new T.PlaneGeometry(3 * TILE, 3 * TILE).rotateX(-Math.PI / 2), material);
+  disc.position.set(x, .105, z);
+  const geometry = new T.BufferGeometry();
+  const points = new T.BufferAttribute(new Float32Array(24 * 3), 3);
+  for (let i = 0; i < points.count; i++) {
+    const r = .4 + Math.random() * 1.1;
+    points.setXYZ(i, r * Math.sin(i * 2.4), 0, r * Math.cos(i * 2.4));
+  }
+  geometry.setAttribute('position', points);
+  geometry.boundingSphere = new T.Sphere(new T.Vector3(), 3);
+  const sparks = new T.Points(geometry, new T.PointsMaterial({
+    map: maps.halo, size: .54, transparent: true, depthWrite: false, blending: T.AdditiveBlending
+  }));
+  sparks.position.copy(disc.position);
+  scene.add(disc, sparks);
+  return function animate(time, goal) {
+    const active = goal && Math.abs(goal.x - portal.x) < .6 && Math.abs(goal.y - portal.y) < .6;
+    if (active) material.color.setRGB(6, 2.6, .18);
+    else material.color.setRGB(.04, 1.3, 2);
+    sparks.material.color.copy(material.color);
+    disc.rotation.y = time * .25;
+    for (let i = 0; i < points.count; i++) points.setY(i, (i * .71 + time * .65) % 2);
+    points.needsUpdate = true;
+  };
 }

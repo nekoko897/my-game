@@ -97,23 +97,54 @@ function makeOcclusionTest(buildings, camera) {
   };
 }
 
+export function createNpcModel(scene, world) {
+  const list = world.npcs.filter(n => columns.includes(n.id)).map(({ id, name, x, y }) => ({ id, name, x, y, frame: 0 }));
+  const cells = new T.InstancedBufferAttribute(new Float32Array(list.length * 2), 2);
+  const actors = list.map((data, i) => {
+    const column = columns.indexOf(data.id);
+    cells.setXY(i, column, 1);
+    return { ...tileToWorld(data.x, data.y), data, column, label: null, height: (data.id === 'world' ? 54 : 67) / 24,
+      visible: false, left: -1, top: -1, distance: Infinity };
+  });
+  const ready = new T.TextureLoader().loadAsync(new URL('./art/npcs.png', import.meta.url).href).then(texture => {
+    const buffer = new OffscreenCanvas(480, 144);
+    const ctx = buffer.getContext('2d');
+    ctx.drawImage(texture.image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, 480, 144).data;
+    const ring = makeSprites(scene, world, actors, cells, texture);
+    return { pixels, ring };
+  });
+  function animate(time, reduced, ring, id) {
+    let next = null;
+    for (let i = 0; i < actors.length; i++) {
+      const actor = actors[i];
+      const frame = reduced ? 0 : Math.floor((time + actor.column * 137) / 500) % 2;
+      if (frame !== actor.data.frame) {
+        actor.data.frame = frame;
+        cells.setY(i, 1 - frame);
+        cells.needsUpdate = true;
+      }
+      if (actor.data.id === id) next = actor;
+    }
+    ring.visible = !!next;
+    if (next) ring.position.set(next.x, world.shadowHeight + .005, next.z);
+  }
+  return { list, actors, ready, animate };
+}
+
 export function createNpcs(scene, world, player, camera, canvas) {
   const labels = document.getElementById('npc-labels');
   const open = document.getElementById('npc-open');
   const dialog = document.getElementById('npc-dialog');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const blocked = makeOcclusionTest(world.buildings, camera);
-  const list = world.npcs.filter(n => columns.includes(n.id)).map(({ id, name, x, y }) => ({ id, name, x, y, frame: 0 }));
-  const cells = new T.InstancedBufferAttribute(new Float32Array(list.length * 2), 2);
-  const actors = list.map((data, i) => {
-    const label = document.createElement('span');
-    label.textContent = data.name;
-    labels.appendChild(label);
-    const column = columns.indexOf(data.id);
-    cells.setXY(i, column, 1);
-    return { ...tileToWorld(data.x, data.y), data, column, label, height: (data.id === 'world' ? 54 : 67) / 24,
-      visible: false, left: -1, top: -1, distance: Infinity };
-  });
+  const model = createNpcModel(scene, world);
+  const { list, actors } = model;
+  for (const actor of actors) {
+    actor.label = document.createElement('span');
+    actor.label.textContent = actor.data.name;
+    labels.appendChild(actor.label);
+  }
   let near = null;
   let talk = null;
   let width = 0;
@@ -123,19 +154,10 @@ export function createNpcs(scene, world, player, camera, canvas) {
   function failed(error) {
     console.warn('城中人物圖集載入失敗', error);
   }
-  new T.TextureLoader().load(new URL('./art/npcs.png', import.meta.url).href, texture => {
-    try {
-      const buffer = document.createElement('canvas');
-      buffer.width = 480;
-      buffer.height = 144;
-      const ctx = buffer.getContext('2d');
-      ctx.drawImage(texture.image, 0, 0);
-      pixels = ctx.getImageData(0, 0, 480, 144).data;
-      ring = makeSprites(scene, world, actors, cells, texture);
-    } catch (error) {
-      failed(error);
-    }
-  }, undefined, failed);
+  model.ready.then(result => {
+    pixels = result.pixels;
+    ring = result.ring;
+  }).catch(failed);
 
   function prompt() {
     open.hidden = !near || !!talk;
@@ -188,12 +210,6 @@ export function createNpcs(scene, world, player, camera, canvas) {
     let next = null;
     for (let i = 0; i < actors.length; i++) {
       const actor = actors[i];
-      const frame = reduced.matches ? 0 : Math.floor((time + actor.column * 137) / 500) % 2;
-      if (frame !== actor.data.frame) {
-        actor.data.frame = frame;
-        cells.setY(i, 1 - frame);
-        cells.needsUpdate = true;
-      }
       const x = actor.x;
       const z = actor.z;
       actor.distance = Math.hypot(player.x - x, player.z - z) / TILE;
@@ -217,10 +233,10 @@ export function createNpcs(scene, world, player, camera, canvas) {
       near?.label.classList.remove('near');
       near = next;
       near?.label.classList.add('near');
-      ring.visible = !!near;
-      if (near) ring.position.set(near.x, world.shadowHeight + .005, near.z);
+
       prompt();
     }
+    model.animate(time, reduced.matches, ring, near?.data.id);
     if (talk && talk.distance > 3.5) close();
   }
   function resize(w, h) {

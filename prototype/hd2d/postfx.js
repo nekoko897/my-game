@@ -94,10 +94,10 @@ const finishShader = `
   }
 `;
 
-export function createPostFX(renderer, scene, camera, overrides = {}) {
+export function createPostFX(renderer, scene, camera, overrides = {}, panel = true) {
   const preset = { ...defaults, ...overrides };
   const settings = { ...preset };
-  const updatePanel = createPanel(settings, preset);
+  const updatePanel = panel ? createPanel(settings, preset) : null;
   const point = new THREE.Vector3();
   let target = null;
 
@@ -162,7 +162,7 @@ export function createPostFX(renderer, scene, camera, overrides = {}) {
   }
 
   function render(dt) {
-    updatePanel();
+    updatePanel?.();
     const s = settings;
     if (!s.enabled || !(s.dof || s.tilt || s.bloom || s.vignette)) {
       renderer.render(scene, camera);
@@ -204,7 +204,10 @@ export function createPostFX(renderer, scene, camera, overrides = {}) {
 
   const size = renderer.getSize(new THREE.Vector2());
   setSize(size.x, size.y);
-  return { render, setSize, setFocus, settings };
+  function dispose() {
+    for (const resource of [source, linear, display, lens, bloom, output, finish]) resource.dispose();
+  }
+  return { dispose, render, setSize, setFocus, settings };
 }
 
 function createPanel(settings, preset) {
