@@ -75,6 +75,10 @@ function createPlayer(scene, world) {
     }, undefined, (error) => {
       console.error(character.name + '的角色圖片載入失敗：', error);
       failed.add(character.id);
+      if (failed.size === characters.length) {
+        window.dispatchEvent(new Event('characterloadfailed'));
+        return;
+      }
       if (requested === character) toggleCharacter();
     });
   }
@@ -86,6 +90,7 @@ function createPlayer(scene, world) {
   object.add(shadow);
 
   function update(dt, keys) {
+    if (failed.size === characters.length) return;
     let dx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
     let dz = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0);
     const isMoving = dx !== 0 || dz !== 0;
@@ -95,20 +100,31 @@ function createPlayer(scene, world) {
       dz /= length;
       let nx = object.position.x + dx * 4.5 * dt;
       let nz = object.position.z + dz * 4.5 * dt;
-      for (const collider of world.colliders) {
-        const minDistance = collider.r + 0.35;
-        const ox = nx - collider.x;
-        const oz = nz - collider.z;
-        const distance = Math.hypot(ox, oz);
-        if (distance < minDistance) {
-          const safeDistance = distance || 0.000001;
-          nx = collider.x + ox / safeDistance * minDistance;
-          nz = collider.z + oz / safeDistance * minDistance;
+      const { minX, maxX, minZ, maxZ } = world.bounds;
+      for (let pass = 0; pass < 4; pass += 1) {
+        let corrected = false;
+        for (const collider of world.colliders) {
+          const minDistance = collider.r + 0.35;
+          const ox = nx - collider.x;
+          const oz = nz - collider.z;
+          const distance = Math.hypot(ox, oz);
+          if (distance >= minDistance) continue;
+          // 稍微推出圓周，避免浮點誤差讓滑動被判為穿透。
+          const radius = minDistance + 1e-9;
+          nx = collider.x + (distance ? ox / distance : 1) * radius;
+          nz = collider.z + (distance ? oz / distance : 0) * radius;
+          corrected = true;
         }
+        const x = THREE.MathUtils.clamp(nx, minX, maxX);
+        const z = THREE.MathUtils.clamp(nz, minZ, maxZ);
+        if (!corrected && x === nx && z === nz) break;
+        nx = x;
+        nz = z;
       }
-      nx = THREE.MathUtils.clamp(nx, world.bounds.minX, world.bounds.maxX);
-      nz = THREE.MathUtils.clamp(nz, world.bounds.minZ, world.bounds.maxZ);
-      object.position.set(nx, world.getHeight(nx, nz), nz);
+      const blocked = world.colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.r + 0.35);
+      if (!blocked) {
+        object.position.set(nx, world.getHeight(nx, nz), nz);
+      }
       const horizontal = dx === 0 ? null : (dx < 0 ? 1 : 2);
       const vertical = dz === 0 ? null : (dz > 0 ? 0 : 3);
       if (facing !== horizontal && facing !== vertical) {

@@ -9,7 +9,6 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -55,11 +54,16 @@ scene.add(sunLight.target);
 const keys = new Set();
 window.__hd2d = { player, world, camera, scene, renderer, keys, postfx };
 const movementKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const controls = 'input, select, textarea, button';
+window.addEventListener('focusin', (event) => {
+  if (event.target.matches(controls)) keys.clear();
+});
 window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyC' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
     player.toggleCharacter();
   }
   if (movementKeys.has(event.code)) {
+    if (document.activeElement?.matches(controls)) return;
     event.preventDefault();
   }
   keys.add(event.code);
@@ -71,21 +75,35 @@ window.addEventListener('blur', () => {
   keys.clear();
 });
 
+let canRender = false;
 function resize() {
   const width = window.innerWidth;
   const height = window.innerHeight;
+  canRender = width >= 1 && height >= 1;
+  if (!canRender) return;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height, false);
   postfx.setSize(width, height);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
 
+function watchPixelRatio() {
+  const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+  query.addEventListener('change', () => {
+    watchPixelRatio();
+    resize();
+  }, { once: true });
+}
+
+watchPixelRatio();
 window.addEventListener('resize', resize);
 resize();
 
 let previousTime = 0;
 function animate(timestamp) {
   requestAnimationFrame(animate);
+  if (!canRender) return;
   const dt = previousTime === 0 ? 0 : Math.min((timestamp - previousTime) / 1000, 0.05);
   previousTime = timestamp;
   player.update(dt, keys);
