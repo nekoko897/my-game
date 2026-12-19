@@ -116,7 +116,7 @@ export function landscape(group, data, rows, maps, tile, unit, ground) {
         `);
         shader.fragmentShader = 'varying vec2 pathCoord;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
           float gray = dot(outgoingLight,vec3(.213,.715,.072));
-          outgoingLight = gray * vec3(1.24,.89,.46);
+          outgoingLight = clamp(gray * 2.4,.28,1.3) * vec3(.25,.14,.074);
           diffuseColor.a *= 1.-smoothstep(.68,1.,${oval ? 'length(pathCoord)' : 'max(abs(pathCoord.x),abs(pathCoord.y))'});
           #include <opaque_fragment>
         `);

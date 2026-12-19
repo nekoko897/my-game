@@ -220,7 +220,7 @@ export function createHall(options) {
   const depthMaterial = new T.MeshBasicMaterial({ map: atlas, transparent: true, colorWrite: false });
   depthMaterial.onBeforeCompile = sample;
   const mask = new T.Mesh(geometry,depthMaterial);
-  mask.renderOrder = 5;
+
   mask.castShadow = true;
   mask.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: atlas });
   mask.customDepthMaterial.onBeforeCompile = shader => {
@@ -246,7 +246,8 @@ export function createHall(options) {
           outgoingLight += opacity*glow*${indigo ? 'vec3(.65,.085,.012)' : 'vec3(.21,.11,.025)'};
         }
       } else if (slot.z > 3.5) {
-        outgoingLight = min(outgoingLight + paint.rgb * vec3(1.25,1.55,1.1),vec3(1.65,.62,.14));
+        float gold = dot(outgoingLight + paint.rgb, vec3(.45,.45,.1));
+        outgoingLight = min(gold * 1.65, 1.) * vec3(1.22,.42,.064);
       } else if (slot.z > 2.5) {
         outgoingLight = outgoingLight*vec3(1.,.76,.49)+vec3(.118,.061,.027);
       }
@@ -254,10 +255,15 @@ export function createHall(options) {
     `);
   };
   const facade = new T.Mesh(geometry,material);
-  facade.renderOrder = 6;
+
   facade.receiveShadow = true;
   group.add(facade);
-  const hall = { group, opacity: 1, update };
+  function setOrder(order) {
+    mask.renderOrder = order;
+    facade.renderOrder = order + 1;
+  }
+  geometry.computeBoundingBox();
+  const hall = { group, geometry, opacity: 1, update, setOrder };
   function update(dt, player) {
     const hidden = player.z < z - front && player.z > z - 30 && Math.abs(player.x - x) <= span;
     const near = 1 - T.MathUtils.smoothstep(z - front - player.z, 2, 6);

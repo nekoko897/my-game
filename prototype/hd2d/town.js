@@ -366,7 +366,7 @@ function plant(scene, batches) {
   scene.add(batch);
 }
 
-function meadow(scene, rows, data) {
+function meadow(scene, rows, data, npcs) {
   const [l,t,r,b] = data.rect;
   const area = (r-l+1)*(b-t+1);
   const count = Math.floor(area * .61);
@@ -379,6 +379,7 @@ function meadow(scene, rows, data) {
   for (let i = 0; i < count; i++) {
     const x = l + Math.random() * (r-l+1);
     const y = t + Math.random() * (b-t+1);
+    if (npcs.some(n => Math.hypot(x - n.x, y - n.y) < 1.2)) continue;
     if (!'.oO'.includes(rows[Math.floor(y)][Math.floor(x)])) continue;
     if (bridges.some(([a,b,c,d]) => x>a-.45 && x<c+1.45 && y>b-.45 && y<d+1.45)) continue;
     if (data.paths?.some(([a,b,w,h,oval]) => {
@@ -646,7 +647,7 @@ async function textures() {
 
 export async function createTown(scene) {
   const response = await fetch(new URL('./town-data.json', import.meta.url));
-  const { rows, speed, r } = await response.json();
+  const { rows, speed, r, npcs = [] } = await response.json();
   const maps = await textures();
   const buildings = [];
   const batches = new Map();
@@ -657,7 +658,7 @@ export async function createTown(scene) {
     const ground = buildIsland(group, rows, data.rect, maps);
     const animate = data.paths && landscape(group, data, rows, maps, tileToWorld, TILE, ground);
     props(group, rows, maps, data, batches);
-    meadow(group, rows, data);
+    meadow(group, rows, data, npcs);
     for (const entry of [data,data.annex]) {
       if (!entry?.building) continue;
       const [l,t,r,b] = entry.footprint;
@@ -679,6 +680,9 @@ export async function createTown(scene) {
     return group;
   });
   const hall = buildings[0];
+  // 保留原本的建築索引，依遠近交錯繪製各自的深度與外觀。
+  buildings.slice().sort((a, b) => a.group.position.z - b.group.position.z)
+    .forEach((building, i) => building.setOrder(5 + i * 2));
   const north = isles[1];
   const court = tileToWorld(37.5, 12);
   const rim = surface(maps.marble, { color: 0xffe2b9, emissive: 0x61462e });
@@ -740,5 +744,5 @@ export async function createTown(scene) {
     petals(dt, time);
     sparks(dt, time);
   }
-  return { hall, isles, buildings, rows, speed, canWalk, getHeight: () => 0, shadowHeight: 0.075, characterBrightness: 0.84, update };
+  return { npcs, hall, isles, buildings, rows, speed, canWalk, getHeight: () => 0, shadowHeight: 0.075, characterBrightness: 0.84, update };
 }

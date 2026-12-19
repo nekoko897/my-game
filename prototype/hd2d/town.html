@@ -7,6 +7,14 @@
   <style>
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #c8d6c7; }
     canvas { display: block; width: 100%; height: 100%; }
+    #npc-labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    #npc-labels span { position: absolute; top: 0; left: 0; font: 600 13px/22px sans-serif; color: #ffd27a; background: #090704ad; border-radius: 5px; padding: 0 7px; opacity: 0; transition: opacity .16s; will-change: transform, opacity; }
+    #npc-labels .near { color: #fff3c5; text-shadow: 0 0 5px #ffa51c; background: #291704e6; }
+    #npc-ui { position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(92vw, 380px); text-align: center; color: #fff1db; font: 15px/1.6 sans-serif; }
+    #npc-ui button, #npc-dialog { background: #201710f5; border: 1px solid #cb9953; border-radius: 9px; padding: 10px 16px; }
+    #npc-ui button { color: #ffd27a; font: inherit; cursor: pointer; max-width: 100%; }
+    #npc-dialog strong { color: #ffd27a; }
+    #npc-dialog p { margin: 8px 0; }
     #hint { position: fixed; top: 12px; left: 14px; padding: 5px 9px; border-radius: 5px; color: #fff; background: rgba(18, 32, 24, 0.8); font: 12px/1.6 sans-serif; pointer-events: none; }
     #error { position: fixed; z-index: 1; inset: 0; display: none; place-items: center; padding: 24px; box-sizing: border-box; color: #fff; background: #302b29; font: 16px/1.6 sans-serif; text-align: center; }
   </style>
@@ -20,6 +28,15 @@
   </script>
 </head>
 <body>
+  <div id="npc-labels"></div>
+  <div id="npc-ui">
+    <button id="npc-open" hidden></button>
+    <section id="npc-dialog" role="dialog" aria-labelledby="npc-name" hidden>
+      <strong id="npc-name"></strong>
+      <p id="npc-line"></p>
+      <button id="npc-close">關閉</button>
+    </section>
+  </div>
   <div id="hint">
     雲頂仙京<br>
     方向鍵移動　C 切換角色　B 切換後製<br>
