@@ -4,7 +4,16 @@ from PIL import Image, ImageDraw
 
 ART = Path(__file__).resolve().parents[1] / "art"
 # 身體中心以原圖輪廓左緣為起點，離地與攻擊位移使用輸出像素。
+BATCH3 = {
+    "phoenix": {"lift": 15, "air": {1: 4, 2: 6, 5: 7, 6: 3, 9: 5}, "attack": (0, -2, -8, 0)},
+    "kraken": {"attack": (0, 0, -6, 0)},
+    "lizard": {"attack": (0, 0, -5, 0)},
+    "lion": {"attack": (0, -2, -8, 0), "air": {10: 9}},
+    "snowleopard": {"attack": (0, -4, -8, 0), "air": {9: 16, 10: 10}},
+    "icebear": {"attack": (0, 0, -5, 0)},
+}
 MONSTERS = {
+    **BATCH3,
     "tiger": {"attack": (0, -4, -5, 0), "air": {10: 10}},
     "serpent": {"lift": 9, "air": {1: 4, 2: 5, 5: 5, 6: 9}, "attack": (0, -2, -8, 0)},
     "golem": {"attack": (0, 0, -6, 0)},
@@ -124,7 +133,7 @@ def build(name, config):
         print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}　視覺高度 {b-t}")
     output = ART / f"mon-{name}.png"
     result = indexed(sheet)
-    if name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
+    if name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
         patch = largest_patch(sheet, result)
         if patch >= 8:
             result = sheet
