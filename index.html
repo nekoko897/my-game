@@ -3385,7 +3385,26 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   townMapBackground.onload = () => { if (town.cv && town.map && !town.raf && state.nav === 'town') townDraw() }
   townMapBackground.src = './img/town-yunding.jpg'   // 【主城：雲頂仙京】
   const TS = 32
-  const town = { map: null, players: {}, me: { x: 20.5, y: 13.5, f: 'd' }, inited: false, keys: {}, pad: {}, host: null, cv: null, raf: 0, lastT: 0, lastSend: 0, lastSent: '', sending: false, near: null, wrap: null, big: true, curMap: 'town', townMap: null, mobs: {}, fx: [], atkAt: 0, barSig: '', barAt: 0 }
+  function readTownZoom() {
+    try {
+      const z = Number(localStorage.getItem('townZoom'))
+      if (z >= 0.75 && z <= 1.8) return z
+    } catch {}
+    return 1
+  }
+  function setTownZoom(z) {
+    town.zoomTo = Math.max(0.75, Math.min(1.8, z))
+    try { localStorage.setItem('townZoom', String(town.zoomTo)) } catch {}
+  }
+  function townWheel(e) {
+    if (e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    const unit = e.deltaMode === 1 ? 1 / 3 : e.deltaMode === 2 ? 1 : 0.01
+    const factor = Math.pow(1.1, -e.deltaY * unit)
+    setTownZoom(town.zoomTo * Math.max(1 / 1.15, Math.min(1.15, factor)))
+  }
+  const initialZoom = readTownZoom()
+  const town = { zoom: initialZoom, zoomTo: initialZoom, map: null, players: {}, me: { x: 20.5, y: 13.5, f: 'd' }, inited: false, keys: {}, pad: {}, host: null, cv: null, raf: 0, lastT: 0, lastSend: 0, lastSent: '', sending: false, near: null, wrap: null, big: true, curMap: 'town', townMap: null, mobs: {}, fx: [], atkAt: 0, barSig: '', barAt: 0 }
   // 主城共用一個場景，換地圖只暫停繪製。
   window.town = town
   const hdModes = { auto: '自動', high: '立體', low: '立體（省電）', flat: '平面' }
@@ -3646,6 +3665,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         frame.marker = hd.marker
       }
       hdInset(t)
+      view.setZoom?.(town.zoom)
       view.update(dt, frame)
       if (view.lost) throw new Error('WebGL 情境遺失')
       if (!hd.active) {
@@ -3690,7 +3710,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function tagImage(text, kind, size = 12, pad = 10, h = size + 5, bold = false) {
     const light = kind === 'paper' || kind === 'bubble' || (kind === 'gold' && !bold)
     if (light) bold = true
-    const d = town.dpr || 1
+    const d = (town.dpr || 1) * (hd.active || town.zoom <= 1 ? 1 : town.zoom <= 1.5 ? 1.5 : 2)
     const limit = kind === 'bubble' ? Math.min(144, town.vw - 24) : 0
     const key = d + '/' + kind + '/' + size + '/' + pad + '/' + h + '/' + light + '/' + bold + '/' + limit + '/' + text
     const hit = tagCache.get(key)
@@ -3945,7 +3965,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <span></span><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="u" aria-label="上">▲</button><span></span>
           <button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="l" aria-label="左">◀</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="d" aria-label="下">▼</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="r" aria-label="右">▶</button>
         </div>
-        <p class="xs muted" id="townHelp">滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放，右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。WASD／方向鍵也能移動。</p>
+        <p class="xs muted" id="townHelp">滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放，右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。WASD／方向鍵也能移動。</p>
         </div>
         <div id="townSide" style="display:none"><div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button type="button" class="small-btn" id="townSideClose">關閉面板 ✕（Esc）</button></div></div>
         </div>
@@ -3953,8 +3973,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       town.wrap = w; w.id = 'townWrap'
       if (ORPG) { orpgBind(w); wmBind(w); w.querySelector('#navBar').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b || !town.nav) return; const a = b.dataset.nav; if (a === 'auto') { town.nav.auto = !town.nav.auto; town.navSig = '' } if (a === 'map') wmToggle(true, 'world'); if (a === 'x') { navClear('🧭 已取消導航。'); town.navSig = '' } }) }   // 【ORPG 介面】選單、聊天、世界地圖、導航列
       town.cv = w.querySelector('#townCv')
+      town.cv.addEventListener('wheel', townWheel, { passive: false })
+      town.cv.addEventListener('mousedown', e => {
+        if (e.button === 1) { e.preventDefault(); setTownZoom(1) }
+      })
       town.cv.addEventListener('pointerdown', roClick)   // 【RO 操作】點地移動、點怪攻擊、點 NPC 交談
       town.cv.addEventListener('pointermove', roHover)
+      town.cv.addEventListener('pointerleave', () => { town.pointer = null })
       town.cv.addEventListener('contextmenu', (e) => { e.preventDefault(); town.aim = null })
       w.querySelectorAll('[data-pad]').forEach((b) => {
         const k = b.dataset.pad
@@ -4149,7 +4174,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         return null
       }
     }
-    return { x: ((e.clientX - r.left) * (town.vw / r.width) + cam.x) / TS, y: ((e.clientY - r.top) * (town.vh / r.height) + cam.y) / TS }
+    const z = cam.zoom || 1
+    return { x: ((e.clientX - r.left - town.cv.clientLeft) * town.vw / town.cv.clientWidth / z + cam.x) / TS,
+      y: ((e.clientY - r.top - town.cv.clientTop) * town.vh / town.cv.clientHeight / z + cam.y) / TS }
   }
   // 點到了什麼：妖獸優先，其次 NPC
   function roHit(p) {
@@ -4372,6 +4399,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   // 滑鼠／觸控點擊地圖
   function roClick(e) {
+    if (e.button === 1) return
     if (!town.map || !isOnline()) return
     if (e.button === 2) { town.aim = null; return }
     const cr = town.cv.getBoundingClientRect(), mr = town.miniRect, mx = e.clientX - cr.left, my = e.clientY - cr.top
@@ -4396,6 +4424,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function roHover(e) {
     if (!town.map) return
+    town.pointer = { clientX:e.clientX, clientY:e.clientY }
     const p = roWorld(e), hit = roHit(p); town.mouse = p
     town.cv.style.cursor = town.aim ? 'crosshair' : hit && hit.mob && inFieldMap() ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><path d=%22M3 3 L14 14 M14 14 L11 17 M14 14 L17 11 M15 15 L20 20%22 stroke=%22%23ffe08a%22 stroke-width=%223%22 stroke-linecap=%22round%22/><path d=%22M3 3 L14 14%22 stroke=%22%23222%22 stroke-width=%221%22/></svg>") 3 3, crosshair' : hit && hit.npc ? 'pointer' : 'default'
     town.hover = hit
@@ -4569,11 +4598,21 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   })
   document.addEventListener('dragend', () => { town.dragging = false; town.barSig = '' })
 
+  function townAxis(pos, size, span, pad) {
+    return size <= span ? (size - span) / 2 : Math.max(0, Math.min(size - span + pad, pos - span / 2))
+  }
   function townDraw(t = town.lastT, dt = 0) {
     const cv = town.cv, m = town.map, ctx = cv.getContext('2d')
-    const W = town.vw, H = town.vh, dpr = town.dpr
+    const changing = town.zoom !== town.zoomTo
+    if (changing) {
+      town.zoom += (town.zoomTo - town.zoom) * (1 - Math.exp(-dt / 0.15))
+      if (townNpcMotion?.matches || Math.abs(town.zoomTo - town.zoom) < 0.001) town.zoom = town.zoomTo
+    }
+    const dpr = town.dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     if (hdRender(t, dt)) {
+      const W = town.vw, H = town.vh
+      if (changing && town.pointer) roHover(town.pointer)
       ctx.clearRect(0, 0, W, H)
       ctx.save()
       try {
@@ -4585,15 +4624,19 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       }
       if (hd.active) return townHud(ctx, m, 0, 0, W, H)
     }
-    ctx.fillStyle = m.id === 'town' ? '#d3e4f4' : '#141a20'; ctx.fillRect(0, 0, W, H)   // 地圖外的底色（主城是雲海）
+    const z = town.zoom, W = town.vw / z, H = town.vh / z
+    ctx.fillStyle = m.id === 'town' ? '#d3e4f4' : '#141a20'; ctx.fillRect(0, 0, town.vw, town.vh)   // 地圖外的底色（主城是雲海）
     const me = town.me
-    let cx = me.x * TS - W / 2, cy = me.y * TS - H / 2
     // 【ORPG 介面】鏡頭可以多捲過地圖右緣與下緣一點，讓地圖邊上的傳點不會被右側選單、下方快捷列蓋住
     const padR = ORPG ? 100 : 0, padB = ORPG && town.wrap ? (parseFloat(town.wrap.style.getPropertyValue('--bar-h')) || 130) - 10 : 0
-    cx = Math.max(0, Math.min(m.w * TS - W + padR, cx)); cy = Math.max(0, Math.min(m.h * TS - H + padB, cy))
-    const fxSh = SkillFX.shakeOffset()   // 【招式動畫】大招命中時畫面震動
-    ctx.save(); ctx.translate(-Math.round(cx) + fxSh.x, -Math.round(cy) + fxSh.y)
-    town.cam = { x: Math.round(cx) - fxSh.x, y: Math.round(cy) - fxSh.y }   // 【RO 操作】點擊換算用
+    const fxSh = SkillFX.shakeOffset()
+    const snap = (v, shake) => z === 1 ? Math.round(v) - shake : Math.round((v * z - shake) * dpr) / (z * dpr)
+    const cx = snap(townAxis(me.x * TS, m.w * TS, W, padR / z), fxSh.x)
+    const cy = snap(townAxis(me.y * TS, m.h * TS, H, padB / z), fxSh.y)
+    town.cam = { x: cx, y: cy, zoom: z }
+    if (changing && town.pointer) roHover(town.pointer)
+    else if (town.aim && town.pointer) town.mouse = roWorld(town.pointer)
+    ctx.save(); ctx.scale(z, z); ctx.translate(-cx, -cy)
     const x0 = Math.max(0, Math.floor(cx / TS)), x1 = Math.min(m.w - 1, Math.ceil((cx + W) / TS))
     const y0 = Math.max(0, Math.floor(cy / TS)), y1 = Math.min(m.h - 1, Math.ceil((cy + H) / TS))
     const hasTownArt = m.id === 'town' && townMapBackground.complete && townMapBackground.naturalWidth > 0   // 只有主城貼整張圖，秘境仍用地磚
@@ -4640,7 +4683,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     townDrawFx(ctx)
     if (deco.zones) townZoneLabels(ctx, deco.zones)
     ctx.restore()
-    townHud(ctx, m, Math.round(cx), Math.round(cy), W, H)
+    townHud(ctx, m, cx, cy, town.vw, town.vh)
   }
   let locationCache
   function locationLabel(ctx, text, limit) {
@@ -4654,7 +4697,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     return locationCache = { text, limit, label, w:width() }
   }
   function townHud(ctx, m, cx, cy, W, H) {
-    townPortalArrows(ctx, m, Math.round(cx), Math.round(cy), W, H)   // 【野外世界】
+    townPortalArrows(ctx, m, cx, cy, W, H)   // 【野外世界】
     townMinimap(ctx, m, W)
     ctx.font = 'bold 12px sans-serif'
     const edge = town.miniRect ? town.miniRect.x : W
@@ -4766,7 +4809,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const tileCache = new Map()
   function townTile(ctx, c, x, y) {
     const px = x * TS, py = y * TS, img = townImgs[c]
-    if (img) { ctx.drawImage(img, px, py, TS, TS); return }
+    // 相鄰地磚共用同一條實體像素邊界
+    const scale = town.zoom * town.dpr
+    const dx = town.zoom === 1 ? px : Math.round(px * scale) / scale
+    const dy = town.zoom === 1 ? py : Math.round(py * scale) / scale
+    const dw = town.zoom === 1 ? TS : Math.round((px + TS) * scale) / scale - dx
+    const dh = town.zoom === 1 ? TS : Math.round((py + TS) * scale) / scale - dy
+    if (img) { ctx.drawImage(img, dx, dy, dw, dh); return }
     const th = (town.map && town.map.theme) || { g1: '#7cc24f', g2: '#79be4c' }
     const v = tHash(x, y) % 8
     const n = { u: townRow(x, y - 1), d: townRow(x, y + 1), l: townRow(x - 1, y), r: townRow(x + 1, y) }
@@ -4777,7 +4826,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ;(TILE_DRAW[c] || TILE_DRAW['.'])(t.getContext('2d'), v, n, th)
       tileCache.set(key, t)
     }
-    ctx.drawImage(t, px, py)
+    ctx.drawImage(t, dx, dy, dw, dh)
     if (c === '~') {   // 水面波光動畫
       const k = Math.sin((town.lastT || 0) / 500 + x * 0.8 + y * 0.5)
       if (k > 0.6) { ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(px + 10 + k * 6, py + 14, 6, 2) }
@@ -4971,8 +5020,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const p of (m.deco && m.deco.portals) || []) {
       if (!p.to) continue
       const point = hdPoint(p.x, p.y)
-      const sx = point.x - cx
-      const sy = point.y - cy
+      const z = hd.active ? 1 : town.zoom
+      const sx = (point.x - cx) * z
+      const sy = (point.y - cy) * z
       if (sx > 20 && sx < W - 20 && sy > 20 && sy < H - 20) continue
       // 箭頭只放在 HUD 之間的空白區：右邊讓出選單、下面讓出快捷列
       const barH = ORPG && town.wrap ? (parseFloat(town.wrap.style.getPropertyValue('--bar-h')) || 130) : 0
@@ -5136,8 +5186,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const px = head ? head.x : x * TS
     const py = head ? head.y - 25 : y * TS - 48 - townLookOffset(lk)
     const cam = head ? { x: 0, y: 0 } : town.cam
-    const left = Math.max(cam.x + 2, Math.min(cam.x + town.vw - image.w - 2, px - image.w / 2))
-    const top = Math.max(cam.y + 2, Math.min(cam.y + town.vh - image.h - 2, py + 8 - image.h))
+    const left = Math.max(cam.x + 2, Math.min(cam.x + town.vw / (cam.zoom || 1) - image.w - 2, px - image.w / 2))
+    const top = Math.max(cam.y + 2, Math.min(cam.y + town.vh / (cam.zoom || 1) - image.h - 2, py + 8 - image.h))
     ctx.drawImage(image.cv, Math.round(left), Math.round(top), image.w, image.h)
   }
 
@@ -6713,7 +6763,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ${h3('野外')}
       ${p('主城東、南、西、北四個傳點通往第一圈野外（煉氣期）。野外是以主城為中心的棋盤，共七圈，依序對應煉氣到大乘，第 N 圈有 8×N 張地圖；每張地圖上下左右都有傳點，走進去就到相鄰地圖，同圈可以繞一圈，往外圈更強、往內圈較弱。進出不需門票，境界不足也能闖，但妖獸很強。按 B 或右側「回城」可隨時回主城。')}
       ${h3('操作')}
-      ${p('滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放；右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。Enter 聊天。')}
+      ${p('滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放；右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。Enter 聊天。')}
       ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、地圖 M、世界 O、說明 H。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
       ${p('地圖（M，或點右上角小地圖）：「世界」看整個野外棋盤，拖曳移動、滾輪縮放，點地圖看妖獸與相連地圖，可「導航」或「自動前往」；導航時下一個要走的傳點會亮金光。「區域」是目前所在地圖的全圖，點哪裡角色就自動走過去。')}
       ${h3('突破')}
