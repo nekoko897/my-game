@@ -25,17 +25,19 @@ scene.add(hemisphereLight);
 const sunLight = new THREE.DirectionalLight(0xffcd91, 3.97);
 sunLight.position.set(-23, 22, 16.5);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(4096, 4096);
-sunLight.shadow.camera.left = -44;
-sunLight.shadow.camera.right = 44;
-sunLight.shadow.camera.top = 44;
-sunLight.shadow.camera.bottom = -44;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.left = -26;
+sunLight.shadow.camera.right = 26;
+sunLight.shadow.camera.top = 26;
+sunLight.shadow.camera.bottom = -26;
 sunLight.shadow.camera.near = 0.5;
 sunLight.shadow.camera.far = 135;
 sunLight.shadow.camera.updateProjectionMatrix();
-// 固定兩島共用的陰影格線，移動時永遠對齊同一組像素。
-sunLight.target.position.set(0, 0, -11);
-sunLight.position.multiplyScalar(2).add(sunLight.target.position);
+// 以光源的水平與垂直軸計算陰影貼圖的像素位置。
+const lightOffset = sunLight.position.clone().multiplyScalar(2);
+const shadowRight = new THREE.Vector3().crossVectors(sunLight.up, lightOffset).normalize();
+const shadowUp = new THREE.Vector3().crossVectors(lightOffset, shadowRight).normalize();
+const shadowStep = 52 / sunLight.shadow.mapSize.x;
 sunLight.shadow.bias = -0.0002;
 scene.add(sunLight);
 
@@ -54,11 +56,14 @@ const postfx = createPostFX(renderer, scene, camera, {
 const calls = document.createElement('div');
 document.querySelector('#hd2d-fx summary').after(calls);
 let lastCalls = -1;
+let lastTriangles = -1;
 scene.onAfterRender = () => {
   const count = renderer.info.render.calls;
-  if (lastCalls === count) return;
+  const triangles = renderer.info.render.triangles;
+  if (lastCalls === count && lastTriangles === triangles) return;
+  lastTriangles = triangles;
   lastCalls = count;
-  calls.textContent = '繪製呼叫數：' + count;
+  calls.textContent = '繪製呼叫數：' + count + '　三角形 ' + triangles;
 };
 postfx.setFocus(player.object);
 const cameraOffset = camera.position.clone();
@@ -69,7 +74,7 @@ const lookPoint = new THREE.Vector3();
 scene.add(sunLight.target);
 
 const keys = new Set();
-window.__hd2d = { player, world, hall: world.hall, camera, scene, renderer, keys, postfx, tileToWorld, worldToTile };
+window.__hd2d = { player, world, hall: world.hall, buildings: world.buildings, isles: world.isles, camera, scene, renderer, keys, postfx, tileToWorld, worldToTile };
 const movementKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const controls = 'input, select, textarea, button';
 window.addEventListener('focusin', (event) => {
@@ -127,16 +132,36 @@ function animate(timestamp) {
   followTarget.lerp(player.object.position, 1 - Math.exp(-6 * dt));
   worldToTile(followTarget.x, followTarget.z, viewTile);
   const smooth = THREE.MathUtils.smoothstep;
-  const horizontal = smooth(Math.min(viewTile.x - 28, 48 - viewTile.x), 0, 5);
-  const framing = horizontal * smooth(viewTile.y, 9, 13) * (1 - smooth(viewTile.y, 18, 25));
+  const square = (1 - smooth(Math.abs(viewTile.x - 37.5), 5, 13))
+    * smooth(viewTile.y, 18, 25) * (1 - smooth(viewTile.y, 32, 39));
+  let framing = square;
+  let zoom = .12 * square;
   lookPoint.copy(followTarget).add(cameraLookOffset);
-  lookPoint.y += 4.25 * framing;
-  lookPoint.z -= 3.3 * framing;
-  camera.position.copy(lookPoint).addScaledVector(cameraOffset, 1 + .2 * framing);
-  camera.position.addScaledVector(cameraLookOffset, -1 - .2 * framing);
+  lookPoint.y += 2 * square;
+  lookPoint.z -= 9.5 * square;
+  for (let i = 0; i < world.buildings.length; i++) {
+    const building = world.buildings[i];
+    const c = building.camera;
+    const horizontal = smooth(c[0] - Math.abs(viewTile.x - building.column), 0, 5);
+    const weight = horizontal * smooth(viewTile.y, c[1], c[2]) * (1 - smooth(viewTile.y, c[3], c[4]));
+    framing = Math.min(1, framing + weight);
+    zoom += weight * c[5];
+    lookPoint.y += weight * c[6];
+    lookPoint.z -= weight * c[7];
+  }
+  camera.position.copy(lookPoint).addScaledVector(cameraOffset, 1 + zoom);
+  camera.position.addScaledVector(cameraLookOffset, -1 - zoom);
   camera.lookAt(lookPoint);
 
-  world.update(dt, player.object.position);
+  // 陰影中心對齊陰影貼圖的像素，避免移動時閃爍。
+  const target = sunLight.target.position;
+  target.set(followTarget.x, 0, followTarget.z - 6);
+  const u = target.dot(shadowRight);
+  const v = target.dot(shadowUp);
+  target.addScaledVector(shadowRight, Math.round(u / shadowStep) * shadowStep - u);
+  target.addScaledVector(shadowUp, Math.round(v / shadowStep) * shadowStep - v);
+  sunLight.position.copy(lightOffset).add(target);
+  world.update(dt, player.object.position, camera);
   const settings = postfx.settings;
   const band = settings.band;
   const range = settings.focusRange;
