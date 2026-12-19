@@ -782,6 +782,28 @@ button { white-space:nowrap; flex-shrink:0 }
     }
   }
 }
+  .skillArt { display:grid; place-items:center; width:100%; height:100%; border-radius:18%; background-size:800% 600%; font-weight:bold }
+  .skillsLoaded .skillArt.mapped { background-image:url(./hd2d/art/ui-skills.png); font-size:0 }
+  body .tech .seal.skillFrame, body .skill .seal.skillFrame { width:44px; height:44px; border-image:none; border-radius:9px; border-width:2px }
+  #townWrap.orpg #townBar {
+    & button.skillSlot { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; padding:0 !important; position:relative; container-type:inline-size }
+    & .skillFace { position:relative; display:block; width:34px; height:34px; flex:none }
+    & .skillName { font-size:min(11px,23cqw); line-height:12px; font-weight:bold }
+    & .skillSlot b { z-index:2; text-align:center }
+    & .skillFace small { position:absolute; right:-7px; bottom:0; padding:0 3px; background:#121525ed; color:#90e6ff; border-radius:7px; font:bold 10px/12px sans-serif }
+    & .skillSlot.unavailable, & .skillSlot:disabled { opacity:1; filter:none }
+    & .unavailable .skillArt, & :disabled .skillArt { filter:grayscale(1) brightness(.86) }
+    & .lowMana .skillArt { filter:grayscale(.85) sepia(.45) hue-rotate(160deg) brightness(.78) }
+    & .lowMana small { color:#ff8383 }
+    & .skillSlot.chant { outline:2px solid #ffce38; outline-offset:-2px; box-shadow:inset 0 0 8px #f90 }
+    & .skillFace em { position:absolute; inset:0; border-radius:18%; display:grid; place-items:center; color:white; font:900 21px/1 sans-serif; -webkit-text-stroke:3px #160c07; paint-order:stroke; background:linear-gradient(#080917bb var(--remaining),#08091766 var(--remaining)) }
+    & .skillFace em:empty { display:none }
+    @media (max-width:760px), (max-height:480px) {
+      & button.skillSlot .skillName { display:none }
+      & .skillFace { width:min(30px,90cqw); height:min(30px,90cqw) }
+      & .skillFace small { right:max(-6px,calc(50% - 49cqw)) }
+    }
+  }
 </style>
 </head>
 <body>
@@ -3652,9 +3674,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   document.fonts?.addEventListener('loadingdone', () => tagCache.clear())
   function tagImage(text, kind, size = 12, pad = 10, h = size + 5, bold = false) {
+    const light = kind === 'paper' || kind === 'bubble' || (kind === 'gold' && !bold)
+    if (light) bold = true
     const d = town.dpr || 1
     const limit = kind === 'bubble' ? Math.min(144, town.vw - 24) : 0
-    const key = d + '/' + kind + '/' + size + '/' + pad + '/' + h + '/' + bold + '/' + limit + '/' + text
+    const key = d + '/' + kind + '/' + size + '/' + pad + '/' + h + '/' + light + '/' + bold + '/' + limit + '/' + text
     const hit = tagCache.get(key)
     if (hit) return hit
     const cv = document.createElement('canvas'), g = cv.getContext('2d')
@@ -3705,7 +3729,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     g.fill()
     g.stroke()
     g.font = font
-    g.fillStyle = ink
+    g.fillStyle = light ? '#3b2112' : ink
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     lines.forEach((line, i) => g.fillText(line, Math.round(w / 2), Math.round(h / 2) + (i - (lines.length - 1) / 2) * 16))
@@ -3747,13 +3771,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     tagDraw(ctx, image, p.x, p.y - 11)
     if (!npc) townBubble(ctx, name, actor.x, actor.y, actor.lk, p)
-    if (actor === me) return { x: p.x, y: p.y, w }
+    if (actor === me) return { x: p.x, y: p.y, w, tag:{ x:p.x, y:p.y - 11, w:image.w, h:image.h } }
   }
   function hdOverlay(ctx, m) {
     for (const actor of hd.frame.players) hdLabel(ctx, actor, false)
     const selfLabel = hdLabel(ctx, hd.frame.me, false)
     for (const n of m.npcs) if (!n.obj) hdLabel(ctx, n, true, selfLabel)
-    for (const p of m.deco?.portals || []) if (p.to) townPortalLabel(ctx, p, m)
+    for (const p of m.deco?.portals || []) if (p.to) townPortalLabel(ctx, p, m, selfLabel?.tag)
     navDrawPortal(ctx)
     roDrawWorld(ctx)
     SkillFX.drawWorld(ctx)
@@ -4370,6 +4394,37 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     try { localStorage.setItem('roHotbar:' + (net.name || ''), JSON.stringify(bar)) } catch (e) {}
     town.barSig = ''
   }
+  const skillCells = Object.freeze({
+    basic:0, flame:1, wind:2, thunder:3, water:4,
+    qyJian:5, qyGang:6, qyWanjian:7, qyFeixian:8,
+    xtTuna:9, xtLei:10, xtZhao:11, xtSanhua:12,
+    ddHui:13, ddHuo:14, ddHuan:15, ddZhen:16,
+    jgShen:17, jgQuan:18, jgBu:19, jgZhang:20,
+    xsYing:21, xsKuang:22, xsHai:23, xsGui:24,
+    wdYan:25, wdGu:26, wdXin:27, wdBu:28,
+    ymZhua:29, ymShi:30, ymYu:31, ymLun:32,
+    ysYu:33, ysHou:34, ysBen:35, ysLong:36,
+    wbBiao:37, wbHu:38, wbCai:39, wbBao:40
+  })
+  const skillSheet = new Image()
+  skillSheet.onload = () => document.documentElement.classList.add('skillsLoaded')
+  skillSheet.src = './hd2d/art/ui-skills.png'
+  function skillArt(id, glyph) {
+    const n = skillCells[id], mapped = Number.isInteger(n)
+    const pos = mapped ? `background-position:${n % 8 * 100 / 7}% ${Math.floor(n / 8) * 20}%` : ''
+    return `<span aria-hidden="true" class="skillArt${mapped ? ' mapped' : ''}" style="${pos}">${esc(glyph)}</span>`
+  }
+  function updateTimers(el, bar) {
+    for (const timer of el.querySelectorAll('.skillFace em')) {
+      const slot = timer.closest('[data-fslot]')
+      const id = bar[slot.dataset.fslot], cd = state.cooldowns[id] || 0
+      const label = cd > 0 ? String(Math.ceil(cd)) : ''
+      if (timer.textContent === label) continue
+      timer.textContent = label
+      slot.classList.toggle('cooling', cd > 0)
+      if (cd > 0) timer.style.setProperty('--remaining', Math.min(100, 100 * cd / (SKILLS.find(s => s.id === id)?.cooldown || cd)) + '%')
+    }
+  }
   function roHotbarHtml(inField) {   // 快捷列：標示 1–9；可以拖曳互換位置，也可以從「功法」視窗把功法拖進來
     const bar = roHotbar(), usable = usableSkills()
     if (town.hotEdit) {
@@ -4381,10 +4436,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const base = 'position:relative;padding:4px 6px 4px 16px;font-size:12px;min-width:58px'
     return bar.map((id, i) => {
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
-      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" title="空格：把功法拖到這裡">${key(i)}</button>`
-      const cd = state.cooldowns[s.id] || 0, off = cd > 0 || state.mp < s.cost || (s.range && !inField)
+      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" aria-label="快捷鍵 ${i + 1} 空格" title="空格：把功法拖到這裡">${key(i)}</button>`
+      const low = state.mp < s.cost
       const tag = s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
-      return `<button type="button" class="btn btn-ghost ${cd ? 'cooling' : off ? 'unavailable' : ''} ${town.casting?.skill.id === id ? 'chant' : ''}" style="${base}" draggable="true" data-fslot="${i}" title="${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">${key(i)}<span class="skillName">${esc(s.name)}</span><small>${town.casting?.skill.id === id ? '詠唱中' : cd > 0 ? cd + ' 息' : s.cost + ' 靈力'}</small></button>`
+      const label = `${i + 1} ${esc(s.name)}，消耗 ${s.cost} 靈力`
+      return `<button type="button" class="btn btn-ghost skillSlot ${s.range && !inField ? 'unavailable' : ''} ${low ? 'lowMana' : ''} ${town.casting?.skill.id === id ? 'chant' : ''}" draggable="true" data-fslot="${i}" aria-label="${label}" title="${label}｜${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">
+        ${key(i)}<span class="skillFace">${skillArt(id, s.element)}<small>${s.cost}</small><em></em></span><span class="skillName">${esc(s.name)}</span></button>`
     }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="用選單設定快捷列（手機用）">設定</button>`
   }
   function roSwapSlots(a, b) {
@@ -4397,6 +4454,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const sl = e.target.closest && e.target.closest('[data-fslot]'), sk = e.target.closest && e.target.closest('[data-skill-drag]')
     if (sl) { e.dataTransfer.setData('text/plain', 'slot:' + sl.dataset.fslot); e.dataTransfer.effectAllowed = 'move'; town.dragging = true }
     else if (sk) { e.dataTransfer.setData('text/plain', 'skill:' + sk.dataset.skillDrag); e.dataTransfer.effectAllowed = 'copy'; town.dragging = true }
+    const art = (sl || sk)?.querySelector('.skillArt')
+    if (art) e.dataTransfer.setDragImage(art, art.offsetWidth / 2, art.offsetHeight / 2)
   })
   document.addEventListener('dragover', (e) => { const sl = e.target.closest && e.target.closest('[data-fslot]'); if (sl && town.dragging) { e.preventDefault(); sl.style.outline = '2px solid var(--accent)' } })
   document.addEventListener('dragleave', (e) => { const sl = e.target.closest && e.target.closest('[data-fslot]'); if (sl) sl.style.outline = '' })
@@ -4473,6 +4532,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const tgt = inFieldMap() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
+    town.selfTag = null
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
     for (const p of deco.portals || []) if (p.to) townPortalLabel(ctx, p, m)   // 【野外世界】傳點名稱牌（畫在角色與樹之上）
     if (m.id === 'cave') caveDrawTop(ctx, m)   // 【洞府】爐煙、閉關光環、設施名牌
@@ -4484,18 +4544,33 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.restore()
     townHud(ctx, m, Math.round(cx), Math.round(cy), W, H)
   }
+  let locationCache
+  function locationLabel(ctx, text, limit) {
+    if (locationCache?.text === text && locationCache.limit === limit) return locationCache
+    let label = text
+    const width = () => Math.ceil(ctx.measureText(label).width) + 14
+    if (width() > limit) {
+      const chars = Array.from(text)
+      do { chars.pop(); label = chars.join('') + '…' } while (chars.length && width() > limit)
+    }
+    return locationCache = { text, limit, label, w:width() }
+  }
   function townHud(ctx, m, cx, cy, W, H) {
     townPortalArrows(ctx, m, Math.round(cx), Math.round(cy), W, H)   // 【野外世界】
     townMinimap(ctx, m, W)
-    // 窄畫面依小地圖左界縮放按鈕，保留完整的模式文字。
+    ctx.font = 'bold 12px sans-serif'
+    const edge = town.miniRect ? town.miniRect.x : W
+    const location = locationLabel(ctx, m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, edge - (m.id === 'town' ? 100 : 12))
+    const left = location.w + 14
     if (m.id === 'town' && hd.button) {
-      const room = (town.miniRect?.x ?? W) - 140
+      const room = edge - left - 8
       const offset = town.cv.offsetLeft
-      if (room !== hd.room || offset !== hd.offset) {
+      if (room !== hd.room || offset !== hd.offset || left !== hd.labelLeft) {
         hd.room = room
+        hd.labelLeft = left
         hd.offset = offset
         const style = hd.button.parentElement.style
-        style.setProperty('--display-left', offset + 132 + 'px')
+        style.setProperty('--display-left', offset + left + 'px')
         style.setProperty('--display-scale', Math.max(0, Math.min(1, room / 124)))
         hd.button.style.transformOrigin = 'left center'
         hd.button.style.transform = 'scale(var(--display-scale))'
@@ -4505,12 +4580,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     parchment.addColorStop(0, '#fffaf0')
     parchment.addColorStop(1, '#ffda96')
     ctx.fillStyle = parchment
-    ctx.beginPath(); ctx.roundRect(6, 3, 118, 28, 7); ctx.fill()
+    ctx.beginPath(); ctx.roundRect(6, 3, location.w, 28, 7); ctx.fill()
     ctx.strokeStyle = '#753611'; ctx.lineWidth = 2; ctx.stroke()
-    ctx.beginPath(); ctx.roundRect(8, 5, 114, 24, 5)
+    ctx.beginPath(); ctx.roundRect(8, 5, location.w - 4, 24, 5)
     ctx.strokeStyle = '#e9a442'; ctx.lineWidth = 1; ctx.stroke()
-    ctx.fillStyle = '#4a2c17'; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
-    ctx.fillText(m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, 12, 16, m.id === 'town' ? 112 : W)
+    ctx.fillStyle = '#3b2112'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
+    ctx.fillText(location.label, 13, 16)
     if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
   }
 
@@ -4779,7 +4854,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.strokeStyle = '#b79cff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, 9, 5, t, 0, 7); ctx.stroke()
     ctx.fillStyle = 'rgba(156,244,255,.7)'; ctx.fillRect(x - 3, y - 18 - (t * 8) % 14, 2, 6); ctx.fillRect(x + 6, y - 12 - (t * 11) % 14, 2, 5)
   }
-  function townPortalLabel(ctx, p, m) {   // 【野外世界】傳點名稱牌
+  function townPortalLabel(ctx, p, m, selfTag = hd.active ? null : town.selfTag) {   // 【野外世界】傳點名稱牌
     const point = hdPoint(p.x, p.y, 1.6)
     if (hd.active && (!point.visible || hd.view.occluded?.(p.x, p.y, 1.6))) return
     const inTown = m.id === 'town'
@@ -4789,7 +4864,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const margin = w / 2 + 2
     const x = hd.active ? Math.max(margin, Math.min(town.vw - margin, point.x)) : point.x
     const by = hd.active ? point.y : point.y - (inTown ? 172 : m.id === 'cave' ? 64 : 140)
-    tagDraw(ctx, image, x, by + 1)
+    const overlap = selfTag && Math.abs(x - selfTag.x) < (image.w + selfTag.w) / 2 &&
+      Math.abs(by + 1 - selfTag.y) < (image.h + selfTag.h) / 2 + 1
+    tagDraw(ctx, image, x, overlap ? hdPoint(p.x, p.y).y + (inTown ? 56 : 45) : by + 1)
   }
   function townPortalArrows(ctx, m, cx, cy, W, H) {   // 【野外世界】傳點在畫面外時，畫面邊緣顯示方向箭頭
     const np = navPortal()
@@ -4920,7 +4997,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
     if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       if (actor) return
-      tagDraw(ctx, tagImage(name, self ? 'gold' : 'paper'), px, py - townLookOffset(lk) - 34)
+      const badge = tagImage(name, self ? 'gold' : 'paper'), badgeY = py - townLookOffset(lk) - 34
+      if (self) town.selfTag = { x:px, y:badgeY, w:badge.w, h:badge.h }
+      tagDraw(ctx, badge, px, badgeY)
       return
     }
     if (actor) {
@@ -4943,7 +5022,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       else if (f === 'r') ctx.fillRect(px + 3, py - 14, 2, 2)
     }
     if (actor) return
-    tagDraw(ctx, tagImage(name, self ? 'gold' : isNpc ? 'wood' : 'paper'), px, py - 32)
+    const badge = tagImage(name, self ? 'gold' : isNpc ? 'wood' : 'paper'), badgeY = py - 32
+    if (self) town.selfTag = { x:px, y:badgeY, w:badge.w, h:badge.h }
+    tagDraw(ctx, badge, px, badgeY)
   }
 
   function townLookOffset(lk) {
@@ -5051,27 +5132,42 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     tagDraw(ctx, tagImage(ty.name, isTarget ? 'target' : 'mob', 10, 10, 14), px, nameY - 5)
   }
 
-  const fieldSkills = () => usableSkills().slice(0, 8)
+
   function townBarUpdate(t) {
     const el = town.wrap && town.wrap.querySelector('#townBar'); if (!el || t - town.barAt < 200) return
     town.barAt = t
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
-    const sk = fieldSkills(), inField = inFieldMap()
-    const sig = [state.hp, state.mp, maxHp(), maxMp(), inField, town.casting?.skill.id, town.hotEdit ? 'edit' : '', roHotbar().join(','), sk.map((s) => s.id + (state.cooldowns[s.id] || 0) + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
+    const bar = roHotbar(), sk = usableSkills(), inField = inFieldMap()
+    const sig = [inField, town.casting?.skill.id, town.hotEdit ? 'edit' : '', bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
-    if (sig === town.barSig) return
-    town.barSig = sig
+    const hp = maxHp(), mp = maxMp()
+    const meters = [state.hp, hp, state.mp, mp].join('|')
     const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100))
+    if (sig === town.barSig && el.firstElementChild) {
+      if (meters !== town.meterSig) {
+        const row = el.firstElementChild
+        const values = row.querySelectorAll('.num')
+        for (const [i, value, max] of [[0, state.hp, hp], [1, state.mp, mp]]) {
+          values[i].textContent = Math.round(value) + '/' + max
+          values[i].previousElementSibling.firstElementChild.style.width = pct(value, max) + '%'
+        }
+        town.meterSig = meters
+      }
+      return updateTimers(el, bar)
+    }
+    town.barSig = sig
+    town.meterSig = meters
     el.innerHTML = `
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px;font-size:12px">
-        <span style="min-width:34px">氣血</span><div style="flex:1;height:10px;background:var(--track-bg-2);border-radius:5px;overflow:hidden"><div style="width:${pct(state.hp, maxHp())}%;height:100%;background:var(--hp-fill)"></div></div><span class="num" style="min-width:76px;text-align:right">${Math.round(state.hp)}/${maxHp()}</span>
-        <span style="min-width:34px">靈力</span><div style="flex:1;height:10px;background:var(--track-bg-2);border-radius:5px;overflow:hidden"><div style="width:${pct(state.mp, maxMp())}%;height:100%;background:var(--mp-fill)"></div></div><span class="num" style="min-width:60px;text-align:right">${Math.round(state.mp)}/${maxMp()}</span>
+        <span style="min-width:34px">氣血</span><div style="flex:1;height:10px;background:var(--track-bg-2);border-radius:5px;overflow:hidden"><div style="width:${pct(state.hp, hp)}%;height:100%;background:var(--hp-fill)"></div></div><span class="num" style="min-width:76px;text-align:right">${Math.round(state.hp)}/${hp}</span>
+        <span style="min-width:34px">靈力</span><div style="flex:1;height:10px;background:var(--track-bg-2);border-radius:5px;overflow:hidden"><div style="width:${pct(state.mp, mp)}%;height:100%;background:var(--mp-fill)"></div></div><span class="num" style="min-width:60px;text-align:right">${Math.round(state.mp)}/${mp}</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
-        <button type="button" class="btn btn-primary" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'} title="攻擊最近的妖獸（空白鍵）">普攻</button>
+        <button type="button" class="btn btn-primary skillSlot" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'} title="攻擊最近的妖獸（空白鍵）" aria-label="普攻（空白鍵）"><span class="skillFace">${skillArt('basic', '攻')}</span><span class="skillName">普攻</span></button>
         ${roHotbarHtml(inField)}
       </div>`
+    updateTimers(el, bar)
   }
 
   function townBasicAttack() {   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
@@ -5207,7 +5303,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const drag = ORPG && usableSkills().includes(s)   // 【RO 操作】已會的功法可以拖到快捷列
     return `
       <li class="tech" ${drag ? `draggable="true" data-skill-drag="${s.id}" title="拖到下方快捷列的格子" style="cursor:grab"` : ''}>
-        <span class="seal" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${s.element}</span>
+        <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
         <div class="col" style="flex:1;min-width:0">
           <div class="row" style="align-items:baseline"><span class="bold">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
@@ -5737,7 +5833,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       return `
         <li><button type="button" class="skill" data-skill="${i}" ${disabled ? 'disabled' : ''} title="${s.name}：${skillEffectText(s)}"
             aria-label="${s.name}，消耗 ${s.cost} 靈力${cd > 0 ? `，冷卻 ${cd} 秒` : ''}${locked ? `，需${REALMS[s.req]}期` : ''}">
-          <span class="seal" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${s.element}</span>
+          <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
           <span class="skill-text"><span class="bold">${s.name}</span><span class="xs muted">${locked ? `需${REALMS[s.req]}期` : `${s.cost} 靈力`} · <kbd>${i + 1}</kbd></span></span>
           ${cd > 0 ? `<span class="cd" aria-hidden="true">${cd}</span>` : ''}
         </button></li>`
