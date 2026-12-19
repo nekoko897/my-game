@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
+import { createPostFX } from './postfx.js';
 
 const canvas = document.createElement('canvas');
 const renderer = new THREE.WebGLRenderer({ antialias: true, canvas });
@@ -37,7 +38,8 @@ scene.add(sunLight);
 
 const world = createWorld(scene);
 const player = createPlayer(scene, world);
-// 後續可由 postfx.js 的 createPostFX(renderer, scene, camera) 接管後製與焦點。
+const postfx = createPostFX(renderer, scene, camera);
+postfx.setFocus(player.object);
 const cameraOffset = camera.position.clone();
 const cameraLookOffset = new THREE.Vector3(0, 1.8, 0);
 const followTarget = player.object.position.clone();
@@ -47,7 +49,7 @@ const texel = 40 / sunLight.shadow.mapSize.x;
 scene.add(sunLight.target);
 
 const keys = new Set();
-window.__hd2d = { player, world, camera, scene, renderer, keys };
+window.__hd2d = { player, world, camera, scene, renderer, keys, postfx };
 const movementKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 window.addEventListener('keydown', (event) => {
   if (movementKeys.has(event.code)) {
@@ -66,6 +68,7 @@ function resize() {
   const width = window.innerWidth;
   const height = window.innerHeight;
   renderer.setSize(width, height, false);
+  postfx.setSize(width, height);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
@@ -87,6 +90,6 @@ function animate(timestamp) {
   const aligned = sunLight.target.position;
   aligned.copy(followTarget).divideScalar(texel).round().multiplyScalar(texel);
   sunLight.position.copy(aligned).add(sunOffset);
-  renderer.render(scene, camera);
+  postfx.render(dt);
 }
 requestAnimationFrame(animate);
