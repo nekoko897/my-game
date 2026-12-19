@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 
+const characters = [
+  { id: 'm', name: '雲逸', url: new URL('./art/hero-m.png', import.meta.url).href },
+  { id: 'f', name: '師妹', url: new URL('./art/hero-f.png', import.meta.url).href }
+];
+
 function createPlayer(scene, world) {
   const object = new THREE.Group();
   const x0 = 0;
@@ -7,7 +12,9 @@ function createPlayer(scene, world) {
   object.position.set(x0, world.getHeight(x0, z0), z0);
   scene.add(object);
 
-  const geometry = new THREE.PlaneGeometry(2, 3);
+  const width = 48 / 24;
+  const height = 72 / 24;
+  const geometry = new THREE.PlaneGeometry(width, height);
   const normals = new Float32Array(geometry.attributes.position.count * 3);
   for (let i = 0; i < geometry.attributes.position.count; i += 1) {
     normals[i * 3 + 1] = 1;
@@ -21,43 +28,52 @@ function createPlayer(scene, world) {
   let moving = false;
   let frameTime = 0;
   let facing = 0;
-  let footOffset = 0;
-  loader.load('/img/characters/jianxiu.png', (loaded) => {
+  const textures = new Map();
+  const failed = new Set();
+  let current = characters[0];
+  let requested = current;
+
+  function setCharacter(id) {
+    const next = characters.find(character => character.id === id);
+    if (!next || failed.has(id)) return;
+    requested = next;
+    const loaded = textures.get(id);
+    if (!loaded) return;
     texture = loaded;
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.repeat.set(1 / 6, 1 / 4);
     texture.offset.set(column / 6, 1 - (row + 1) / 4);
-    texture.needsUpdate = true;
-    const image = loaded.image;
-    const canvas = document.createElement('canvas');
-    canvas.width = 32;
-    canvas.height = 48;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(image, 0, 0, 32, 48, 0, 0, 32, 48);
-    const pixels = context.getImageData(0, 0, 32, 48).data;
-    for (let y = 47; y >= 0; y -= 1) {
-      let found = false;
-      for (let x = 0; x < 32; x += 1) {
-        if (pixels[(y * 32 + x) * 4 + 3] > 0) {
-          found = true;
-          break;
-        }
-      }
-      if (found) {
-        footOffset = (47 - y) / 16;
-        break;
-      }
+    if (!mesh) {
+      const material = new THREE.MeshStandardMaterial({ map: texture, alphaTest: 0.5, transparent: false, roughness: 1, side: THREE.DoubleSide });
+      mesh = new THREE.Mesh(geometry, material);
+      // 每格的最底列就是腳底。
+      mesh.position.y = height / 2;
+      mesh.castShadow = true;
+      object.add(mesh);
     }
-    const material = new THREE.MeshStandardMaterial({ map: texture, alphaTest: 0.5, transparent: false, roughness: 1, side: THREE.DoubleSide });
-    mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = 1.5 - footOffset;
-    mesh.castShadow = true;
-    mesh.receiveShadow = false;
-    object.add(mesh);
-  }, undefined, (error) => console.error('角色圖片載入失敗：', error));
+    // 投影深度材質會沿用這張貼圖和透明度門檻。
+    mesh.material.map = texture;
+    current = next;
+    object.dispatchEvent({ type: 'characterchange' });
+  }
+
+  function toggleCharacter() {
+    setCharacter(requested.id === 'm' ? 'f' : 'm');
+  }
+
+  for (const character of characters) {
+    loader.load(character.url, (loaded) => {
+      loaded.magFilter = THREE.NearestFilter;
+      loaded.minFilter = THREE.NearestFilter;
+      loaded.generateMipmaps = false;
+      loaded.colorSpace = THREE.SRGBColorSpace;
+      loaded.repeat.set(1 / 6, 1 / 4);
+      textures.set(character.id, loaded);
+      if (requested === character) setCharacter(character.id);
+    }, undefined, (error) => {
+      console.error(character.name + '的角色圖片載入失敗：', error);
+      failed.add(character.id);
+      if (requested === character) toggleCharacter();
+    });
+  }
 
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38, 24), new THREE.MeshBasicMaterial({ color: 0x182014, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
   shadow.rotation.x = -Math.PI / 2;
@@ -112,7 +128,15 @@ function createPlayer(scene, world) {
       texture.offset.set(column / 6, 1 - (row + 1) / 4);
     }
   }
-  return { object, update };
+  return {
+    object,
+    update,
+    setCharacter,
+    toggleCharacter,
+    get character() {
+      return { id: current.id, name: current.name };
+    }
+  };
 }
 
 export { createPlayer };
