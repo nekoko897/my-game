@@ -381,6 +381,7 @@ const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0))
  * 【第三階段】全部由伺服器計算：妖獸氣血/位置/AI、玩家攻擊距離與冷卻、傷害（境界、宗門、增益、神識、靈寵）、
  * 功法靈力與冷卻、妖獸對玩家的傷害與重傷撤退、擊殺的修為／掉落／任務進度。前端只負責畫面。 */
 const MOVE_SPEED = 5.5, MOVE_R = 0.3
+const CAST_MOVE_SLACK = 1.5   // 容許詠唱開始後才抵達的移動封包
 const TOWN_NPCS = [
   { id: 'character', name: '修煉導師', x: 21.5, y: 16.5, panel: 'character', color: '#5f8f5a' },   // 西北：修煉殿門前
   { id: 'market', name: '交易所掌櫃', x: 7.5, y: 14.5, panel: 'market', color: '#c9a24a' },        // 西北：坊市攤棚前
@@ -766,6 +767,17 @@ loadGameData()
 loadTower()   // 【試煉塔】
 const positions = new Map()   // key -> { x, y, f, t, m }（只存在記憶體，不寫入雲端）
 let posDirty = false
+function updatePosition(me, map, nx, ny, facing, t) {
+  if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null
+  const dt = Math.min(1000, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35
+  const d = Math.hypot(nx - me.x, ny - me.y)
+  me.t = t
+  if (d > maxD || mapCollide(map, nx, ny)) return false
+  if (d > 0.001) posDirty = true
+  me.x = nx; me.y = ny
+  if (['u', 'd', 'l', 'r'].includes(facing)) me.f = facing
+  return true
+}
 const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, lk: (db.players[k].save && db.players[k].save.look) || undefined }))   // lk：人物造型
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town' }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
@@ -1168,15 +1180,9 @@ async function handle(req, res) {
     if (p === '/api/move') {
       const me = ensurePos(key), map = MAPS[me.m] || MAPS.town, t = Date.now()
       if (limited(key, 'move', 80)) return json(res, 200, { ok: true, x: me.x, y: me.y })
-      const nx = Number(b.x), ny = Number(b.y)
-      if (!isFinite(nx) || !isFinite(ny)) return json(res, 400, { error: '座標無效' })
-      const dt = Math.min(1000, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35
-      const d = Math.hypot(nx - me.x, ny - me.y)
-      if (d > maxD || mapCollide(map, nx, ny)) { me.t = t; return json(res, 200, { ok: false, x: me.x, y: me.y }) }   // 拉回伺服器位置
-      if (d > 0.001) posDirty = true
-      me.x = nx; me.y = ny; me.t = t
-      if (['u', 'd', 'l', 'r'].includes(b.f)) me.f = b.f
-      return json(res, 200, { ok: true, x: me.x, y: me.y })
+      const ok = updatePosition(me, map, Number(b.x), Number(b.y), b.f, t)
+      if (ok === null) return json(res, 400, { error: '座標無效' })
+      return json(res, 200, { ok, x: me.x, y: me.y })
     }
     if (p === '/api/enter') {   // 換地圖：主城 <-> 秘境野外
       const id = String(b.map || ''), map = MAPS[id]
@@ -1250,6 +1256,7 @@ async function handle(req, res) {
       else if ((s.cooldowns[k.id] || 0) > 0) err = `「${k.name}」冷卻中。`
       else if (s.mp < k.cost) err = '靈力不足。'
       if (err) return json(res, 200, { ok: false, error: err, state: R.publicSave(s) })
+      updatePosition(me, map, b.x, b.y, b.f, Date.now())
       const ms = Math.round((k.cast || 0) * 1000)
       casting.set(key, { skill: k.id, end: now() + ms, x: me.x, y: me.y, m: me.m })
       const who = db.players[key].name
@@ -1284,7 +1291,7 @@ async function handle(req, res) {
         if (!c || c.skill !== k.id || c.m !== me.m) return json(res, 200, { ok: false, error: '需要先詠唱（請重新整理頁面）' })
         if (now() < c.end - 120) return json(res, 200, { ok: false, error: '詠唱尚未完成' })
         if (now() > c.end + 4000) return json(res, 200, { ok: false, error: '詠唱已失效' })
-        if (Math.hypot(me.x - c.x, me.y - c.y) > 0.4) return json(res, 200, { ok: false, interrupted: true, error: '移動打斷了詠唱' })
+        if (Math.hypot(me.x - c.x, me.y - c.y) > CAST_MOVE_SLACK) return json(res, 200, { ok: false, interrupted: true, error: '移動打斷了詠唱' })
       }
       const s = getSave(key), out = []
       R.advance(s, now(), out)
