@@ -3114,7 +3114,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (dx < 0.75 * big && dy > -1.3 * big && dy < 0.5) { const d = dx + Math.abs(dy + 0.4); if (d < bd) { bd = d; best = { mob: o } } }
     }
     if (best) return best
-    for (const n of town.map.npcs) { const dx = Math.abs(p.x - n.x), dy = p.y - n.y; if (dx < 0.7 && dy > -1.4 && dy < 0.5) return { npc: n } }
+    for (const n of town.map.npcs) {
+      const dx = Math.abs(p.x - n.x), dy = p.y - n.y
+      const art = !n.obj && townNpcArt.get(n.id)
+      if (art && townImgs[art.key]) {
+        if (n.id === 'exit' ? dx * TS <= 32 && Math.abs(dy * TS) <= 18
+          : dx < 0.7 && dy * TS >= 9 - art.height && dy < 0.5) return { npc: n }
+      } else if (dx < 0.7 && dy > -1.4 && dy < 0.5) return { npc: n }
+    }
     return null
   }
 
@@ -3401,7 +3408,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (!hasTownArt) for (const b of deco.buildings || []) if (b.x * TS < cx + W + 64 && (b.x + b.w) * TS > cx - 64 && b.y * TS < cy + H + 64 && (b.y + b.h) * TS > cy - 64) townBuilding(ctx, b)
     // 依 y 排序畫 NPC 與玩家
     if (m.id === 'cave') caveDrawGround(ctx, m)   // 【洞府】作物、靈獸
-    const acts = m.npcs.filter((n) => !n.obj).map((n) => ({ y: n.y, f: () => townActor(ctx, n.x, n.y, n.color, n.name, 'd', true) }))
+    const acts = [], npcTime = performance.now()
+    for (const n of m.npcs) {
+      if (n.obj) continue
+      if (n.id === 'exit') townDrawNpc(ctx, n, npcTime)   // 地面法陣先於所有角色
+      else acts.push({ y: n.y, f: () => townDrawNpc(ctx, n, npcTime) })
+    }
     if (!hasTownArt) for (let y = y0; y <= Math.min(m.h - 1, y1 + 1); y++) for (let x = x0; x <= x1; x++) if (m.rows[y][x] === '#') { const tx = x, ty = y; acts.push({ y: ty + 0.9, f: () => townTree(ctx, tx, ty) }) }
     for (const pr of deco.props || []) if (pr.x * TS > cx - 64 && pr.x * TS < cx + W + 64 && pr.y * TS > cy - 64 && pr.y * TS < cy + H + 64) acts.push({ y: pr.y, f: () => townProp(ctx, pr) })
     for (const [n, o] of Object.entries(town.players)) {
@@ -3791,6 +3803,46 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
   }
 
+  const townNpcMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
+  const townNpcArt = new Map([
+    ['exit', { key: 'tower-portal', w: 64, h: 36, ms: 150, frames: 4 }],
+    ['stele', { key: 'tower-stele', w: 40, h: 64, height: 64, ms: 700, frames: 2 }]
+  ])
+  // 人物共用圖集，名牌和點擊上緣依實際身高計算
+  const townNpcIds = ['character', 'market', 'techniques', 'world', 'realm', 'auction', 'pets', 'sect', 'boss', 'cave']
+  townNpcIds.forEach((id, col) => townNpcArt.set(id, {
+    key: 'npcs', col, w: 48, h: 72, height: id === 'world' ? 54 : 67, ms: 500, frames: 2
+  }))
+  function townDrawNpc(ctx, n, time) {
+    const art = townNpcArt.get(n.id)
+    if (art && !(art.key in townImgs)) {
+      const im = new Image()
+      townImgs[art.key] = null   // 載入中或失敗時沿用舊畫法，避免重複請求
+      im.onload = () => { townImgs[art.key] = im }
+      im.src = 'img/characters/' + art.key + '.png'
+    }
+    const img = art && townImgs[art.key]
+    if (!img) return townActor(ctx, n.x, n.y, n.color, n.name, 'd', true)
+    const px = Math.round(n.x * TS), py = Math.round(n.y * TS)
+    const person = art.col != null, portal = n.id === 'exit'
+    const frame = townNpcMotion.matches ? 0 : Math.floor((time + (person ? art.col * 137 : 0)) / art.ms) % art.frames
+    const top = portal ? py - 18 : py + 9 - art.h
+    const labelY = (portal ? top : py + 9 - art.height) - 7
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    if (person) {
+      const small = n.id === 'world'
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath()
+      ctx.ellipse(px, py + 8, small ? 12 : 15, small ? 5 : 6, 0, 0, Math.PI * 2); ctx.fill()
+    }
+    ctx.drawImage(img, (person ? art.col : frame) * art.w, person ? frame * art.h : 0,
+      art.w, art.h, px - art.w / 2, top, art.w, art.h)
+    ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+    const w = Math.ceil(ctx.measureText(n.name).width / 2) * 2 + 8
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, labelY - 12, w, 15)
+    ctx.fillStyle = '#ffd27a'; ctx.fillText(n.name, px, labelY)
+    ctx.restore()
+  }
   function townActor(ctx, x, y, color, name, f, isNpc, self, lk) {
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
     if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
