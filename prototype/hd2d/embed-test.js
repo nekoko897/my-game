@@ -19,7 +19,7 @@ const players = Array.from({ length: 20 }, (_, i) => ({
   id: i + 1, sex: i % 2, moving: true, row: 0, x: 0, y: 0, phase: i * Math.PI / 10
 }));
 const state = { me, players, nearNpc: null, marker: null, goalPortal: null, time: 0 };
-window.__embed = { view, state, mod };
+window.__embed = { view, state, mod, setInset: view.setInset };
 
 function resize() {
   view.setSize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);

@@ -9,7 +9,7 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
   const stage = createStage(canvas);
   const { scene, camera, renderer, postfx } = stage;
   const stats = { fps: 0, calls: 0, triangles: 0 };
-  const view = { setSize, update, project, pick, stats, setQuality, dispose, lost: false };
+  const view = { setSize, setInset, update, project, occluded, pick, stats, setQuality, dispose, lost: false };
   const focus = new T.Object3D();
   const point = new T.Vector3();
   const caster = new T.Raycaster();
@@ -27,6 +27,10 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
   let disposed = false;
   let lastX = Infinity;
   let lastY = Infinity;
+  let inset = 0;
+  let startInset = 0;
+  let targetInset;
+  let elapsed = 0;
   let world, actors, model, npc;
   canvas.addEventListener('webglcontextlost', onLost);
   try {
@@ -53,6 +57,15 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
     stage.size(w, h, Math.min(low ? 1 : 2, dpr));
   }
 
+  function setInset(bottomPx) {
+    const next = Number.isFinite(bottomPx) ? Math.max(0, bottomPx) : 0;
+    if (next === targetInset) return;
+    if (targetInset === undefined) inset = next;
+    startInset = inset;
+    targetInset = next;
+    elapsed = 0;
+  }
+
   function setQuality(mode) {
     if (disposed || view.lost) return;
     low = mode === 'low';
@@ -67,7 +80,12 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
     lastX = me.x;
     lastY = me.y;
     focus.position.set((me.x - 37.5) * TILE, 0, (me.y - 28) * TILE);
-    stage.follow(dt, world, focus.position, snap, goalPortal);
+    if (targetInset !== undefined) {
+      elapsed = snap ? .3 : Math.min(.3, elapsed + dt);
+      const t = T.MathUtils.smoothstep(elapsed, 0, .3);
+      inset = T.MathUtils.lerp(startInset, targetInset, t);
+    }
+    stage.follow(dt, world, focus.position, snap, goalPortal, inset, actorSize.foot * actorSize.unitsPerPixel);
     model.animate(time, false, npc.ring, nearNpc);
     actors.update(dt, state, camera);
     const target = state.marker;
@@ -95,6 +113,23 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
     out.y = (1 - point.y) * height / 2;
     out.visible = Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1;
     return out;
+  }
+
+  // 沿用城鎮人物的局部座標判斷，重用拾取射線與建築包圍盒。
+  function occluded(x, y, elevation) {
+    if (disposed || view.lost) return false;
+    const ray = caster.ray;
+    ray.direction.set((x - 37.5) * TILE, elevation, (y - 28) * TILE).sub(camera.position);
+    const limit = ray.direction.lengthSq();
+    ray.direction.normalize();
+    for (let i = 0; i < world.buildings.length; i++) {
+      const building = world.buildings[i];
+      if (building.opacity <= .5) continue;
+      ray.origin.copy(camera.position).sub(building.group.position);
+      if (!ray.intersectBox(building.geometry.boundingBox, point)) continue;
+      if (point.distanceToSquared(ray.origin) < limit) return true;
+    }
+    return false;
   }
 
   function pick(px, py, out) {
