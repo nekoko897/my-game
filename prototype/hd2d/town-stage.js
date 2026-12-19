@@ -53,7 +53,11 @@ export function createStage(canvas, panel = false) {
   scene.add(sunLight.target);
 
 
+  let cssHeight = 1;
+  const projected = new THREE.Vector3();
+
   function size(width, height, ratio) {
+    cssHeight = height;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     postfx.setSize(width, height);
@@ -79,7 +83,7 @@ export function createStage(canvas, panel = false) {
   }
 
   let framing = 0;
-  function follow(dt, world, position, snap, goal) {
+  function follow(dt, world, position, snap, goal, inset, actorHeight) {
     if (snap) followTarget.copy(position);
     followTarget.lerp(position, 1 - Math.exp(-6 * dt));
     worldToTile(followTarget.x, followTarget.z, viewTile);
@@ -102,9 +106,35 @@ export function createStage(canvas, panel = false) {
       lookPoint.y += weight * c[6];
       lookPoint.z -= weight * c[7];
     }
+    // 只有嵌入模式會依介面遮住的比例減少鏡頭往北看的幅度。
+    if (inset !== undefined) {
+      const covered = Math.min(1, inset / cssHeight);
+      const portrait = 1 - smooth(camera.aspect, .5, 1);
+      const north = Math.max(0, 1 - 1.45 * covered);
+      lookPoint.z = THREE.MathUtils.lerp(followTarget.z, lookPoint.z, north);
+      lookPoint.y = THREE.MathUtils.lerp(followTarget.y + cameraLookOffset.y, lookPoint.y, north);
+      // 直向畫面拉遠以保留左右視野，廣場則盡量保留大殿屋簷。
+      zoom += Math.max(.42 * portrait * (1 + zoom), .29 * framing * Math.min(1, covered * 5));
+      // 橫向手機展開聊天欄時再拉遠，替頭頂和名字留空間。
+      zoom += .25 * smooth(covered, .5, .63) * (1 + zoom);
+    }
     camera.position.copy(lookPoint).addScaledVector(cameraOffset, 1 + zoom);
     camera.position.addScaledVector(cameraLookOffset, -1 - zoom);
     camera.lookAt(lookPoint);
+    if (inset !== undefined) {
+      // 先清除上一幀的偏移，再依腳底與頭頂的位置限制畫面上移量。
+      if (camera.view?.enabled) camera.clearViewOffset();
+      camera.updateMatrixWorld();
+      const feet = (1 - projected.copy(position).project(camera).y) * cssHeight / 2;
+      projected.copy(position);
+      projected.y += actorHeight;
+      const head = (1 - projected.project(camera).y) * cssHeight / 2;
+      const shift = Math.min(Math.max(0, feet - (cssHeight - inset - 36)), Math.max(0, head));
+      if (shift > 0) {
+        const width = camera.aspect * cssHeight;
+        camera.setViewOffset(width, cssHeight, 0, shift, width, cssHeight);
+      }
+    }
 
     // 陰影中心對齊陰影貼圖的像素，避免移動時閃爍。
     const target = sunLight.target.position;
