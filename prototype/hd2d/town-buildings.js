@@ -24,13 +24,15 @@ export function createHall(options) {
     return g;
   }
   const { tower, pavilion, door = maps['door-red'] } = options;
-  const teal = tower || pavilion;
+  const indigo = options.hue === 'indigo';
+  const upper = maps[indigo ? 'tower-red' : 'tower-white'];
+  const teal = tower || pavilion || options.hue === 'teal';
   const compact = teal || wall === maps['bay-shop'];
   const span = width / 2 + overhang;
   const front = depth / 2;
   let floor = .5;
   function tier(level, width, depth, height, rise, overhang) {
-    const peak = level === 2;
+    const peak = level === (indigo ? 3 : 2);
     const half = width / 2;
     const front = depth / 2;
     const top = floor + height;
@@ -69,7 +71,7 @@ export function createHall(options) {
       const angle = i * Math.PI / 2;
       if (level) {
         const repeat = Math.max(1, Math.round(w * .9 / height));
-        add(maps['tower-white'], scaleUV(new T.PlaneGeometry(w, height), repeat).translate(0, floor + height / 2, d).rotateY(angle));
+        add(upper, scaleUV(new T.PlaneGeometry(w, height), repeat).translate(0, floor + height / 2, d).rotateY(angle));
       } else if (i && !pavilion) add(maps['wall-side'], scaleUV(new T.PlaneGeometry(w, height), w / 4).translate(0, .5 + height / 2, d).rotateY(angle));
       add(maps.eave, scaleUV(new T.PlaneGeometry(w + .6, trim), (w + .6) / 8).translate(0, top + trim / 2, d + .3).rotateY(angle));
       if (!level) add(maps.platform, scaleUV(new T.PlaneGeometry(w + .4, .5), (w + .4) / 8, .25, .75).translate(0, .25, d + .2).rotateY(angle));
@@ -81,7 +83,7 @@ export function createHall(options) {
     }
 
     // 橫向依實際距離取樣，縱向累加坡長，四面共用角點與戧脊軌跡。
-    const segments = compact ? 10 : 16;
+    const segments = compact ? 6 : 9;
     const curve = t => base + rise * (.29 * t + .71 * t * t);
     const lift = t => curl * (1 - t) ** 4;
     const axis = new T.Vector3(1, 0, 0);
@@ -91,7 +93,7 @@ export function createHall(options) {
       const mid = a.clone().lerp(b, .5);
       const g = scaleUV(new T.BoxGeometry(length + .08, size, size * .83), length / (size * 5.33));
       g.applyQuaternion(new T.Quaternion().setFromUnitVectors(axis, dir.normalize()));
-      add(teal ? maps['ridge-teal'] : maps['ridge-gold'], g.translate(mid.x, mid.y, mid.z));
+      add(options.ridgeMap, g.translate(mid.x, mid.y, mid.z));
     }
     if (ridge) beam(new T.Vector3(-ridge, curve(1) + .18, 0), new T.Vector3(ridge, curve(1) + .18, 0), compact ? .34 : .58);
     function beast(px, py, pz, size) {
@@ -104,7 +106,7 @@ export function createHall(options) {
     for (let side = 0; side < 4; side++) {
       const angle = side * Math.PI / 2;
       const end = side % 2;
-      const cols = compact ? 24 : end ? 24 : 64;
+      const cols = compact ? 14 : end ? 16 : 32;
       const positions = [];
       const coords = [];
       const indices = [];
@@ -155,82 +157,112 @@ export function createHall(options) {
     floor = base + .12;
   }
   tier(0, width, depth, height, rise, overhang);
-  if (tower) {
+  if (indigo) {
+    tier(1, 9.6, 2.6, 2.3, 1.3, 1.2);
+    tier(2, 7.4, 2.5, 2.2, 1.2, 1.1);
+    tier(3, 5.2, 2.35, 2.1, 2.2, .96);
+  } else if (tower) {
     tier(1, 7.2, 2.5, 2.3, 1.22, 1.1);
     tier(2, 5.2, 2.35, 2.1, 2.36, .96);
   }
 
-  // 先寫入最近表面的深度，再只混合該層。獸飾另以透明遮罩寫深度。
-  const depths = [];
-  const materials = [];
-  function prepass(g, map = null) {
-    const m = new T.MeshBasicMaterial({ map, alphaTest: map ? .5 : 0, transparent: true, colorWrite: false });
-    const obj = new T.Mesh(g, m);
-    // 共用合併後的深度網格投影，避免每種牆面各畫一次。
-    obj.castShadow = true;
-    obj.renderOrder = 5;
-    group.add(obj);
-  }
-  for (const [key, parts] of batches) {
-    const g = mergeGeometries(parts);
-    const m = key === solid ? solid : new T.MeshStandardMaterial({ map: key });
-    if (key === maps.marble) {
-      m.color.setHex(0xffe2b9);
-      m.emissive.setHex(0x61462e);
-    }
-    m.fog = false;
-    const windows = key === wall || key === maps['tower-white'];
-    if (windows || key === door) {
-      m.emissiveMap = key;
-      m.emissive.setRGB(.38, .28, .23);
-    }
-    if (windows) {
-      m.onBeforeCompile = shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-          #include <emissivemap_fragment>
-          float windowLight = smoothstep(.4,.7,diffuseColor.g) * smoothstep(.36,.42,vMapUv.y) * (1.-smoothstep(.77,.81,vMapUv.y));
-          totalEmissiveRadiance += opacity * windowLight * vec3(.21,.11,.025);
-        `);
-      };
-    }
-    if (m.map) {
-      const compile = m.onBeforeCompile;
-      m.onBeforeCompile = shader => {
-        compile.call(m, shader);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-          #include <map_fragment>
-          diffuseColor.rgb = mix(vec3(.24,.15,.09), diffuseColor.rgb, .24 + .76 * opacity);
-        `);
-      };
-      m.customProgramCacheKey = () => windows ? 'windows' : 'facade';
-    }
-    if (key === maps.beast || key === maps.finial) {
-      // 輪廓已由深度遮罩裁切，淡化時保留獸飾與寶頂。
-      m.alphaTest = .01;
-      prepass(g, key);
+  // 每棟建築共用一張圖集，四周延伸紋理以保留重複鋪瓦的接縫。
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+  const parts = [];
+  let index = 0;
+  for (const [key, geometries] of batches) {
+    const g = mergeGeometries(geometries);
+    const x = index % 4 * 256 + 32;
+    const y = Math.floor(index / 4) * 256 + 32;
+    index++;
+    if (key === solid) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x-32,y-32,256,256);
     } else {
-      const depthGeometry = new T.BufferGeometry();
-      depthGeometry.setAttribute('position', g.attributes.position);
-      depths.push(depthGeometry);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x-32,y-32,256,256);
+      ctx.clip();
+      for (const dx of [-192,0,192]) {
+        for (const dy of [-192,0,192]) ctx.drawImage(key.image,x+dx,y+dy,192,192);
+      }
+      ctx.restore();
     }
-    m.transparent = true;
-    m.depthFunc = T.EqualDepth;
-    m.depthWrite = false;
-    materials.push(m);
-    const obj = new T.Mesh(g, m);
-    obj.renderOrder = 6;
-    obj.receiveShadow = true;
-    group.add(obj);
+    const kind = key === wall || key === upper ? 1 : key === door ? 2 :
+      key === maps.marble ? 3 : key === options.ridgeMap ? 4 : key === maps.finial || key === maps.beast ? 5 : 0;
+    const count = g.attributes.position.count;
+    const region = new T.BufferAttribute(new Float32Array(count*3),3);
+    for (let i = 0; i < count; i++) region.setXYZ(i,x/1024,1-(y+192)/1024,kind);
+    g.setAttribute('region',region);
+    if (key !== solid) g.setAttribute('color',new T.BufferAttribute(new Float32Array(count*3).fill(1),3));
+    parts.push(g);
   }
-  prepass(mergeGeometries(depths));
+  const geometry = mergeGeometries(parts);
+  const atlas = new T.CanvasTexture(canvas);
+  atlas.colorSpace = T.SRGBColorSpace;
+  atlas.anisotropy = 4;
+  const shadowWeight = { value: 1 };
+  function sample(shader) {
+    shader.vertexShader = 'attribute vec3 region; varying vec3 slot;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      slot = region;
+    `);
+    shader.fragmentShader = 'varying vec3 slot;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      vec2 coord = slot.xy + fract(vMapUv)*.1875;
+      vec4 paint = textureGrad(map,coord,dFdx(vMapUv)*.1875,dFdy(vMapUv)*.1875);
+      if (slot.z > 4.5 && paint.a < .5) discard;
+      diffuseColor.rgb *= paint.rgb;
+    `);
+  }
+  // 先寫入最近的表面，避免淡化時背牆和屋頂重複混色。
+  const depthMaterial = new T.MeshBasicMaterial({ map: atlas, transparent: true, colorWrite: false });
+  depthMaterial.onBeforeCompile = sample;
+  const mask = new T.Mesh(geometry,depthMaterial);
+  mask.renderOrder = 5;
+  mask.castShadow = true;
+  mask.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: atlas });
+  mask.customDepthMaterial.onBeforeCompile = shader => {
+    sample(shader);
+    shader.uniforms.shadowWeight = shadowWeight;
+    shader.fragmentShader = 'uniform float shadowWeight;\n' + shader.fragmentShader.replace('#include <alphatest_fragment>', `
+      float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+      if (noise > shadowWeight) discard;
+    `);
+  };
+  group.add(mask);
+  const material = new T.MeshStandardMaterial({
+    map: atlas, vertexColors: true, transparent: true, fog: false, depthFunc: T.EqualDepth, depthWrite: false
+  });
+  material.customProgramCacheKey = () => indigo ? 'indigo' : 'hall';
+  material.onBeforeCompile = shader => {
+    sample(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if (slot.z > .5 && slot.z < 2.5) {
+        outgoingLight += opacity*paint.rgb*vec3(.38,.28,.23);
+        if (slot.z < 1.5) {
+          float glow = smoothstep(.4,.7,paint.g)*smoothstep(.36,.42,vMapUv.y)*(1.-smoothstep(.77,.81,vMapUv.y));
+          outgoingLight += opacity*glow*${indigo ? 'vec3(.65,.085,.012)' : 'vec3(.21,.11,.025)'};
+        }
+      } else if (slot.z > 3.5) {
+        outgoingLight = min(outgoingLight,vec3(1.35,.56,.125));
+      } else if (slot.z > 2.5) {
+        outgoingLight = outgoingLight*vec3(1.,.76,.49)+vec3(.118,.061,.027);
+      }
+      #include <opaque_fragment>
+    `);
+  };
+  const facade = new T.Mesh(geometry,material);
+  facade.renderOrder = 6;
+  facade.receiveShadow = true;
+  group.add(facade);
   const hall = { group, opacity: 1, update };
   function update(dt, player) {
     const hidden = player.z < z - front && player.z > z - 30 && Math.abs(player.x - x) <= span;
     hall.opacity = T.MathUtils.damp(hall.opacity, hidden ? .22 : 1, 9, dt);
-    for (let i = 0; i < materials.length; i++) {
-      materials[i].opacity = hall.opacity;
-      materials[i].emissiveIntensity = hall.opacity;
-    }
+    material.opacity = hall.opacity;
+    shadowWeight.value = .35 + .65 * (hall.opacity-.22)/.78;
   }
   return hall;
 }
