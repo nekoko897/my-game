@@ -4010,6 +4010,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   window.addEventListener('resize', () => { if (state.nav === 'town') townMount() })
 
+  function useBattleHotkeys() {
+    return !!state.battle || (infoView() === 'boss' && !!net.boss?.alive)
+  }
   const townTyping = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) }
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
@@ -4027,7 +4030,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) { e.preventDefault(); orpgOpen(ORPG_KEYS[k]) }
     else if (k === 'e' || k === 'enter') townInteract()
     else if (k === ' ' || k === 'j') { town.keys.atk = true; e.preventDefault() }
-    else if (/^[1-9]$/.test(k)) roUseSlot(Number(k) - 1)   // 【RO 操作】數字鍵同 F1–F9
+    else if (/^[1-9]$/.test(k) && !useBattleHotkeys()) roUseSlot(Number(k) - 1)
   })
   window.addEventListener('keyup', (e) => {
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
@@ -6754,7 +6757,9 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (btn) castSkill(usableSkills()[Number(btn.dataset.skill)])
   })
   window.addEventListener('keydown', (e) => {
-    if (e.target.closest('input, textarea, [contenteditable="true"]')) return
+    if (e.ctrlKey || e.altKey || e.metaKey || $('lookWin')) return
+    if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return
+    if (state.nav === 'town' && !useBattleHotkeys()) return
     const i = Number(e.key) - 1
     const list = usableSkills()
     if (i >= 0 && i < list.length) castSkill(list[i])
