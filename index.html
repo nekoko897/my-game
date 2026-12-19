@@ -787,7 +787,19 @@ button { white-space:nowrap; flex-shrink:0 }
   body .tech .seal.skillFrame, body .skill .seal.skillFrame { width:44px; height:44px; border-image:none; border-radius:9px; border-width:2px }
   #townWrap.orpg #townBar {
     & button.skillSlot { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; padding:0 !important; position:relative; container-type:inline-size }
-    & .skillFace { position:relative; display:block; width:34px; height:34px; flex:none }
+    & .skillFace { position:relative; display:block; width:29px; height:29px; flex:none }
+    & .skillFace .skillArt { background-color:#ffdf99; box-shadow:inset 0 0 0 1px #925023 }
+    .skillsLoaded & .skillFace .mapped { background-color:transparent; box-shadow:none }
+    @media (min-width:761px) and (min-height:481px) {
+      & button.skillSlot { justify-content:flex-start; padding-top:1px !important }
+    }
+    @media (max-width:1100px), (max-height:480px) {
+      & > div:last-child:has(select) {
+        grid-template-columns:repeat(3,minmax(0,1fr));
+        & > button { grid-column:1 / -1; height:32px }
+        & button[data-atk] { display:none }
+      }
+    }
     & .skillName { font-size:min(11px,23cqw); line-height:12px; font-weight:bold }
     & .skillSlot b { z-index:2; text-align:center }
     & .skillFace small { position:absolute; right:-7px; bottom:0; padding:0 3px; background:#121525ed; color:#90e6ff; border-radius:7px; font:bold 10px/12px sans-serif }
@@ -3998,6 +4010,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   const townTyping = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) }
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
     if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
     const k = e.key.toLowerCase()
     if (k === 'escape' && (town.aim || town.casting || town.pending)) { town.aim = null; town.pending = null; if (town.casting) { town.casting = null; roTip('取消詠唱') } return }   // 【RO 操作】
@@ -4390,9 +4403,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     return bar.slice(0, RO_SLOTS)
   }
   function roSetSlot(i, id) {
-    const bar = roHotbar(); bar[i] = id
+    const bar = roHotbar()
+    if (id) bar.forEach((value, j) => { if (value === id) bar[j] = '' })
+    bar[i] = id
     try { localStorage.setItem('roHotbar:' + (net.name || ''), JSON.stringify(bar)) } catch (e) {}
-    town.barSig = ''
+    if (!town.hotEdit) town.barSig = ''
   }
   const skillCells = Object.freeze({
     basic:0, flame:1, wind:2, thunder:3, water:4,
@@ -5138,8 +5153,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     town.barAt = t
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
     const bar = roHotbar(), sk = usableSkills(), inField = inFieldMap()
-    const sig = [inField, town.casting?.skill.id, town.hotEdit ? 'edit' : '', bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
-    if (town.hotEdit && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
+    const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, '', bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
+    if (town.hotEdit && document.activeElement?.tagName === 'SELECT' && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
     const hp = maxHp(), mp = maxMp()
     const meters = [state.hp, hp, state.mp, mp].join('|')
@@ -5182,9 +5197,23 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (!town.wrap || !town.wrap.contains(e.target)) return
     if (e.target.closest('[data-atk]')) { e.preventDefault(); town.pad.atk = true; townBasicAttack(); return }
     if (e.target.closest('[data-fslot]')) { town.barHold = true; return }   // 【RO 操作】放開才施展（click），按住可拖曳
-    if (e.target.closest('[data-hotset]')) { e.preventDefault(); town.hotEdit = !town.hotEdit; town.barSig = ''; return }
   })
-  document.addEventListener('change', (e) => { const sel = e.target.closest && e.target.closest('[data-hotslot]'); if (sel) roSetSlot(Number(sel.dataset.hotslot), sel.value) })
+  document.addEventListener('click', e => {
+    const button = e.target.closest('#townBar [data-hotset]')
+    if (!button || !town.wrap?.contains(button)) return
+    town.hotEdit = !town.hotEdit
+    town.barSig = ''
+    town.barAt = -Infinity
+    townBarUpdate(performance.now())
+    if (!e.detail) town.wrap.querySelector(town.hotEdit ? '[data-hotslot]' : '[data-hotset]')?.focus()
+  })
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest?.('[data-hotslot]')
+    if (!sel) return
+    roSetSlot(Number(sel.dataset.hotslot), sel.value)
+    const bar = roHotbar()
+    for (const slot of town.wrap.querySelectorAll('[data-hotslot]')) slot.value = bar[slot.dataset.hotslot] || ''
+  })
   document.addEventListener('click', (e) => { const sl = town.wrap && town.wrap.contains(e.target) && e.target.closest('[data-fslot]'); if (sl) { sl.blur(); roUseSlot(Number(sl.dataset.fslot)) } })
   document.addEventListener('pointerup', () => { setTimeout(() => { town.barHold = false }, 0) })
   document.addEventListener('pointercancel', () => { town.barHold = false })
