@@ -6,7 +6,7 @@ from PIL import Image
 ART = Path(__file__).resolve().parents[1] / "art"
 
 
-def reduce_poses(source, bounds):
+def reduce_poses(source, bounds, height):
     rgba = np.array(Image.open(ART / source).convert("RGBA"))
     mask = rgba[:, :, 3] >= 128
     pixels = Image.fromarray(rgba[mask, :3].reshape(-1, 1, 3))
@@ -16,11 +16,11 @@ def reduce_poses(source, bounds):
     grid[mask] = np.asarray(indexed).ravel() + 1
     poses = []
     for left, right, top, bottom in bounds:
-        w = round((right-left+1)*67/(bottom-top+1))
+        w = round((right-left+1)*height/(bottom-top+1))
         xs = np.linspace(left, right+1, w+1).round().astype(int)
-        ys = np.linspace(top, bottom+1, 68).round().astype(int)
-        pose = np.zeros((67, w), np.uint8)
-        for y in range(67):
+        ys = np.linspace(top, bottom+1, height+1).round().astype(int)
+        pose = np.zeros((height, w), np.uint8)
+        for y in range(height):
             for x in range(w):
                 block = grid[ys[y]:ys[y+1], xs[x]:xs[x+1]]
                 solid = block[block > 0]
@@ -54,8 +54,8 @@ def clean_male(poses):
         a[:64][a[:64] == 11] = 15
         if d != 1:
             a[:8] = 0
-            stamp(a, 19, 0, "   UUUUU/   UEGEU/   UEREU/   UEREU/ VVUEGEUVV" +
-                  "/VVUEEREEUUUUUUU/VVUEEEEEUEEEEEU/ VVVVVVVVUUUUGU")
+            stamp(a, 19, 0, "   UUUUU/   UEEEU/   UEEEU/   UEEEU/ VVUEEEUVV" +
+                  "/VVUEEREEUUUUUUU/VVUEEREEUEEEEEU/ VVVVVVVVUUUUGU")
             stamp(a, 30, 8, "UGU/UGU/UGU/UGU/UUU")
             for k in (15, 28):
                 stamp(a,k,54,"HHBBHH/HBHHBH"+"/BBHBBB/HHHHHH")
@@ -70,7 +70,7 @@ def clean_male(poses):
                 stamp(a,17,33,"RRR.......RRR/RNR.......RNR/RRR.......RRR/UUU.......UUU")
                 stamp(a,23,41,"VPV/VPV/VPV/HVH/HVH")
         else:
-            stamp(a,16,13,"VbFFPP/VbFbbP/VbFFFF/ bFAbF/ bFbbF/bFFbbF/ bFFFF/  bFFF/   bbb")
+            stamp(a,16,13,"VbFFPP/VbFbbP/VbFFFF/ bFAbF/ bFbbF/ bFbbF/ bFFFF/  bFFF/   bbb")
             stamp(a,17,33,"URRR/UNRR/URRR/UUUU")
             stamp(a,16,37," URUB/"*9+"URRUB")
             stamp(a,20,54,"HHBBHHH/HBHHBHH/BBHBBBB/HHHHHHH")
@@ -88,10 +88,10 @@ def clean_male(poses):
     return result
 
 
-MALE = ("concept/hero-m-game.png", MALE_BOUNDS, clean_male, "hero-m.png")
 
 
-def frame(base, d, f):
+
+def male_frame(base, d, f):
     side = d == 1
     stride = (1, 0, -1, 0, 0, 0)[f]
     lag = (0, 1, 0, -1, 0, 0)[f]
@@ -199,11 +199,42 @@ def clusters(a):
     return sizes
 
 
-def verify(im):
+def eyes_match(rows, top, left, right):
+    for f, dy in enumerate((0,-1,0,-1,0,1)):
+        y = top + dy
+        # 高光方向沿用原稿，比對眼形時將高光併入眼色。
+        eyes = rows[0,f,y:y+3].copy()
+        for x in (left,right):
+            eye = eyes[:,x:x+2]
+            if (eye[0,:,:3].min(1) > 200).sum() != 1:
+                return False
+            eye[0,eye[0,:,:3].min(1) > 200] = eye[1,0]
+            if not (eye[:,:,:3] < 90).all():
+                return False
+        if not np.array_equal(eyes[:,left:left+2],eyes[:,right:right+2][:,::-1]):
+            return False
+    return True
+
+
+def sleeves_connected(masks, female):
+    for row in (0, 3):
+        for f, offset in enumerate((0,-1,0,-1,0,1)):
+            start = (30 if female else 29) + offset
+            end = (47 if female else 47 + offset) - int(f in (0,2)) - int(female and offset < 0)
+            for line in masks[row,f,start:end]:
+                xs = np.flatnonzero(line)
+                if not xs.size or xs[-1]-xs[0]+1 != xs.size:
+                    return False
+    return True
+
+
+def verify(im, eyes, key):
     rgba = np.array(im)
     rows = rgba.reshape(4,72,6,48,4).transpose(0,2,1,3,4)
     masks = rows[...,3] > 0
     checks = {
+        "肩袖連續": sleeves_connected(masks,key == "f"),
+        "雙眼對稱": eyes_match(rows,*eyes),
         "尺寸": im.size == (288,288),
         "透明度": set(np.unique(rgba[...,3])) == {0,255},
         "色數": len(im.getcolors(300000)) <= 32,
@@ -219,9 +250,147 @@ def verify(im):
         raise SystemExit(1)
 
 
-def build(config):
-    source, bounds, clean, output = config
-    poses, palette = reduce_poses(source, bounds)
+
+def clean_female(poses):
+    result = []
+    for d, pose in enumerate(poses):
+        a = np.zeros((62,48),np.uint8)
+        x = 24 - pose.shape[1]//2
+        a[:,x:x+pose.shape[1]] = pose
+        for group in ("ABC","IJ","MN","RSTUY","ZabX"):
+            a[np.isin(a,[INK.index(c) for c in group])] = INK.index(group[0])
+        if d == 1:
+            stamp(a,14,9,"aOZGGZ/ZaZGGZ/ZZZGGGZ/ ZZGAbGZ/  ZGbbGZ/ ZGGbbGZ/ ZGGGGGZ/  ZGGGGZ/   ZGGGZ/    ZZZZ")
+            stamp(a,25,0," ZZZZ /ZMMMMZ/ZMLLMZ/ZMMMMZ/.ZPPZ.")
+            stamp(a,29,4,"RRRRR/HHHHR/RRRRR/...R./..RHR/..RHR/..RHR/..RHR/..RRR")
+        else:
+            # 以左半邊為準，髮髻和玉簪沿中線鏡射。
+            # 以中線鏡射髮髻、瀏海與眉眼。
+            a[:32] = 0
+            stamp(a,16,0,"  ZZZ    / ZMMMZ   / ZMLLMZZZ/ ZMMMZPMM/  ZPZMMMP")
+            stamp(a,13,4,"RRRRR/RHHHHH/RRRRR/ R")
+            if d == 0:
+                stamp(a,16,5,"   MLLMMZ/  ZMLMZMM/ ZMLMZGGZ/ZMMMZGGGG/ZMMZGGGGG/"
+                      "ZMPZGPPPG/ZPZGGGGGG/ZZGGGAbGG/ZZGGGbbGG/ZZGGGbbGG/"
+                      " ZPZGGGGG/ ZMMZGGGC/ ZMMZZGGG/ ZMMZQZZZ/  ZMZQQQG")
+                stamp(a,20,20,"IAAZGZAAI/IIAAZAAII/IIIAAAIII/IIIIAAFII/IIIAAFIII/IIAAFIIII/IAAFIIIII")
+            else:
+                stamp(a,16,5,"   PZMMMM/  ZZPMMMM/ ZMPEZMMM/ZMPEEZPMM/ZPEEZZPMM/"
+                      "ZEEZMPPMM/ZZEEZMPMM/"+" ZEEZMPMM/"*8)
+            a[:8][a[:8] == INK.index("L")] = INK.index("N")
+            a[:20,25:37] = a[:20,12:24][:,::-1]
+            if d == 0:
+                stamp(a,23,16,"CCG")
+            stamp(a,18,27,"RRRRRRRRRRRRR/RTTTTTTTTTTTR/RSSSSSSSSSSSR/RTTTTTTTTTTTR/RRRRRRRRRRRRR")
+        result.append(a)
+    return result
+
+
+def female_frame(base,d,f):
+    side = d == 1
+    step = (1,0,-1,0,0,0)[f]
+    lag = (0,1,0,-1,0,0)[f]
+    lift = abs(lag)
+    a = base.copy()
+    a[32:] = 0
+    # 長裙由腰向外展開，摺線和連續波紋一起移動。
+    for y in range(32,59):
+        w = 6 + (y-32)//5 - 2*max(0,y-55)
+        if side:
+            w -= 1
+            w += abs(step)*int(y >= 48)
+        mid = 24 + step*(y >= 52)
+        stamp(a,mid-w,y,"R"+"A"*(2*w-1)+"R")
+        if y < 51:
+            for i in (-4,0,4):
+                stamp(a,mid+i,y,"F")
+        if 51 <= y <= 55:
+            for i in range(1-w,w):
+                peak = 51 + (0,0,1,2,2,1,0)[i%7]
+                if peak <= y <= peak+1 or y == 54:
+                    stamp(a,mid+i,y,"I")
+    if side:
+        a[22:32,27:] = 0
+        a[22:32,24:28] = INK.index("I")
+        a[32:38,26:28] = INK.index("A")
+        for y in range(22,41):
+            a[y,27+lag:36+lag] = base[y,27:36]
+        stamp(a,15,12," ZGAbG/ ZGbbG/ ZGbbG/ ZGGGG")
+        a[17:22,26:31] = INK.index("P")
+        stamp(a,27+lag,17,"ZEEZ/ZEEZ/ZEEZ/ZEEZ/ZZZZ")
+        stamp(a,18,27,"RRRRR/RTTTT/RSSSS/RTTTT/RRRRR")
+    else:
+        # 肩線固定，袖子向下展寬，袖口與手一起升降。
+        for sign in (-1,1):
+            dy = sign*step*(1 if d == 0 else -1)
+            for y in range(20,37+dy):
+                outer = min(12,8+(y-20)//3) - (y == 36+dy)
+                band = y-30-dy
+                cloth = ("RIIAAAII","RAIIIAI","RAAIAIAA","RIIIIIII","RAAAAAAA","RAAAAAAA","RRRRRRRR")
+                line = "RIIIIIII" if band < 0 else cloth[band].ljust(8,"I")
+                for r in range(5,outer+1):
+                    c = "R" if r == outer or y == 20 else line[r-5]
+                    a[y,24+sign*r] = INK.index(c)
+            stamp(a,22+9*sign,37+dy,"QGGGQ/QGGGQ/.QQQ.")
+            x = 13 if sign < 0 else 33
+            stamp(a,x,8,"RHR")
+            stamp(a,x+lag,9,"RHR/RHR/RHR/RRR")
+            for y in range(20,28):
+                r = 5
+                x = 24+sign*r + lag*(y >= 25)
+                stamp(a,x-1,y,"ZMZ" if y < 27 else ".Z.")
+        if d == 2:
+            for y in range(20,44):
+                w = min(5,(44-y)//2)
+                stamp(a,24-w+lag*(y>=26),y,"Z"+"M"*(2*w-1)+"Z" if w else "Z")
+            for x in (17,28):
+                stamp(a,x,20,"ZEEZ/"*3+"ZEEZ")
+                stamp(a,x+lag,24,"ZEEZ/ZZZZ")
+    sleeve = ("..RIIIR../.RIIIIIR./.RIIIIIR./RIIIIIIIR/RIIIIIIIR/"
+              "RIIAAAIIR/RIAIIIAIR/RAAIAIAAR/RIIIIIIIR/RAAAAAAAR/"
+              ".RRRRRRR./..QGGGQ../..QGGGQ../...QQQ...")
+    if side:
+        stamp(a,20+2*step,26,sleeve)
+    if d != 2:
+        stamp(a,(15 if side else 25)+lag,29,"..H../..R../.RRR./RHHHR/RHAHR/RHHHR/.RRR./.RHR./.RHR./.RHR./.RHR./.RRR.")
+    # 補肩線與髮下的空隙，收齊裙襬外框。
+    for y in range(23,36):
+        l,r = np.flatnonzero(a[y])[[0,-1]]
+        a[y,l:r][a[y,l:r] == 0] = INK.index("I")
+    for y in range(48,59):
+        edge = (a[y] > 0) & ((a[y+1] == 0) | (a[y-1] == 0))
+        a[y,edge] = INK.index("R")
+    # 腰間少取一列，讓呼吸時裙子保持著地。
+    out = np.zeros((72,48),np.uint8)
+    for sign in (-1,1):
+        if side:
+            shoe = "..ZZZZZZ/.ZMMMMMZ/ZMMMMMMZ/ZZZZZZZZ"
+            stamp(out,19+sign*step*5,68-lift*(sign < 0),shoe.replace("M","P") if sign < 0 else shoe)
+        else:
+            stamp(out,21+4*sign,68-2*(sign*step>0),".ZZZZ./ZMMMMZ/ZMMMMZ/ZZZZZZ")
+    for y in range(59):
+        if f == 5 and y == 30:
+            continue
+        line = a[y]
+        out[y+10-lift+int(f == 5 and y < 30),line>0] = line[line>0]
+    return out
+
+
+CONFIG = {
+    "m": (67, MALE_BOUNDS, clean_male, male_frame, (21,20,26)),
+    "f": (62, [(230,521,111,842),(762,1012,111,842),(1251,1544,111,842)],
+          clean_female, female_frame, (22,21,26)),
+}
+
+
+def build(key):
+    height, bounds, clean, frame, eyes = CONFIG[key]
+    poses, palette = reduce_poses(f"concept/hero-{key}-game.png", bounds, height)
+    if key == "f":
+        for c, rgb in {"N":(126,88,111),"C":(157,86,73),"H":(160,213,163),"E":(210,233,218),
+                       "S":(46,107,96),"T":(25,73,70)}.items():
+            i = INK.index(c)*3
+            palette[i:i+3] = rgb
     rows = [np.hstack([frame(a,d,f) for f in range(6)])
             for d,a in enumerate(clean(poses))]
     rows.insert(2,rows[1].reshape(72,6,48)[:,:,::-1].reshape(72,288))
@@ -229,9 +398,14 @@ def build(config):
     sheet.putpalette(palette)
     sheet.info["transparency"] = 0
     im = sheet.convert("RGBA")
-    im.save(ART / output)
-    verify(im)
+    im.save(ART / f"hero-{key}.png")
+    verify(im,eyes,key)
 
 
 if __name__ == "__main__":
-    build(MALE)
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("hero", nargs="?", choices=CONFIG, help="指定角色")
+    hero = parser.parse_args().hero
+    for key in ([hero] if hero else CONFIG):
+        build(key)
