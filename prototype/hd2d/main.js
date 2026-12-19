@@ -38,6 +38,10 @@ scene.add(sunLight);
 
 const world = createWorld(scene);
 const player = createPlayer(scene, world);
+const characterName = document.getElementById('character-name');
+player.object.addEventListener('characterchange', () => {
+  characterName.textContent = player.character.name;
+});
 const postfx = createPostFX(renderer, scene, camera);
 postfx.setFocus(player.object);
 const cameraOffset = camera.position.clone();
@@ -52,6 +56,9 @@ const keys = new Set();
 window.__hd2d = { player, world, camera, scene, renderer, keys, postfx };
 const movementKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 window.addEventListener('keydown', (event) => {
+  if (event.code === 'KeyC' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    player.toggleCharacter();
+  }
   if (movementKeys.has(event.code)) {
     event.preventDefault();
   }
