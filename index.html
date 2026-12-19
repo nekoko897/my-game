@@ -897,7 +897,66 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
     overscroll-behavior:contain;
   }
   & #wmWin { z-index:9; overflow:auto }
-  & :is(#townSideClose,[data-core-close],[data-wm=close]) { min-height:36px; min-width:36px }
+  & :is(#townSideClose,[data-core-close],[data-wm=close]) { min-height:36px !important; min-width:36px; flex:none }
+  --map-size:96px;
+  --fight-h:min(210px,100dvh - var(--st) - var(--sb) - 148px);
+  --glass:rgba(40,24,12,.68);
+  --rim:1px solid #edc779;
+  & #orpgStatus, & #townBar > div:first-child { display:none !important }
+  & #phTL {
+    display:flex; align-items:center; gap:5px; width:192px; height:54px; padding:4px;
+    background:rgba(40,24,12,.45); border:var(--rim); border-radius:28px 10px 10px 28px;
+    color:#fff5cf; text-shadow:0 1px 2px black; font: bold 12px/16px sans-serif;
+  }
+  & #phFace { width:44px; height:44px; flex:none; border-radius:50%; overflow:hidden; padding:0; background:#edc779; border:var(--rim) }
+  & #phFace canvas { display:block; width:180%; height:180%; margin-left:-40%; max-width:none; image-rendering:pixelated }
+  & #phStats { flex:1; min-width:0; display:grid; gap:2px; grid-template-columns:100% }
+  & #phStats header { display:flex; gap:3px; justify-content:space-between; white-space:nowrap }
+  & #phName { overflow:hidden; text-overflow:ellipsis }
+  & #phRealm { font-size:11px; color:#ffdf91 }
+  & #phStats div { background:#291606aa; border-radius:5px; overflow:hidden; text-align:center; font: bold 10px/10px sans-serif; color:white }
+  & #phStats .meter { background:linear-gradient(90deg,var(--fill) var(--pct,0%),#291606aa 0) }
+  & #phXp { display:block; height:3px; background:#ffc853 }
+  & #phMap { display:block; width:100%; height:100%; border:var(--rim); border-radius:50%; overflow:hidden; padding:0; background:#261a12; opacity:.9 }
+  & #phMap canvas { display:block; width:100%; height:100% }
+  & #phMap span { position:absolute; bottom:0; left:8%; width:84%; font:11px/17px sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#ffedbb; background:#291606dd; border-radius:9px }
+  & #phMenu {
+    display:grid; grid-template-columns:repeat(2,40px); gap:4px; z-index:6;
+    & #orpgMenu, & #displayControls { display:contents }
+    & kbd { display:none }
+    & button {
+      display:flex; align-items:center; justify-content:center; flex-direction:column; width:40px; height:40px;
+      min-width:0; padding:0; border:var(--rim); border-radius:50%; background:var(--glass); color:#fff1ce; font:10px/12px sans-serif;
+    }
+    & button[hidden] { display:none }
+    & #phToggle { grid-area:1 / -2; font-size:19px; position:relative }
+    & [data-orpg=bag] { grid-area:1 / -3 }
+    & #orpgMenu i { width:22px }
+    & button[aria-pressed=true] { box-shadow:inset 0 0 0 2px #ffad40 }
+    &:has(#orpgMenu [aria-pressed=true]) #phToggle::after { content:""; position:absolute; right:1px; top:1px; background:#f44; width:8px; height:8px; border-radius:50% }
+    &:not(.open) button:not(#phToggle,[data-orpg=bag]) { display:none }
+    &.open { grid-template-columns:repeat(8,40px); background:#26170999; border-radius:20px; pointer-events:auto }
+    &.open:has([data-gm-only]:not([style*="display: none"])) { grid-template-columns:repeat(9,40px) }
+    & #btnFullscreen, & #townDisplay { font-size:0; line-height:0 }
+    & #btnFullscreen::before, & #townDisplay::before { font:16px/19px sans-serif }
+    & #btnFullscreen::before { content:"⛶" }
+    & #townDisplay::before { content:"▣" }
+    & #btnFullscreen::after, & #townDisplay::after { font:10px/12px sans-serif; content:"畫面" }
+    & #btnFullscreen::after { content:"全螢幕" }
+  }
+  & .displayList { left:auto !important; right:var(--sr); top:var(--st) !important; margin:0; transform:none !important; max-height:calc(100% - var(--st) - var(--sb)); overflow:auto; z-index:6 !important }
+  & #navBar {
+    inset:var(--st) calc(var(--sr) + 102px) auto calc(var(--sl) + 198px);
+    width:fit-content; max-width:calc(100% - var(--sl) - var(--sr) - 300px); margin:auto; transform:none;
+    padding:2px 6px; gap:3px; flex-wrap:nowrap; white-space:nowrap; background:var(--glass); border:var(--rim); color:#fff3cb; font-size:11px;
+    & button { flex:none; font-size:11px; padding:2px 5px; min-height:28px }
+  }
+  & #townPrompt {
+    inset:auto calc(var(--sr) + var(--fight-w)) var(--bar-h) calc(var(--sl) + max(34%,var(--stick-size)) + 6px);
+    width:auto; transform:none; margin:0 !important; min-height:0 !important; text-align:center; white-space:normal;
+    & > :is(button,span) { max-width:100%; background:var(--glass); border:var(--rim); color:#fff3cb; font:11px/15px sans-serif; padding:3px 5px; min-height:0; white-space:normal }
+    & > button { min-height:40px }
+  }
 }
 dialog.wood {
   inset:var(--safe-padding); max-width:var(--safe-width); max-height:min(90dvh,var(--safe-height));
@@ -3672,6 +3731,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const coarsePointer = matchMedia('(pointer: coarse)')
   const landscape = matchMedia('(orientation: landscape)')
   function townPhone() { return phoneUi }
+  const townSafe = { t:0, l:0, r:0, b:0 }
+  function cacheTownSafe() {
+    const css = getComputedStyle(document.documentElement)
+    for (const side in townSafe) townSafe[side] = parseFloat(css.getPropertyValue('--safe-' + side)) || 0
+  }
+  window.addEventListener('resize', cacheTownSafe)
+  window.addEventListener('phoneui', cacheTownSafe)
+  cacheTownSafe()
   function syncPhoneUi() {
     const wrap = town.wrap
     const next = !!(ORPG && town.big && wrap?.isConnected && wrap.classList.contains('orpg') &&
@@ -3884,12 +3951,17 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (kind === 'layout') {
       const bar = wrap.querySelector('#townBar')
       if (bar) {
-        const safeBottom = parseFloat(getComputedStyle(wrap).getPropertyValue('--safe-b')) || 0
+        const safeBottom = townSafe.b
         wrap.style.setProperty('--bar-h', bar.offsetHeight + 18 + safeBottom + 'px')
       }
     }
     const barH = ORPG && wrap ? parseFloat(wrap.style.getPropertyValue('--bar-h')) || 130 : 0
     const insets = { top:0, left:0, right:ORPG ? 100 : 0, bottom:barH ? barH - 10 : 0 }
+    if (townPhone()) {
+      const top = Math.max(8,townSafe.t) + 54
+      if (kind === 'arrow') return { left:40 + townSafe.l, right:40 + townSafe.r, top:top + 20, bottom:barH + 26 }
+      if (kind !== 'hd') return { ...insets, top, left:townSafe.l, right:townSafe.r }
+    }
     if (kind === 'arrow') return { left:40, right:ORPG ? 110 : 40, top:44, bottom:ORPG ? barH + 26 : 40 }
     if (kind !== 'hd') return insets
     const rect = town.cv.getBoundingClientRect()
@@ -3915,8 +3987,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function hdRender(t, dt) {
     const inTown = state.nav === 'town' && town.map.id === 'town'
-    if (hd.button && hd.button.hidden === inTown) hd.button.hidden = !inTown
-    if (!inTown) hd.list?.remove()
+    const showControls = inTown || townPhone()
+    if (hd.button && hd.button.hidden === showControls) hd.button.hidden = !showControls
+    if (!showControls) hd.list?.remove()
     if (!inTown || hdEffective() === 'flat' || document.hidden) {
       hdHide()
       return false
@@ -4175,9 +4248,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   ]
   const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
   const ORPG_HUD = `
-    <div class="phoneSlot" id="phTL"></div>
-    <div class="phoneSlot" id="phTR"></div>
-    <div class="phoneSlot" id="phMenu"></div>
+    <div class="phoneSlot" id="phTL">
+      <button type="button" id="phFace" aria-label="角色"></button>
+      <section id="phStats"><header><b id="phName"></b><span id="phRealm"></span></header>
+        <div class="meter" aria-label="氣血" style="--fill:#c03935"></div>
+        <div class="meter" aria-label="靈力" style="--fill:#217bc3"></div>
+        <div><i id="phXp"></i></div></section>
+    </div>
+    <div class="phoneSlot" id="phTR"><button type="button" id="phMap" aria-label="開啟區域地圖"><canvas width="192" height="192"></canvas><span></span></button></div>
+    <div class="phoneSlot" id="phMenu"><button type="button" id="phToggle" aria-label="展開選單" aria-expanded="false" aria-controls="orpgMenu displayControls">☰</button></div>
     <div class="phoneSlot" id="phTask"></div>
     <div class="phoneSlot" id="phStick"></div>
     <div class="phoneSlot" id="phFight"></div>
@@ -4198,6 +4277,42 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const menu = w.querySelector('#orpgMenu')
     menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}"><i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i><span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
     hdMenu(w.querySelector('#townCol'))
+    const slot = w.querySelector('#phMenu'), toggle = w.querySelector('#phToggle')
+    const controls = w.querySelector('#displayControls'), portrait = w.querySelector('.portrait')
+    const face = w.querySelector('#phFace'), canvas = portrait.querySelector('canvas')
+    const map = w.querySelector('#phMap')
+    town.smallMap = map.querySelector('canvas').getContext('2d')
+    town.mapLabel = map.querySelector('span')
+    town.phoneMeters = w.querySelectorAll('#phStats .meter')
+    face.onclick = () => orpgOpen('character')
+    map.onclick = () => wmToggle(true, 'region')
+    for (const b of menu.children) b.setAttribute('aria-label', b.querySelector('span').textContent)
+    hd.button.setAttribute('aria-label', '畫面')
+    function expand(open) {
+      slot.classList.toggle('open', open)
+      toggle.setAttribute('aria-expanded', String(open))
+      toggle.setAttribute('aria-label', open ? '收合選單' : '展開選單')
+      toggle.textContent = open ? '×' : '☰'
+    }
+    toggle.onclick = () => expand(!slot.classList.contains('open'))
+    slot.addEventListener('click', e => { if (e.target !== toggle) expand(false) })
+    document.addEventListener('pointerdown', e => {
+      if (slot.classList.contains('open') && !slot.contains(e.target)) expand(false)
+    }, true)
+    window.addEventListener('phoneui', ({ detail }) => {
+      expand(false)
+      hd.list?.remove()
+      town.miniRect = null
+      if (detail) {
+        face.append(canvas)
+        slot.append(menu, controls)
+      } else {
+        portrait.append(canvas)
+        w.querySelector('#orpgChat').before(menu)
+        w.querySelector('#townCol').append(controls)
+      }
+      town.hudAt = town.barAt = -Infinity
+    })
     menu.addEventListener('click', (e) => { const b = e.target.closest('[data-orpg]'); if (b) orpgOpen(b.dataset.orpg) })
     w.querySelector('[data-core-close]').addEventListener('click', () => orpgToggleCore(false))
     const form = w.querySelector('#orpgChatForm'), inp = w.querySelector('#orpgChatInput')
@@ -4227,7 +4342,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (t - (town.hudAt || 0) < 250 || !town.wrap) return
     town.hudAt = t
     const w = town.wrap, req = required()
-    const face = w.querySelector('#orpgStatus canvas'), sheet = Looks.sheet(state.look)
+    const face = w.querySelector('#orpgStatus canvas,#phFace canvas'), sheet = Looks.sheet(state.look)
     if (sheet && face.sourceSheet !== sheet) {
       const { w: width, h } = Looks.cell(sheet), size = Math.min(width, h * .65)
       const ctx = face.getContext('2d')
@@ -4248,6 +4363,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     w.querySelector('#orpgRealm').textContent = $('realmLine').textContent
     const secOn = state.cave && state.cave.sec, xpv = secOn ? caveEst().xp : state.xp   // 【洞府】閉關中：修為條即時推算
     w.querySelector('#orpgXp').style.width = Math.min(100, xpv / req * 100) + '%'
+    if (townPhone()) {
+      w.querySelector('#phName').textContent = pname()
+      w.querySelector('#phRealm').textContent = REALMS[state.realm] + NUM[state.layer - 1] + '層'
+      w.querySelector('#phXp').style.width = w.querySelector('#orpgXp').style.width
+    }
     w.querySelector('#orpgXpTxt').textContent = `修為 ${Math.floor(xpv)} / ${req}${xpv >= req ? '　可突破！' : ''}${secOn ? '　（閉關中）' : ''}`
     w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
     for (const b of w.querySelectorAll('[data-orpg]')) {
@@ -4443,6 +4563,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const dx = (o.tx - o.x) * a, dy = (o.ty - o.y) * a
       o.x += dx; o.y += dy
       if (o.animated) mobMove(o, dx, dy, t)
+    }
+    if (townPhone() && town.lastPhoneHp !== state.hp) {
+      town.lastPhoneHp = state.hp
+      town.barAt = -Infinity
     }
     townBarUpdate(t)
     if (ORPG) orpgHud(t)   // 【ORPG 介面】
@@ -5028,8 +5152,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function townHud(ctx, m, cx, cy, W, H) {
     townPortalArrows(ctx, m, cx, cy, W, H)   // 【野外世界】
     townMinimap(ctx, m, W)
+    if (townPhone()) {
+      if (m.tower) towerDrawTimer(ctx, W)
+      return
+    }
     ctx.font = 'bold 12px sans-serif'
-    const edge = town.miniRect ? town.miniRect.x : W
+    const edge = (town.miniRect ? town.miniRect.x : W - townSafe.r) - townSafe.l
     const location = locationLabel(ctx, m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, edge - (fullscreenButton.hidden ? (m.id === 'town' ? 100 : 12) : (m.id === 'town' ? 190 : 110)))
     const left = location.w + 14
     if (hd.button) {
@@ -5046,6 +5174,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         style.setProperty('--display-scale', Math.max(0, Math.min(1, room / Math.max(124, reserved))))
       }
     }
+    ctx.save()
+    ctx.translate(townSafe.l, townSafe.t)
     const parchment = ctx.createLinearGradient(0, 3, 0, 31)
     parchment.addColorStop(0, '#fffaf0')
     parchment.addColorStop(1, '#ffda96')
@@ -5056,6 +5186,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.strokeStyle = '#e9a442'; ctx.lineWidth = 1; ctx.stroke()
     ctx.fillStyle = '#3b2112'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
     ctx.fillText(location.label, 13, 16)
+    ctx.restore()
     if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
   }
 
@@ -5371,25 +5502,41 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const MINI_C = { '.': '#7cc24f', ',': '#b9b8b2', '=': '#c9c8c2', 'H': '#b07a45', '~': '#56c3dc', 'B': '#c9493c', '#': '#3f8f3a', 'W': '#a19c90', 'R': '#8d8c94', 'F': '#9a6236' }
   function townMinimap(ctx, m, W) {
     town.miniRect = null
-    if (m.w < 50) return
+    const phone = townPhone()
+    if (!phone && m.w < 50) return
     if (!m._mini) {
       const c = document.createElement('canvas'); c.width = m.w * 2; c.height = m.h * 2
       const g = c.getContext('2d')
       for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { g.fillStyle = MINI_C[m.rows[y][x]] || MINI_C['.']; g.fillRect(x * 2, y * 2, 2, 2) }
       m._mini = c
     }
-    const s = W < 520 ? 1 : 1.6, mw = m.w * s, mh = m.h * s, ox = W - mw - (innerWidth > 1100 && innerHeight > 480 ? 86 : 8), oy = 8
-    town.miniRect = { x: ox, y: oy, w: mw, h: mh }   // 【世界地圖】點小地圖開區域地圖
-    ctx.save()
-    ctx.beginPath()
-    ctx.roundRect(ox, oy, mw, mh, 9)
-    ctx.strokeStyle = '#602c10'; ctx.lineWidth = 9; ctx.stroke()
-    ctx.strokeStyle = '#ffcc64'; ctx.lineWidth = 5; ctx.stroke()
-    ctx.clip()
+    const s = phone ? 2 : W < 520 ? 1 : 1.6, mw = m.w * s, mh = m.h * s
+    const ox = phone ? 48 - town.me.x * s : W - mw - (innerWidth > 1100 && innerHeight > 480 ? 86 : 8) - townSafe.r
+    const oy = phone ? 48 - town.me.y * s : 8 + townSafe.t
+    if (phone) {
+      ctx = town.smallMap
+      ctx.setTransform(2,0,0,2,0,0)
+      ctx.fillStyle = '#271b12'
+      ctx.fillRect(0,0,96,96)
+      if (town.mapLabel.textContent !== m.name) town.mapLabel.textContent = m.name
+      ctx.save()
+    } else {
+      town.miniRect = { x:ox, y:oy, w:mw, h:mh }
+      ctx.save()
+      ctx.beginPath()
+      ctx.roundRect(ox, oy, mw, mh, 9)
+      ctx.strokeStyle = '#602c10'; ctx.lineWidth = 9; ctx.stroke()
+      ctx.strokeStyle = '#ffcc64'; ctx.lineWidth = 5; ctx.stroke()
+      ctx.clip()
+    }
     ctx.globalAlpha = .9
     const bgi = m.id === 'town' ? townMapBackground : m.bg ? towerBgImgs[m.bg] : null, art = bgi && bgi.complete && bgi.naturalWidth > 0
     ctx.drawImage(art ? bgi : m._mini, ox, oy, mw, mh); ctx.restore()   // 有背景圖的地圖（主城、野外）小地圖直接用背景圖縮圖
     for (const p of (m.deco && m.deco.portals) || []) if (p.to) { ctx.fillStyle = '#fff'; ctx.fillRect(ox + p.x * s - 4, oy + p.y * s - 4, 8, 8); ctx.fillStyle = '#9a5cff'; ctx.fillRect(ox + p.x * s - 3, oy + p.y * s - 3, 6, 6) }   // 【野外世界】傳點
+    if (phone) {
+      ctx.fillStyle = '#ff674b'
+      for (const mob of Object.values(town.mobs)) if (mob.st !== 2) ctx.fillRect(ox + mob.x*s - 1, oy + mob.y*s - 1, 3, 3)
+    }
     ctx.fillStyle = '#ffd27a'; for (const n of m.npcs) ctx.fillRect(ox + n.x * s - 1, oy + n.y * s - 1, 3, 3)
     ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(ox + town.me.x * s, oy + town.me.y * s, 3, 0, 7); ctx.fill()
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke()
@@ -5734,14 +5881,22 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function townBarUpdate(t) {
     const el = town.wrap && town.wrap.querySelector('#townBar'); if (!el || t - town.barAt < 200) return
     town.barAt = t
+    const hp = maxHp(), mp = maxMp()
+    const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100))
+    if (townPhone()) {
+      for (const [i, value, max] of [[0,state.hp,hp],[1,state.mp,mp]]) {
+        const meter = town.phoneMeters[i], text = Math.round(value) + '/' + max
+        if (meter.textContent === text) continue
+        meter.textContent = text
+        meter.style.setProperty('--pct', pct(value,max) + '%')
+      }
+    }
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
     const bar = roHotbar(), sk = usableSkills(), inField = inFieldMap()
     const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, '', bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && document.activeElement?.tagName === 'SELECT' && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
-    const hp = maxHp(), mp = maxMp()
     const meters = [state.hp, hp, state.mp, mp].join('|')
-    const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100))
     if (sig === town.barSig && el.firstElementChild) {
       if (meters !== town.meterSig) {
         const row = el.firstElementChild
@@ -6918,7 +7073,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const left = Math.max(0, Math.ceil(tb.left - (performance.now() - tb.leftAt) / 1000))
     const txt = `⏳ 剩餘 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
     const kind = left > 60 ? 'wood' : Math.floor(performance.now() / 400) % 2 ? 'flash' : 'target'
-    tagDraw(ctx, tagImage(txt, kind, 15, 24, 26, true), W / 2, 19)
+    tagDraw(ctx, tagImage(txt, kind, 15, 24, 26, true), W / 2, townPhone() ? Math.max(8,townSafe.t) + 54 : 19)
   }
   function tbBossTop(i) { const o = town.mobs[i]; return o ? { x: o.x * TS, y: o.y * TS - 46 } : tb.last ? { x: tb.last.x * TS, y: tb.last.y * TS - 46 } : { x: 0, y: 0 } }
   function towerBossDraw(ctx, o, ty, isTarget) {
