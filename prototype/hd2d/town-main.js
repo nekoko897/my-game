@@ -13,9 +13,9 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xffdfbc);
-scene.fog = new THREE.Fog(0xe8d6c8, 55, 130);
+scene.fog = new THREE.Fog(0xffd4ac, 61, 140);
 
-const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 180);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 260);
 camera.position.set(0, 22, 34);
 camera.lookAt(0, 1.5, 0);
 
@@ -23,15 +23,19 @@ const hemisphereLight = new THREE.HemisphereLight(0xd4e5ff, 0x998895, 1.18);
 scene.add(hemisphereLight);
 
 const sunLight = new THREE.DirectionalLight(0xffcd91, 3.97);
-sunLight.position.set(-21, 22, -19);
+sunLight.position.set(-23, 22, 16.5);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.left = -20;
-sunLight.shadow.camera.right = 20;
-sunLight.shadow.camera.top = 20;
-sunLight.shadow.camera.bottom = -20;
+sunLight.shadow.mapSize.set(4096, 4096);
+sunLight.shadow.camera.left = -44;
+sunLight.shadow.camera.right = 44;
+sunLight.shadow.camera.top = 44;
+sunLight.shadow.camera.bottom = -44;
 sunLight.shadow.camera.near = 0.5;
-sunLight.shadow.camera.far = 72;
+sunLight.shadow.camera.far = 135;
+sunLight.shadow.camera.updateProjectionMatrix();
+// 固定兩島共用的陰影格線，移動時永遠對齊同一組像素。
+sunLight.target.position.set(0, 0, -11);
+sunLight.position.multiplyScalar(2).add(sunLight.target.position);
 sunLight.shadow.bias = -0.0002;
 scene.add(sunLight);
 
@@ -60,13 +64,12 @@ postfx.setFocus(player.object);
 const cameraOffset = camera.position.clone();
 const cameraLookOffset = new THREE.Vector3(0, 1.5, 0);
 const followTarget = player.object.position.clone();
+const viewTile = {};
 const lookPoint = new THREE.Vector3();
-const sunOffset = sunLight.position.clone();
-const texel = 40 / sunLight.shadow.mapSize.x;
 scene.add(sunLight.target);
 
 const keys = new Set();
-window.__hd2d = { player, world, camera, scene, renderer, keys, postfx, tileToWorld, worldToTile };
+window.__hd2d = { player, world, hall: world.hall, camera, scene, renderer, keys, postfx, tileToWorld, worldToTile };
 const movementKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const controls = 'input, select, textarea, button';
 window.addEventListener('focusin', (event) => {
@@ -122,14 +125,25 @@ function animate(timestamp) {
   previousTime = timestamp;
   player.update(dt, keys);
   followTarget.lerp(player.object.position, 1 - Math.exp(-6 * dt));
-  camera.position.copy(followTarget).add(cameraOffset);
-  camera.lookAt(lookPoint.copy(followTarget).add(cameraLookOffset));
+  worldToTile(followTarget.x, followTarget.z, viewTile);
+  const smooth = THREE.MathUtils.smoothstep;
+  const horizontal = smooth(Math.min(viewTile.x - 28, 48 - viewTile.x), 0, 5);
+  const framing = horizontal * smooth(viewTile.y, 9, 13) * (1 - smooth(viewTile.y, 18, 25));
+  lookPoint.copy(followTarget).add(cameraLookOffset);
+  lookPoint.y += 4.25 * framing;
+  lookPoint.z -= 3.3 * framing;
+  camera.position.copy(lookPoint).addScaledVector(cameraOffset, 1 + .2 * framing);
+  camera.position.addScaledVector(cameraLookOffset, -1 - .2 * framing);
+  camera.lookAt(lookPoint);
 
-  // 光源和目標共用同一個對齊點，保持光照方向固定。
-  const aligned = sunLight.target.position;
-  aligned.copy(followTarget).divideScalar(texel).round().multiplyScalar(texel);
-  sunLight.position.copy(aligned).add(sunOffset);
-  world.update(dt);
+  world.update(dt, player.object.position);
+  const settings = postfx.settings;
+  const band = settings.band;
+  const range = settings.focusRange;
+  settings.band += (1.55 - band) * framing;
+  settings.focusRange += 10 * framing;
   postfx.render(dt);
+  settings.band = band;
+  settings.focusRange = range;
 }
 requestAnimationFrame(animate);
