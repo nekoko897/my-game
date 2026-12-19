@@ -5,6 +5,12 @@ from PIL import Image, ImageDraw
 ART = Path(__file__).resolve().parents[1] / "art"
 # 身體中心以原圖輪廓左緣為起點，離地與攻擊位移使用輸出像素。
 MONSTERS = {
+    "tiger": {"attack": (0, -4, -5, 0), "air": {10: 10}},
+    "serpent": {"lift": 9, "air": {1: 4, 2: 5, 5: 5, 6: 9}, "attack": (0, -2, -8, 0)},
+    "golem": {"attack": (0, 0, -6, 0)},
+    "wraith": {"lift": 17, "air": {1: 4, 2: 2, 5: 6, 6: 3, 10: 4}, "attack": (0, -4, -8, 0)},
+    "skeleton": {"attack": (0, -4, -8, 0)},
+    "ghoul": {"air": {5: 9, 6: 15, 9: 7}, "attack": (2, -5, -8, 0)},
     "wolf": {"lift": 0, "attack": (0, -5, -8, 0),
              "centers": (110, 109, 108, 110, 110, 112, 113, 110, 114, 118, 155, 115)},
     "bat": {"lift": 20, "attack": (0, -4, -8, 0)},
@@ -92,7 +98,7 @@ def build(name, config):
         box = (dx+l, dy+t, dx+r-1, dy+b-1)
         assert box[0] >= 4 and box[1] >= 4 and box[2] < 188 and box[3] < 140
         sheet.paste(sprite, (192*(i%4)+dx, 144*(i//4)+dy))
-        print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}")
+        print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}　視覺高度 {b-t}")
     indexed(sheet).save(ART / f"mon-{name}.png", optimize=True)
 
 
