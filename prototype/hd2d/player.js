@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+// 降低角色材質亮度，避免淺色衣服在陽光與柔光下泛白。
+const CHARACTER_BRIGHTNESS = 0.8;
+
 const characters = [
   { id: 'm', name: '雲逸', url: new URL('./art/hero-m.png', import.meta.url).href },
   { id: 'f', name: '師妹', url: new URL('./art/hero-f.png', import.meta.url).href }
@@ -43,6 +46,7 @@ function createPlayer(scene, world) {
     texture.offset.set(column / 6, 1 - (row + 1) / 4);
     if (!mesh) {
       const material = new THREE.MeshStandardMaterial({ map: texture, alphaTest: 0.5, transparent: false, roughness: 1, side: THREE.DoubleSide });
+      material.color.setScalar(CHARACTER_BRIGHTNESS);
       mesh = new THREE.Mesh(geometry, material);
       // 每格的最底列就是腳底。
       mesh.position.y = height / 2;
