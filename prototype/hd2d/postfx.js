@@ -94,9 +94,10 @@ const finishShader = `
   }
 `;
 
-export function createPostFX(renderer, scene, camera) {
-  const settings = { ...defaults };
-  const updatePanel = createPanel(settings);
+export function createPostFX(renderer, scene, camera, overrides = {}) {
+  const preset = { ...defaults, ...overrides };
+  const settings = { ...preset };
+  const updatePanel = createPanel(settings, preset);
   const point = new THREE.Vector3();
   let target = null;
 
@@ -206,7 +207,7 @@ export function createPostFX(renderer, scene, camera) {
   return { render, setSize, setFocus, settings };
 }
 
-function createPanel(settings) {
+function createPanel(settings, preset) {
   const panel = document.createElement('details');
   panel.open = true;
   panel.id = 'hd2d-fx';
@@ -315,7 +316,7 @@ function createPanel(settings) {
   }
 
   reset.addEventListener('click', () => {
-    Object.assign(settings, defaults);
+    Object.assign(settings, preset);
     sync();
     reset.blur();
   });
