@@ -6274,7 +6274,17 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function mailPaint() {
     const el = mailBuild()
-    el.querySelector('#mailMessages').innerHTML = mailPopup.messages.map((m) => `<p class="xs" style="white-space:pre-wrap">${esc(m.text || '收到一封傳書。')}${m.kind === 'item' && Object.hasOwn(ITEMS, m.item) ? `<br>${itemArt(m.item)} ${esc(ITEMS[m.item].name)} × ${Number(m.qty) || 1}` : ''}</p>`).join('')
+    el.querySelector('#mailMessages').innerHTML = mailPopup.messages.map((m) => {
+      let text = esc(m.text || '收到一封傳書。')
+      if (m.kind === 'item' && Object.hasOwn(ITEMS, m.item)) {
+        const { icon, name } = ITEMS[m.item]
+        const art = itemArt(m.item)
+        const literal = (s) => esc(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const pattern = icon && new RegExp(literal(icon) + '(?=\\s*「?\\s*' + literal(name || m.item) + ')')
+        text = pattern && pattern.test(text) ? text.replace(pattern, () => art) : art + ' ' + text
+      }
+      return `<p class="xs" style="white-space:pre-wrap">${text}</p>`
+    }).join('')
     el.style.display = 'flex'
     setTimeout(() => el.querySelector('#mailAccept').focus(), 0)
   }
