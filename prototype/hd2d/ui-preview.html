@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>暖木卷軸｜介面素材預覽</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1500px;padding:3vw;background:#f6efdc;color:#46230f;font:16px system-ui}
+h1,h2,b{font-family:"Noto Serif TC","微軟正黑體",serif}
+h2{font-size:19px;margin:32px 0 12px}
+small{font:14px system-ui;color:#805937;margin-left:1em}
+section{display:flex;align-items:center;gap:18px;overflow:auto;padding:20px;background:#e8dbbd;border-radius:14px}
+article{flex:none;text-align:center;font-size:13px}
+b{display:grid;place-items:center;border:solid transparent;font-size:16px;white-space:nowrap;margin-bottom:6px}
+.dark{color:#ffdf93;font-size:13px}
+.icons{display:grid;grid-template-columns:repeat(14,minmax(96px,1fr));gap:0;padding:12px 0;text-align:center;background:#ffeac2}
+.grass{background:#789a50;color:white;text-shadow:0 1px 2px #253515}
+i{display:block;background:url(art/ui-icons.png);background-size:700% 200%;margin:0 auto 5px}
+</style>
+<h1>暖木卷軸</h1>
+<p>九宮格縮放測試　／　邊框顯示寬度為原切片的一半，尺寸單位為像素。</p>
+<main></main>
+<script>
+const main=document.querySelector('main')
+function group(label,detail,cls=''){
+  main.insertAdjacentHTML('beforeend','<h2>'+label+'<small>'+detail+'</small></h2><section class="'+cls+'"></section>')
+  return main.lastElementChild
+}
+const buttons=[[64,30],[120,42],[240,58]]
+for(const [id,name,x,y,sizes,label] of [
+  ['panel','大面板',48,48,[[144,88],[280,180],[520,420]],'修行紀錄'],
+  ['hud','常駐小框',36,36,[[108,54],[220,110],[420,156]],'世界'],
+  ['btn','一般按鈕',24,24,buttons,'返回'],
+  ['btn-gold','主要按鈕',24,24,buttons,'突破'],
+  ['slot','物品格',24,24,[[40,40],[64,64],[96,96]],'壹'],
+  ['bar','氣血槽',16,10,[[96,16],[200,22],[360,30]],'氣血'],
+  ['title','標題牌匾',48,12,[[108,26],[192,36],[320,48]],'藏經閣']
+]){
+  const row=group(name,'左右 '+x+'　上下 '+y)
+  for(const [w,h] of sizes){
+    const card=document.createElement('article')
+    const box=document.createElement('b')
+    box.style.cssText=`width:${w}px;height:${h}px;border-width:${y/2}px ${x/2}px;border-image:url(art/ui-${id}.png) ${y} ${x} fill / ${y/2}px ${x/2}px stretch;line-height:1`
+    if(id==='bar'||id==='title')box.className='dark'
+    box.innerHTML='<span>'+label+'</span>'
+    box.firstChild.style.alignSelf='center'
+    box.style.gridTemplateRows='minmax(0,1fr)'
+    card.append(box,w+' × '+h)
+    row.append(card)
+  }
+}
+for(const size of [96,32,24]){
+  for(const grass of [true,false]){
+    const row=group('圖示 '+size+' 像素',grass?'草地綠':'宣紙色',grass?'icons grass':'icons')
+    '突破 角色 背包 功法 靈寵 宗門 試煉塔 洞府 地圖 世界 回城 回報 說明 管理員'.split(' ').forEach((name,j)=>{
+      const cell=document.createElement('div')
+      const icon=document.createElement('i')
+      icon.style.cssText=`width:${size}px;height:${size}px;background-position:${-(j%7)*size}px ${j<7?0:-size}px`
+      cell.append(icon,name)
+      row.append(cell)
+    })
+  }
+}
+</script>
+</html>
