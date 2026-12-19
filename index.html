@@ -782,6 +782,13 @@ button { white-space:nowrap; flex-shrink:0 }
     }
   }
 }
+  .itemArt { display:inline-block; position:relative; width:18px; height:0; vertical-align:middle; flex:none }
+  .itemArt::before { content:attr(data-fallback); position:absolute; top:0; left:0; transform:translateY(-50%); width:100%; aspect-ratio:1; display:grid; place-items:center; line-height:1; font-size:16px }
+  .item-icon > .itemArt { width:40px; min-width:40px }
+  .item-icon > .itemArt::before { font-size:20px }
+  .itemsLoaded .itemArt.mapped::before { content:""; background:url(./hd2d/art/ui-items.png) var(--item-pos) / 1600% 1000% no-repeat }
+  :is(:disabled,.itemShort,.locked,.unavailable) .itemArt { filter:grayscale(1) }
+
   .skillArt { display:grid; place-items:center; width:100%; height:100%; border-radius:18%; background-size:800% 600%; font-weight:bold }
   .skillsLoaded .skillArt.mapped { background-image:url(./hd2d/art/ui-skills.png); font-size:0 }
   body .tech .seal.skillFrame, body .skill .seal.skillFrame { width:44px; height:44px; border-image:none; border-radius:9px; border-width:2px }
@@ -1866,6 +1873,50 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const BUFF_LABELS = { atk: '攻擊', def: '減傷', cultivate: '打怪修為', petAtk: '靈寵攻擊' }
   /* ---------- 道具效果說明（依 effect 自動產生，含目前實際數值，確保和遊戲邏輯一致） ---------- */
   const BUFF_TEXT = { atk: (v) => `攻擊 +${Math.round(v * 100)}%`, def: (v) => `受到傷害 -${Math.round(v * 100)}%`, cultivate: (v) => `打怪修為 +${Math.round(v * 100)}%`, petAtk: (v) => `靈寵攻擊 +${Math.round(v * 100)}%` }
+  const itemCells = Object.freeze({
+    "qi": 0, "foundation": 1, "hpPill": 2, "bigQi": 3, "huichun": 4, "bigHpPill": 5, "xisui": 6, "ningyuan": 7,
+    "pojing": 8, "kuangbao": 9, "wudaoTea": 10, "lingzhi": 11, "zhuanggu": 12, "kaiqiao": 13, "ningshen": 14, "zhuanyun": 15,
+    "cuiguDan": 16, "tongmingDan": 17, "tongshenDan": 18, "tianmingDan": 19, "wuxingDan": 20, "commonEgg": 21, "advancedEgg": 22, "divineEgg": 23,
+    "spiritGrass": 24, "beastHide": 25, "demonCore": 26, "jadeSlip": 27, "thunderCrystal": 28, "wolfFang": 29, "batWing": 30, "blackIron": 31,
+    "beastBlood": 32, "tigerBone": 33, "snakeGall": 34, "golemCore": 35, "spiritJade": 36, "fireLotus": 37, "soulFire": 38, "iceSilk": 39,
+    "ancientCoin": 40, "inkPearl": 41, "starIron": 42, "phoenixFeather": 43, "dragonScale": 44, "toadVenom": 45, "crocScale": 46, "boneShard": 47,
+    "ghostJade": 48, "lavaCore": 49, "lionMane": 50, "frostCrystal": 51, "thunderEssence": 52, "chaosShard": 53, "voidPearl": 54, "ancientRelic": 55,
+    "forgeCoal": 56, "pigIron": 57, "steelIngot": 58, "spiritSand": 59, "fireCrystal": 60, "iceIronEssence": 61, "thunderWood": 62, "skyGold": 63,
+    "divineForgeStone": 64, "zhuguo": 65, "spiritEgg": 66, "snowLotus": 67, "talismanPaper": 68, "cinnabar": 69, "jianxinStone": 70, "qingmingPill": 71,
+    "wanjianSlip": 72, "taiqingDew": 73, "xuantianFruit": 74, "zifuTalisman": 75, "baicaoMarrow": 76, "jiuzhuanPill": 77, "zaohuaPill": 78, "sheli": 79,
+    "bodhiSeed": 80, "budongTalisman": 81, "bloodSoulBead": 82, "xueshaEssence": 83, "huaxuePill": 84, "guKing": 85, "biXuePill": 86, "wuduBead": 87,
+    "ghostFire": 88, "samsaraFruit": 89, "soulBanner": 90, "beastSoul": 91, "dragonBlood": 92, "yushouRing": 93, "cornucopia": 94, "goldToad": 95,
+    "wanbaoToken": 96, "commonFeed": 97, "advancedFeed": 98, "divineFeed": 99, "dujie": 100, "jinzhong": 101, "beastPill": 102, "stonePouch": 103,
+    "jadePouch": 104, "treasureBox": 105, "seedGrass": 106, "seedZhuguo": 107, "seedFireLotus": 108, "seedSnowLotus": 109, "seedTea": 110, "seedLingzhi": 111,
+    "liehuoFu": 112, "yushouFu": 113, "julingFu": 114, "xiangmoFu": 115, "tianleiFu": 116, "ironSword": 117, "hideRobe": 118, "ironCrown": 119,
+    "wolfBoots": 120, "boneCharm": 121, "fireBlade": 122, "scaleArmor": 123, "spiritCrown": 124, "windBoots": 125, "jadePendant": 126, "thunderSword": 127,
+    "dragonArmor": 128, "phoenixCrown": 129, "frostBoots": 130, "voidCharm": 131, "chaosSword": 132, "ancientArmor": 133, "godCrown": 134, "voidBoots": 135,
+    "chaosCharm": 136, "qingshuangSword": 137, "wanjianRobe": 138, "taiqingCrown": 139, "zifuCharm": 140, "yaowangGourd": 141, "danhuoRobe": 142, "jingangHelm": 143,
+    "arhatCassock": 144, "xuehunBlade": 145, "xuehaiArmor": 146, "wanduRing": 147, "duwuMask": 148, "zhaohunCharm": 149, "guiwangBoots": 150, "yushouArmor": 151,
+    "yushouWhip": 152, "jinsuanPan": 153, "caishenBoots": 154, "cubChicken": 155, "cubSheep": 156, "cubSilkworm": 157, "cubLizard": 158, "cubTurtle": 159,
+  })
+  const itemSheet = new Image()
+  itemSheet.onload = () => document.documentElement.classList.add('itemsLoaded')
+  itemSheet.src = './hd2d/art/ui-items.png'
+  function itemArt(id) {
+    const n = itemCells[id], mapped = Number.isInteger(n)
+    const pos = mapped ? '--item-pos:' + (n % 16 * 100 / 15) + '% ' + (Math.floor(n / 16) * 100 / 9) + '%' : ''
+    return '<span class="itemArt' + (mapped ? ' mapped' : '') + '" aria-hidden="true" style="' + pos + '" data-fallback="' + esc(ITEMS[id]?.icon || '') + '"></span>'
+  }
+  function drawItem(ctx, id, x, y, size) {
+    const n = itemCells[id]
+    if (Number.isInteger(n) && itemSheet.complete && itemSheet.naturalWidth) {
+      ctx.drawImage(itemSheet, n % 16 * 96, Math.floor(n / 16) * 96, 96, 96, x - size / 2, y - size / 2, size, size)
+    } else {
+      ctx.save()
+      ctx.font = size + 'px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(ITEMS[id]?.icon || '', x, y)
+      ctx.restore()
+    }
+  }
+
   function itemEffectText(id) {
     const def = ITEMS[id]
     if (!def || !def.effect) return ''
@@ -1933,13 +1984,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const def = ITEMS[r.item], fee = r.fee || 0
     const mats = Object.entries(r.mats).map(([m, n]) => {
       const have = state.inventory[m] || 0
-      return `<span class="xs num" style="color:${have >= n ? 'var(--accent)' : 'var(--muted-fg)'}">${ITEMS[m].icon} ${ITEMS[m].name} ${have}/${n}</span>`
+      return `<span class="xs num ${have < n ? 'itemShort' : ''}" style="color:${have >= n ? 'var(--accent)' : 'var(--muted-fg)'}">${itemArt(m)} ${ITEMS[m].name} ${have}/${n}</span>`
     }).join('　')
     const ok = Object.entries(r.mats).every(([m, n]) => (state.inventory[m] || 0) >= n) && state.stones >= r.stones && state.contribution >= fee
     const worn = Object.values(state.equipped).includes(r.item) ? '（已穿戴）' : ''
     return `
       <li class="item-card">
-        <div class="item-icon">${def.icon}</div>
+        <div class="item-icon">${itemArt(r.item)}</div>
         <div class="col" style="flex:1;min-width:0">
           <div class="row" style="align-items:baseline"><span class="bold">${def.name}${worn}</span><span class="xs muted">持有 ${state.inventory[r.item] || 0}</span></div>
           <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${sectOnly ? ' · 本宗專屬' : ''}</span>
@@ -1992,7 +2043,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const beastEnd = (p) => p.at + CAVE_BEASTS[p.cub].min * 60000
   const caveTimer = (end) => `<span class="num" data-cave-until="${end}">${fmtCd(Math.max(0, end - serverNow()))}</span>`
   const caveBar = (f) => `<div class="mini-track" style="margin-top:4px" aria-hidden="true"><div style="width:${Math.max(2, Math.min(100, f * 100))}%"></div></div>`
-  const caveMats = (mats, n = 1) => Object.entries(mats).map(([m, k]) => { const h = state.inventory[m] || 0, need = k * n; return `<span class="xs num" style="color:${h >= need ? 'var(--accent)' : 'var(--destructive)'}">${ITEMS[m].icon} ${ITEMS[m].name} ${h}/${need}</span>` }).join('　')
+  const caveMats = (mats, n = 1) => Object.entries(mats).map(([m, k]) => { const h = state.inventory[m] || 0, need = k * n; return `<span class="xs num ${h < need ? 'itemShort' : ''}" style="color:${h >= need ? 'var(--accent)' : 'var(--destructive)'}">${itemArt(m)} ${ITEMS[m].name} ${h}/${need}</span>` }).join('　')
   const caveBtn = (label, type, p = {}, opt = {}) => `<button type="button" class="small-btn" data-cave-act="${type}" data-cave-p="${esc(JSON.stringify(p))}" ${opt.disabled ? 'disabled' : ''} ${opt.hi ? 'style="border-color:var(--accent);color:var(--accent)"' : ''}>${label}</button>`
   const caveNote = (t) => `<p class="xs muted" style="margin-top:6px;line-height:1.7">${t}</p>`
   const caveAway = () => (inCave() ? '' : caveNote('<span style="color:var(--tone-gold)">你不在洞府裡：</span>回到洞府才能操作（作物、靈獸、爐火不在時也照常進行）。'))
@@ -2098,7 +2149,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function caveSelect(id, list, cur) {
     if (!list.length) return '<span class="xs muted">（沒有）</span>'
-    return `<select id="${id}" style="max-width:14em">${list.map((x) => `<option value="${x}" ${x === cur ? 'selected' : ''}>${ITEMS[x].icon} ${ITEMS[x].name} × ${state.inventory[x] || 0}</option>`).join('')}</select>`
+    return `<select id="${id}" style="max-width:14em">${list.map((x) => `<option value="${x}" ${x === cur ? 'selected' : ''}>${ITEMS[x].name} × ${state.inventory[x] || 0}</option>`).join('')}</select>`
   }
   function caveFarm() {
     const c = state.cave, now = serverNow(), here = inCave()
@@ -2120,7 +2171,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       else if (!p) { main = '<span class="xs muted">空地</span>'; act = caveBtn('播種', 'cavePlant', { seed: '@', i }, { disabled: !here || !sel }) }
       else {
         const cr = CAVE_CROPS[p.seed], def = ITEMS[cr.crop], end = cropEnd(p)
-        icon = now >= end ? def.icon : '🌱'
+        icon = now >= end ? itemArt(cr.crop) : '🌱'
         if (now >= end) { main = `<b>${def.name}</b> <span class="xs" style="color:var(--tone-gold)">已成熟，可收成 ${cr.qty[0]}–${cr.qty[1]} 個</span>`; act = caveBtn('收成', 'caveHarvest', { i }, { disabled: !here, hi: here }) }
         else { main = `<b>${def.name}</b> <span class="xs muted">生長中，還要 ${caveTimer(end)}</span>${caveBar((now - p.at) / (end - p.at))}`; act = caveBtn('剷除', 'caveClear', { i }, { disabled: !here }) }
       }
@@ -2129,7 +2180,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     html += '</ul><h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">作物一覽</h3><ul class="item-list">'
     for (const [id, cr] of Object.entries(CAVE_CROPS)) {
       const lock = c.lv < cr.lv
-      html += `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${ITEMS[cr.crop].icon}</div><div class="col" style="flex:1;min-width:0"><span><b>${ITEMS[cr.crop].name}</b> <span class="xs muted">← ${ITEMS[id].name}（持有 ${state.inventory[id] || 0}）</span></span><span class="xs muted">生長 ${R.fmtDur(cr.min)}・收成 ${cr.qty[0]}–${cr.qty[1]} 個${lock ? `・需「${CAVE_LEVELS[cr.lv].name}」` : ''}</span></div></li>`
+      html += `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${itemArt(cr.crop)}</div><div class="col" style="flex:1;min-width:0"><span><b>${ITEMS[cr.crop].name}</b> <span class="xs muted">← ${ITEMS[id].name}（持有 ${state.inventory[id] || 0}）</span></span><span class="xs muted">生長 ${R.fmtDur(cr.min)}・收成 ${cr.qty[0]}–${cr.qty[1]} 個${lock ? `・需「${CAVE_LEVELS[cr.lv].name}」` : ''}</span></div></li>`
     }
     return html + '</ul>'
   }
@@ -2154,7 +2205,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       else if (!p) { main = '<span class="xs muted">空獸欄</span>'; act = caveBtn('放入', 'caveCub', { cub: '@', i }, { disabled: !here || !sel }) }
       else {
         const b = CAVE_BEASTS[p.cub]
-        icon = b.icon
+        icon = itemArt(p.cub)
         const feed = Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')
         if (!p.at) { main = `<b>${b.name}</b> <span class="xs" style="color:var(--tone-danger)">餓了，要餵 ${feed}</span>`; act = caveBtn('餵食', 'caveFeed', { i }, { disabled: !here || Object.entries(b.feed).some(([m, k]) => (state.inventory[m] || 0) < k), hi: here }) }
         else if (now >= beastEnd(p)) { main = `<b>${b.name}</b> <span class="xs" style="color:var(--tone-gold)">產出好了，可以收取</span>`; act = caveBtn('收取', 'caveCollect', { i }, { disabled: !here, hi: here }) }
@@ -2167,7 +2218,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const [id, b] of Object.entries(CAVE_BEASTS)) {
       const lock = c.lv < b.lv
       const outs = b.out.map((o) => `${ITEMS[o.item].name} ${o.qty[0] === o.qty[1] ? o.qty[0] : o.qty[0] + '–' + o.qty[1]}${o.p != null ? `（${Math.round(o.p * 100)}%）` : ''}`).join('、')
-      html += `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${b.icon}</div><div class="col" style="flex:1;min-width:0"><span><b>${b.name}</b> <span class="xs muted">← ${ITEMS[id].name}（持有 ${state.inventory[id] || 0}）</span></span><span class="xs muted">每 ${R.fmtDur(b.min)}產出：${outs}</span><span class="xs muted">飼料：${Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')}${lock ? `・需「${CAVE_LEVELS[b.lv].name}」` : ''}</span></div></li>`
+      html += `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${itemArt(id)}</div><div class="col" style="flex:1;min-width:0"><span><b>${b.name}</b> <span class="xs muted">← ${ITEMS[id].name}（持有 ${state.inventory[id] || 0}）</span></span><span class="xs muted">每 ${R.fmtDur(b.min)}產出：${outs}</span><span class="xs muted">飼料：${Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')}${lock ? `・需「${CAVE_LEVELS[b.lv].name}」` : ''}</span></div></li>`
     }
     return html + '</ul>'
   }
@@ -2178,7 +2229,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
     if (job) {
       const r = R.caveRecipe(fac, job.r), def = ITEMS[r.item], done = now >= job.end
-      html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${def.icon}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 <span class="xs muted">成功率 ${Math.round(R.caveRate(state, r) * 100)}%</span></span>
+      html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${itemArt(r.item)}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 <span class="xs muted">成功率 ${Math.round(R.caveRate(state, r) * 100)}%</span></span>
         ${done ? '<span class="xs" style="color:var(--tone-gold)">已完成，可以出爐</span>' : `<span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span>${caveBar((now - job.at) / (job.end - job.at))}`}</div>
         <div class="actions" style="gap:6px">${done ? caveBtn('出爐收取', 'caveClaim', { fac }, { disabled: !here, hi: here }) : caveBtn('熄爐', 'caveCancel', { fac }, { disabled: !here })}</div></div>`
     } else html += `<p class="xs muted" style="margin-top:8px">爐火未起。</p>`
@@ -2188,7 +2239,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const okMats = Object.entries(r.mats).every(([m, k]) => (state.inventory[m] || 0) >= k * n), stones = (r.stones || 0) * n
       const can = here && !job && !lock && okMats && state.stones >= stones
       const fx = def.equip ? equipText(r.item) : itemEffectText(r.item)
-      return `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${def.icon}</div><div class="col" style="flex:1;min-width:0">
+      return `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${itemArt(r.item)}</div><div class="col" style="flex:1;min-width:0">
         <div class="row" style="align-items:baseline"><span class="bold">${def.name}${r.qty > 1 ? ` × ${r.qty}` : ''}</span><span class="xs muted">持有 ${state.inventory[r.item] || 0}</span></div>
         <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${fx ? `<span class="muted">・${fx}</span>` : ''}</span>
         <p style="margin-top:4px;line-height:1.8">${caveMats(r.mats, n)}${stones ? `　<span class="xs num" style="color:${state.stones >= stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${stones.toLocaleString()}</span>` : ''}</p>
@@ -2207,7 +2258,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const id of CAVE_SHOP) {
       const def = ITEMS[id], price = buyPrice(id)
       const need = CAVE_CROPS[id] ? CAVE_CROPS[id].lv : CAVE_BEASTS[id] ? CAVE_BEASTS[id].lv : 1
-      html += `<li class="item-card"><div class="item-icon">${def.icon}</div><div class="col" style="flex:1;min-width:0">
+      html += `<li class="item-card"><div class="item-icon">${itemArt(id)}</div><div class="col" style="flex:1;min-width:0">
         <div class="row" style="align-items:baseline"><span class="bold">${def.name}</span><span class="xs muted">持有 ${state.inventory[id] || 0}</span></div>
         <span class="xs muted" style="line-height:1.6">${def.desc}${need > state.cave.lv ? `<span style="color:var(--tone-danger)">（你的洞府還不能用）</span>` : ''}</span>
         <div class="actions" style="justify-content:flex-start;margin-top:4px;gap:6px">${[1, 5, 10].map((k) => caveBtn(`買 ${k}（${(price * k).toLocaleString()}）`, 'caveShop', { id, n: k }, { disabled: state.stones < price * k })).join('')}</div></div></li>`
@@ -2246,7 +2297,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const f = Math.min(1, (now - p.at) / (cr.min * 60000)), ripe = f >= 1
       for (let ty = 0; ty < r.h; ty++) for (let tx = 0; tx < r.w; tx++) {
         const cx = X + tx * TS + TS / 2, cy = Y + ty * TS + TS / 2 + 4, sway = Math.sin(t * 2 + tx + ty * 2) * 1.5
-        if (ripe) { ctx.font = '20px sans-serif'; ctx.fillText(ITEMS[cr.crop].icon, cx + sway, cy - 4) }
+        if (ripe) { drawItem(ctx, cr.crop, cx + sway, cy - 4, 22) }
         else {
           const h = 4 + f * 14
           ctx.strokeStyle = '#3f8a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy + 6); ctx.quadraticCurveTo(cx + sway, cy + 6 - h / 2, cx + sway, cy + 6 - h); ctx.stroke()
@@ -2264,7 +2315,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const b = CAVE_BEASTS[p.cub]; if (!b) return
       const walk = Math.sin(t * 0.6 + i) * (Wd / 2 - 22), bob = Math.abs(Math.sin(t * 3 + i)) * 3
       const bx = X + Wd / 2 + walk, by = Y + Ht / 2 + 4 - bob
-      ctx.save(); ctx.translate(bx, by); if (Math.cos(t * 0.6 + i) > 0) ctx.scale(-1, 1); ctx.font = '26px sans-serif'; ctx.fillText(b.icon, 0, 0); ctx.restore()
+      ctx.save(); ctx.translate(bx, by); if (Math.cos(t * 0.6 + i) > 0) ctx.scale(-1, 1); drawItem(ctx, p.cub, 0, 0, 26); ctx.restore()
       const ready = p.at && now >= beastEnd(p)
       const bubble = !p.at ? '🍽️' : ready ? '✨' : ''
       if (bubble) { ctx.font = '15px sans-serif'; ctx.fillText(bubble, bx + 14, by - 20 + Math.sin(t * 4) * 2) }
@@ -2915,7 +2966,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const rank = { '普通': 0, '精良': 1, '稀有': 2, '史詩': 3 }
     const opts = Object.entries(ITEMS).filter(([id]) => /^[A-Za-z]{1,24}$/.test(id))
       .sort((a, b) => (rank[a[1].rarity] || 0) - (rank[b[1].rarity] || 0) || String(a[1].name).localeCompare(String(b[1].name)))
-      .map(([id, d]) => `<option value="${id}">${d.icon || ''} ${esc(d.name || id)}（${d.rarity || '—'}）</option>`).join('')
+      .map(([id, d]) => `<option value="${id}">${esc(d.name || id)}（${d.rarity || '—'}）</option>`).join('')
     const online = net.online.map((p) => `<option value="${esc(p.name)}"></option>`).join('')
     return `
       <div class="card stack" style="gap:10px">
@@ -3170,7 +3221,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       return `
         <li class="card">
           <div class="row" style="align-items:flex-start">
-            <div class="cluster"><div class="item-icon">${def.icon}</div>
+            <div class="cluster"><div class="item-icon">${itemArt(a.item)}</div>
               <div class="col"><span class="bold">${def.name} <span class="xs muted">× ${a.qty}</span></span>
               <span class="xs muted">賣家：${esc(a.seller)}${mineSell ? '（你）' : ''} · ${a.bidder ? `最高：${lead ? '你' : esc(a.bidder)}` : '尚無人出價'}</span></div></div>
             <span class="xs muted num" style="white-space:nowrap">剩餘 <span data-ends="${a.endsAt}"></span>s</span>
@@ -3188,7 +3239,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         </li>`
     }).join('') || '<li class="xs muted">目前沒有拍賣品，成為第一個上架的人吧。</li>'
     const eligible = Object.entries(state.inventory).filter(([id, q]) => q > 0 && !SHOP_ITEMS.includes(id) && ITEMS[id])
-    const options = eligible.length ? eligible.map(([id, q]) => `<option value="${id}">${ITEMS[id].icon} ${ITEMS[id].name}（持有 ${q}）</option>`).join('') : '<option value="">（目前沒有可上架的物品）</option>'
+    const options = eligible.length ? eligible.map(([id, q]) => `<option value="${id}">${ITEMS[id].name}（持有 ${q}）</option>`).join('') : '<option value="">（目前沒有可上架的物品）</option>'
     return `
       <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">全服拍賣</h3>
       <ul class="stack" style="margin-bottom:18px">${cards}</ul>
@@ -5326,7 +5377,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const o of Object.values(town.mobs)) { if (o.st === 2) continue; const d = Math.hypot(o.x - town.me.x, o.y - town.me.y); if (d < bd) { bd = d; best = o } }
     return best
   }
-  function townFloat(x, y, txt, color, delay = 0) { town.fx.push({ x, y, txt, color, t0: performance.now() + delay, k: 'txt' }) }
+  function townFloat(x, y, txt, color, delay = 0, item = null) { town.fx.push({ x, y, txt, color, item, t0: performance.now() + delay, k: 'txt' }) }
   function townDrawFx(ctx) {
     const now = performance.now()
     town.fx = town.fx.filter((f) => now - f.t0 < 1000)
@@ -5349,6 +5400,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const y = point.y - 30 - a * 28
       ctx.strokeStyle = '#50220e'
       ctx.lineWidth = 5
+      if (f.item) drawItem(ctx, f.item, point.x - ctx.measureText(f.txt).width / 2 - 12, y - 6, 18)
       ctx.strokeText(f.txt, point.x, y)
       ctx.fillStyle = f.color === '#8fd0ff' ? '#ffdc91' : f.color === '#ddd' ? '#fff1cf' : f.color
       ctx.fillText(f.txt, point.x, y)
@@ -5662,7 +5714,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (!def) return `<li class="card" style="list-style:none;margin-bottom:6px"><span class="xs muted">${sd.icon} ${sd.label}：空</span></li>`
       return `
       <li class="card" style="list-style:none;margin-bottom:6px">
-        <div class="row" style="align-items:baseline"><span class="bold">${def.icon} ${def.name}</span><span class="xs" style="color:${rarityColor(def.rarity)}">${sd.label} · ${def.rarity} · 已穿戴</span></div>
+        <div class="row" style="align-items:baseline"><span class="bold">${itemArt(id)} ${def.name}</span><span class="xs" style="color:${rarityColor(def.rarity)}">${sd.label} · ${def.rarity} · 已穿戴</span></div>
         <p class="xs muted" style="margin-top:4px">${def.desc}</p>
         <p class="xs" style="margin-top:2px;color:var(--accent)">${def.equip.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}</p>
         <div class="actions" style="justify-content:flex-start;margin-top:6px"><button type="button" class="small-btn" ${attr}="${slot}">卸下</button></div>
@@ -5676,7 +5728,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const def = ITEMS[id]
       return `
         <li class="item-card">
-          <div class="item-icon">${def.icon}</div>
+          <div class="item-icon">${itemArt(id)}</div>
           <div class="col" style="flex:1;min-width:0">
             <div class="row" style="align-items:baseline">
               <span class="bold">${def.name}</span>
@@ -5712,7 +5764,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const def = ITEMS[id]
       return `
         <div class="item-card" style="margin-bottom: 10px;">
-          <div class="item-icon">${def.icon}</div>
+          <div class="item-icon">${itemArt(id)}</div>
           <div class="col" style="flex:1;min-width:0">
             <div class="row" style="align-items:baseline">
               <span class="bold">${def.name}</span>
@@ -5767,7 +5819,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       return `
         <li class="card row">
           <div class="cluster">
-            <div class="item-icon">${def.icon}</div>
+            <div class="item-icon">${itemArt(id)}</div>
             <div class="col">
               <span class="bold">${def.name} <span class="xs muted">× ${state.inventory[id]}</span></span>
               ${itemInfo(id)}
@@ -5783,7 +5835,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const req = petRequired(p), pct = maxed ? 100 : Math.min(100, (p.xp / req) * 100)
       const feedBtns = feeds.map((f) => {
         const q = state.inventory[f] || 0
-        return `<button type="button" class="small-btn" data-pet-feed="${p.uid}" data-feed="${f}" ${q <= 0 || maxed ? 'disabled' : ''} title="${ITEMS[f].name}：${itemEffectText(f)}">${ITEMS[f].icon} ${ITEMS[f].name.replace('寵物', '')} ${q}</button>`
+        return `<button type="button" class="small-btn" data-pet-feed="${p.uid}" data-feed="${f}" ${q <= 0 || maxed ? 'disabled' : ''} title="${ITEMS[f].name}：${itemEffectText(f)}">${itemArt(f)} ${ITEMS[f].name.replace('寵物', '')} ${q}</button>`
       }).join('')
       return `
         <li class="card" style="${active ? 'border-color:color-mix(in oklch, var(--accent) 60%, transparent);background:color-mix(in oklch, var(--accent) 6%, transparent)' : ''}">
@@ -5906,7 +5958,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const def = ITEMS[id]
       return `
         <li class="card">
-          <div class="cluster"><div class="item-icon">${def.icon}</div><span class="bold">${def.name}</span></div>
+          <div class="cluster"><div class="item-icon">${itemArt(id)}</div><span class="bold">${def.name}</span></div>
           <div style="margin-top:6px">${itemInfo(id)}</div>
           <div class="row" style="margin-top:8px;align-items:center">
             <span class="xs muted">價格　<span class="bold num" style="color:var(--accent)">${buyPrice(id)}</span> ${def.currency === 'jade' ? '仙玉' : '靈石'}</span>
@@ -5920,7 +5972,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       return `
         <li class="card row">
           <div class="cluster">
-            <div class="item-icon">${def.icon}</div>
+            <div class="item-icon">${itemArt(id)}</div>
             <span class="bold">${def.name} <span class="xs muted">× ${qty}</span></span>
           </div>
           <button type="button" class="small-btn" data-sell-item="${id}">出售（${sellPrice(id)} 靈石）</button>
@@ -5991,7 +6043,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       let need, status
       const cdLeft = questCdLeft(q.id)
       if (cdLeft > 0) {
-        need = q.type === 'kill' ? `擊殺 ${(monsterById(q.monster) || { m: { icon: '', name: q.monster } }).m.name} × ${q.qty}` : `上交 ${ITEMS[q.item].icon} ${ITEMS[q.item].name} × ${q.qty}`
+        need = q.type === 'kill' ? `擊殺 ${(monsterById(q.monster) || { m: { icon: '', name: q.monster } }).m.name} × ${q.qty}` : `上交 ${itemArt(q.item)} ${ITEMS[q.item].name} × ${q.qty}`
         status = `<span class="xs num" style="color:var(--muted-fg)">冷卻中 <span data-cd-until="${state.questCd[q.id]}">${fmtCd(cdLeft)}</span></span>`
       } else if (q.type === 'kill') {
         const info = monsterById(q.monster)
@@ -6007,7 +6059,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
              <button type="button" class="small-btn" data-quest-abandon="${q.id}">放棄</button>`
       } else {
         const def = ITEMS[q.item], have = state.inventory[q.item] || 0
-        need = `上交 ${def.icon} ${def.name} × ${q.qty}`
+        need = `上交 ${itemArt(q.item)} ${def.name} × ${q.qty}`
         status = `<span class="xs num" style="color:${have >= q.qty ? 'var(--accent)' : 'var(--muted-fg)'}">持有 ${have} / ${q.qty}</span>
                   <button type="button" class="small-btn" data-quest-done="${q.id}" ${have >= q.qty ? '' : 'disabled'}>上交</button>`
       }
@@ -6030,7 +6082,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const def = ITEMS[item], have = state.inventory[item] || 0
       return `
         <li class="item-card">
-          <div class="item-icon">${def.icon}</div>
+          <div class="item-icon">${itemArt(item)}</div>
           <div class="col" style="flex:1;min-width:0">
             <div class="row" style="align-items:baseline"><span class="bold">${def.name}</span><span class="xs muted">持有 ${have}</span></div>
             <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.sect ? ' · 本宗專屬' : ''}</span>
@@ -6222,7 +6274,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function mailPaint() {
     const el = mailBuild()
-    el.querySelector('#mailMessages').innerHTML = mailPopup.messages.map((m) => `<p class="xs" style="white-space:pre-wrap">${esc(m)}</p>`).join('')
+    el.querySelector('#mailMessages').innerHTML = mailPopup.messages.map((m) => `<p class="xs" style="white-space:pre-wrap">${esc(m.text || '收到一封傳書。')}${m.kind === 'item' && Object.hasOwn(ITEMS, m.item) ? `<br>${itemArt(m.item)} ${esc(ITEMS[m.item].name)} × ${Number(m.qty) || 1}` : ''}</p>`).join('')
     el.style.display = 'flex'
     setTimeout(() => el.querySelector('#mailAccept').focus(), 0)
   }
@@ -6233,7 +6285,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       net.seenMail.add(m.id); ids.push(m.id)
       addLog(m.text || '收到一封傳書。', m.kind === 'stones' && m.amount < 0 ? 'danger' : 'gold')
     }
-    if (ids.length) { mailPopup.ids.push(...ids); mailPopup.messages.push(...(list || []).filter((m) => ids.includes(m.id)).map((m) => m.text || '收到一封傳書。')); mailPaint() }
+    if (ids.length) { mailPopup.ids.push(...ids); mailPopup.messages.push(...(list || []).filter((m) => ids.includes(m.id))); mailPaint() }
   }
 
   /* ---------- 修煉 ---------- */
@@ -6364,7 +6416,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (d.loot?.length) setTimeout(() => {
         if (town.map !== map) return
         let line = 0
-        for (const l of d.loot) if (ITEMS[l.item]) townFloat(x, y - (58 + offset + line++ * 18) / TS, `${ITEMS[l.item].name}×${l.qty}`, '#8fd0ff')
+        for (const l of d.loot) if (ITEMS[l.item]) townFloat(x, y - (58 + offset + line++ * 18) / TS, `${ITEMS[l.item].name}×${l.qty}`, '#8fd0ff', 0, l.item)
       }, 250)
     }
     if (index >= 0) {
