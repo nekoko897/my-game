@@ -99,6 +99,109 @@ for name,(cuts,sizes) in effects.items():
     save(name,sheet,w,h,len(sizes))
     rows.append(sheet)
 
+# 切線以寬 800 的校稿圖為準。
+new_rows = [
+    ("dark-poison","dark-hit",0,120,[68,154,291,424,541,651,735]),
+    ("dark-poison","poison-hit",120,240,[68,156,291,424,541,651,735]),
+    ("scarlet-gold","blood-hit",0,124,[72,166,299,431,554,652,735]),
+    ("scarlet-gold","blade-hit",124,240,[72,161,295,425,539,646,735]),
+    ("orb-hurt","orb-hit",0,120,[72,162,296,431,542,646,735]),
+    ("orb-hurt","hurt",120,240,[72,161,295,434,546,646,735]),
+    ("mana-shield","mp",0,117,[76,182,307,421,533,637,720]),
+    ("mana-shield","shield",117,240,[78,181,305,424,530,636,720]),
+    ("boosts","buff-atk",0,120,[83,179,305,415,528,630,721]),
+    ("boosts","buff",120,240,[83,179,305,415,528,630,721]),
+    ("recovery","heal-self",0,135,[87,190,312,431,538,640,740]),
+]
+for j,kind in enumerate(("dark","poison","blood","orb")):
+    new_rows.append(("spirits",kind+"-ball",[0,64,122,182][j],[64,122,182,240][j],[213,387,558]))
+
+
+def isolate(tile, ball, single):
+    mask = tile.getchannel("A").point(lambda v: 255 if v>=165 else 0)
+    if ball:
+        mask = tile.convert("L").point(lambda v: 255 if v<115 else 0)
+        ImageDraw.floodfill(mask,(0,0),128)
+        mask = mask.point(lambda v: 0 if v==128 else 255)
+    # 去除零碎雜點，預備格只保留一顆星。
+    clean = Image.new("L",mask.size)
+    largest = 50
+    while 255 in (data:=mask.tobytes()):
+        y,x = divmod(data.index(255),mask.width)
+        ImageDraw.floodfill(mask,(x,y),128)
+        area = mask.histogram()[128]
+        if area>largest:
+            if single:
+                largest = area
+                clean = Image.new("L",mask.size)
+            clean.paste(255,(0,0,*mask.size),mask.point(lambda v:255 if v==128 else 0))
+        mask = mask.point(lambda v:0 if v==128 else v)
+    tile.putalpha(clean)
+    return tile.crop(clean.getbbox())
+
+
+for file,name,top,bottom,gaps in new_rows:
+    src = source(file)
+    ball = file=="spirits"
+    aura = file in ("mana-shield","boosts","recovery")
+    w,h = (64,48) if ball else (128,128)
+    sizes = [60]*4 if ball else effects["fire-hit"][1]
+    cuts = [round(x*src.width/800) for x in [0,*gaps,800]]
+    sheet = Image.new("RGBA",(w*len(sizes),h))
+    for i,size in enumerate(sizes):
+        k = 6 if not ball and i==0 else i
+        box = (cuts[k],round(top*724/240),cuts[k+1],round(bottom*724/240))
+        raw = src.crop(box)
+        if file=="dark-poison" and i==1:
+            raw = raw.crop((0,0,round(152*2172/800)-box[0],raw.height))
+        if i==0 and file=="dark-poison":
+            raw = raw.crop((46,0,126,round(raw.height*.6)))
+        if i==0 and file=="boosts":
+            raw = source("mana-shield").crop((1740,465,1930,665))
+        tile = isolate(raw,ball,not ball and i==0)
+        if name=="hurt":
+            size //= 2
+        scale = size/max(tile.size)
+        tw,th = round(tile.width*scale),round(tile.height*scale)
+        if ball:
+            th = 38
+        if aura and 1<=i<=5:
+            tw = [0,104,120,118,112,94][i]
+            th = [0,101,120,94,114,90][i]
+            if name=="shield":
+                th = [0,108,120,103,114,93][i]
+        if aura and 1<=i<=5:
+            # ???????????????????
+            if name=="shield":
+                tw,th = [116,122,124,120,100][i-1],[118,122,116,120,96][i-1]
+            if name=="heal-self":
+                th = [114,122,108,120,104][i-1]
+            margins = {"shield":(34,26,19),"heal-self":(36,29,27),
+                       "mp":(32,30,22)}
+            mx,mt,mb = margins.get(name,(33,34,24))
+            xs = [0,mx,tw-mx,tw]
+            ys = [0,mt,th-mb,th]
+            sx = [round(tile.width*t) for t in (0,.34,.66,1)]
+            sy = [round(tile.height*t) for t in (0,.35,.74,1)]
+            if name=="shield":
+                sy[1] = round(tile.height*(.45 if i==3 else .36))
+            parts = Image.new("RGBA",(tw,th))
+            for u in range(3):
+                for v in range(3):
+                    piece = tile.crop((sx[u],sy[v],sx[u+1],sy[v+1]))
+                    parts.paste(piece.resize((xs[u+1]-xs[u],ys[v+1]-ys[v]),N),(xs[u],ys[v]))
+            if i<5:
+                tile = parts
+        tile = tile.resize((tw,th),N)
+        dy = (h-th)//2
+        if aura and i in (0,6,7):
+            dy = max(3,16-th//2)
+        if file=="boosts" and i>=6:
+            dy = 104-th
+        sheet.paste(tile,(i*w+(w-tw)//2,dy))
+    save(name,sheet,w,h,len(sizes))
+    rows.append(sheet)
+
 colors = [
     ("ffff89","ffcc16","ff6909","692017"),
     ("ffacd9","ff3585","c0007c","530c44"),
