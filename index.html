@@ -4084,7 +4084,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (i >= 0) roWarp(i)
     }
     townSync(t)
-    for (const o of Object.values(town.mobs)) { const a = Math.min(1, dt * 10); o.x += (o.tx - o.x) * a; o.y += (o.ty - o.y) * a }
+    for (const i in town.mobs) {
+      const o = town.mobs[i], a = Math.min(1, dt * 10)
+      const dx = (o.tx - o.x) * a, dy = (o.ty - o.y) * a
+      o.x += dx; o.y += dy
+      if (o.animated) mobMove(o, dx, dy, t)
+    }
     townBarUpdate(t)
     if (ORPG) orpgHud(t)   // 【ORPG 介面】
     if (ORPG) navTick(t)   // 【世界地圖】導航
@@ -4158,6 +4163,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (o.st === 2) continue
       const big = mobType(o).boss ? 1.6 : 1
       const dx = Math.abs(p.x - o.x), dy = p.y - o.y
+      const sheet = mobSheet(mobType(o))
+      if (sheet) {
+        if (dx * TS <= sheet.radius && dy * TS >= 8 - sheet.height && dy * TS <= 12) {
+          const d = dx + Math.abs(dy - mobImpact(o) / TS)
+          if (d < bd) { bd = d; best = { mob: o } }
+        }
+        continue
+      }
       if (dx < 0.75 * big && dy > -1.3 * big && dy < 0.5) { const d = dx + Math.abs(dy + 0.4); if (d < bd) { bd = d; best = { mob: o } } }
     }
     if (best) return best
@@ -4614,6 +4627,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       acts.push({ y: py, f: () => { townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, self ? state.look : o.lk); townBubble(ctx, n, px, py, self ? state.look : o.lk) } })
     }
     const tgt = inFieldMap() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
+    if (fallenMobs.length) drawFallenMobs(ctx)
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
     town.selfTag = null
@@ -5131,15 +5145,109 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   /* ========== 野外即時戰鬥（階段 2）==========
    * 妖獸由伺服器生成與行動（mon 事件），玩家攻擊送 /api/attack 由伺服器判定射程與傷害；
    * 妖獸攻擊以 hit 事件通知（氣血仍由客戶端維護），擊殺以 kill 事件結算修為與掉落。 */
+  const MOB_SHEETS = {
+    __proto__: null,
+    wolf: { scale: .60, height: 77, radius: 41 },
+    bat: { scale: .55, height: 72, radius: 43 },
+    boar: { scale: .65, height: 82, radius: 50 },
+    toad: { scale: .56, height: 68, radius: 40 },
+    leech: { scale: .55, height: 67, radius: 38 },
+    croc: { scale: .65, height: 78, radius: 55 }
+  }
+  function mobSheet(ty) {
+    const s = !ty.boss && MOB_SHEETS[ty.id]
+    if (!s) return null
+    if (!s.requested) {
+      s.requested = true
+      const im = new Image()
+      im.onload = () => {
+        if (im.naturalWidth !== 768 || im.naturalHeight !== 432) return
+        const mask = document.createElement('canvas')
+        mask.width = 768; mask.height = 432
+        const g = mask.getContext('2d')
+        g.drawImage(im, 0, 0)
+        g.globalCompositeOperation = 'source-in'
+        g.fillStyle = '#fff'; g.fillRect(0, 0, 768, 432)
+        s.mask = mask; s.img = im
+      }
+      im.src = '/hd2d/art/mon-' + ty.id + '.png'
+    }
+    return s.img ? s : null
+  }
+  function mobImpact(o) {
+    const s = o && mobSheet(mobType(o))
+    return s ? 8 - s.height * .45 : -6
+  }
+  function mobMove(o, dx, dy, now) {
+    if (now < o.attackEnd) return
+    if (Math.abs(dx) > .002) o.right = dx > 0
+    if (dx * dx + dy * dy > .000002) o.walkEnd = now + 150
+  }
+  function mobAttack(d) {
+    let actor = town.mobs[d.mi], dist = Infinity
+    if (d.mi == null) {
+      for (const i in town.mobs) {
+        const o = town.mobs[i]
+        if (o.st !== 1 || (d.name && mobType(o).name !== d.name)) continue
+        const r = Math.hypot(o.x - town.me.x, o.y - town.me.y)
+        if (r < dist) { actor = o; dist = r }
+      }
+    }
+    if (!actor || !mobSheet(mobType(actor))) return
+    const dx = town.me.x - actor.x
+    if (Math.abs(dx) > .03) actor.right = dx > 0
+    actor.attackEnd = performance.now() + 400
+    actor.walkEnd = 0
+  }
+  const fallenMobs = []
+  function drawMobSheet(ctx, o, s, now, fade = 0) {
+    let row = 0, frame = 0
+    if (!townNpcMotion.matches) {
+      if (now < o.attackEnd) { row = 2; frame = Math.floor((now + 400 - o.attackEnd) / 100) }
+      else if (now < o.walkEnd) { row = 1; frame = Math.floor(now / 125) % 4 }
+      else frame = (Math.floor(now / 200) + Number(o.i)) & 3
+    }
+    ctx.save()
+    ctx.imageSmoothingEnabled = true
+    ctx.translate(o.x * TS, o.y * TS + 8)
+    ctx.scale(o.right ? -s.scale : s.scale, s.scale * (1 - fade * .8))
+    ctx.globalAlpha *= 1 - fade
+    ctx.drawImage(s.img, frame * 192, row * 144, 192, 144, -96, -132, 192, 144)
+    if (!townNpcMotion.matches && now >= o.flashAt && now < o.flashAt + 120) {
+      ctx.globalAlpha *= .85 * (1 - (now - o.flashAt) / 120)
+      ctx.drawImage(s.mask, frame * 192, row * 144, 192, 144, -96, -132, 192, 144)
+    }
+    ctx.restore()
+  }
+  function drawFallenMobs(ctx) {
+    const now = performance.now()
+    for (let i = fallenMobs.length - 1; i >= 0; i--) {
+      const o = fallenMobs[i], fade = (now - o.flashAt) / 350
+      if (o.group !== town.mobs || fade >= 1 || townNpcMotion.matches) {
+        fallenMobs[i] = fallenMobs[fallenMobs.length - 1]
+        fallenMobs.pop()
+      } else drawMobSheet(ctx, o, o.sheet, now, Math.max(0, fade))
+    }
+  }
   function townSetMobs(d) {
     if (!d || d.m !== town.curMap) return
     const seen = {}
     for (const [i, t, x, y, hp, st] of d.list) {
       seen[i] = 1
       const o = town.mobs[i]
+      if (st === 2 && o) {
+        const sheet = mobSheet(mobType(o))
+        if (sheet && !townNpcMotion.matches) {
+          o.sheet = sheet; o.group = town.mobs
+          o.flashAt = Math.max(performance.now(), o.flashAt || 0)
+          fallenMobs.push(o)
+        }
+        delete town.mobs[i]
+        continue
+      }
+      if (o && hp < o.hp && mobSheet(mobType(o))) o.flashAt = performance.now()
       if (!o) town.mobs[i] = { i, t, x, y, tx: x, ty: y, hp, st }
       else { o.t = t; o.tx = x; o.ty = y; o.hp = hp; o.st = st }
-      if (st === 2 && o) delete town.mobs[i]
     }
     for (const i of Object.keys(town.mobs)) if (!seen[i]) delete town.mobs[i]
   }
@@ -5202,7 +5310,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     const img = mobImgs[ty.id]
     let barY = py - 32, nameY = py - 35
-    if (img) {
+    const sheet = mobSheet(ty)
+    o.animated = !!sheet
+    if (sheet) {
+      drawMobSheet(ctx, o, sheet, performance.now())
+      barY = py - sheet.height
+      nameY = barY - 3
+    } else if (img) {
       const floatY = Math.round(Math.sin(performance.now() / 1000 * 2.5 + o.i * 1.7) * 1.5)
       const drawY = py + 8 - 46 * MOB_SCALE + floatY
       ctx.save(); ctx.imageSmoothingEnabled = false
@@ -6154,6 +6268,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     render(); renderInfo()
   }
   function fieldHit(d) {   // 伺服器已扣好氣血，這裡只顯示
+    mobAttack(d)
     if (d.v != null && d.v >= (state.v || 0)) { state.hp = d.hp; state.v = d.v }
     for (const [t, tone] of d.logs || []) addLog(t, tone)
     if (town.curMap !== 'town') { SkillFX.number('world', fxMe, d.dmg, 2); if (fxTownOn()) SkillFX.hurt('world', fxMe) }   // 【招式動畫】受擊
@@ -6209,7 +6324,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const aim = tg || (opt.x != null ? { x: opt.x, y: opt.y } : null)
     if (aim) roFace(aim.x, aim.y)
     let impactAt = 0
-    if (!skill && tg && fxTownOn()) impactAt = performance.now() + SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS - 6 }, { owner: net.name })   // 【招式動畫】普攻：御劍出擊
+    if (!skill && tg && fxTownOn()) impactAt = performance.now() + SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS + mobImpact(tg) }, { owner: net.name })   // 【招式動畫】普攻：御劍出擊
     const map = town.map
     const targets = skill?.aoe ? { ...town.mobs } : null
     const r = await api('attack', { skill: skill ? skill.id : null, target: opt.target != null ? opt.target : null, x: opt.x, y: opt.y })
@@ -6225,19 +6340,23 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     let hitMs = 0
     if (skill && fxTownOn()) {   // 【招式動畫】功法動畫，傷害數字等打中才跳
       const at = skill.aoe ? { x: opt.x, y: opt.y } : { x: r.mx, y: r.my }
-      hitMs = SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS - 6 }, { owner: net.name })
+      hitMs = SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS + (skill.aoe ? -6 : mobImpact(tg || town.mobs[r.mi])) }, { owner: net.name })
       SkillFX.callout('world', fxMe, skill.name)   // 出招時喊出功法名
     }
     if (impactAt) hitMs = Math.max(0, impactAt - performance.now())
     for (const [i, h] of hits.entries()) {
       const delay = hitMs + i * 40
-      const offset = SkillFX.number('world', { x: h.mx * TS, y: h.my * TS - 6 }, h.dmg, skill ? 1 : 0, delay, '', h.mi)
+      const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
+      const offset = SkillFX.number('world', { x: h.mx * TS, y: h.my * TS + mobImpact(mob) }, h.dmg, skill ? 1 : 0, delay, '', h.mi)
       if (h.hp === 0 && offset != null && map === town.map) {
-        const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
         const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
         fieldKill.rewardFx(map, name, performance.now() + delay + 450)
       }
-      const o = town.mobs[h.mi]; if (o) o.hp = h.hp
+      const o = town.mobs[h.mi]
+      if (map === town.map && o) {
+        if (h.hp < o.hp && mobSheet(mobType(o))) o.flashAt = performance.now() + delay
+        o.hp = h.hp
+      }
     }
     if (skill && skill.aoe && !hits.length) roTip('範圍內沒有妖獸')
     render()
@@ -6257,7 +6376,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function fxFieldSkill(skill, r) {   // 野外施展攻伐功法；回傳打中目標的時間（毫秒）
     if (!fxTownOn()) return 0
     SkillFX.callout('world', fxMe, skill.name)
-    return SkillFX.strike('world', skill, fxMe, { x: r.mx * TS, y: r.my * TS - 6 }, { owner: net.name })
+    return SkillFX.strike('world', skill, fxMe, { x: r.mx * TS, y: r.my * TS + mobImpact(town.mobs[r.mi]) }, { owner: net.name })
   }
   function fxSkillCast(skill, r, before) {   // 野外以外施展成功：回合制的攻伐功法、各處的回復／靈力／增益功法
     const dmg = skill.effects.some((e) => e.t === 'dmg')
