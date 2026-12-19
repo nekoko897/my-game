@@ -2,6 +2,14 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#14232b" />
 <meta name="color-scheme" content="dark" />
@@ -343,17 +351,24 @@
 #townWrap.orpg { position: fixed; inset: 0; z-index: 50; background: #0b0f14; overflow: hidden; padding: 0 }
 #townWrap.orpg #townHead, #townWrap.orpg #townPad, #townWrap.orpg #townHelp { display: none }
 #townWrap.orpg #townMain, #townWrap.orpg #townCol { position: absolute; inset: 0; display: block; width: 100% !important; margin: 0 }
+#townCol, #townCv { position: relative }
 #townWrap.orpg #townCv { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none !important; border: 0; border-radius: 0 }
 #townWrap.orpg .hud { position: absolute; z-index: 2; background: rgba(12, 16, 24, .78); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; color: #e8e1c8; backdrop-filter: blur(4px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35) }
 #townWrap.orpg #townBar { position: absolute; z-index: 2; background: rgba(12, 16, 24, .78); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; color: #e8e1c8; backdrop-filter: blur(4px); left: 350px; right: 76px; bottom: 10px; width: auto !important; max-width: 860px; margin: 0 auto !important; padding: 8px 10px }
 #townWrap.orpg #townPrompt { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: var(--bar-h, 130px); margin: 0; min-height: 0; text-align: center; pointer-events: none }
 #townWrap.orpg #townPrompt button { pointer-events: auto }
-#townWrap.orpg #townPrompt span { background: rgba(12, 16, 24, .6); padding: 3px 10px; border-radius: 10px }
+#townWrap.orpg #townPrompt span { padding: 3px 10px; border-radius: 10px; outline: 1px solid #dfb763 }
+#townWrap #townPrompt :is(button, span) {
+  background: rgba(19, 17, 28, .96);
+  border-color: #dfb763;
+  color: #ffedb5;
+}
 #townWrap.orpg #orpgStatus { top: 34px; left: 8px; width: 220px; padding: 8px 10px; font-size: 12px; line-height: 1.6 }
 #townWrap.orpg #orpgStatus .nm { font-weight: 700; font-size: 14px; color: #ffd98a }
 #townWrap.orpg #orpgStatus .xpbar { height: 6px; background: rgba(0, 0, 0, .45); border-radius: 3px; overflow: hidden; margin: 3px 0 }
 #townWrap.orpg #orpgStatus .xpbar div { height: 100%; background: linear-gradient(90deg, #8a6bd1, #c9a2ff) }
 #townWrap.orpg #orpgMenu { top: 50%; right: 8px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 6px }
+#townCol #townDisplay { position:absolute; left:var(--display-left,132px); top:5px; height:22px; z-index:4; padding:0 5px; font-size:11px; white-space:nowrap; background:#141c28; color:#ffd98a; border:1px solid #806943; border-radius:7px }
 #townWrap.orpg #orpgMenu button { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; padding: 5px 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #e8e1c8; font-size: 11px; cursor: pointer }
 #townWrap.orpg #orpgMenu button:hover { background: rgba(255, 255, 255, .08) }
 #townWrap.orpg #orpgMenu button[aria-pressed="true"] { border-color: var(--accent); background: rgba(201, 162, 74, .18) }
@@ -824,6 +839,10 @@ const SkillFX = (() => {
     }
     const useDigits = loaded(sheetName), offset = lane * step
     list.push({ t0, dur: 950, lane, row, target, x: p.x, baseY: p.y - offset, span, draw(ctx, k) {
+      if (layer === 'world' && window.town?.view3d.active) {
+        const point = typeof at === 'function' ? P(at) : hdPoint(p.x / 32, (p.y + 6) / 32, 1)
+        if (point) ctx.translate(point.x - p.x, point.y - p.y)
+      }
       const ms = k * 950, fade = seg(ms, 650, 950)
       const z = reduce ? 1 : 1.5 - 0.5 * easeOut(clamp01(ms / 120))
       const rise = reduce ? 0 : 22 * easeOut(clamp01(ms / 180)) - 5 * easeOut(seg(ms, 180, 330)) + fade * 20
@@ -949,7 +968,9 @@ const SkillFX = (() => {
     const useHit = loaded(art), useBall = loaded(ball)
     add(layer, duration, (ctx, progress, ms) => {
       const k = ms / T
-      const a = P(from), b = P(to); if (!a || !b) return
+      const a = P(from)
+      const b = layer === "world" && window.town?.view3d.active && typeof to !== "function" ? hdPoint(to.x / 32, (to.y + 6) / 32, 1) : P(to)
+      if (!a || !b) return
       const ang = Math.atan2(b.y - a.y, b.x - a.x)
       if (ms >= hit && !impacted) { impacted = true; impactFx() }
       const kt = seg(k, 0, hitAt), ki = seg(k, hitAt, 1)
@@ -1269,19 +1290,32 @@ const SkillFX = (() => {
   // 飛劍相對腳底中心的位置 [x, y, 畫在身體後面]
   const SWORD_AT = { d: [13, -23, false], u: [-23, -23, false], r: [-22, -25, true], l: [12, -25, true] }
   const actors = {}, busy = {}
-  function drawActor(ctx, px, py, f, name, lk) {
+  function drawActor(ctx, px, py, f, name, lk, actor) {
     const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
     if (!sh) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
     const t = now(), dir = ROW[f] != null ? f : 'd'
-    let s = actors[name]; if (!s) s = actors[name] = { x: px, y: py, mv: 0 }
-    if (Math.hypot(px - s.x, py - s.y) > 0.25) s.mv = t
-    s.x = px; s.y = py
+    const ax = actor ? actor.x * 32 : px
+    const ay = actor ? actor.y * 32 : py
+    let s = actors[name]
+    if (!s) s = actors[name] = { x: ax, y: ay, mv: 0 }
+    if (Math.hypot(ax - s.x, ay - s.y) > 0.25) s.mv = t
+    s.x = ax
+    s.y = ay
     const moving = t - s.mv < 140
     const col = moving ? Math.floor(t / 125) % 4 : 4 + (Math.floor(t / 500) % 2)
     const { w, h } = Looks.cell(sh)
     const scale = w / Looks.cell(null).w
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2); ctx.fill()
+    if (actor) {
+      const zoom = actor.height * 24 / h
+      ctx.scale(zoom, zoom)
+    }
+    if (!actor) {
+      ctx.fillStyle = 'rgba(0,0,0,.3)'
+      ctx.beginPath()
+      ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
     const [sx, sy, behind] = SWORD_AT[dir]
     const showSword = !(busy[name] > t)
     const drawIdleSword = () => {
@@ -2238,7 +2272,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   // 遊戲畫面裡：導航要走的傳點上方加一道金色光柱
   function navDrawPortal(ctx) {
     const p = navPortal(); if (!p) return
-    const x = p.x * TS, y = p.y * TS, t = (town.lastT || performance.now()) / 1000
+    const { x, y } = hdPoint(p.x, p.y)
+    const t = (town.lastT || performance.now()) / 1000
     const g = ctx.createLinearGradient(0, y - 150, 0, y)
     g.addColorStop(0, 'rgba(255,210,122,0)'); g.addColorStop(1, 'rgba(255,210,122,.45)')
     ctx.fillStyle = g; ctx.fillRect(x - 14, y - 150, 28, 150)
@@ -2949,10 +2984,334 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   for (const [k, u] of Object.entries(TOWN_ASSETS)) { const im = new Image(); im.onload = () => { townImgs[k] = im }; im.src = u }
   // 天玄仙城整張美術底圖：放在專案的 img/tianxuan-city.png
   const townMapBackground = new Image()
-  townMapBackground.onload = () => { if (town.cv && town.map) townDraw() }
+  townMapBackground.onload = () => { if (town.cv && town.map && !town.raf && state.nav === 'town') townDraw() }
   townMapBackground.src = './img/town-yunding.jpg'   // 【主城：雲頂仙京】
   const TS = 32
   const town = { map: null, players: {}, me: { x: 20.5, y: 13.5, f: 'd' }, inited: false, keys: {}, pad: {}, host: null, cv: null, raf: 0, lastT: 0, lastSend: 0, lastSent: '', sending: false, near: null, wrap: null, big: true, curMap: 'town', townMap: null, mobs: {}, fx: [], atkAt: 0, barSig: '', barAt: 0 }
+  // 主城共用一個場景，換地圖只暫停繪製。
+  window.town = town
+  const hdModes = { auto: '自動', high: '立體', low: '立體（省電）', flat: '平面' }
+  const hd = town.view3d = {
+    view: null, mode: 'auto', quality: 'high', active: false, loading: false,
+    failures: 0, retryAt: 0, limit: null,
+    frame: { me: {}, players: [], marker: null }, pool: [], marker: {}
+  }
+  try {
+    const mode = localStorage.getItem('townDisplay')
+    if (Object.hasOwn(hdModes, mode)) hd.mode = mode
+    const limit = localStorage.getItem('townDisplaySlow')
+    if (limit === 'low' || limit === 'flat') hd.limit = limit
+  } catch {}
+  document.addEventListener('pointerdown', e => {
+    if (hd.list && !hd.list.contains(e.target) && e.target !== hd.button) hd.list.remove()
+  }, true)
+  window.addEventListener('resize', () => hd.list?.remove())
+  function hdMenu(menu) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.id = 'townDisplay'
+    button.hidden = true
+    menu.append(button)
+    hd.button = button
+    button.onclick = () => {
+      const list = document.createElement('div')
+      list.className = 'hud'
+      list.style.cssText = 'position:absolute;left:var(--display-left,132px);top:30px;padding:6px;display:grid;gap:4px;z-index:5;background:#141c28;border-radius:8px;transform-origin:top left;transform:scale(var(--display-scale,1))'
+      if (hd.list?.isConnected) return hd.list.remove()
+      hd.list = list
+      for (const [mode, label] of Object.entries(hdModes)) {
+        const item = document.createElement('button')
+        item.type = 'button'
+        item.className = 'small-btn'
+        item.textContent = (mode === hd.mode ? '✓ ' : '') + label
+        item.onclick = () => {
+          list.remove()
+          hdMode(mode)
+        }
+        list.append(item)
+      }
+      menu.append(list)
+    }
+    hdCaption()
+  }
+  function hdCaption() {
+    if (!hd.button) return
+    const suffix = hd.mode === 'auto' && hd.limit ? (hd.limit === 'low' ? '（省電）' : '（平面）') : ''
+    hd.button.title = '主城畫面・' + hdModes[hd.mode] + suffix
+    hd.button.textContent = '畫面：' + hdModes[hd.mode] + suffix
+  }
+  function hdLimit(value) {
+    hd.limit = value
+    try {
+      if (value) localStorage.setItem('townDisplaySlow', value)
+      else localStorage.removeItem('townDisplaySlow')
+    } catch {}
+    hdCaption()
+  }
+  function hdEffective() {
+    return hd.mode === 'auto' ? hd.limit || 'high' : hd.mode
+  }
+  function hdMode(mode) {
+    hd.mode = mode
+    if (mode === 'auto') hdLimit(null)
+    hd.last = 0
+    hd.slow = 0
+    hdCaption()
+    try { localStorage.setItem('townDisplay', mode) } catch {}
+    if (mode === 'flat') hdHide()
+    else {
+      hd.retryAt = 0
+      hd.failures = 0
+      if (hd.view?.lost || hd.mode === 'high' && hd.view) hdDispose()
+    }
+  }
+  function hdHide() {
+    hd.last = 0
+    if (!hd.active) return
+    hd.active = false
+    hd.canvas.hidden = true
+    town.cv.style.background = '#1d2b1f'
+  }
+  function hdDispose() {
+    hdHide()
+    try { hd.view?.dispose() } catch {}
+    hd.view = null
+    hd.canvas?.remove()
+    hd.canvas = null
+  }
+  function hdFail(error) {
+    console.warn('立體主城無法顯示', error)
+    hdDispose()
+    hd.failures++
+    hd.retryAt = hd.failures < 2 ? performance.now() + 60000 : Infinity
+    if (!hd.warned) roTip('立體主城無法顯示，已切換平面')
+    hd.warned = true
+  }
+  async function hdLoad() {
+    hd.loading = true
+    try {
+      const mod = await import('/hd2d/town-embed.js')
+      if (hdEffective() === 'flat') return
+      const canvas = hd.canvas = document.createElement('canvas')
+      canvas.hidden = true
+      canvas.style.cssText = 'position:absolute;pointer-events:none;border-radius:inherit'
+      town.cv.before(canvas)
+      hd.width = 0
+      hd.left = null
+      hd.inset = undefined
+      hd.quality = hdEffective()
+      hd.view = await mod.createTownView({
+        canvas, quality: hd.quality, drawActor: hdActor,
+        actorSize: { w: 96, h: 96, foot: 84, unitsPerPixel: 1 / 24 }
+      })
+      canvas.addEventListener('webglcontextlost', () => {
+        if (canvas === hd.canvas) hdFail(new Error('WebGL 情境遺失'))
+      })
+    } catch (error) {
+      hdFail(error)
+    } finally {
+      hd.loading = false
+    }
+  }
+  function hdActor(ctx, actor, cx, footY) {
+    ctx.save()
+    ctx.translate(cx, footY)
+    ctx.imageSmoothingEnabled = false
+    townActor(ctx, 0, -9 / TS, actor === hd.frame.me ? '#e8e1c8' : '#7fb0e0', actor.id, actor.f, false, actor === hd.frame.me, actor.lk, actor)
+    ctx.restore()
+  }
+  function hdAssign(actor, id, pos, lk) {
+    actor.id = id
+    actor.x = pos.x
+    actor.y = pos.y
+    actor.f = pos.f
+    actor.lk = lk
+    actor.height = Looks.cell(Looks.sheet(lk)).h === 72 ? 3 : 2.75
+    return actor
+  }
+  document.addEventListener('visibilitychange', () => { hd.last = 0 })
+  // 使用未截斷的動畫時間，每秒計算一次平均幀率。
+  function hdBudget(t) {
+    if (!hd.active) {
+      hd.warmUntil = t + 5000
+      hd.last = 0
+    }
+    if (t < hd.warmUntil) return
+    if (!hd.last) {
+      hd.start = t
+      hd.frames = 0
+      hd.slow = 0
+    } else if (hd.mode === 'auto') {
+      hd.frames++
+      const elapsed = t - hd.start
+      if (elapsed >= 1000) {
+        const fps = hd.frames * 1000 / elapsed
+        hd.slow = fps < (hd.limit === 'low' ? 24 : 30) ? hd.slow + elapsed : 0
+        hd.start = t
+        hd.frames = 0
+        if (hd.slow >= 5000) {
+          hd.slow = 0
+          if (hd.limit === 'low') {
+            hdLimit('flat')
+            hdHide()
+            roTip('畫面速度較慢，已切換平面，可從主城畫面改回')
+            return
+          }
+          hdLimit('low')
+        }
+      }
+    }
+    hd.last = t
+  }
+  // 只計入遮住主角所在欄的介面，每秒最多量四次。
+  function hdInset(t) {
+    if (t < hd.nextMeasure) return
+    hd.nextMeasure = t + 250
+    const rect = town.cv.getBoundingClientRect()
+    const center = rect.left + rect.width / 2
+    let bottom = 0
+    for (const el of town.wrap.querySelectorAll('#townBar,#orpgChat,#townPrompt')) {
+      if (!el.firstElementChild) continue
+      if (el.id === 'townPrompt' && innerHeight < 480 && innerWidth > innerHeight) continue
+      const r = el.getBoundingClientRect()
+      if (r.height && r.right > center - 80 && r.left < center + 80 && r.bottom > rect.top) {
+        bottom = Math.max(bottom, rect.bottom - r.top)
+      }
+    }
+    const px = Math.min(rect.height * .66, bottom)
+    if (px === hd.inset) return
+    hd.view.setInset?.(px)
+    hd.inset = px
+  }
+  function hdRender(t, dt) {
+    const inTown = state.nav === 'town' && town.map.id === 'town'
+    if (hd.button && hd.button.hidden === inTown) hd.button.hidden = !inTown
+    if (!inTown) hd.list?.remove()
+    if (!inTown || hdEffective() === 'flat' || document.hidden) {
+      hdHide()
+      return false
+    }
+    if (!hd.view) {
+      if (!hd.loading && performance.now() >= hd.retryAt) hdLoad()
+      return false
+    }
+    try {
+      const { view, frame, canvas } = hd
+      if (view.lost) throw new Error('WebGL 情境遺失')
+      hdBudget(t)
+      const quality = hdEffective()
+      if (quality === 'flat') return false
+      if (quality !== hd.quality) {
+        view.setQuality(quality)
+        hd.quality = quality
+      }
+      const cv = town.cv
+      const w = cv.clientWidth
+      const h = cv.clientHeight
+      const dpr = window.devicePixelRatio || 1
+      const left = cv.offsetLeft + cv.clientLeft
+      const top = cv.offsetTop + cv.clientTop
+      if (hd.left !== left || hd.top !== top) {
+        hd.left = left
+        hd.top = top
+        canvas.style.left = left + 'px'
+        canvas.style.top = top + 'px'
+      }
+      if (!w || !h) return hdHide()
+      if (w !== hd.width || h !== hd.height || dpr !== hd.dpr || !hd.active) {
+        hd.width = w
+        hd.height = h
+        hd.dpr = dpr
+        canvas.style.width = w + 'px'
+        canvas.style.height = h + 'px'
+        canvas.style.borderRadius = getComputedStyle(cv).borderRadius
+        view.setSize(w, h, dpr)
+      }
+      hdAssign(frame.me, net.name, town.me, state.look)
+      let count = 0
+      for (const id in town.players) {
+        if (id === net.name) continue
+        const pos = town.players[id]
+        const actor = hd.pool[count] ||= {}
+        frame.players[count++] = hdAssign(actor, id, pos, pos.lk)
+      }
+      frame.players.length = count
+      frame.time = t
+      frame.nearNpc = town.near?.id ?? null
+      frame.goalPortal = navPortal() || null
+      const mk = town.marker
+      frame.marker = null
+      if (mk && town.path && t - mk.t0 < 700) {
+        hd.marker.x = mk.x
+        hd.marker.y = mk.y
+        hd.marker.a = Math.max(0, (t - mk.t0) / 700)
+        frame.marker = hd.marker
+      }
+      hdInset(t)
+      view.update(dt, frame)
+      if (view.lost) throw new Error('WebGL 情境遺失')
+      if (!hd.active) {
+        hd.active = true
+        canvas.hidden = false
+        cv.style.background = 'transparent'
+        if (!townNpcMotion.matches) canvas.animate?.([{ opacity: .3 }, { opacity: 1 }], 220)
+      }
+      return true
+    } catch (error) {
+      hdFail(error)
+      return false
+    }
+  }
+  // 投影回疊層的邏輯像素，窄版面可能有額外的 CSS 縮放。
+  function hdPoint(x, y, height = 0) {
+    if (!hd.active) return { x: x * TS, y: y * TS }
+    const p = hd.view.project(x, y, height, {})
+    // 鏡頭後方的地面會反向投影，沿玩家到目標的方向校正。
+    if (!p.visible && height === 0 && y > town.me.y) {
+      const origin = hd.view.project(town.me.x, town.me.y, 0, {})
+      if (p.y < origin.y) {
+        p.x = 2 * origin.x - p.x
+        p.y = 2 * origin.y - p.y
+      }
+    }
+    p.x *= town.vw / hd.width
+    p.y *= town.vh / hd.height
+    return p
+  }
+  function hdLabel(ctx, actor, npc, selfLabel) {
+    const me = hd.frame.me
+    if (actor !== me && Math.hypot(actor.x - me.x, actor.y - me.y) > 18) return
+    const name = npc ? actor.name : actor.id
+    const height = npc ? (actor.id === 'exit' ? .6 : (actor.id === 'world' ? 54 : 67) / 24) : actor.height
+    const p = hdPoint(actor.x, actor.y, height)
+    if (!p.visible) return
+    if (actor !== me && hd.view.occluded?.(actor.x, actor.y, height)) return
+    ctx.font = '12px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'alphabetic'
+    const w = ctx.measureText(name).width + 8
+    if (selfLabel && Math.abs(p.x - selfLabel.x) < (w + selfLabel.w) / 2 && Math.abs(p.y - selfLabel.y) < 15) {
+      p.y = selfLabel.y - 17
+    }
+    ctx.fillStyle = 'rgba(0,0,0,.5)'
+    ctx.fillRect(p.x - w / 2, p.y - 19, w, 15)
+    ctx.fillStyle = npc ? '#ffd27a' : actor === hd.frame.me ? '#ffe28a' : '#fff'
+    ctx.fillText(name, p.x, p.y - 7)
+    if (!npc) townBubble(ctx, name, actor.x, actor.y, actor.lk, p)
+    if (actor === me) return { x: p.x, y: p.y, w }
+  }
+  function hdOverlay(ctx, m) {
+    for (const actor of hd.frame.players) hdLabel(ctx, actor, false)
+    const selfLabel = hdLabel(ctx, hd.frame.me, false)
+    for (const n of m.npcs) if (!n.obj) hdLabel(ctx, n, true, selfLabel)
+    for (const p of m.deco?.portals || []) if (p.to) townPortalLabel(ctx, p, m)
+    navDrawPortal(ctx)
+    roDrawWorld(ctx)
+    SkillFX.drawWorld(ctx)
+    townDrawFx(ctx)
+    if (m.deco?.zones) townZoneLabels(ctx, m.deco.zones)
+  }
+
 
   function townSetPlayers(list) {
     const seen = {}
@@ -3011,6 +3370,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function orpgBind(w) {
     const menu = w.querySelector('#orpgMenu')
     menu.innerHTML = ORPG_MENU.map((m) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${m.icon || (NAV.find((n) => n.id === m.id) || {}).icon || ''}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
+    hdMenu(w.querySelector('#townCol'))
     menu.addEventListener('click', (e) => { const b = e.target.closest('[data-orpg]'); if (b) orpgOpen(b.dataset.orpg) })
     w.querySelector('[data-core-close]').addEventListener('click', () => orpgToggleCore(false))
     const form = w.querySelector('#orpgChatForm'), inp = w.querySelector('#orpgChatInput')
@@ -3183,11 +3543,16 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
 
   function townFrame(t) {
-    if (state.nav !== 'town' || !town.cv) { town.raf = 0; return }
+    if (state.nav !== 'town' || !town.cv) {
+      hd.list?.remove()
+      hdHide()
+      town.raf = 0
+      return
+    }
     town.raf = requestAnimationFrame(townFrame)
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
     const m = town.map
-    if (!m || !isOnline()) return
+    if (!m || !isOnline()) return hdHide()
     // 移動（客戶端預測，伺服器會再驗證）
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
@@ -3226,7 +3591,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}（E）</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
     }
     if (state.townPanel && town.panelNpc && Math.hypot(town.panelNpc.x - town.me.x, town.panelNpc.y - town.me.y) > 3.5) closeTownPanel()   // 走遠自動關閉
-    townDraw()
+    townDraw(t, dt)
   }
 
   async function townSync(t) {
@@ -3258,10 +3623,23 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   // 螢幕座標 → 地圖格座標
   function roWorld(e) {
     const r = town.cv.getBoundingClientRect(), cam = town.cam || { x: 0, y: 0 }
+    if (hd.active && town.map.id === 'town') {
+      try {
+        return hd.view.pick(e.clientX - r.left - town.cv.clientLeft, e.clientY - r.top - town.cv.clientTop, {})
+      } catch (error) {
+        hdFail(error)
+        return null
+      }
+    }
     return { x: ((e.clientX - r.left) * (town.vw / r.width) + cam.x) / TS, y: ((e.clientY - r.top) * (town.vh / r.height) + cam.y) / TS }
   }
   // 點到了什麼：妖獸優先，其次 NPC
   function roHit(p) {
+    if (!p) return null
+    if (hd.active && town.map.id === 'town' && p.npc != null) {
+      const npc = town.map.npcs.find(n => n.id === p.npc)
+      if (npc) return { npc }
+    }
     let best = null, bd = 1e9
     for (const o of Object.values(town.mobs)) {
       if (o.st === 2) continue
@@ -3420,6 +3798,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (town.nav) town.nav.auto = false   // 自己點了別的地方：停止自動前往
     e.preventDefault()
     const p = roWorld(e), hit = roHit(p)
+    if (!p) return
     if (town.casting) return
     if (town.aim) {
       const s = town.aim; town.aim = null
@@ -3443,9 +3822,22 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   // 畫在地圖上的提示：目的地標記、範圍預覽、詠唱條
   function roDrawWorld(ctx) {
+    function rangePath(pos, radius) {
+      ctx.beginPath()
+      if (!hd.active) {
+        ctx.ellipse(pos.x * TS, pos.y * TS, radius * TS, radius * TS * .62, 0, 0, 7)
+        return
+      }
+      for (let i = 0; i < 64; i++) {
+        const angle = i * Math.PI / 32
+        const p = hdPoint(pos.x + radius * Math.cos(angle), pos.y + radius * Math.sin(angle))
+        ctx.lineTo(p.x, p.y)
+      }
+      ctx.closePath()
+    }
     const now = performance.now(), me = town.me
     const mk = town.marker
-    if (mk && now - mk.t0 < 700 && town.path) {
+    if (!hd.active && mk && now - mk.t0 < 700 && town.path) {
       const a = (now - mk.t0) / 700
       ctx.strokeStyle = `rgba(255,236,160,${1 - a})`; ctx.lineWidth = 2
       ctx.beginPath(); ctx.ellipse(mk.x * TS, mk.y * TS, 10 + a * 8, 5 + a * 4, 0, 0, 7); ctx.stroke()
@@ -3456,15 +3848,35 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (p) {
         const far = Math.hypot(p.x - me.x, p.y - me.y) > s.range
         ctx.fillStyle = far ? 'rgba(255,120,80,.12)' : 'rgba(255,214,120,.16)'; ctx.strokeStyle = far ? 'rgba(255,120,80,.8)' : 'rgba(255,214,120,.9)'; ctx.lineWidth = 2
-        ctx.beginPath(); ctx.ellipse(p.x * TS, p.y * TS, s.aoe * TS, s.aoe * TS * 0.62, 0, 0, 7); ctx.fill(); ctx.stroke()
+        rangePath(p, s.aoe)
+        ctx.fill()
+        ctx.stroke()
       }
     }
-    if (town.aim && !town.aim.aoe) { ctx.strokeStyle = 'rgba(255,214,120,.35)'; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.ellipse(me.x * TS, me.y * TS, town.aim.range * TS, town.aim.range * TS * 0.62, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]) }
+    if (town.aim && !town.aim.aoe) {
+      ctx.strokeStyle = 'rgba(255,214,120,.35)'
+      ctx.setLineDash([6, 6])
+      rangePath(me, town.aim.range)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
     const bar = (x, y, f, label) => {
-      const w = 54, px = x * TS - w / 2, py = y * TS - 58
+      const point = hdPoint(x, y, 3)
+      const w = 54
+      const px = point.x - w / 2
+      const py = point.y - (hd.active ? 32 : 58)
       ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(px - 1, py - 1, w + 2, 7)
       ctx.fillStyle = '#7fd3ff'; ctx.fillRect(px, py, w * Math.min(1, f), 5)
-      if (label) { ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.strokeText(label, x * TS, py - 3); ctx.fillStyle = '#cfefff'; ctx.fillText(label, x * TS, py - 3) }
+      if (label) {
+        ctx.font = '11px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'alphabetic'
+        ctx.strokeStyle = 'rgba(0,0,0,.8)'
+        ctx.lineWidth = 3
+        ctx.strokeText(label, point.x, py - 3)
+        ctx.fillStyle = '#cfefff'
+        ctx.fillText(label, point.x, py - 3)
+      }
     }
     if (town.casting) bar(me.x, me.y, (now - town.casting.t0) / town.casting.ms, town.casting.skill.name)
     for (const [n, o] of Object.entries(town.players)) if (o.cast && n !== net.name) { const f = (now - o.cast.t0) / o.cast.ms; if (f < 1) bar(o.x, o.y, f, o.cast.s); else o.cast = null }
@@ -3532,10 +3944,22 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   })
   document.addEventListener('dragend', () => { town.dragging = false; town.barSig = '' })
 
-  function townDraw() {
+  function townDraw(t = town.lastT, dt = 0) {
     const cv = town.cv, m = town.map, ctx = cv.getContext('2d')
     const W = town.vw, H = town.vh, dpr = town.dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    if (hdRender(t, dt)) {
+      ctx.clearRect(0, 0, W, H)
+      ctx.save()
+      try {
+        hdOverlay(ctx, m)
+      } catch (error) {
+        hdFail(error)
+      } finally {
+        ctx.restore()
+      }
+      if (hd.active) return townHud(ctx, m, 0, 0, W, H)
+    }
     ctx.fillStyle = m.id === 'town' ? '#d3e4f4' : '#141a20'; ctx.fillRect(0, 0, W, H)   // 地圖外的底色（主城是雲海）
     const me = town.me
     let cx = me.x * TS - W / 2, cy = me.y * TS - H / 2
@@ -3589,11 +4013,28 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     townDrawFx(ctx)
     if (deco.zones) townZoneLabels(ctx, deco.zones)
     ctx.restore()
+    townHud(ctx, m, Math.round(cx), Math.round(cy), W, H)
+  }
+  function townHud(ctx, m, cx, cy, W, H) {
     townPortalArrows(ctx, m, Math.round(cx), Math.round(cy), W, H)   // 【野外世界】
     townMinimap(ctx, m, W)
+    // 窄畫面依小地圖左界縮放按鈕，保留完整的模式文字。
+    if (m.id === 'town' && hd.button) {
+      const room = (town.miniRect?.x ?? W) - 140
+      const offset = town.cv.offsetLeft
+      if (room !== hd.room || offset !== hd.offset) {
+        hd.room = room
+        hd.offset = offset
+        const style = hd.button.parentElement.style
+        style.setProperty('--display-left', offset + 132 + 'px')
+        style.setProperty('--display-scale', Math.max(0, Math.min(1, room / 124)))
+        hd.button.style.transformOrigin = 'left center'
+        hd.button.style.transform = 'scale(var(--display-scale))'
+      }
+    }
     ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(6, 6, 118, 20)
     ctx.fillStyle = '#e8e1c8'; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
-    ctx.fillText(m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, 12, 16)
+    ctx.fillText(m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, 12, 16, m.id === 'town' ? 112 : W)
     if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
   }
 
@@ -3842,7 +4283,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function townZoneLabels(ctx, zones) {
     ctx.font = 'bold 16px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     for (const z of zones) {
-      const x = (z.x + z.w / 2) * TS, y = (z.y + 1.4) * TS, w = ctx.measureText(z.name).width + 18
+      const { x, y } = hdPoint(z.x + z.w / 2, z.y + 1.4)
+      const w = ctx.measureText(z.name).width + 18
       ctx.fillStyle = '#7a4a26'; ctx.fillRect(x - w / 2 - 2, y - 12, w + 4, 24)   // 木牌
       ctx.fillStyle = '#b98250'; ctx.fillRect(x - w / 2, y - 10, w, 20)
       ctx.fillStyle = '#3b2412'; ctx.fillText(z.name, x, y + 1)
@@ -3870,10 +4312,16 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.fillStyle = 'rgba(156,244,255,.7)'; ctx.fillRect(x - 3, y - 18 - (t * 8) % 14, 2, 6); ctx.fillRect(x + 6, y - 12 - (t * 11) % 14, 2, 5)
   }
   function townPortalLabel(ctx, p, m) {   // 【野外世界】傳點名稱牌
-    const x = p.x * TS, y = p.y * TS, inTown = m.id === 'town'
-    const label = `傳送陣 ➜ ${p.name}${inTown ? '（第一圈・煉氣期）' : ''}`
+    const point = hdPoint(p.x, p.y, 1.6)
+    if (hd.active && (!point.visible || hd.view.occluded?.(p.x, p.y, 1.6))) return
+    const inTown = m.id === 'town'
+    const label = hd.active ? `➜ ${p.name}（煉氣期）` : `傳送陣 ➜ ${p.name}${inTown ? '（第一圈・煉氣期）' : ''}`
     ctx.font = `bold ${inTown ? 14 : 12}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    const w = ctx.measureText(label).width + 18, h = inTown ? 24 : 20, by = y - (inTown ? 172 : m.id === 'cave' ? 64 : 140)
+    const w = ctx.measureText(label).width + 18
+    const h = inTown ? 24 : 20
+    const margin = w / 2 + 2
+    const x = hd.active ? Math.max(margin, Math.min(town.vw - margin, point.x)) : point.x
+    const by = hd.active ? point.y : point.y - (inTown ? 172 : m.id === 'cave' ? 64 : 140)
     ctx.fillStyle = 'rgba(28,18,58,.88)'; ctx.strokeStyle = 'rgba(205,175,255,.95)'; ctx.lineWidth = 1.5
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, by - h / 2, w, h, 8) : ctx.rect(x - w / 2, by - h / 2, w, h); ctx.fill(); ctx.stroke()
     ctx.fillStyle = '#f3eaff'; ctx.fillText(label, x, by + 1)
@@ -3882,7 +4330,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const np = navPortal()
     for (const p of (m.deco && m.deco.portals) || []) {
       if (!p.to) continue
-      const sx = p.x * TS - cx, sy = p.y * TS - cy
+      const point = hdPoint(p.x, p.y)
+      const sx = point.x - cx
+      const sy = point.y - cy
       if (sx > 20 && sx < W - 20 && sy > 20 && sy < H - 20) continue
       // 箭頭只放在 HUD 之間的空白區：右邊讓出選單、下面讓出快捷列
       const barH = ORPG && town.wrap ? (parseFloat(town.wrap.style.getPropertyValue('--bar-h')) || 130) : 0
@@ -3999,16 +4449,25 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.fillStyle = '#ffd27a'; ctx.fillText(n.name, px, labelY)
     ctx.restore()
   }
-  function townActor(ctx, x, y, color, name, f, isNpc, self, lk) {
+  function townActor(ctx, x, y, color, name, f, isNpc, self, lk, actor) {
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
-    if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
+    if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
+      if (actor) return
       ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
       const w = ctx.measureText(name).width + 8, labelY = py - townLookOffset(lk)
       ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, labelY - 42, w, 15)
       ctx.fillStyle = self ? '#ffe28a' : '#fff'; ctx.fillText(name, px, labelY - 30)
       return
     }
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 9, 9, 4, 0, 0, 7); ctx.fill()
+    if (actor) {
+      const zoom = actor.height * 24 / (img ? 36 : 31)
+      ctx.scale(zoom, zoom)
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,.3)'
+      ctx.beginPath()
+      ctx.ellipse(px, py + 9, 9, 4, 0, 0, 7)
+      ctx.fill()
+    }
     if (img) ctx.drawImage(img, px - 16, py - 28, 32, 36)
     else {
       ctx.fillStyle = color; ctx.fillRect(px - 8, py - 10, 16, 18)                          // 身體（道袍）
@@ -4019,6 +4478,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       else if (f === 'l') ctx.fillRect(px - 5, py - 14, 2, 2)
       else if (f === 'r') ctx.fillRect(px + 3, py - 14, 2, 2)
     }
+    if (actor) return
     ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
     const w = ctx.measureText(name).width + 8
     ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, py - 40, w, 15)
@@ -4028,12 +4488,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function townLookOffset(lk) {
     return Looks.cell(Looks.sheet(lk)).h === Looks.cell(null).h ? 0 : 36
   }
-  function townBubble(ctx, name, x, y, lk) {
+  function townBubble(ctx, name, x, y, lk, head) {
     let m = null
     for (let i = net.chat.length - 1; i >= 0; i--) { const c = net.chat[i]; if (!c.sys && !c.to && c.from === name) { m = c; break } }
     if (!m || serverNow() - m.t > 6000) return
     const txt = m.text.length > 16 ? m.text.slice(0, 16) + '…' : m.text
-    const px = x * TS, py = y * TS - 48 - townLookOffset(lk)
+    const px = head ? head.x : x * TS
+    const py = head ? head.y - 25 : y * TS - 48 - townLookOffset(lk)
     ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
     const w = ctx.measureText(txt).width + 12
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(px - w / 2, py - 15, w, 18)
@@ -4070,15 +4531,26 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (const f of town.fx) {
       if (now < f.t0) continue
       const a = (now - f.t0) / (f.k === 'slash' ? 160 : 1000)
+      const point = hdPoint(f.x, f.y)
       if (f.k === 'slash') {
         if (a >= 1) continue
-        ctx.strokeStyle = `rgba(255,240,180,${1 - a})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x * TS, f.y * TS - 10); ctx.lineTo(f.x2 * TS, f.y2 * TS - 10); ctx.stroke()
+        ctx.strokeStyle = `rgba(255,240,180,${1 - a})`
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        const end = hdPoint(f.x2, f.y2)
+        ctx.moveTo(point.x, point.y - 10)
+        ctx.lineTo(end.x, end.y - 10)
+        ctx.stroke()
         continue
       }
       ctx.save(); ctx.lineJoin = 'round'; ctx.globalAlpha = 1 - a * a; ctx.font = '900 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-      const y = f.y * TS - 30 - a * 28
-      ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 5; ctx.strokeText(f.txt, f.x * TS, y)
-      ctx.fillStyle = f.color; ctx.fillText(f.txt, f.x * TS, y); ctx.restore()
+      const y = point.y - 30 - a * 28
+      ctx.strokeStyle = 'rgba(0,0,0,.7)'
+      ctx.lineWidth = 5
+      ctx.strokeText(f.txt, point.x, y)
+      ctx.fillStyle = f.color
+      ctx.fillText(f.txt, point.x, y)
+      ctx.restore()
     }
   }
   function townMob(ctx, o, isTarget) {
@@ -5118,6 +5590,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   /* ---------- 【招式動畫】把戰鬥事件接到 SkillFX（引擎在檔案開頭的 <script>） ---------- */
   const fxMe = () => {
+    if (hd.active) {
+      const foot = hdPoint(town.me.x, town.me.y)
+      const chest = hdPoint(town.me.x, town.me.y, hd.frame.me.height * .56)
+      return { x: chest.x, y: chest.y, foot: foot.y, chest: chest.y }
+    }
     const foot = town.me.y * TS + 9
     return { x: town.me.x * TS, y: foot - 21, foot, chest: foot - Looks.cell(Looks.sheet(state.look)).h * 0.56 }
   }
