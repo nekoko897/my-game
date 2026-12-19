@@ -215,6 +215,12 @@ function createBillboardMaterial(texture, side = THREE.FrontSide) {
   });
 }
 
+function reachesBounds(x, z, radius) {
+  const dx = x - THREE.MathUtils.clamp(x, bounds.minX, bounds.maxX);
+  const dz = z - THREE.MathUtils.clamp(z, bounds.minZ, bounds.maxZ);
+  return Math.hypot(dx, dz) <= radius + 0.35;
+}
+
 function addTree(scene, x, z, height, width, type, colliders) {
   const groundY = terrainHeight(x, z);
   const crownHeight = height * 0.75;
@@ -244,8 +250,9 @@ function addTree(scene, x, z, height, width, type, colliders) {
     reverse.rotation.y += Math.PI;
     scene.add(reverse);
   }
-  if (Math.abs(x) < 16 && Math.abs(z) < 16) {
-    colliders.push({ x, z, r: trunkRadius + 0.18 });
+  const r = trunkRadius + 0.18;
+  if (reachesBounds(x, z, r)) {
+    colliders.push({ x, z, r });
   }
 }
 
@@ -343,7 +350,7 @@ function createGrassInstances(scene, colliders) {
     if (blocked) {
       continue;
     }
-    const isFlower = flowerPlaced < flowerCount && (placed % 5 === 0);
+    const isFlower = flowerPlaced < flowerCount && (placed >= count || (placed + flowerPlaced) % 5 === 0);
     const h = 0.35 + random() * 0.35;
     dummy.position.set(x, terrainHeight(x, z) + h / 2, z);
     dummy.rotation.set(0, (random() * 1.2) - 0.6, 0);
@@ -356,6 +363,9 @@ function createGrassInstances(scene, colliders) {
       grass.setMatrixAt(placed, dummy.matrix);
       placed += 1;
     }
+  }
+  if (placed < count || flowerPlaced < flowerCount) {
+    console.warn(`花草放置達嘗試上限，草 ${placed}/${count}，花 ${flowerPlaced}/${flowerCount}。`);
   }
   grass.count = placed;
   flowers.count = flowerPlaced;
@@ -387,8 +397,9 @@ function createRocks(scene, colliders) {
     rock.castShadow = true;
     rock.receiveShadow = true;
     scene.add(rock);
-    if (spec.s >= 0.68 && Math.abs(spec.x) < 16 && Math.abs(spec.z) < 16) {
-      colliders.push({ x: spec.x, z: spec.z, r: radius * 0.85 });
+    const r = radius * 0.85;
+    if (spec.s >= 0.68 && reachesBounds(spec.x, spec.z, r)) {
+      colliders.push({ x: spec.x, z: spec.z, r });
     }
   }
 }

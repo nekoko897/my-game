@@ -398,8 +398,8 @@ def build(key):
     sheet.putpalette(palette)
     sheet.info["transparency"] = 0
     im = sheet.convert("RGBA")
-    im.save(ART / f"hero-{key}.png")
     verify(im,eyes,key)
+    im.save(ART / f"hero-{key}.png")
 
 
 if __name__ == "__main__":

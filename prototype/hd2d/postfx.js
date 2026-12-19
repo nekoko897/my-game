@@ -311,7 +311,6 @@ function createPanel(settings) {
       settings[key] = input.valueAsNumber;
       update();
     });
-    input.addEventListener('change', () => input.blur());
     input.addEventListener('pointerup', () => input.blur());
   }
 
