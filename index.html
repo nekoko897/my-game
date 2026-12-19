@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- :root ? --tone-* ?? HTML ????????????????????????Canvas ?????????????? -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8" />
@@ -26,6 +27,53 @@
 <style>
   /* 墨青 · 宣紙 · 翡翠 · 鎏金 · 硃砂 */
   :root {
+    --start-bg: #0b131a;
+    --title-glow: rgba(255, 255, 255, 0.6);
+    --town-bg: #0b0f14;
+    --hud-bg: rgba(12, 16, 24, .78);
+    --hud-border: rgba(255, 255, 255, .12);
+    --tone-text-2: #e8e1c8;
+    --hud-shadow: rgba(0, 0, 0, .35);
+    --prompt-border: #dfb763;
+    --prompt-bg: rgba(19, 17, 28, .96);
+    --prompt-text: #ffedb5;
+    --tone-gold-2: #ffd98a;
+    --track-bg: rgba(0, 0, 0, .45);
+    --xp-start: #8a6bd1;
+    --xp-end: #c9a2ff;
+    --display-bg: #141c28;
+    --display-border: #806943;
+    --btn-hover-bg: rgba(255, 255, 255, .08);
+    --btn-active-bg: rgba(201, 162, 74, .18);
+    --field-border: rgba(255, 255, 255, .18);
+    --field-bg: rgba(0, 0, 0, .35);
+    --panel-shadow: rgba(0, 0, 0, .55);
+    --win-bg: rgba(10, 14, 20, .96);
+    --win-border: rgba(231, 195, 90, .45);
+    --win-shadow: rgba(0, 0, 0, .6);
+    --divider: rgba(255, 255, 255, .1);
+    --btn-active-bg-2: rgba(201, 162, 74, .2);
+    --overlay: rgba(6, 9, 14, .82);
+    --look-border: rgba(231, 195, 90, .5);
+    --look-preview-bg: rgba(80, 120, 90, .35);
+    --look-preview-shade: rgba(0, 0, 0, .15);
+    --swatch-border: rgba(255, 255, 255, .25);
+    --help-overlay: rgba(0,0,0,.6);
+    --dialog-shadow: rgba(0,0,0,.45);
+    --tone-gold: #ffd27a;
+    --tone-danger: #ff9f8f;
+    --tone-purple: #b48cff;
+    --tone-info-2: #7fc8ff;
+    --tone-alert: #ff5a4a;
+    --modal-overlay: rgba(0,0,0,.65);
+    --tone-danger-2: #ff8f7f;
+    --tone-success: #9be39b;
+    --tone-text: #d6cfb8;
+    --tone-sys: #e7c35a;
+    --tone-info: #8fd0ff;
+    --track-bg-2: rgba(0,0,0,.4);
+    --hp-fill: #e0533d;
+    --mp-fill: #4fb8a0;
     --background: oklch(0.17 0.025 220);
     --foreground: oklch(0.93 0.02 95);
     --card: oklch(0.21 0.028 215);
@@ -59,7 +107,7 @@
   /* 封面：外層用模糊放大的 bg.jpg 填滿，內層 .start-stage 依原圖比例（1358×768）完整顯示，
      按鈕以 .start-stage 為基準定位，任何螢幕比例都會對準圖上畫的按鈕 */
   #start-screen {
-    background: #0b131a;
+    background: var(--start-bg);
     z-index: 10;
     display: flex; align-items: center; justify-content: center; overflow: hidden;
   }
@@ -82,7 +130,7 @@
     outline: none;
   }
   .clickable-area:hover {
-    box-shadow: 0 0 15px rgba(255, 255, 255, 0.6);
+    box-shadow: 0 0 15px var(--title-glow);
     border-radius: 8px;
   }
   /* 圖片上的按鈕精確位置（可依你的圖片位置微調百分比） */
@@ -348,55 +396,55 @@
 </style>
 <style>
 /* 【ORPG 介面】登入後直接進入主城全螢幕；各功能以浮動視窗疊在地圖上 */
-#townWrap.orpg { position: fixed; inset: 0; z-index: 50; background: #0b0f14; overflow: hidden; padding: 0 }
+#townWrap.orpg { position: fixed; inset: 0; z-index: 50; background: var(--town-bg); overflow: hidden; padding: 0 }
 #townWrap.orpg #townHead, #townWrap.orpg #townPad, #townWrap.orpg #townHelp { display: none }
 #townWrap.orpg #townMain, #townWrap.orpg #townCol { position: absolute; inset: 0; display: block; width: 100% !important; margin: 0 }
 #townCol, #townCv { position: relative }
 #townWrap.orpg #townCv { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none !important; border: 0; border-radius: 0 }
-#townWrap.orpg .hud { position: absolute; z-index: 2; background: rgba(12, 16, 24, .78); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; color: #e8e1c8; backdrop-filter: blur(4px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35) }
-#townWrap.orpg #townBar { position: absolute; z-index: 2; background: rgba(12, 16, 24, .78); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; color: #e8e1c8; backdrop-filter: blur(4px); left: 350px; right: 76px; bottom: 10px; width: auto !important; max-width: 860px; margin: 0 auto !important; padding: 8px 10px }
+#townWrap.orpg .hud { position: absolute; z-index: 2; background: var(--hud-bg); border: 1px solid var(--hud-border); border-radius: 12px; color: var(--tone-text-2); backdrop-filter: blur(4px); box-shadow: 0 6px 24px var(--hud-shadow) }
+#townWrap.orpg #townBar { position: absolute; z-index: 2; background: var(--hud-bg); border: 1px solid var(--hud-border); border-radius: 12px; color: var(--tone-text-2); backdrop-filter: blur(4px); left: 350px; right: 76px; bottom: 10px; width: auto !important; max-width: 860px; margin: 0 auto !important; padding: 8px 10px }
 #townWrap.orpg #townPrompt { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: var(--bar-h, 130px); margin: 0; min-height: 0; text-align: center; pointer-events: none }
 #townWrap.orpg #townPrompt button { pointer-events: auto }
-#townWrap.orpg #townPrompt span { padding: 3px 10px; border-radius: 10px; outline: 1px solid #dfb763 }
+#townWrap.orpg #townPrompt span { padding: 3px 10px; border-radius: 10px; outline: 1px solid var(--prompt-border) }
 #townWrap #townPrompt :is(button, span) {
-  background: rgba(19, 17, 28, .96);
-  border-color: #dfb763;
-  color: #ffedb5;
+  background: var(--prompt-bg);
+  border-color: var(--prompt-border);
+  color: var(--prompt-text);
 }
 #townWrap.orpg #orpgStatus { top: 34px; left: 8px; width: 220px; padding: 8px 10px; font-size: 12px; line-height: 1.6 }
-#townWrap.orpg #orpgStatus .nm { font-weight: 700; font-size: 14px; color: #ffd98a }
-#townWrap.orpg #orpgStatus .xpbar { height: 6px; background: rgba(0, 0, 0, .45); border-radius: 3px; overflow: hidden; margin: 3px 0 }
-#townWrap.orpg #orpgStatus .xpbar div { height: 100%; background: linear-gradient(90deg, #8a6bd1, #c9a2ff) }
+#townWrap.orpg #orpgStatus .nm { font-weight: 700; font-size: 14px; color: var(--tone-gold-2) }
+#townWrap.orpg #orpgStatus .xpbar { height: 6px; background: var(--track-bg); border-radius: 3px; overflow: hidden; margin: 3px 0 }
+#townWrap.orpg #orpgStatus .xpbar div { height: 100%; background: linear-gradient(90deg, var(--xp-start), var(--xp-end)) }
 #townWrap.orpg #orpgMenu { top: 50%; right: 8px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 6px }
-#townCol #townDisplay { position:absolute; left:var(--display-left,132px); top:5px; height:22px; z-index:4; padding:0 5px; font-size:11px; white-space:nowrap; background:#141c28; color:#ffd98a; border:1px solid #806943; border-radius:7px }
-#townWrap.orpg #orpgMenu button { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; padding: 5px 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #e8e1c8; font-size: 11px; cursor: pointer }
-#townWrap.orpg #orpgMenu button:hover { background: rgba(255, 255, 255, .08) }
-#townWrap.orpg #orpgMenu button[aria-pressed="true"] { border-color: var(--accent); background: rgba(201, 162, 74, .18) }
+#townCol #townDisplay { position:absolute; left:var(--display-left,132px); top:5px; height:22px; z-index:4; padding:0 5px; font-size:11px; white-space:nowrap; background:var(--display-bg); color:var(--tone-gold-2); border:1px solid var(--display-border); border-radius:7px }
+#townWrap.orpg #orpgMenu button { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; padding: 5px 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--tone-text-2); font-size: 11px; cursor: pointer }
+#townWrap.orpg #orpgMenu button:hover { background: var(--btn-hover-bg) }
+#townWrap.orpg #orpgMenu button[aria-pressed="true"] { border-color: var(--accent); background: var(--btn-active-bg) }
 #townWrap.orpg #orpgMenu button svg { width: 18px; height: 18px }
 #townWrap.orpg #orpgMenu kbd { font-size: 9px; opacity: .55; font-family: inherit }
 #townWrap.orpg #orpgChat { left: 8px; bottom: 10px; width: 330px; display: flex; flex-direction: column; padding: 6px 8px; font-size: 12px }
 #townWrap.orpg #orpgChatLog { list-style: none; margin: 0; padding: 0 2px; height: 150px; overflow-y: auto; line-height: 1.55 }
 #townWrap.orpg #orpgChatLog li { word-break: break-all }
 #townWrap.orpg #orpgChatForm { display: flex; gap: 4px; margin-top: 4px }
-#townWrap.orpg #orpgChatForm input { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .35); color: inherit; font-size: 12px }
-#townWrap.orpg #townSide, #townWrap.orpg #orpgCoreWin { position: absolute; z-index: 3; top: 110px; right: 76px; width: min(420px, calc(100% - 90px)); max-height: calc(100% - 120px - var(--bar-h, 130px)); overflow-y: auto; background: var(--background); border: 1px solid var(--border); border-radius: 12px; padding: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .55) }
+#townWrap.orpg #orpgChatForm input { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--field-border); background: var(--field-bg); color: inherit; font-size: 12px }
+#townWrap.orpg #townSide, #townWrap.orpg #orpgCoreWin { position: absolute; z-index: 3; top: 110px; right: 76px; width: min(420px, calc(100% - 90px)); max-height: calc(100% - 120px - var(--bar-h, 130px)); overflow-y: auto; background: var(--background); border: 1px solid var(--border); border-radius: 12px; padding: 10px; box-shadow: 0 10px 40px var(--panel-shadow) }
 #townWrap.orpg #orpgCoreWin { right: auto; left: 240px; top: 34px; width: 340px; max-height: calc(100% - 44px - var(--bar-h, 130px)) }
 /* 【世界地圖】M 鍵大地圖、導航列 */
-#townWrap.orpg #wmWin { position: absolute; z-index: 6; top: 10px; left: 10px; right: 76px; bottom: 10px; display: flex; flex-direction: column; background: rgba(10, 14, 20, .96); border: 1px solid rgba(231, 195, 90, .45); border-radius: 14px; box-shadow: 0 16px 60px rgba(0, 0, 0, .6); color: #e8e1c8; overflow: hidden }
+#townWrap.orpg #wmWin { position: absolute; z-index: 6; top: 10px; left: 10px; right: 76px; bottom: 10px; display: flex; flex-direction: column; background: var(--win-bg); border: 1px solid var(--win-border); border-radius: 14px; box-shadow: 0 16px 60px var(--win-shadow); color: var(--tone-text-2); overflow: hidden }
 #townWrap.orpg #wmWin[hidden], #townWrap.orpg #navBar[hidden] { display: none }
-#wmHead { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, .1); flex-wrap: wrap }
+#wmHead { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--divider); flex-wrap: wrap }
 #wmHead .sp { flex: 1 }
-#wmHead button[aria-pressed="true"] { border-color: var(--accent); background: rgba(201, 162, 74, .2); color: var(--accent) }
+#wmHead button[aria-pressed="true"] { border-color: var(--accent); background: var(--btn-active-bg-2); color: var(--accent) }
 #wmBody { flex: 1; display: flex; min-height: 0 }
 #wmCvBox { flex: 1; position: relative; min-width: 0 }
 #wmCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab }
-#wmInfo { width: 270px; padding: 12px; overflow-y: auto; border-left: 1px solid rgba(255, 255, 255, .1) }
+#wmInfo { width: 270px; padding: 12px; overflow-y: auto; border-left: 1px solid var(--divider) }
 #townWrap.orpg #navBar { top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 5px 8px; font-size: 12px; max-width: calc(100% - 520px); white-space: nowrap }
 #townWrap.orpg #navBar > span { overflow: hidden; text-overflow: ellipsis }
 @media (max-width: 1100px) { #townWrap.orpg #navBar { top: auto; bottom: calc(var(--bar-h, 130px) + 10px); left: 350px; right: 76px; transform: none; max-width: none } }
 @media (max-width: 760px) {
   #townWrap.orpg #wmWin { left: 4px; right: 60px; top: 4px; bottom: 4px }
-  #wmBody { flex-direction: column } #wmInfo { width: auto; height: 36%; border-left: 0; border-top: 1px solid rgba(255, 255, 255, .1) }
+  #wmBody { flex-direction: column } #wmInfo { width: auto; height: 36%; border-left: 0; border-top: 1px solid var(--divider) }
   #townWrap.orpg #navBar { left: 6px; right: 60px; bottom: calc(var(--bar-h, 130px) + 112px); white-space: normal; flex-wrap: wrap }
 }
 @media (max-height: 860px) {   /* 右側選單按鈕變多：矮螢幕縮緊一點才放得下 */
@@ -405,20 +453,20 @@
   #townWrap.orpg #orpgMenu button svg { width: 16px; height: 16px }
 }
 /* 【人物造型】創建畫面 */
-#lookWin { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(6, 9, 14, .82); backdrop-filter: blur(6px) }
-#lookWin .look-card { width: min(760px, 100%); max-height: 100%; overflow-y: auto; background: var(--background); border: 1px solid rgba(231, 195, 90, .5); border-radius: 16px; padding: 18px 20px; box-shadow: 0 20px 70px rgba(0, 0, 0, .6) }
+#lookWin { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--overlay); backdrop-filter: blur(6px) }
+#lookWin .look-card { width: min(760px, 100%); max-height: 100%; overflow-y: auto; background: var(--background); border: 1px solid var(--look-border); border-radius: 16px; padding: 18px 20px; box-shadow: 0 20px 70px var(--win-shadow) }
 #lookWin h2 { margin: 0 0 4px; color: var(--accent); letter-spacing: .2em; font-size: 20px }
 #lookWin .look-main { display: flex; gap: 18px; margin-top: 12px; align-items: flex-start }
-#lookWin .look-pv { flex: 0 0 210px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: radial-gradient(circle at 50% 70%, rgba(80, 120, 90, .35), rgba(0, 0, 0, .15)); border: 1px solid var(--border); border-radius: 12px; padding: 8px }
+#lookWin .look-pv { flex: 0 0 210px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: radial-gradient(circle at 50% 70%, var(--look-preview-bg), var(--look-preview-shade)); border: 1px solid var(--border); border-radius: 12px; padding: 8px }
 #lookWin .look-opts { flex: 1; min-width: 0 }
 #lookWin .look-row { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--border) }
 #lookWin .look-row > b { flex: 0 0 2.6em; color: var(--accent); font-size: 13px }
 #lookWin .look-row > div { display: flex; flex-wrap: wrap; gap: 6px }
 #lookWin .look-chip { padding: 5px 14px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer; font-size: 13px }
 #lookWin .look-sw { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; cursor: pointer }
-#lookWin .look-sw span { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); display: block }
+#lookWin .look-sw span { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--swatch-border); display: block }
 #lookWin .look-sw small { font-size: 10px; opacity: .8 }
-#lookWin .look-chip[aria-pressed="true"], #lookWin .look-sw[aria-pressed="true"] { border-color: var(--accent); background: rgba(201, 162, 74, .2); color: var(--accent) }
+#lookWin .look-chip[aria-pressed="true"], #lookWin .look-sw[aria-pressed="true"] { border-color: var(--accent); background: var(--btn-active-bg-2); color: var(--accent) }
 #lookWin .look-foot { justify-content: flex-end; gap: 8px; margin-top: 14px }
 @media (max-width: 640px) { #lookWin .look-main { flex-direction: column; align-items: stretch } #lookWin .look-pv { flex: none } #lookWin { padding: 8px } #lookWin .look-card { padding: 14px } }
 #btnCultivate, #btnSeclude { display: none !important }   /* 【停用修煉】只保留突破 */
@@ -590,8 +638,8 @@
   </div>
 </div>
 <!-- 背包視窗：點左側導覽「背包」開關，固定在導覽列右側（左側），不遮擋整個畫面，遊玩時可一直開著 -->
-<div id="help-modal" hidden role="dialog" aria-modal="true" aria-label="遊戲說明" style="position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; background: rgba(0,0,0,.6);">
-  <div class="panel" style="width: 560px; max-width: 100%; max-height: 88vh; display: flex; flex-direction: column; padding: 16px; box-sizing: border-box; background: var(--background); box-shadow: 0 8px 32px rgba(0,0,0,.45);">
+<div id="help-modal" hidden role="dialog" aria-modal="true" aria-label="遊戲說明" style="position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; background: var(--help-overlay);">
+  <div class="panel" style="width: 560px; max-width: 100%; max-height: 88vh; display: flex; flex-direction: column; padding: 16px; box-sizing: border-box; background: var(--background); box-shadow: 0 8px 32px var(--dialog-shadow);">
     <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
       <h2 class="panel-title" style="margin: 0;">遊戲說明</h2>
       <button type="button" class="small-btn" id="closeHelpBtn">關閉</button>
@@ -600,7 +648,7 @@
   </div>
 </div>
 
-<div id="bag-modal" class="panel hidden" role="dialog" aria-label="修仙行囊" style="position: fixed; z-index: 50; display: flex; flex-direction: column; width: 360px; max-width: calc(100vw - 16px); padding: 14px; box-sizing: border-box; box-shadow: 0 8px 32px rgba(0,0,0,.45); background: var(--background);">
+<div id="bag-modal" class="panel hidden" role="dialog" aria-label="修仙行囊" style="position: fixed; z-index: 50; display: flex; flex-direction: column; width: 360px; max-width: calc(100vw - 16px); padding: 14px; box-sizing: border-box; box-shadow: 0 8px 32px var(--dialog-shadow); background: var(--background);">
   <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
     <h2 class="panel-title" style="margin: 0;">修仙行囊</h2>
     <button type="button" class="small-btn" id="closeBagBtn">關閉</button>
@@ -1613,7 +1661,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const caveMats = (mats, n = 1) => Object.entries(mats).map(([m, k]) => { const h = state.inventory[m] || 0, need = k * n; return `<span class="xs num" style="color:${h >= need ? 'var(--accent)' : 'var(--destructive)'}">${ITEMS[m].icon} ${ITEMS[m].name} ${h}/${need}</span>` }).join('　')
   const caveBtn = (label, type, p = {}, opt = {}) => `<button type="button" class="small-btn" data-cave-act="${type}" data-cave-p="${esc(JSON.stringify(p))}" ${opt.disabled ? 'disabled' : ''} ${opt.hi ? 'style="border-color:var(--accent);color:var(--accent)"' : ''}>${label}</button>`
   const caveNote = (t) => `<p class="xs muted" style="margin-top:6px;line-height:1.7">${t}</p>`
-  const caveAway = () => (inCave() ? '' : caveNote('<span style="color:#ffd27a">你不在洞府裡：</span>回到洞府才能操作（作物、靈獸、爐火不在時也照常進行）。'))
+  const caveAway = () => (inCave() ? '' : caveNote('<span style="color:var(--tone-gold)">你不在洞府裡：</span>回到洞府才能操作（作物、靈獸、爐火不在時也照常進行）。'))
   function caveBadge(id) {
     const c = state.cave, now = serverNow()
     if (!c) return ''
@@ -1621,8 +1669,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (id === 'farm') n = c.plots.filter((p) => p && now >= cropEnd(p)).length
     else if (id === 'ranch') n = c.pens.filter((p) => p && ((p.at && now >= beastEnd(p)) || !p.at)).length
     else if (CAVE_FACS[id]) n = c.jobs[id] && now >= c.jobs[id].end ? 1 : 0
-    else if (id === 'sec') return c.sec ? ' <span style="color:#ffd27a">●</span>' : ''
-    return n ? ` <span class="num" style="color:#ffd27a">${n}</span>` : ''
+    else if (id === 'sec') return c.sec ? ' <span style="color:var(--tone-gold)">●</span>' : ''
+    return n ? ` <span class="num" style="color:var(--tone-gold)">${n}</span>` : ''
   }
   function renderCave() {
     const c = state.cave
@@ -1660,12 +1708,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function caveHome() {
     const c = state.cave, L = CAVE_LEVELS[c.lv], next = CAVE_LEVELS[c.lv + 1], now = serverNow()
     const line = (icon, name, text) => `<li class="row" style="gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px dashed color-mix(in oklch, var(--primary) 20%, transparent)"><span style="width:5.5em">${icon} ${name}</span><span class="xs" style="flex:1">${text}</span></li>`
-    const plotTxt = (() => { const used = c.plots.filter(Boolean).length, ready = c.plots.filter((p) => p && now >= cropEnd(p)).length; return `${used} / ${c.plots.length} 塊已種${ready ? `，<b style="color:#ffd27a">${ready} 塊可收成</b>` : ''}` })()
-    const penTxt = (() => { const has = c.pens.filter(Boolean), ready = has.filter((p) => p.at && now >= beastEnd(p)).length, hungry = has.filter((p) => !p.at).length; return `${has.length} / ${c.pens.length} 座有靈獸${ready ? `，<b style="color:#ffd27a">${ready} 座可收取</b>` : ''}${hungry ? `，${hungry} 隻等著餵食` : ''}` })()
-    const facTxt = (f) => { const j = c.jobs[f]; if (!j) return '爐火未起'; const r = R.caveRecipe(f, j.r); return `${ITEMS[r.item].name} × ${j.n} 份　${now >= j.end ? '<b style="color:#ffd27a">已完成，可收取</b>' : `剩 ${caveTimer(j.end)}`}` }
+    const plotTxt = (() => { const used = c.plots.filter(Boolean).length, ready = c.plots.filter((p) => p && now >= cropEnd(p)).length; return `${used} / ${c.plots.length} 塊已種${ready ? `，<b style="color:var(--tone-gold)">${ready} 塊可收成</b>` : ''}` })()
+    const penTxt = (() => { const has = c.pens.filter(Boolean), ready = has.filter((p) => p.at && now >= beastEnd(p)).length, hungry = has.filter((p) => !p.at).length; return `${has.length} / ${c.pens.length} 座有靈獸${ready ? `，<b style="color:var(--tone-gold)">${ready} 座可收取</b>` : ''}${hungry ? `，${hungry} 隻等著餵食` : ''}` })()
+    const facTxt = (f) => { const j = c.jobs[f]; if (!j) return '爐火未起'; const r = R.caveRecipe(f, j.r); return `${ITEMS[r.item].name} × ${j.n} 份　${now >= j.end ? '<b style="color:var(--tone-gold)">已完成，可收取</b>' : `剩 ${caveTimer(j.end)}`}` }
     const e = caveEst()
     let html = `<div class="card"><ul style="list-style:none;padding:0;margin:0">
-      ${line('🧘', '閉關', c.sec ? `<b style="color:#ffd27a">閉關中</b>，本次已得修為約 ${Math.round(((e.cave && e.cave.sec) || c.sec).gain)}` : `未閉關（每小時約 +${Math.round(R.caveSecRate(state))} 修為、−${R.caveSecCost(state)} 靈石）`)}
+      ${line('🧘', '閉關', c.sec ? `<b style="color:var(--tone-gold)">閉關中</b>，本次已得修為約 ${Math.round(((e.cave && e.cave.sec) || c.sec).gain)}` : `未閉關（每小時約 +${Math.round(R.caveSecRate(state))} 修為、−${R.caveSecCost(state)} 靈石）`)}
       ${(e.cave && e.cave.bank) > 0 ? line('💠', '蘊藏修為', `相當於本層的 ${Math.round(e.cave.bank * 100)}%（突破後自動灌注）`) : ''}
       ${line('🌾', '靈田', plotTxt)}
       ${line('🐔', '獸欄', penTxt)}
@@ -1690,7 +1738,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ${caveNote(`盤坐蒲團、開啟聚靈陣：每小時得到本層所需修為的 ${Math.round(L.sec * 100)}%（再加悟性、宗門與裝備的「打怪修為」加成，不含丹藥、符籙的暫時增益），同時消耗靈石。下線也會繼續，一次最長 ${CAVE_SEC_MAX_H} 小時；本層修為滿了會先蘊藏起來（最多 ${CAVE_BANK_MAX} 層），突破後自動灌注。走出洞府就會出關。`)}
       <p class="xs" style="margin-top:8px;line-height:1.8">每小時：修為 <b class="num" style="color:var(--accent)">+${Math.round(R.caveSecRate(state))}</b>　靈石 <b class="num">−${R.caveSecCost(state)}</b>　｜　蘊藏修為：相當於本層的 <b class="num" data-cave-sec="bank">${Math.round(bank * 100)}%</b></p>`
     if (c.sec) {
-      html += `<p class="xs" style="margin-top:6px;line-height:1.8;color:#ffd27a">閉關中：已 <span class="num" data-cave-sec="dur">…</span>，修為 +<span class="num" data-cave-sec="gain">…</span>，耗費 <span class="num" data-cave-sec="paid">…</span> 靈石；<span data-cave-sec="left">…</span></p>
+      html += `<p class="xs" style="margin-top:6px;line-height:1.8;color:var(--tone-gold)">閉關中：已 <span class="num" data-cave-sec="dur">…</span>，修為 +<span class="num" data-cave-sec="gain">…</span>，耗費 <span class="num" data-cave-sec="paid">…</span> 靈石；<span data-cave-sec="left">…</span></p>
         <div class="actions" style="justify-content:flex-start;margin-top:8px">${caveBtn('出關', 'caveSeclude', { on: false }, { hi: true })}</div>`
     } else {
       const full = bank >= CAVE_BANK_MAX - 1e-6
@@ -1739,7 +1787,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       else {
         const cr = CAVE_CROPS[p.seed], def = ITEMS[cr.crop], end = cropEnd(p)
         icon = now >= end ? def.icon : '🌱'
-        if (now >= end) { main = `<b>${def.name}</b> <span class="xs" style="color:#ffd27a">已成熟，可收成 ${cr.qty[0]}–${cr.qty[1]} 個</span>`; act = caveBtn('收成', 'caveHarvest', { i }, { disabled: !here, hi: here }) }
+        if (now >= end) { main = `<b>${def.name}</b> <span class="xs" style="color:var(--tone-gold)">已成熟，可收成 ${cr.qty[0]}–${cr.qty[1]} 個</span>`; act = caveBtn('收成', 'caveHarvest', { i }, { disabled: !here, hi: here }) }
         else { main = `<b>${def.name}</b> <span class="xs muted">生長中，還要 ${caveTimer(end)}</span>${caveBar((now - p.at) / (end - p.at))}`; act = caveBtn('剷除', 'caveClear', { i }, { disabled: !here }) }
       }
       html += `<li class="item-card"><div class="item-icon">${icon}</div><div class="col" style="flex:1;min-width:0"><span class="xs muted">第 ${i + 1} 塊靈田</span>${main}</div><div class="actions">${act}</div></li>`
@@ -1774,8 +1822,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         const b = CAVE_BEASTS[p.cub]
         icon = b.icon
         const feed = Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')
-        if (!p.at) { main = `<b>${b.name}</b> <span class="xs" style="color:#ff9f8f">餓了，要餵 ${feed}</span>`; act = caveBtn('餵食', 'caveFeed', { i }, { disabled: !here || Object.entries(b.feed).some(([m, k]) => (state.inventory[m] || 0) < k), hi: here }) }
-        else if (now >= beastEnd(p)) { main = `<b>${b.name}</b> <span class="xs" style="color:#ffd27a">產出好了，可以收取</span>`; act = caveBtn('收取', 'caveCollect', { i }, { disabled: !here, hi: here }) }
+        if (!p.at) { main = `<b>${b.name}</b> <span class="xs" style="color:var(--tone-danger)">餓了，要餵 ${feed}</span>`; act = caveBtn('餵食', 'caveFeed', { i }, { disabled: !here || Object.entries(b.feed).some(([m, k]) => (state.inventory[m] || 0) < k), hi: here }) }
+        else if (now >= beastEnd(p)) { main = `<b>${b.name}</b> <span class="xs" style="color:var(--tone-gold)">產出好了，可以收取</span>`; act = caveBtn('收取', 'caveCollect', { i }, { disabled: !here, hi: here }) }
         else main = `<b>${b.name}</b> <span class="xs muted">產出中，還要 ${caveTimer(beastEnd(p))}</span>${caveBar((now - p.at) / (beastEnd(p) - p.at))}`
         act += caveBtn('放生', 'caveRelease', { i }, { disabled: !here })
       }
@@ -1797,7 +1845,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (job) {
       const r = R.caveRecipe(fac, job.r), def = ITEMS[r.item], done = now >= job.end
       html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${def.icon}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 <span class="xs muted">成功率 ${Math.round(R.caveRate(state, r) * 100)}%</span></span>
-        ${done ? '<span class="xs" style="color:#ffd27a">已完成，可以出爐</span>' : `<span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span>${caveBar((now - job.at) / (job.end - job.at))}`}</div>
+        ${done ? '<span class="xs" style="color:var(--tone-gold)">已完成，可以出爐</span>' : `<span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span>${caveBar((now - job.at) / (job.end - job.at))}`}</div>
         <div class="actions" style="gap:6px">${done ? caveBtn('出爐收取', 'caveClaim', { fac }, { disabled: !here, hi: here }) : caveBtn('熄爐', 'caveCancel', { fac }, { disabled: !here })}</div></div>`
     } else html += `<p class="xs muted" style="margin-top:8px">爐火未起。</p>`
     html += `<p class="xs" style="margin-top:8px">每次開爐份數：<input id="caveN" type="number" min="1" max="${CAVE_BATCH}" value="${n}" style="width:4.5em" />（最多 ${CAVE_BATCH} 份；材料、靈石、時間依份數加倍）</p></div>`
@@ -1827,7 +1875,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const need = CAVE_CROPS[id] ? CAVE_CROPS[id].lv : CAVE_BEASTS[id] ? CAVE_BEASTS[id].lv : 1
       html += `<li class="item-card"><div class="item-icon">${def.icon}</div><div class="col" style="flex:1;min-width:0">
         <div class="row" style="align-items:baseline"><span class="bold">${def.name}</span><span class="xs muted">持有 ${state.inventory[id] || 0}</span></div>
-        <span class="xs muted" style="line-height:1.6">${def.desc}${need > state.cave.lv ? `<span style="color:#ff9f8f">（你的洞府還不能用）</span>` : ''}</span>
+        <span class="xs muted" style="line-height:1.6">${def.desc}${need > state.cave.lv ? `<span style="color:var(--tone-danger)">（你的洞府還不能用）</span>` : ''}</span>
         <div class="actions" style="justify-content:flex-start;margin-top:4px;gap:6px">${[1, 5, 10].map((k) => caveBtn(`買 ${k}（${(price * k).toLocaleString()}）`, 'caveShop', { id, n: k }, { disabled: state.stones < price * k })).join('')}</div></div></li>`
     }
     return html + '</ul>'
@@ -2187,18 +2235,18 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         <p class="xs muted" style="margin:4px 0 8px">${c ? wmRealmTxt(c) : town.curMap === 'cave' ? '個人洞府' : m && m.tower ? '試煉塔' : ''}</p>
         <p class="xs" style="line-height:1.9">點地圖上的位置，角色會自動走過去。</p>
         <ul class="xs" style="list-style:none;padding:0;margin:8px 0 0;line-height:2">
-          <li><span style="color:#ffd27a">●</span> 你　<span style="color:#ffd27a">●</span> NPC／設施</li><li><span style="color:#b48cff">◆</span> 傳點（金色＝導航下一站）</li>
-          <li><span style="color:#7fc8ff">●</span> 其他修士　<span style="color:#ff5a4a">●</span> 妖獸</li></ul>${wmNavHtml()}`
+          <li><span style="color:var(--tone-gold)">●</span> 你　<span style="color:var(--tone-gold)">●</span> NPC／設施</li><li><span style="color:var(--tone-purple)">◆</span> 傳點（金色＝導航下一站）</li>
+          <li><span style="color:var(--tone-info-2)">●</span> 其他修士　<span style="color:var(--tone-alert)">●</span> 妖獸</li></ul>${wmNavHtml()}`
       return
     }
     const c = wmCellOf(wm.sel) || wmCellOf(wmHere()), here = c.id === wmHere() && wm.byId[town.curMap]
-    const danger = c.realm > state.realm ? `<p class="xs" style="color:#ff9f8f;margin-top:4px">⚠ 此地是${REALMS[c.realm]}期的區域，妖獸遠比你強大</p>` : ''
+    const danger = c.realm > state.realm ? `<p class="xs" style="color:var(--tone-danger);margin-top:4px">⚠ 此地是${REALMS[c.realm]}期的區域，妖獸遠比你強大</p>` : ''
     const mons = c.mons.length ? `<ul style="list-style:none;padding:0;margin:4px 0 0">${c.mons.map((o) => `<li class="xs" style="line-height:1.9">${o.i} ${esc(o.n)} <span class="muted">氣血 ${o.hp.toLocaleString()}</span></li>`).join('')}</ul>` : '<p class="xs muted">沒有妖獸，安全區。</p>'
     const links = c.links.map((id) => wm.byId[id]).filter(Boolean).map((o) => `<button type="button" class="small-btn" data-wm-sel="${o.id}" style="margin:2px">${esc(o.name)}</button>`).join('')
-    const nav = here ? '<p class="xs" style="color:#ffd27a;margin-top:8px">📍 你在這裡</p>'
+    const nav = here ? '<p class="xs" style="color:var(--tone-gold);margin-top:8px">📍 你在這裡</p>'
       : `<div class="actions" style="justify-content:flex-start;gap:6px;margin-top:10px;flex-wrap:wrap"><button type="button" class="small-btn" data-wm-nav="go" style="border-color:var(--accent);color:var(--accent)">🧭 導航到這裡</button><button type="button" class="small-btn" data-wm-nav="auto">▶ 自動前往</button></div>`
     const route = !here ? wmRoute(wmHere(), c.id) : null
-    el.innerHTML = `<b style="font-size:16px;color:${c.id === 'town' ? '#ffd27a' : 'var(--accent)'}">${esc(c.name)}</b>
+    el.innerHTML = `<b style="font-size:16px;color:${c.id === 'town' ? 'var(--tone-gold)' : 'var(--accent)'}">${esc(c.name)}</b>
       <p class="xs" style="margin:2px 0 0;color:${WM_RING[c.ring]}">${wmRealmTxt(c)}</p>${danger}
       ${route ? `<p class="xs muted" style="margin-top:4px">從這裡出發要換 ${route.length - 1} 次地圖</p>` : ''}
       ${nav}
@@ -2330,7 +2378,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (dc.el) return dc.el
     const el = document.createElement('div')
     el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'dcTitle')
-    el.style.cssText = 'position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.65);backdrop-filter:blur(3px)'
+    el.style.cssText = 'position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:16px;background:var(--modal-overlay);backdrop-filter:blur(3px)'
     el.innerHTML = `
       <div class="panel" style="width:min(380px,92vw);padding:24px;text-align:center">
         <div style="font-size:34px;line-height:1" aria-hidden="true">📡</div>
@@ -3016,7 +3064,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     button.onclick = () => {
       const list = document.createElement('div')
       list.className = 'hud'
-      list.style.cssText = 'position:absolute;left:var(--display-left,132px);top:30px;padding:6px;display:grid;gap:4px;z-index:5;background:#141c28;border-radius:8px;transform-origin:top left;transform:scale(var(--display-scale,1))'
+      list.style.cssText = 'position:absolute;left:var(--display-left,132px);top:30px;padding:6px;display:grid;gap:4px;z-index:5;background:var(--display-bg);border-radius:8px;transform-origin:top left;transform:scale(var(--display-scale,1))'
       if (hd.list?.isConnected) return hd.list.remove()
       hd.list = list
       for (const [mode, label] of Object.entries(hdModes)) {
@@ -3393,7 +3441,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (state.townPanel === id) return closeTownPanel()
     state.townPanel = id; town.panelNpc = null; renderInfo()
   }
-  const ORPG_TONE = { danger: '#ff8f7f', gold: '#ffd27a', success: '#9be39b', normal: '#d6cfb8' }
+  const ORPG_TONE = { danger: 'var(--tone-danger-2)', gold: 'var(--tone-gold)', success: 'var(--tone-success)', normal: 'var(--tone-text)' }
   function orpgHud(t) {
     if (t - (town.hudAt || 0) < 250 || !town.wrap) return
     town.hudAt = t
@@ -3417,7 +3465,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     town.chatSig = sig
     const el = w.querySelector('#orpgChatLog'), stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 8
     const rows = [
-      ...net.chat.map((m) => ({ t: m.t, h: m.sys ? `<span style="color:#e7c35a">【天道】${esc(m.text)}</span>` : m.to ? `<span style="color:#8fd0ff">[密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</span>` : `<b style="color:#ffd98a">${esc(m.from)}</b>：${esc(m.text)}` })),
+      ...net.chat.map((m) => ({ t: m.t, h: m.sys ? `<span style="color:var(--tone-sys)">【天道】${esc(m.text)}</span>` : m.to ? `<span style="color:var(--tone-info)">[密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</span>` : `<b style="color:var(--tone-gold-2)">${esc(m.from)}</b>：${esc(m.text)}` })),
       ...town.hudLog.map((l) => ({ t: l.t, h: `<span style="color:${ORPG_TONE[l.tone] || ORPG_TONE.normal}">${esc(l.text)}</span>` })),
     ].sort((a, b) => a.t - b.t).slice(-60)
     el.innerHTML = rows.map((r) => `<li>${r.h}</li>`).join('')
@@ -3908,7 +3956,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;width:100%">${bar.map((id, i) => `<label class="xs" style="display:flex;gap:4px;align-items:center"><b>${i + 1}</b><select data-hotslot="${i}" style="flex:1;min-width:0">${opts(id)}</select></label>`).join('')}</div>
         <button type="button" class="btn btn-primary" style="padding:4px 12px;margin-top:6px" data-hotset>完成</button>`
     }
-    const key = (i) => `<b style="position:absolute;left:4px;top:2px;font-size:11px;color:#ffd98a">${i + 1}</b>`
+    const key = (i) => `<b style="position:absolute;left:4px;top:2px;font-size:11px;color:var(--tone-gold-2)">${i + 1}</b>`
     const base = 'position:relative;padding:4px 6px 4px 16px;font-size:12px;min-width:58px'
     return bar.map((id, i) => {
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
@@ -4606,8 +4654,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100))
     el.innerHTML = `
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px;font-size:12px">
-        <span style="min-width:34px">氣血</span><div style="flex:1;height:10px;background:rgba(0,0,0,.4);border-radius:5px;overflow:hidden"><div style="width:${pct(state.hp, maxHp())}%;height:100%;background:#e0533d"></div></div><span class="num" style="min-width:76px;text-align:right">${Math.round(state.hp)}/${maxHp()}</span>
-        <span style="min-width:34px">靈力</span><div style="flex:1;height:10px;background:rgba(0,0,0,.4);border-radius:5px;overflow:hidden"><div style="width:${pct(state.mp, maxMp())}%;height:100%;background:#4fb8a0"></div></div><span class="num" style="min-width:60px;text-align:right">${Math.round(state.mp)}/${maxMp()}</span>
+        <span style="min-width:34px">氣血</span><div style="flex:1;height:10px;background:var(--track-bg-2);border-radius:5px;overflow:hidden"><div style="width:${pct(state.hp, maxHp())}%;height:100%;background:var(--hp-fill)"></div></div><span class="num" style="min-width:76px;text-align:right">${Math.round(state.hp)}/${maxHp()}</span>
+        <span style="min-width:34px">靈力</span><div style="flex:1;height:10px;background:var(--track-bg-2);border-radius:5px;overflow:hidden"><div style="width:${pct(state.mp, maxMp())}%;height:100%;background:var(--mp-fill)"></div></div><span class="num" style="min-width:60px;text-align:right">${Math.round(state.mp)}/${maxMp()}</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
         <button type="button" class="btn btn-primary" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'} title="攻擊最近的妖獸（空白鍵）">⚔ 普攻</button>
@@ -4754,7 +4802,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
           <span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>
           <span class="xs muted">消耗 ${s.cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
-          ${drag ? `<span class="xs" style="color:#ffd98a">⇩ 拖到下方快捷列${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
+          ${drag ? `<span class="xs" style="color:var(--tone-gold-2)">⇩ 拖到下方快捷列${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
           ${s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
           ${extra}
         </div>
@@ -5374,7 +5422,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (mailPopup.el) return mailPopup.el
     const el = document.createElement('div')
     el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mailTitle')
-    el.style.cssText = 'position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.65);backdrop-filter:blur(3px)'
+    el.style.cssText = 'position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:16px;background:var(--modal-overlay);backdrop-filter:blur(3px)'
     el.innerHTML = '<div class="panel" style="width:min(480px,92vw);padding:24px"><h2 id="mailTitle" class="panel-title">天道傳書</h2><div id="mailMessages" class="stack" style="max-height:55vh;overflow:auto;margin:16px 0"></div><div style="text-align:center"><button type="button" class="btn btn-gold" id="mailAccept">收下</button></div></div>'
     document.body.appendChild(el)
     const close = () => { el.style.display = 'none'; const ids = mailPopup.ids.splice(0); mailPopup.messages.length = 0; if (ids.length) { api('mail/ack', { ids }); render(); if (['bag', 'market', 'auction', 'pets'].includes(infoView())) renderInfo() } }
