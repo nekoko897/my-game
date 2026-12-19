@@ -12,7 +12,7 @@ const defaults = {
   blur: 0.009,
   focusRange: 4,
   band: 0.35,
-  strength: 0.25,
+  strength: 0.1,
   radius: 0.6,
   threshold: 0.8,
   darkness: 0.25,
