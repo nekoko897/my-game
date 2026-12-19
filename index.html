@@ -129,10 +129,10 @@
     cursor: pointer;
     outline: none;
   }
-  .clickable-area:hover {
+@media (hover:hover) {   .clickable-area:hover {
     box-shadow: 0 0 15px var(--title-glow);
     border-radius: 8px;
-  }
+  } }
   /* 圖片上的按鈕精確位置（可依你的圖片位置微調百分比） */
   /* 位置為 bg.jpg 上「開始遊戲」「設定」按鈕的實際範圍（佔圖片寬高的百分比） */
   #btn-start { top: 82%; left: 22.8%; width: 17%; height: 9.7%; }
@@ -203,7 +203,7 @@
   .icon { width: 16px; height: 16px; flex-shrink: 0; }
   #help-modal[hidden] { display: none !important; }
   .icon-btn { width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--radius); border: 1px solid var(--border); color: var(--muted-fg); transition: color .2s, border-color .2s; }
-  .icon-btn:hover { color: var(--accent); border-color: color-mix(in oklch, var(--accent) 60%, transparent); }
+@media (hover:hover) {   .icon-btn:hover { color: var(--accent); border-color: color-mix(in oklch, var(--accent) 60%, transparent); } }
 
   /* Side nav */
   .nav { padding: 8px; }
@@ -211,7 +211,7 @@
   @media (min-width: 1024px) { .nav ul { flex-direction: column; } }
   .nav li { flex-shrink: 0; }
   .nav button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radius); font-family: var(--serif); font-size: 14px; letter-spacing: .3em; color: var(--muted-fg); transition: background .2s, color .2s; }
-  .nav button:hover { background: var(--secondary); color: var(--foreground); }
+@media (hover:hover) {   .nav button:hover { background: var(--secondary); color: var(--foreground); } }
   .nav button[aria-current="page"] { background: color-mix(in oklch, var(--primary) 15%, transparent); color: var(--primary); box-shadow: 0 0 0 1px color-mix(in oklch, var(--primary) 40%, transparent); }
 
   /* Core */
@@ -235,13 +235,13 @@
   .btn { min-width: 112px; padding: 10px 20px; border-radius: var(--radius); font-family: var(--serif); letter-spacing: .3em; transition: background .2s, opacity .2s, color .2s; }
   .btn:disabled { opacity: .4; }
   .btn-primary { border: 1px solid color-mix(in oklch, var(--primary) 50%, transparent); background: color-mix(in oklch, var(--primary) 15%, transparent); color: var(--primary); }
-  .btn-primary:not(:disabled):hover { background: color-mix(in oklch, var(--primary) 25%, transparent); }
+@media (hover:hover) {   .btn-primary:not(:disabled):hover { background: color-mix(in oklch, var(--primary) 25%, transparent); } }
   .btn-gold { background: var(--accent); color: var(--background); font-weight: 700; }
   .btn-gold:disabled { opacity: .3; }
-  .btn-gold:not(:disabled):hover { opacity: .9; }
+@media (hover:hover) {   .btn-gold:not(:disabled):hover { opacity: .9; } }
   .btn-gold small { margin-left: 8px; font-family: var(--sans); font-size: 12px; font-weight: 500; letter-spacing: 0; }
   .btn-ghost { border: 1px solid var(--border); color: var(--muted-fg); }
-  .btn-ghost:hover { color: var(--foreground); }
+@media (hover:hover) {   .btn-ghost:hover { color: var(--foreground); } }
   .btn-ghost[aria-pressed="true"] { border-color: color-mix(in oklch, var(--accent) 60%, transparent); color: var(--accent); }
 
   /* Right column */
@@ -262,7 +262,7 @@
   .seal { width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 3px; border: 1px solid var(--destructive); color: var(--destructive); font-family: var(--serif); }
   .tech { display: flex; align-items: flex-start; gap: 12px; }
   .small-btn { padding: 6px 12px; border-radius: var(--radius); border: 1px solid color-mix(in oklch, var(--primary) 50%, transparent); color: var(--primary); font-family: var(--serif); font-size: 12px; letter-spacing: .1em; white-space: nowrap; }
-  .small-btn:not(:disabled):hover { background: color-mix(in oklch, var(--primary) 15%, transparent); }
+@media (hover:hover) {   .small-btn:not(:disabled):hover { background: color-mix(in oklch, var(--primary) 15%, transparent); } }
   .small-btn:disabled { opacity: .4; }
   .sect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
@@ -274,7 +274,7 @@
 
   /* 秘境 / 狩獵地點 */
   .location-card { cursor: pointer; transition: border-color .2s, background .2s; }
-  .location-card:not(.locked):hover { border-color: color-mix(in oklch, var(--primary) 50%, transparent); background: color-mix(in oklch, var(--primary) 8%, transparent); }
+@media (hover:hover) {   .location-card:not(.locked):hover { border-color: color-mix(in oklch, var(--primary) 50%, transparent); background: color-mix(in oklch, var(--primary) 8%, transparent); } }
   .location-card.locked { opacity: .55; cursor: not-allowed; }
   .monster-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; border: 2px solid var(--border); background: color-mix(in oklch, var(--background) 60%, transparent); flex-shrink: 0; }
 
@@ -291,7 +291,7 @@
 
   /* 宗門選擇卡片 */
   .sect-card { cursor: pointer; transition: border-color .2s, background .2s; }
-  .sect-card:hover { border-color: color-mix(in oklch, var(--primary) 50%, transparent); }
+@media (hover:hover) {   .sect-card:hover { border-color: color-mix(in oklch, var(--primary) 50%, transparent); } }
   .sect-card.selected { border-color: color-mix(in oklch, var(--accent) 60%, transparent); background: color-mix(in oklch, var(--accent) 8%, transparent); }
 
   .log-wrap { display: flex; flex-direction: column; height: 256px; min-height: 0; }
@@ -309,7 +309,7 @@
   .skills ul { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   @media (min-width: 640px) { .skills ul { grid-template-columns: repeat(4, 1fr); } }
   .skill { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; overflow: hidden; padding: 8px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--background) 40%, transparent); transition: border-color .2s; }
-  .skill:not(:disabled):hover { border-color: color-mix(in oklch, var(--primary) 50%, transparent); }
+@media (hover:hover) {   .skill:not(:disabled):hover { border-color: color-mix(in oklch, var(--primary) 50%, transparent); } }
   .skill .seal { width: 40px; height: 40px; border-width: 2px; font-size: 18px; font-weight: 900; }
   .skill:disabled .seal { opacity: .4; }
   .skill:disabled .skill-text { opacity: .5; }
@@ -418,7 +418,7 @@
 #townWrap.orpg #orpgMenu { top: 50%; right: 8px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 6px }
 #townCol #townDisplay { position:absolute; left:var(--display-left,132px); top:5px; height:22px; z-index:4; padding:0 5px; font-size:11px; white-space:nowrap; background:var(--display-bg); color:var(--tone-gold-2); border:1px solid var(--display-border); border-radius:7px }
 #townWrap.orpg #orpgMenu button { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; padding: 5px 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--tone-text-2); font-size: 11px; cursor: pointer }
-#townWrap.orpg #orpgMenu button:hover { background: var(--btn-hover-bg) }
+@media (hover:hover) { #townWrap.orpg #orpgMenu button:hover { background: var(--btn-hover-bg) } }
 #townWrap.orpg #orpgMenu button[aria-pressed="true"] { border-color: var(--accent); background: var(--btn-active-bg) }
 #townWrap.orpg #orpgMenu button svg { width: 18px; height: 18px }
 #townWrap.orpg #orpgMenu kbd { font-size: 9px; opacity: .55; font-family: inherit }
@@ -510,7 +510,6 @@
     background:#ffcf69; color:#462007; border-image:url(./hd2d/art/ui-btn-gold.png) 24 fill / 12px;
   }
   & #orpgStatus { width:248px; line-height:1.4; top:36px; overflow-wrap:anywhere }
-  & #orpgStatus canvas { float:left; width:54px; height:54px; margin:0 7px 3px 0; border-radius:50%; border:2px solid #924b19; background:#ffd381 }
   & #orpgRealm { display:flow-root; background:#793617; color:#fff2bc; border:1px solid #b97824; border-image:url(./hd2d/art/ui-title.png) 12 48 fill / 6px 24px; text-align:center; font-size:11px }
   & #orpgStatus .xpbar { height:10px; border-radius:8px; background:#522712; border:1px solid #843909 }
   & #orpgXp { background:linear-gradient(#f2ccff,#bc63ef 40%,#8333b2); border-radius:8px }
@@ -519,7 +518,7 @@
     padding:11px 6px; gap:0; max-height:calc(100% - 16px); overflow:auto; scrollbar-width:none;
   }
   & #orpgMenu button { position:relative; flex:none; width:52px; height:clamp(32px,7.1vh,64px); padding:0; gap:0; justify-content:center; color:#50260f; font-size:11px; line-height:13px }
-  & #orpgMenu button:hover { background-color:#ffd581 }
+@media (hover:hover) {   & #orpgMenu button:hover { background-color:#ffd581 } }
   & #orpgMenu kbd { display:block; position:absolute; right:1px; top:1px; opacity:1; font-weight:bold }
   & #orpgMenu i { width:clamp(18px,4.6vh,42px); aspect-ratio:1; background:url(./hd2d/art/ui-icons.png) var(--icon) / 700% 200% no-repeat }
   & #orpgChatForm input { background:#fff0cf; border-color:#925227; box-shadow:inset 0 2px 4px #79371844 }
@@ -556,7 +555,7 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   #townWrap.orpg #orpgMenu i { transition:transform .14s }
-  #townWrap.orpg #orpgMenu button:hover i { transform:scale(1.09) }
+@media (hover:hover) {   #townWrap.orpg #orpgMenu button:hover i { transform:scale(1.09) } }
   #townWrap.orpg :is(#orpgMenu,#townBar,#orpgChat,#navBar,#townPrompt,.displayList) button:active,
   #townWrap.orpg #townDisplay:active { transform:translateY(2px) !important }
 }
@@ -577,8 +576,8 @@
 }
 @media (max-width:760px) {
   #townWrap.orpg {
+    & #orpgMenu { padding-inline:3px }
     & #orpgStatus { width:218px; padding:8px; left:5px }
-    & #orpgStatus canvas { width:43px; height:43px }
     & #townBar { padding-block:3px }
     & #townBar > div:last-child { row-gap:0 !important; grid-template-columns:repeat(6,minmax(0,1fr)) }
     & #townBar > div:first-child { height:16px; margin-bottom:0 !important; font-size:11px !important }
@@ -599,12 +598,116 @@
     & #townBar button[draggable] { padding:0 0 0 9px !important }
     & #townBar .skillName { display:inline-block; max-width:2em; overflow:hidden; vertical-align:bottom }
     & #orpgChat { width:min(34%,275px); padding:6px 8px }
-    & #orpgChatLog { height:min(54px,12vh) }
+    & #orpgChatLog { height:54px; line-height:18px }
     & #townPrompt { left:auto; right:72px; transform:none; bottom:var(--bar-h); width:32% }
     & #navBar { left:auto; width:35%; bottom:calc(var(--bar-h) + 60px) }
     & #orpgStatus { padding:7px 10px; line-height:1.2 }
   }
 }
+
+/* 暖木卷軸：保留外窗定位，只捲動內文 */
+#townWrap.orpg #orpgStatus .portrait { float:left; width:54px; height:54px; margin:0 7px 3px 0; border-radius:50%; border:2px solid #924b19; background:#ffd381; overflow:hidden }
+#townWrap.orpg #orpgStatus .portrait canvas { display:block; width:180%; height:180%; max-width:none; margin-left:-40%; image-rendering:pixelated }
+@media (max-width:519px) {
+  #townWrap.orpg #orpgStatus .portrait { width:43px; height:43px }
+  #townWrap.orpg #townBar button[draggable] { padding:0 0 0 10px !important }
+  #townWrap.orpg #townBar button b { width:10px; line-height:11px; font-size:9px; top:0 !important }
+  #townWrap.orpg #townBar .skillName { font-size:min(10px,2.55vw) }
+}
+#townWrap.orpg #townSide[style*="block"] {
+  display:grid !important; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto minmax(0,1fr);
+  gap:8px 5px; align-items:center; overflow:hidden;
+  & > div:first-child { grid-area:1/2; margin:0 !important }
+  & section.info { display:contents }
+  & #info-title { grid-area:1/1; margin:0 }
+  & #infoBody { grid-area:2/1/3/-1; align-self:stretch; overflow:auto; padding:2px 4px 4px 2px }
+}
+#townWrap.orpg #orpgCoreWin:not([hidden]) {
+  display:flex; flex-direction:column; overflow:hidden;
+  & > div:first-child { flex:none; gap:4px }
+  & .core { overflow:auto; min-height:0; padding:4px }
+  & .orb { flex:none; background:radial-gradient(circle,#fff9e5 54%,transparent 55%) }
+  & .glow { display:none }
+  & .orbit circle { stroke:#975411; stroke-opacity:.8 }
+  & .ring-progress circle:first-child { stroke:#dbb977; stroke-opacity:1 }
+  & #ring { stroke:#087159 !important }
+  & .ready #ring { stroke:#ad5b05 !important }
+}
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#bag-modal,#help-modal > .panel,[role=alertdialog] > .panel,dialog.wood) {
+  --background:#ffe6ba; --card:#fff6df; --secondary:#ffedce; --border:#bb8650;
+  --foreground:#4a2c17; --muted-fg:#715036; --primary:#145d48; --accent:#814900;
+  --tone-text:var(--foreground); --tone-text-2:var(--foreground); --tone-gold-2:#66300c;
+  --tone-gold:#805000; --tone-sys:var(--tone-gold); --tone-success:#2f652f;
+  --destructive:#a8281c; --tone-danger:var(--destructive); --tone-danger-2:var(--destructive);
+  --tone-alert:var(--destructive); --tone-info:#1f598a; --tone-info-2:var(--tone-info);
+  --rare:var(--tone-info); --epic:var(--tone-purple); --tone-purple:#743284; --field-bg:#fff9ea; --radius:10px;
+  color-scheme:light; color:var(--foreground); overflow-wrap:anywhere;
+  background:var(--background); border:2px solid #713410; border-radius:15px;
+  border-image:url(./hd2d/art/ui-panel.png) 36 fill / 18px;
+  padding:14px; box-shadow:0 8px 26px #35170466;
+  &, & * { scrollbar-width:thin; scrollbar-color:#975722 #f9deaf }
+  & ::-webkit-scrollbar { width:6px }
+  & ::-webkit-scrollbar-thumb { background:#975722; border-radius:6px }
+  & :is(#info-title,#dcTitle,#mailTitle), & > .row > h2, & > div:first-child > b, & > h2 {
+    background:#793617; color:#fff2bc !important; border:1px solid #b97824;
+    border-image:url(./hd2d/art/ui-title.png) 12 48 fill / 6px 24px;
+    padding:5px 15px; text-align:center; font:700 14px/20px var(--serif); letter-spacing:.08em; flex:1;
+  }
+  & :is(.card,.item-card,.location-card,.sect-card,.tech) {
+    background:var(--card); border:1px solid var(--border); border-radius:11px; opacity:1 !important;
+  }
+  & .tech { padding:10px }
+  & [style*="oklch(0.78 0.13 130)"] { color:var(--tone-success) !important }
+  & .card[style*="border-color:color-mix"] { background:var(--card) !important; box-shadow:inset 0 0 0 2px #efb73e }
+  & .tone-normal { color:var(--foreground) }
+  & :is(.selected,.card[style*="border-color:var(--accent)"]) { border-color:#a85d00; box-shadow:inset 0 0 0 2px #efb73e }
+  & :is(.item-icon,.seal,.monster-icon) {
+    background:#f7dba8; border:1px solid #874819; border-image:url(./hd2d/art/ui-slot.png) 24 fill / 10px;
+  }
+  & .seal { color:var(--foreground) !important }
+  & button {
+    background:#ffe6ba !important; color:#4a2c17 !important; border:2px solid #753611;
+    border-image:url(./hd2d/art/ui-btn.png) 24 fill / 12px;
+    min-height:32px; max-width:100%; padding:5px 10px; white-space:normal; letter-spacing:normal; border-radius:9px;
+  }
+  & button:is(.btn-gold,.btn-primary,[aria-pressed=true],[style*="background:color-mix"],[data-buy-item],[data-forge],
+    [data-field-enter],[data-tower-enter],[data-location],[data-quest-accept],[data-quest-done],[data-use-item],
+    [data-modal-use],[data-modal-equip],[data-equip-item],[data-pet-active],[data-pet-feed],[data-hatch],[data-cave-act],
+    [data-net-list],[data-net-bid-rate],[data-exchange],[data-sect],[data-sect-buy],[data-sect-skill],[data-report-send],[data-gm-send],[type=submit]) {
+    background:#ffcf69 !important; color:#462007 !important; border-image-source:url(./hd2d/art/ui-btn-gold.png);
+  }
+  & button :is(.muted,.num,small) { color:inherit !important }
+  & button:is([data-pet-release],[data-quest-abandon],[data-sect-leave],[data-act=delete],[data-mute-do],[data-pw-reset],[data-flee],[data-sell-item],[data-modal-sell]) {
+    background:#873324 !important; border-image:none; color:#fff6df !important;
+  }
+  & button:disabled, & .locked {
+    opacity:1 !important; background:#e4d6c1 !important; color:#655341 !important; border-image:none;
+    border:1px dashed #8a7156; cursor:not-allowed; box-shadow:none;
+  }
+  & :is(input,select,textarea) {
+    min-width:0; max-width:100%; color:var(--foreground) !important; background:var(--field-bg) !important;
+    border:1px solid #a56d3a; border-radius:7px; box-shadow:inset 0 2px 4px #66300c29; accent-color:var(--primary);
+  }
+  & ::placeholder { color:var(--muted-fg); opacity:1 }
+  & :is(.track,.mini-track) { height:10px; background:#693914; border-radius:20px; overflow:hidden }
+  & :is(.fill,.mini-track div,[style*="--track-bg-2"] > div) { box-shadow:inset 0 2px 2px #ffffffa6,inset 0 -2px 2px #421e0a55; border-radius:20px }
+  & .mini-track div { background:#27a17a }
+  & :is(.locked,[style*="opacity:.55"]) { --muted-fg:#624631; --card:#f3e6cf }
+  & :is(.locked,button:disabled) * { color:inherit !important }
+  & :is(#mailMessages,#helpBody,#bagModalBody,#infoBody) { min-height:0; min-width:0; overflow-x:hidden }
+  & :is(.row,.cluster,.col,.actions,.item-card,.tech) > * { min-width:0 }
+  @media (max-width:519px) {
+    & .row, & .cluster { flex-wrap:wrap; gap:6px }
+    & .sect-grid { grid-template-columns:1fr }
+    & .small-btn { padding:4px 7px }
+    & .item-card { gap:6px; padding:7px }
+  }
+  @media (hover:hover) { & button:enabled:hover { filter:brightness(1.06); box-shadow:0 0 0 1px #934918 } }
+}
+[role=alertdialog] > .panel, dialog.wood { max-height:90dvh; overflow:auto }
+dialog.wood { margin:auto; width:min(380px,92vw); text-align:center }
+dialog.wood::backdrop { background:var(--modal-overlay) }
+dialog.wood p { white-space:pre-wrap; margin:14px 0; max-height:50dvh; overflow:auto }
 </style>
 </head>
 <body>
@@ -1696,7 +1799,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   const itemInfo = (id) => `<p class="xs muted" style="margin-top:2px;line-height:1.6">${ITEMS[id].desc}</p><p class="xs" style="margin-top:2px;line-height:1.6;color:var(--accent)">${itemUseText(id)}</p>`
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
-  const rarityColor = (r) => ({ '普通': 'var(--muted-fg)', '精良': 'var(--primary)', '稀有': 'var(--accent)', '史詩': 'var(--destructive)' }[r] || 'var(--muted-fg)')
+  const rarityColor = (r) => ({ '普通': 'var(--muted-fg)', '精良': 'var(--primary)', '稀有': 'var(--rare, var(--accent))', '史詩': 'var(--epic, var(--destructive))' }[r] || 'var(--muted-fg)')
 
   // GM：背包擁有全部物品，各 99999（伺服器存檔上限）；每息補滿，上架拍賣等直接扣數量的動作也不會用完
 
@@ -2652,8 +2755,27 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     state.gmReports = r.ok ? r.reports : []
     if (infoView() === 'gm') renderInfo()
   }
+  function panelConfirm(message) {
+    const dialog = document.createElement('dialog')
+    if (!dialog.showModal) return window.confirm(message)
+    dialog.className = 'wood'
+    dialog.setAttribute('aria-label', message)
+    dialog.innerHTML = '<h2></h2><p></p><form method="dialog" class="actions"><button value="ok" class="btn-gold" autofocus>確定</button><button value="cancel">取消</button></form>'
+    dialog.querySelector('h2').textContent = $('info-title').textContent
+    dialog.querySelector('p').textContent = message
+    dialog.addEventListener('keydown', e => e.stopPropagation())
+    document.body.appendChild(dialog)
+    return new Promise(resolve => {
+      dialog.onclose = () => {
+        dialog.remove()
+        resolve(dialog.returnValue === 'ok')
+      }
+      dialog.showModal()
+    })
+  }
+
   async function actReport(id, action) {
-    if (action === 'delete' && !confirm('確定刪除這筆回報？')) return
+    if (action === 'delete' && !await panelConfirm('確定刪除這筆回報？')) return
     const r = await api('gm/report', { id, action })
     if (!r.ok) return addLog(r.error || '操作失敗', 'danger')
     loadReports()
@@ -2728,7 +2850,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const parts = []
     if (stones > 0) parts.push(`${stones} 靈石`)
     if (item) parts.push(`${(ITEMS[item] || {}).name || item} × ${qty}`)
-    if (!confirm(`確定發送給「${target}」？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
+    if (!await panelConfirm(`確定發送給「${target}」？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
     const r = await api('gm/send', { target, stones: Math.max(0, stones), item, qty, text })
     if (!r.ok) return addLog(r.error || '發送失敗', 'danger')
     addLog(`已發送給「${r.to}」：${parts.join('、')}（${r.online ? '對方在線，已即時送達' : '對方離線，下次登入入帳'}）`, 'gold')
@@ -2741,7 +2863,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const parts = []
     if (stones > 0) parts.push(`${stones} 靈石`)
     if (item) parts.push(`${(ITEMS[item] || {}).name || item} × ${qty}`)
-    if (!confirm(`確定發放給全服所有玩家？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
+    if (!await panelConfirm(`確定發放給全服所有玩家？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
     const r = await api('gm/broadcast', { stones: Math.max(0, stones), item, qty, text })
     if (!r.ok) return addLog(r.error || '全服發放失敗', 'danger')
     addLog(`已全服發放：${parts.join('、')}（共 ${r.count} 人，其中 ${r.online} 人在線已即時送達）`, 'gold')
@@ -2762,7 +2884,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   async function doMute(name, minutes) {
     name = String(name || '').trim()
     if (!name) return addLog('請輸入要禁言的道號', 'danger')
-    if (!confirm(minutes > 0 ? `確定禁言「${name}」${muteLabel(minutes)}？` : `確定解除「${name}」的禁言？`)) return
+    if (!await panelConfirm(minutes > 0 ? `確定禁言「${name}」${muteLabel(minutes)}？` : `確定解除「${name}」的禁言？`)) return
     const r = await api('gm/mute', { target: name, minutes })
     if (!r.ok) return addLog(r.error || '操作失敗', 'danger')
     addLog(minutes > 0 ? `已禁言「${r.name}」${muteLabel(minutes)}。` : `已解除「${r.name}」的禁言。`, 'gold')
@@ -2823,7 +2945,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const name = el ? el.value.trim() : ''
     if (!x) return
     if (name.length < 2) return addLog('請輸入 2–12 字的新道號。', 'danger')
-    if (!confirm(`確定把「${x.name}」改名為「${name}」？\n該玩家會被登出，需用新道號＋原密碼重新登入。`)) return
+    if (!await panelConfirm(`確定把「${x.name}」改名為「${name}」？\n該玩家會被登出，需用新道號＋原密碼重新登入。`)) return
     const r = await api('gm/rename', { key: x.key, name })
     if (!r.ok) return addLog(r.error || '改名失敗', 'danger')
     addLog(`已把「${r.from}」改名為「${r.name}」。`, 'gold')
@@ -2851,7 +2973,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const target = $('gmPwTarget').value.trim(), pw = $('gmPwNew').value
     if (!target) return addLog('請輸入玩家道號。', 'danger')
     if (pw.length < 6) return addLog('新密碼至少 6 字元。', 'danger')
-    if (!confirm(`確定把「${target}」的密碼重設為：${pw}？\n該玩家會被登出。`)) return
+    if (!await panelConfirm(`確定把「${target}」的密碼重設為：${pw}？\n該玩家會被登出。`)) return
     const r = await api('gm/resetpw', { target, pw })
     if (!r.ok) return addLog(r.error || '重設失敗', 'danger')
     addLog(`已重設「${r.name}」的密碼為：${pw}（請轉告玩家）`, 'gold')
@@ -3524,7 +3646,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   ]
   const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
   const ORPG_HUD = `
-    <div id="orpgStatus" class="hud"><canvas width="96" height="96" aria-label="目前造型"></canvas><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
+    <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
       <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
@@ -3574,6 +3696,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ctx.imageSmoothingEnabled = false
       ctx.clearRect(0, 0, 96, 96)
       ctx.drawImage(sheet, 4.5 * width - size / 2, h * .04, size, size, 0, 0, 96, 96)
+      // 只讀取現有圖像的透明邊距，透過 CSS 對齊髮頂。
+      let top = 0
+      try {
+        const pixels = ctx.getImageData(0, 0, 96, 96).data
+        const first = pixels.findIndex((a, i) => i % 4 === 3 && a > 32)
+        if (first >= 0) top = Math.floor(first / 384)
+      } catch { /* 跨來源圖像保留完整上緣 */ }
+      face.style.marginTop = (7 - top * 180 / 96) + '%'
       face.sourceSheet = sheet
     }
     w.querySelector('#orpgName').textContent = `${pname()}　${$('sectBadge').textContent}`
@@ -5616,9 +5746,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   /* ---------- 靈寵 ---------- */
   const feedPet = (uid, item) => act('feed', { uid, item })
   const toggleActivePet = (uid) => act('petActive', { uid })
-  function releasePet(uid) {
+  async function releasePet(uid) {
     const p = state.pets.find((x) => x.uid === uid)
-    if (!p || !confirm(`確定要放生「${petTpl(p).name}」（${realmText(p.realm, p.layer)}）嗎？放生後無法找回。`)) return
+    if (!p || !await panelConfirm(`確定要放生「${petTpl(p).name}」（${realmText(p.realm, p.layer)}）嗎？放生後無法找回。`)) return
     return act('petRelease', { uid })
   }
 
@@ -5626,13 +5756,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   async function joinSect(id) {
     const s = SECTS.find((x) => x.id === id), old = currentSect()
     if (!s || state.sect === id) return
-    if (old && !confirm(`改投「${s.name}」將離開「${old.name}」，目前 ${state.contribution} 點貢獻會歸零、進行中的任務作廢。確定嗎？`)) return
+    if (old && !await panelConfirm(`改投「${s.name}」將離開「${old.name}」，目前 ${state.contribution} 點貢獻會歸零、進行中的任務作廢。確定嗎？`)) return
     const r = await act('sectJoin', { id })
     if (r && r.ok) { state.sectTab = 'mine'; renderInfo() }
   }
-  function leaveSect() {
+  async function leaveSect() {
     const s = currentSect()
-    if (!s || !confirm(`確定要離開「${s.name}」嗎？目前 ${state.contribution} 點貢獻會歸零、進行中的任務作廢。`)) return
+    if (!s || !await panelConfirm(`確定要離開「${s.name}」嗎？目前 ${state.contribution} 點貢獻會歸零、進行中的任務作廢。`)) return
     return act('sectLeave')
   }
   const acceptQuest = (qid) => act('questAccept', { qid })
