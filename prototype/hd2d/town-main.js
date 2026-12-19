@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createTown, tileToWorld, worldToTile, TILE } from './town.js';
+import { createNpcs } from './town-npcs.js';
 import { createPlayer } from './player.js';
 import { createPostFX } from './postfx.js';
 
@@ -75,9 +76,10 @@ const lookPoint = new THREE.Vector3();
 scene.add(sunLight.target);
 
 const keys = new Set();
-window.__hd2d = { player, world, hall: world.hall, buildings: world.buildings, isles: world.isles, camera, scene, renderer, keys, postfx, tileToWorld, worldToTile };
+const npcs = createNpcs(scene, world, player.object.position, camera, canvas);
+window.__hd2d = { npcs, player, world, hall: world.hall, buildings: world.buildings, isles: world.isles, camera, scene, renderer, keys, postfx, tileToWorld, worldToTile };
 const movementKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-const controls = 'input, select, textarea, button';
+const controls = 'input, select, textarea';
 window.addEventListener('focusin', (event) => {
   if (event.target.matches(controls)) keys.clear();
 });
@@ -107,6 +109,7 @@ function resize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height, false);
   postfx.setSize(width, height);
+  npcs.resize(width, height);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
@@ -164,6 +167,8 @@ function animate(timestamp) {
   target.addScaledVector(shadowUp, Math.round(v / shadowStep) * shadowStep - v);
   sunLight.position.copy(lightOffset).add(target);
   world.update(dt, player.object.position, camera);
+  camera.updateMatrixWorld();
+  npcs.update(timestamp);
   const settings = postfx.settings;
   const band = settings.band;
   const range = settings.focusRange;
