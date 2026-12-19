@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -28,7 +28,7 @@ buttons.forEach((button,index) => button.onclick = () => {
   document.body.classList.toggle('right',index === 1)
   buttons.forEach(b => b.setAttribute('aria-pressed',String(b === button)))
 })
-const monsters = {wolf:'赤血狼',bat:'蝙蝠',boar:'野豬',toad:'蟾蜍',leech:'水蛭',croc:'鱷魚'}
+const monsters = {wolf:'赤血狼',bat:'夜魘蝠',boar:'鐵甲野豬',toad:'毒瘴蟾',leech:'泥沼水蛭',croc:'沼澤鱷妖'}
 for (const [id,name] of Object.entries(monsters)) {
   const sheet = new Image()
   const section = document.createElement('section')
@@ -36,7 +36,7 @@ for (const [id,name] of Object.entries(monsters)) {
   sheet.onerror = () => section.remove()
   sheet.onload = () => {
     section.innerHTML = '<h2>'+name+'</h2>'
-    for (const [row,label,fps] of [[0,'待機',5],[1,'走路',8],[2,'攻擊',10]]) {
+    for (const [row,label,fps] of [[0,'待機',5],[1,'移動',8],[2,'攻擊',10]]) {
       const card = document.createElement('article')
       card.innerHTML = '<h3>'+label+'<small>每秒 '+fps+' 格</small></h3>'
       section.append(card)

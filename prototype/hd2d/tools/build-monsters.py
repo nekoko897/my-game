@@ -1,4 +1,4 @@
-﻿"""從透明動作原圖整理妖獸圖集。"""
+"""從透明動作原圖整理妖獸圖集。"""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -7,8 +7,11 @@ ART = Path(__file__).resolve().parents[1] / "art"
 MONSTERS = {
     "wolf": {"lift": 0, "attack": (0, -5, -8, 0),
              "centers": (110, 109, 108, 110, 110, 112, 113, 110, 114, 118, 155, 115)},
-    "bat": {"lift": 24},
-    "boar": {}, "toad": {}, "leech": {}, "croc": {},
+    "bat": {"lift": 20, "attack": (0, -4, -8, 0)},
+    "boar": {"attack": (0, -6, -7, 0)},
+    "toad": {"air": {5: 10, 6: 23}},
+    "leech": {"attack": (0, -3, -7, 0)},
+    "croc": {"attack": (0, -3, -7, 0), "air": {10: 9}},
 }
 
 
@@ -30,29 +33,67 @@ def extract(source, index):
     return frame
 
 
+def indexed(sheet):
+    # 按透明度分組量化，完全透明固定為第零色。
+    groups = [[] for _ in range(8)]
+    for pos, (r, g, b, a) in enumerate(sheet.get_flattened_data() if hasattr(sheet, "get_flattened_data") else sheet.getdata()):
+        if a:
+            groups[min(7, a // 36)].append((pos, (r, g, b), a))
+    data = bytearray(sheet.width * sheet.height)
+    palette = bytearray(4)
+    for level, group in enumerate(groups):
+        if not group:
+            continue
+        rgb = Image.new("RGB", (len(group), 1))
+        rgb.putdata([pixel for _, pixel, _ in group])
+        count = 199 if level == 7 else 8
+        reduced = rgb.quantize(count, dither=Image.Dither.NONE)
+        colors = reduced.getpalette()
+        offset = len(palette) // 4
+        alpha = [[] for _ in range(count)]
+        for (pos, _, a), index in zip(group, reduced.tobytes()):
+            data[pos] = offset + index
+            alpha[index].append(a)
+        for i, values in enumerate(alpha):
+            palette.extend(colors[3*i:3*i+3])
+            palette.append(round(sum(values)/len(values)) if values else 0)
+    result = Image.frombytes("P", sheet.size, bytes(data))
+    result.putpalette(bytes(palette), "RGBA")
+    return result
+
+
 def build(name, config):
     path = ART / "concept" / "monsters" / "src" / f"{name}.png"
-    if not path.exists():
-        return
     source = Image.open(path).convert("RGBA")
-    frames = [extract(source, i) for i in range(12)]
+    if name == "wolf":
+        frames = [extract(source, i) for i in range(12)]
+    else:
+        # 新原圖已分格，保留與身體分離的煙霧及毒泡。
+        frames = []
+        w, h = source.width // 4, source.height // 3
+        for i in range(12):
+            x, y = i % 4 * w, i // 4 * h
+            cell = source.crop((x, y, x+w, y+h))
+            assert cell.getbbox()
+            frames.append(cell.crop(cell.getbbox()))
     foot = 132 - config.get("lift", 0)
+    feet = [foot - config.get("air", {}).get(i, 0) for i in range(12)]
     centers = config.get("centers", [f.width / 2 for f in frames])
     targets = [96] * 8 + [96 + d for d in config.get("attack", (0,) * 4)]
     scale = min(min((foot-3)/f.height, (x-4)/c, (188-x)/(f.width-c))
-                for f, c, x in zip(frames, centers, targets))
+                for f, c, x, foot in zip(frames, centers, targets, feet))
     sheet = Image.new("RGBA", (768, 432))
     for i, (frame, center, target) in enumerate(zip(frames, centers, targets)):
         size = tuple(round(n * scale) for n in frame.size)
         sprite = frame.resize(size, Image.Resampling.LANCZOS)
         sprite.putalpha(sprite.getchannel("A").point(lambda a: a if a >= 16 else 0))
         l, t, r, b = sprite.getbbox()
-        dx, dy = round(target - center * scale), foot + 1 - b
+        dx, dy = round(target - center * scale), feet[i] + 1 - b
         box = (dx+l, dy+t, dx+r-1, dy+b-1)
         assert box[0] >= 4 and box[1] >= 4 and box[2] < 188 and box[3] < 140
         sheet.paste(sprite, (192*(i%4)+dx, 144*(i//4)+dy))
         print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}")
-    sheet.save(ART / f"mon-{name}.png")
+    indexed(sheet).save(ART / f"mon-{name}.png", optimize=True)
 
 
 if __name__ == "__main__":
