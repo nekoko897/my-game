@@ -2261,14 +2261,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       }
       for (let k = 0; k < 6; k++) { const a = t * 1.3 + k * 1.05, rr = 26 + Math.sin(t * 2 + k) * 6; ctx.fillStyle = 'rgba(190,240,255,.85)'; ctx.fillRect(x + Math.cos(a) * rr - 1.5, y - 14 + Math.sin(a) * rr * 0.5 - 1.5, 3, 3) }
     }
-    ctx.font = 'bold 12px sans-serif'
     for (const n of m.npcs) {   // 設施名牌
       if (!n.obj) continue
       const x = n.x * TS, y = n.y * TS - 46, near = town.near === n
-      const w = ctx.measureText(n.name).width + 14
-      ctx.fillStyle = near ? 'rgba(90,60,10,.92)' : 'rgba(30,22,12,.72)'; ctx.strokeStyle = near ? '#ffd27a' : 'rgba(231,195,90,.7)'; ctx.lineWidth = 1
-      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - 9, w, 18, 6) : ctx.rect(x - w / 2, y - 9, w, 18); ctx.fill(); ctx.stroke()
-      ctx.fillStyle = '#f6e7c0'; ctx.fillText(n.name, x, y + 1)
+      tagDraw(ctx, tagImage(n.name, near ? 'gold' : 'wood', 12, 14, 18, true), x, y + 1)
     }
     ctx.restore()
   }
@@ -2627,8 +2623,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.fillStyle = g; ctx.fillRect(x - 14, y - 150, 28, 150)
     ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.45); ctx.rotate(t * 1.2)
     ctx.strokeStyle = 'rgba(255,215,120,.95)'; ctx.lineWidth = 4; ctx.setLineDash([14, 10]); ctx.beginPath(); ctx.arc(0, 0, 36 + Math.sin(t * 3) * 3, 0, 7); ctx.stroke(); ctx.restore()
-    ctx.save(); ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText('🧭 導航', x, y - 160 + Math.sin(t * 2.5) * 4); ctx.fillStyle = '#ffd27a'; ctx.fillText('🧭 導航', x, y - 160 + Math.sin(t * 2.5) * 4); ctx.restore()
+    tagDraw(ctx, tagImage('🧭 導航', 'gold', 13, 12, 20, true), x, y - 160 + Math.sin(t * 2.5) * 4)
   }
   window.addEventListener('resize', () => { if (wm.open) wmSize() })
 
@@ -3645,6 +3640,98 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     p.y *= town.vh / hd.height
     return p
   }
+  // 圖樣與量寬共用有界快取，避開每幀排字。
+  const tagCache = new Map()
+  const tagColors = {
+    gold: ['#ffd257', '#753611', '#46200d'],
+    paper: ['#fff1cf', '#753611', '#46200d'],
+    wood: ['#6b3217', '#efbd65', '#ffe6a8'],
+    mob: ['#492310ef', '#9c5325', '#fff1cf'],
+    target: ['#a32718', '#ffd257', '#fff1cf'],
+    flash: ['#a32718', '#ffd257', '#ffd257']
+  }
+  document.fonts?.addEventListener('loadingdone', () => tagCache.clear())
+  function tagImage(text, kind, size = 12, pad = 10, h = size + 5, bold = false) {
+    const d = town.dpr || 1
+    const limit = kind === 'bubble' ? Math.min(144, town.vw - 24) : 0
+    const key = d + '/' + kind + '/' + size + '/' + pad + '/' + h + '/' + bold + '/' + limit + '/' + text
+    const hit = tagCache.get(key)
+    if (hit) return hit
+    const cv = document.createElement('canvas'), g = cv.getContext('2d')
+    const font = (bold ? 'bold ' : '') + size + 'px sans-serif'
+    g.font = font
+    const width = s => g.measureText(s).width
+    const lines = ['']
+    if (limit) {
+      let i = 0
+      for (const ch of text) {
+        if (ch === '\n' || width(lines[i] + ch) > limit) {
+          if (i === 2) {
+            const last = Array.from(lines[i])
+            while (last.length && width(last.join('') + '…') > limit) last.pop()
+            lines[i] = last.join('') + '…'
+            break
+          }
+          lines[++i] = ''
+          if (ch === '\n') continue
+        }
+        lines[i] += ch
+      }
+      h = lines.length * 16 + 6
+    } else lines[0] = text
+    const measured = Math.max(...lines.map(width))
+    const w = Math.max(limit ? 36 : h, Math.ceil(measured) + pad)
+    const height = h + (limit ? 6 : 0)
+    cv.width = Math.ceil(w * d)
+    cv.height = Math.ceil(height * d)
+    g.scale(cv.width / w, cv.height / height)
+    const [bg, edge, ink] = tagColors[limit ? 'paper' : kind]
+    g.fillStyle = bg
+    g.strokeStyle = edge
+    g.lineWidth = limit || kind === 'target' || kind === 'flash' ? 2 : 1
+    const a = g.lineWidth / 2
+    g.beginPath()
+    if (limit) {
+      const mid = w / 2
+      g.moveTo(9, 1)
+      g.arcTo(w - 1, 1, w - 1, h - 1, 8)
+      g.arcTo(w - 1, h - 1, mid, h - 1, 8)
+      g.lineTo(mid + 6, h - 1)
+      g.bezierCurveTo(mid + 2, h + 6, mid - 2, h + 6, mid - 6, h - 1)
+      g.arcTo(1, h - 1, 1, 1, 8)
+      g.arcTo(1, 1, 9, 1, 8)
+      g.closePath()
+    } else g.roundRect(a, a, w - 2 * a, h - 2 * a, h / 2)
+    g.fill()
+    g.stroke()
+    g.font = font
+    g.fillStyle = ink
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    lines.forEach((line, i) => g.fillText(line, Math.round(w / 2), Math.round(h / 2) + (i - (lines.length - 1) / 2) * 16))
+    const image = { cv, w, h: height, measured }
+    if (tagCache.size >= 200) tagCache.delete(tagCache.keys().next().value)
+    tagCache.set(key, image)
+    return image
+  }
+  function tagDraw(ctx, image, x, y) {
+    const { cv, w, h } = image
+    ctx.drawImage(cv, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
+  }
+  function townHealth(ctx, x, y, w, h, ratio, color) {
+    const left = Math.round(x - w / 2)
+    y = Math.round(y)
+    ctx.fillStyle = '#51230e'
+    ctx.beginPath()
+    ctx.roundRect(left - 1, y - 1, w + 2, h + 2, h)
+    ctx.fill()
+    if (!ratio) return
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.roundRect(left + 1, y + 1, (w - 2) * ratio, h - 2, h / 2)
+    ctx.fill()
+  }
+
   function hdLabel(ctx, actor, npc, selfLabel) {
     const me = hd.frame.me
     if (actor !== me && Math.hypot(actor.x - me.x, actor.y - me.y) > 18) return
@@ -3653,17 +3740,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const p = hdPoint(actor.x, actor.y, height)
     if (!p.visible) return
     if (actor !== me && hd.view.occluded?.(actor.x, actor.y, height)) return
-    ctx.font = '12px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'alphabetic'
-    const w = ctx.measureText(name).width + 8
+    const image = tagImage(name, npc ? 'wood' : actor === me ? 'gold' : 'paper')
+    const w = image.measured + 8
     if (selfLabel && Math.abs(p.x - selfLabel.x) < (w + selfLabel.w) / 2 && Math.abs(p.y - selfLabel.y) < 15) {
       p.y = selfLabel.y - 17
     }
-    ctx.fillStyle = 'rgba(0,0,0,.5)'
-    ctx.fillRect(p.x - w / 2, p.y - 19, w, 15)
-    ctx.fillStyle = npc ? '#ffd27a' : actor === hd.frame.me ? '#ffe28a' : '#fff'
-    ctx.fillText(name, p.x, p.y - 7)
+    tagDraw(ctx, image, p.x, p.y - 11)
     if (!npc) townBubble(ctx, name, actor.x, actor.y, actor.lk, p)
     if (actor === me) return { x: p.x, y: p.y, w }
   }
@@ -4255,11 +4337,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         ctx.font = '11px sans-serif'
         ctx.textAlign = 'center'
         ctx.textBaseline = 'alphabetic'
-        ctx.strokeStyle = 'rgba(0,0,0,.8)'
-        ctx.lineWidth = 3
+        ctx.save()
+        ctx.lineJoin = 'round'
+        ctx.strokeStyle = '#50220e'
+        ctx.lineWidth = 4
         ctx.strokeText(label, point.x, py - 3)
-        ctx.fillStyle = '#cfefff'
+        ctx.fillStyle = '#ffe6a8'
         ctx.fillText(label, point.x, py - 3)
+        ctx.restore()
       }
     }
     if (town.casting) bar(me.x, me.y, (now - town.casting.t0) / town.casting.ms, town.casting.skill.name)
@@ -4416,8 +4501,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         hd.button.style.transform = 'scale(var(--display-scale))'
       }
     }
-    ctx.fillStyle = '#ffe6ba'; ctx.beginPath(); ctx.roundRect(6, 6, 118, 20, 7); ctx.fill()
+    const parchment = ctx.createLinearGradient(0, 3, 0, 31)
+    parchment.addColorStop(0, '#fffaf0')
+    parchment.addColorStop(1, '#ffda96')
+    ctx.fillStyle = parchment
+    ctx.beginPath(); ctx.roundRect(6, 3, 118, 28, 7); ctx.fill()
     ctx.strokeStyle = '#753611'; ctx.lineWidth = 2; ctx.stroke()
+    ctx.beginPath(); ctx.roundRect(8, 5, 114, 24, 5)
+    ctx.strokeStyle = '#e9a442'; ctx.lineWidth = 1; ctx.stroke()
     ctx.fillStyle = '#4a2c17'; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
     ctx.fillText(m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, 12, 16, m.id === 'town' ? 112 : W)
     if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
@@ -4574,10 +4665,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     ctx.fillStyle = '#4e2c16'; ctx.fillRect(dx + dw / 2 - 1, y + h - 6 - dh, 2, dh)
     ctx.fillStyle = '#f7c948'; ctx.fillRect(dx + dw / 2 - 5, y + h - 6 - dh / 2, 2, 2); ctx.fillRect(dx + dw / 2 + 3, y + h - 6 - dh / 2, 2, 2)
     if (b.name) {                                                                    // 匾額
-      ctx.font = 'bold 12px serif'; const tw = ctx.measureText(b.name).width + 10
-      ctx.fillStyle = '#2b2b33'; ctx.fillRect(x + w / 2 - tw / 2, y + h - 6 - dh - 20, tw, 15)
-      ctx.strokeStyle = '#e9b53b'; ctx.lineWidth = 1; ctx.strokeRect(x + w / 2 - tw / 2 + .5, y + h - 6 - dh - 19.5, tw - 1, 14)
-      ctx.fillStyle = '#f7d77a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.name, x + w / 2, y + h - 6 - dh - 12)
+      tagDraw(ctx, tagImage(b.name, 'wood', 12, 10, 17, true), x + w / 2, y + h - 6 - dh - 12)
     }
     lantern(ctx, x + 10, y + 12); lantern(ctx, x + w - 10, y + 12)
   }
@@ -4615,9 +4703,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (b.kind === 'gate') {
       ctx.fillStyle = '#b3362d'; ctx.fillRect(x + 20, y + 20, 14, h - 20); ctx.fillRect(x + w - 34, y + 20, 14, h - 20)   // 牌樓
       ctx.fillStyle = '#7a1f1a'; ctx.fillRect(x + 30, y + 20, 4, h - 20); ctx.fillRect(x + w - 24, y + 20, 4, h - 20)
-      ctx.fillStyle = '#2b2b33'; ctx.fillRect(x + 34, y + 26, w - 68, 12)
+      ctx.fillStyle = '#6b3217'; ctx.fillRect(x + 34, y + 26, w - 68, 12)
       roof(ctx, x + 4, y - 14, w - 8, 36, true)
-      ctx.font = 'bold 14px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#f7d77a'; ctx.fillText(b.name, x + w / 2, y + 32)
+      tagDraw(ctx, tagImage(b.name, 'wood', 14, 10, 18, true), x + w / 2, y + 32)
       lantern(ctx, x + 27, y + 46); lantern(ctx, x + w - 27, y + 46)
       return
     }
@@ -4625,8 +4713,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ctx.fillStyle = '#7cc24f'; ctx.fillRect(x, y, w, h)
       townBuilding(ctx, { x: b.x + 1, y: b.y + 3, w: b.w - 2, h: b.h - 4, kind: 'field', name: '' })
       roof(ctx, x + w / 2 - 40, y + 2, 80, 36, false)
-      ctx.font = 'bold 12px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#2b2b33'; const tw = ctx.measureText(b.name).width + 10
-      ctx.fillRect(x + w / 2 - tw / 2, y + 40, tw, 15); ctx.fillStyle = '#f7d77a'; ctx.fillText(b.name, x + w / 2, y + 48)
+      tagDraw(ctx, tagImage(b.name, 'wood', 12, 10, 17, true), x + w / 2, y + 48)
       return
     }
     const roofH = Math.round(h * (b.kind === 'palace' ? .56 : .5))
@@ -4666,13 +4753,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   }
   function townZones() {}   // 城區邊界改由 F 圍籬 Tile 呈現
   function townZoneLabels(ctx, zones) {
-    ctx.font = 'bold 16px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     for (const z of zones) {
       const { x, y } = hdPoint(z.x + z.w / 2, z.y + 1.4)
-      const w = ctx.measureText(z.name).width + 18
-      ctx.fillStyle = '#7a4a26'; ctx.fillRect(x - w / 2 - 2, y - 12, w + 4, 24)   // 木牌
-      ctx.fillStyle = '#b98250'; ctx.fillRect(x - w / 2, y - 10, w, 20)
-      ctx.fillStyle = '#3b2412'; ctx.fillText(z.name, x, y + 1)
+      tagDraw(ctx, tagImage(z.name, 'wood', 16, 20, 24, true), x, y + 1)
     }
   }
   function townPortal(ctx, p) {
@@ -4701,15 +4784,12 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (hd.active && (!point.visible || hd.view.occluded?.(p.x, p.y, 1.6))) return
     const inTown = m.id === 'town'
     const label = hd.active ? `➜ ${p.name}（煉氣期）` : `傳送陣 ➜ ${p.name}${inTown ? '（第一圈・煉氣期）' : ''}`
-    ctx.font = `bold ${inTown ? 14 : 12}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    const w = ctx.measureText(label).width + 18
-    const h = inTown ? 24 : 20
+    const image = tagImage(label, p === navPortal() ? 'gold' : 'paper', inTown ? 14 : 12, 18, inTown ? 24 : 20, true)
+    const w = image.measured + 18
     const margin = w / 2 + 2
     const x = hd.active ? Math.max(margin, Math.min(town.vw - margin, point.x)) : point.x
     const by = hd.active ? point.y : point.y - (inTown ? 172 : m.id === 'cave' ? 64 : 140)
-    ctx.fillStyle = 'rgba(28,18,58,.88)'; ctx.strokeStyle = 'rgba(205,175,255,.95)'; ctx.lineWidth = 1.5
-    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, by - h / 2, w, h, 8) : ctx.rect(x - w / 2, by - h / 2, w, h); ctx.fill(); ctx.stroke()
-    ctx.fillStyle = '#f3eaff'; ctx.fillText(label, x, by + 1)
+    tagDraw(ctx, image, x, by + 1)
   }
   function townPortalArrows(ctx, m, cx, cy, W, H) {   // 【野外世界】傳點在畫面外時，畫面邊緣顯示方向箭頭
     const np = navPortal()
@@ -4727,11 +4807,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const ax = ccx + dx * k, ay = ccy + dy * k, ang = Math.atan2(dy, dx)
       const hot = p === np, sc = hot ? 1.35 : 1   // 【世界地圖】導航的下一站：金色、大一點
       ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang); ctx.scale(sc, sc)
-      ctx.fillStyle = hot ? 'rgba(255,210,122,.96)' : 'rgba(190,150,255,.92)'; ctx.strokeStyle = 'rgba(30,20,60,.9)'; ctx.lineWidth = 2
+      ctx.fillStyle = hot ? '#ffd257' : '#fff1cf'; ctx.strokeStyle = '#753611'; ctx.lineWidth = 2
       ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore()
-      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
       const tx = Math.max(L, Math.min(R, ax - Math.cos(ang) * 32)), ty = Math.max(T - 20, Math.min(B, ay - Math.sin(ang) * 22))
-      ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.strokeText((hot ? '🧭 ' : '') + p.name, tx, ty); ctx.fillStyle = hot ? '#ffd27a' : '#e8dcff'; ctx.fillText((hot ? '🧭 ' : '') + p.name, tx, ty)
+      tagDraw(ctx, tagImage((hot ? '🧭 ' : '') + p.name, hot ? 'gold' : 'wood', 11, 10, 16, true), tx, ty)
     }
   }
   // 小地圖：整張地圖預先畫成離屏畫布，換地圖時重建
@@ -4834,20 +4913,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     ctx.drawImage(img, (person ? art.col : frame) * art.w, person ? frame * art.h : 0,
       art.w, art.h, px - art.w / 2, top, art.w, art.h)
-    ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-    const w = Math.ceil(ctx.measureText(n.name).width / 2) * 2 + 8
-    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, labelY - 12, w, 15)
-    ctx.fillStyle = '#ffd27a'; ctx.fillText(n.name, px, labelY)
+    tagDraw(ctx, tagImage(n.name, 'wood'), px, labelY - 4)
     ctx.restore()
   }
   function townActor(ctx, x, y, color, name, f, isNpc, self, lk, actor) {
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
     if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       if (actor) return
-      ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-      const w = ctx.measureText(name).width + 8, labelY = py - townLookOffset(lk)
-      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, labelY - 42, w, 15)
-      ctx.fillStyle = self ? '#ffe28a' : '#fff'; ctx.fillText(name, px, labelY - 30)
+      tagDraw(ctx, tagImage(name, self ? 'gold' : 'paper'), px, py - townLookOffset(lk) - 34)
       return
     }
     if (actor) {
@@ -4870,10 +4943,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       else if (f === 'r') ctx.fillRect(px + 3, py - 14, 2, 2)
     }
     if (actor) return
-    ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-    const w = ctx.measureText(name).width + 8
-    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px - w / 2, py - 40, w, 15)
-    ctx.fillStyle = self ? '#ffe28a' : (isNpc ? '#ffd27a' : '#fff'); ctx.fillText(name, px, py - 28)
+    tagDraw(ctx, tagImage(name, self ? 'gold' : isNpc ? 'wood' : 'paper'), px, py - 32)
   }
 
   function townLookOffset(lk) {
@@ -4883,14 +4953,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     let m = null
     for (let i = net.chat.length - 1; i >= 0; i--) { const c = net.chat[i]; if (!c.sys && !c.to && c.from === name) { m = c; break } }
     if (!m || serverNow() - m.t > 6000) return
-    const txt = m.text.length > 16 ? m.text.slice(0, 16) + '…' : m.text
+    const image = tagImage(m.text, 'bubble', 12, 18)
     const px = head ? head.x : x * TS
     const py = head ? head.y - 25 : y * TS - 48 - townLookOffset(lk)
-    ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-    const w = ctx.measureText(txt).width + 12
-    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(px - w / 2, py - 15, w, 18)
-    ctx.beginPath(); ctx.moveTo(px - 4, py + 3); ctx.lineTo(px + 4, py + 3); ctx.lineTo(px, py + 8); ctx.fill()
-    ctx.fillStyle = '#222'; ctx.fillText(txt, px, py - 2)
+    const cam = head ? { x: 0, y: 0 } : town.cam
+    const left = Math.max(cam.x + 2, Math.min(cam.x + town.vw - image.w - 2, px - image.w / 2))
+    const top = Math.max(cam.y + 2, Math.min(cam.y + town.vh - image.h - 2, py + 8 - image.h))
+    ctx.drawImage(image.cv, Math.round(left), Math.round(top), image.w, image.h)
   }
 
 
@@ -4936,10 +5005,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       }
       ctx.save(); ctx.lineJoin = 'round'; ctx.globalAlpha = 1 - a * a; ctx.font = '900 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
       const y = point.y - 30 - a * 28
-      ctx.strokeStyle = 'rgba(0,0,0,.7)'
+      ctx.strokeStyle = '#50220e'
       ctx.lineWidth = 5
       ctx.strokeText(f.txt, point.x, y)
-      ctx.fillStyle = f.color
+      ctx.fillStyle = f.color === '#8fd0ff' ? '#ffdc91' : f.color === '#ddd' ? '#fff1cf' : f.color
       ctx.fillText(f.txt, point.x, y)
       ctx.restore()
     }
@@ -4978,9 +5047,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       nameY = barY - 3
     } else { ctx.font = '28px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff'; ctx.fillText(ty.icon, px, py + 4) }
     const w = 34, r = Math.max(0, Math.min(1, o.hp / ty.hp))
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px - w / 2, barY, w, 5)
-    ctx.fillStyle = o.st === 1 ? '#e0533d' : '#5cc26a'; ctx.fillRect(px - w / 2 + 1, barY + 1, (w - 2) * r, 3)
-    ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#f3e3b0'; ctx.fillText(ty.name, px, nameY)
+    townHealth(ctx, px, barY, w, 5, r, o.st === 1 ? '#e0533d' : '#5cc26a')
+    tagDraw(ctx, tagImage(ty.name, isTarget ? 'target' : 'mob', 10, 10, 14), px, nameY - 5)
   }
 
   const fieldSkills = () => usableSkills().slice(0, 8)
@@ -6124,10 +6192,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (tb.left == null || tb.leftMap !== town.curMap) return
     const left = Math.max(0, Math.ceil(tb.left - (performance.now() - tb.leftAt) / 1000))
     const txt = `⏳ 剩餘 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
-    ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    const w = ctx.measureText(txt).width + 24
-    ctx.fillStyle = left <= 60 ? 'rgba(160,20,20,.8)' : 'rgba(0,0,0,.55)'; ctx.fillRect(W / 2 - w / 2, 6, w, 26)
-    ctx.fillStyle = left <= 60 && Math.floor(performance.now() / 400) % 2 ? '#ffe0a0' : '#fff'; ctx.fillText(txt, W / 2, 19)
+    const kind = left > 60 ? 'wood' : Math.floor(performance.now() / 400) % 2 ? 'flash' : 'target'
+    tagDraw(ctx, tagImage(txt, kind, 15, 24, 26, true), W / 2, 19)
   }
   function tbBossTop(i) { const o = town.mobs[i]; return o ? { x: o.x * TS, y: o.y * TS - 46 } : tb.last ? { x: tb.last.x * TS, y: tb.last.y * TS - 46 } : { x: 0, y: 0 } }
   function towerBossDraw(ctx, o, ty, isTarget) {
@@ -6164,12 +6230,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     }
     // 名牌與血條
     const w = 96, r = Math.max(0, Math.min(1, o.hp / maxHp))
-    ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(px - w / 2, py - 104, w, 8)
-    ctx.fillStyle = rage ? '#ff3030' : '#e0533d'; ctx.fillRect(px - w / 2 + 1, py - 103, (w - 2) * r, 6)
-    ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+    townHealth(ctx, px, py - 104, w, 8, r, rage ? '#ff3030' : '#e0533d')
     const label = ty.name + (rage ? '・狂暴' : '')
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(label, px, py - 108)
-    ctx.fillStyle = rage ? '#ff6a5a' : '#ffd27a'; ctx.fillText(label, px, py - 108)
+    tagDraw(ctx, tagImage(label, isTarget || rage ? 'target' : 'wood', 13, 12, 18, true), px, py - 114)
     return true
   }
   function towerDrawWarn(ctx) {   // 地上的紅色預警範圍（畫在角色底下）
