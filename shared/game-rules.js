@@ -1222,7 +1222,7 @@
    * ===================================================================== */
   const SAVE_FMT = 2                       // 存檔格式版本（2 = 伺服器權威版）
   const OFFLINE_TICK_CAP = 60              // 太久沒連線時，最多補算幾息（避免離線也一直閉關、回血）
-  const STATE_KEYS = ['realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look']
+  const STATE_KEYS = ['story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -1350,7 +1350,44 @@
   const skillById = (id) => SKILLS.find((x) => x.id === id) || null
 
   /* ---------- 宗門任務進度 ---------- */
+  const STORY = [
+    { id: 'main-1-01', name: '初識仙途', giver: 'character', turnIn: 'character', goal: { type: 'visitPanel', panel: 'character', qty: 1 }, reward: { stones: 100, items: { qi: 3 } } },
+    { id: 'main-1-02', name: '初探落霞谷', giver: 'realm', turnIn: 'realm', goal: { type: 'enter', map: 'luoxiagu', qty: 1 }, reward: { items: { hpPill: 3 } } },
+    { id: 'main-1-03', name: '平息狼群', giver: 'realm', turnIn: 'realm', goal: { type: 'kill', monster: 'wolf', map: 'luoxiagu', qty: 5 }, reward: { stones: 100 } },
+    { id: 'main-1-04', name: '初次突破', giver: 'character', turnIn: 'character', goal: { type: 'breakthrough', qty: 1 }, reward: { items: { ironSword: 1 } } },
+    { id: 'main-1-05', name: '備齊補給', giver: 'market', turnIn: 'market', goal: { type: 'buy', qty: 1 }, reward: { xp: 80, stones: 100 } },
+    { id: 'main-1-06', name: '初試功法', giver: 'techniques', turnIn: 'techniques', goal: { type: 'skillHit', qty: 3 }, reward: { xp: 80, items: { bigQi: 2 } } },
+    { id: 'main-1-07', name: '夜蝠與野豬線索', giver: 'techniques', turnIn: 'world', goal: { type: 'kill', monster: 'bat', map: 'luoxiagu', qty: 6 }, reward: { xp: 120, stones: 100 } },
+    { id: 'main-1-08', name: '擇師入宗', giver: 'sect', turnIn: 'sect', goal: { type: 'joinSect', qty: 1 }, reward: { xp: 100, contribution: 20 } },
+    { id: 'main-1-09', name: '迷霧尋蹤', giver: 'boss', turnIn: 'boss', goal: { type: 'kill', monster: 'toad', map: 'miwu', qty: 5 }, reward: { xp: 150, stones: 150, items: { hideRobe: 1 } } },
+    { id: 'main-1-10', name: '整裝小憩', giver: 'boss', turnIn: 'pets', goal: { type: 'visitPanel', panel: 'pets', qty: 1 }, reward: { xp: 80, items: { commonFeed: 10 } } },
+    { id: 'main-1-11', name: '初戰試煉塔', giver: 'boss', turnIn: 'boss', goal: { type: 'towerClear', floor: 1, qty: 1 }, reward: { xp: 200, stones: 300, items: { ironCrown: 1 } } },
+  ]
+  const STORY_NPCS = {
+    character: '修煉導師', realm: '秘境引路人', market: '交易所掌櫃', techniques: '藏經閣執事',
+    world: '傳訊童子', sect: '宗門長老', boss: '鎮魔使', pets: '靈寵司',
+  }
+  const STORY_EVENTS = { visitPanel: 'visit', breakthrough: 'break', joinSect: 'sect', towerClear: 'tower' }
+
+  function storyEvent(s, ev, out) {
+    const st = s.story
+    if (!st || !st.on) return false
+    const q = STORY[st.i]
+    if (!q || st.n >= q.goal.qty) return false
+    const g = q.goal
+    if (ev.t !== (STORY_EVENTS[g.type] || g.type)) return false
+    // 擊殺事件只帶妖獸編號，目標地圖供介面引導。
+    if (ev.t === 'kill' && ev.monster !== g.monster) return false
+    if (ev.t === 'enter' && ev.map !== g.map) return false
+    if (ev.t === 'visit' && ev.panel !== g.panel) return false
+    if (ev.t === 'tower' && ev.floor !== g.floor) return false
+    st.n++
+    if (st.n === g.qty) log(out, '主線「' + q.name + '」已達成，回去找' + STORY_NPCS[q.turnIn] + '回報吧。', 'gold')
+    return true
+  }
+
   function progressKillQuests(s, monsterId, out) {
+    storyEvent(s, { t: 'kill', monster: monsterId }, out)
     for (const qid of Object.keys(s.quests)) {
       const q = findQuest(s, qid)
       if (!q || q.monster !== monsterId || s.quests[qid] >= q.qty) continue
@@ -1397,7 +1434,7 @@
 
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
   function newSave() {
-    return { fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
+    return { story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, breakBonus: 0, cooldowns: {},
       pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
@@ -1406,6 +1443,11 @@
   // 第一階段以前的存檔把靈寵、任務、功法、屬性、裝備編碼在 inventory 的 zq 開頭欄位裡，這裡解開成正式欄位
   function migrate(raw) {
     const s = Object.assign(newSave(), raw || {})
+    const st = s.story && typeof s.story === 'object' && !Array.isArray(s.story) ? s.story : {}
+    const i = Math.min(STORY.length, Math.max(0, Math.floor(Number(st.i) || 0)))
+    const on = i < STORY.length && st.on === true
+    const n = on ? Math.min(STORY[i].goal.qty, Math.max(0, Math.floor(Number(st.n) || 0))) : 0
+    s.story = { i, on, n }
     for (const k of ['inventory', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'cooldowns', 'equipped']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}
     if (!Array.isArray(s.pets)) s.pets = []
     if (!raw || raw.fmt !== SAVE_FMT) {   // 依「原始資料」判斷是否為舊格式（s 已被新存檔預設值填過）
@@ -1594,6 +1636,39 @@
    * ===================================================================== */
   const NO_CULTIVATE = '運功已停用：請靠擊殺妖獸、服用丹藥、擊敗 BOSS 獲得修為；想閉關請到主城找「洞府管事」購置個人洞府。'
   const ACTIONS = {
+    storyAccept(s, p, out, ctx = {}) {
+      const st = s.story, q = STORY[st.i]
+      if (!q || q.id !== p.id || st.on) fail('目前無法接取此主線任務。')
+      st.on = true
+      st.n = 0
+      const g = q.goal
+      if (g.type === 'breakthrough' && (s.realm > 0 || s.layer > 1)) storyEvent(s, { t: 'break' }, out)
+      if (g.type === 'joinSect' && s.sect) storyEvent(s, { t: 'sect' }, out)
+      if (g.type === 'towerClear' && ctx.towerBest >= g.floor) storyEvent(s, { t: 'tower', floor: g.floor }, out)
+      if (g.type === 'enter') storyEvent(s, { t: 'enter', map: ctx.map }, out)
+    },
+    storyVisit(s, p, out) {
+      storyEvent(s, { t: 'visit', panel: p.panel }, out)
+    },
+    storyClaim(s, p, out) {
+      const st = s.story, q = STORY[st.i]
+      if (!q || q.id !== p.id || !st.on || st.n < q.goal.qty) fail('目前無法回報此主線任務。')
+      const r = q.reward, parts = []
+      if (r.xp) {
+        const gain = Math.min(r.xp, Math.max(0, required(s) - s.xp))
+        s.xp += gain
+        parts.push('修為 +' + gain + (gain < r.xp ? '（修為已滿，請先突破）' : ''))
+      }
+      if (r.stones) { s.stones += r.stones; parts.push('靈石 +' + r.stones) }
+      if (r.contribution && s.sect) { s.contribution += r.contribution; parts.push('宗門貢獻 +' + r.contribution) }
+      for (const [id, qty] of Object.entries(r.items || {})) {
+        addItem(s, id, qty)
+        parts.push(ITEMS[id].name + ' ×' + qty)
+      }
+      s.story = { i: st.i + 1, on: false, n: 0 }
+      log(out, '主線「' + q.name + '」獲得' + parts.join('、') + '。', 'gold')
+    },
+
     sync() {},   // 只是要最新狀態（時間流逝由 advance 處理）
 
     cultivate(s, p, out) {   // 【停用修煉】修為改靠打怪、丹藥、擊敗 BOSS 獲得
@@ -1607,6 +1682,7 @@
       if (s.breakBonus) { s.breakBonus = 0; log(out, '突破加持之力已消耗。') }
       if (ok) {
         s.xp = 0
+        storyEvent(s, { t: 'break' }, out)
         if (s.layer < MAX_LAYER) { log(out, `突破成功！晉入${REALMS[s.realm]}期第${NUM[s.layer]}層。`, 'success'); s.layer++ }
         else if (s.realm < REALMS.length - 1) { s.realm++; s.layer = 1; log(out, `天降異象，霞光萬道！你成功踏入${REALMS[s.realm]}期！`, 'gold') }
         else log(out, '你已臻大乘圓滿，只待飛升之日。', 'gold')
@@ -1699,6 +1775,7 @@
       if (s[wallet] < price) fail(`${wallet === 'jade' ? '仙玉' : '靈石'}不足，無法購買「${def.name}」。`)
       s[wallet] -= price
       addItem(s, id, 1)
+      storyEvent(s, { t: 'buy' }, out)
       log(out, `花費 ${price} ${wallet === 'jade' ? '仙玉' : '靈石'}，購得「${def.name}」。`, 'gold')
     },
 
@@ -1787,6 +1864,7 @@
       const old = sectOf(s)
       if (old) log(out, `你離開了「${old.name}」，宗門貢獻歸零。`, 'danger')
       s.sect = x.id; s.contribution = 0; s.quests = {}; s.questCd = {}
+      storyEvent(s, { t: 'sect' }, out)
       log(out, `你拜入「${x.name}」，獲得宗門特色：${bonusText(x)}。`, 'gold')
       log(out, `習得宗門功法：${SKILLS.filter((k) => k.sect === x.id && k.grade === 'sect').map((k) => `「${k.name}」`).join('、')}。`, 'gold')
     },
@@ -1930,7 +2008,7 @@
     return out
   }
 
-  const API = { RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
