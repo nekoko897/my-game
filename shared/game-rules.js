@@ -955,7 +955,7 @@
   const batchMats = (mats, n) => Object.fromEntries(Object.entries(mats).map(([id, k]) => [id, k * n]))
   const craftRate = (s, r, bonus) => r.refine ? 1 : Math.min(Math.max(0.98, r.rate), r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005 + bonus)   // 煉製成功率
   const caveRate = (s, r) => craftRate(s, r, fateBonus(s, recipeKinds[r.id] + 'B'))
-  // ???????????????????????
+  // 爐火記錄的命運級數，缺少或非法時一律視為 0 級
   function cleanJobFate(fate) {
     const level = n => Number.isInteger(n) && n >= 0 && n <= 5 ? n : 0
     return { A: level(fate?.A), B: level(fate?.B), C: level(fate?.C) }
