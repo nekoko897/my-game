@@ -363,7 +363,7 @@ function duel(a, b) {
 }
 
 /* ---------- HTTP ---------- */
-const MIME = { '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif' }
+const MIME = { '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif' }
 function body(req) {
   // 先把收到的位元組全部接起來再一次轉成文字：中文一個字是 3 個位元組，
   // 若逐段轉文字，剛好被切在一個字中間時會變成「�」（例：道號「貓貓者」變成「貓���者」）
@@ -655,9 +655,15 @@ function genField(loc, idx) {
  * BOSS 還沒設定（boss: null）的樓層，BOSS 位置放「試煉石碑」，走過去觸碰即通關；設定 BOSS 後石碑自動消失，改成要擊敗 BOSS。 */
 const towerBest = (key) => ((db.players[key] || {}).tower || {}).best || 0
 const towerInfo = (key) => ({ best: towerBest(key), floors: TOWER.FLOORS.map((f) => ({ floor: f.floor, id: f.id, realm: f.realm, boss: f.boss ? f.boss.name : null, advice: f.advice || '' })) })   // 【試煉塔 BOSS】含建議
-function towerClear(key, floor) {
+// 換圖、攻擊與擊殺結算都會統一更新版本並標記存檔。
+function storyProgress(s, ev, logs) {
+  return typeof R.storyEvent === 'function' && R.storyEvent(s, ev, logs)
+}
+function towerClear(key, floor, s, logs) {
   const p = db.players[key]; if (!p) return
   const t = p.tower || (p.tower = { best: 0 })
+  // 擊敗守關妖獸時才傳入存檔與紀錄，重打也計入劇情。
+  if (s && floor <= t.best + 1) storyProgress(s, { t: 'tower', floor }, logs)
   if (floor !== t.best + 1) return   // 已通關過的樓層、或跳層（不可能發生）都不改進度
   t.best = floor; t.at = now(); dirty = true
   sendTo(key, 'tower', Object.assign(towerInfo(key), { justCleared: floor }))
@@ -862,7 +868,7 @@ function killMon(map, f, m) {
   const entries = Object.entries(m.dmg).filter(([k]) => onlineKeys().includes(k) && (positions.get(k) || {}).m === map.id)
   m.dmg = {}
   if (!entries.length) return
-  if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; m.maxHp = 0; for (const [k] of entries) towerClear(k, map.tower.floor) }   // 【試煉塔】擊敗 BOSS 即通關
+  if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; m.maxHp = 0 }   // 【試煉塔】擊敗 BOSS 即通關
   const top = entries.sort((a, b) => b[1].d - a[1].d)[0][0]
   const lm = 1 + R.sectBonus(getSave(top), 'loot')   // 掉落加成依傷害第一者的存檔計算
   const loot = []
@@ -871,6 +877,7 @@ function killMon(map, f, m) {
     const s = getSave(k), out = []
     R.advance(s, now(), out)
     const mine = k === top ? loot : []
+    if (map.tower) towerClear(k, map.tower.floor, s, out)
     const exp = R.fieldKill(s, def, mine, out)
     s.v++; dirty = true
     sendTo(k, 'kill', { name: def.name, exp, loot: mine, logs: out, state: R.publicSave(s) })
@@ -953,6 +960,9 @@ async function handle(req, res) {
   // 用原始路徑驗證，避免 URL 正規化消除 .. 或轉換反斜線。
   const rawPath = req.url.split('?', 1)[0]
   if (/^\/hd2d(?:[\/\\%#]|$)/.test(rawPath)) return serveHd2d(req, res, rawPath)
+  // 直接比對原始路徑，避免解碼或網址正規化放行其他內容。
+  const storyFile = req.method === 'GET' && /^\/content\/story-[a-z0-9-]+\.json$/.test(rawPath)
+  if (/^\/content(?:[\/\\%#]|$)/i.test(rawPath) && !storyFile) { res.writeHead(404); return res.end('Not found') }
   const url = new URL(req.url, 'http://x')
   const p = url.pathname
   if (p.startsWith('/hd2d/')) { res.writeHead(404); return res.end('Not found') }
@@ -1041,7 +1051,7 @@ async function handle(req, res) {
       const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect
       let logs, error = null
       const at = positions.get(key)
-      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { inCave: !!at && at.m === 'cave' }) }   // 【洞府】設施只有人在洞府裡才能用
+      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : 'town' }) }   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
       if ((type === 'setLook' || type === 'setHeroLook') && !error) posDirty = true   // 【人物造型】建立或切換造型成功時通知其他玩家
       dirty = true
@@ -1246,7 +1256,9 @@ async function handle(req, res) {
       const logs = caveLeave(me, s)   // 【洞府】
       const back = me.m === 'cave' && id === 'town'   // 從洞府回城：出現在洞府管事旁
       s.v = (s.v || 0) + 1; dirty = true
+      const changedMap = me.m !== id
       me.m = id; me.x = back ? CAVE_EXIT.x : map.spawn.x; me.y = back ? CAVE_EXIT.y : map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+      if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
     if (p === '/api/warp') {   // 【野外世界】踩進傳點：伺服器確認人真的站在傳點上，再送到相連地圖的對應傳點旁
@@ -1260,7 +1272,9 @@ async function handle(req, res) {
       const logs = caveLeave(me, s)   // 【洞府】
       s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
       casting.delete(key)
+      const changedMap = me.m !== map.id
       me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
+      if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
     if (p === '/api/worldmap') return json(res, 200, Object.assign({ ok: true }, worldInfo()))   // 【世界地圖】
@@ -1350,6 +1364,7 @@ async function handle(req, res) {
         tm.hp -= dealt; tm.tg = key; tm.st = 1
         const rec = tm.dmg[key] || (tm.dmg[key] = { d: 0 }); rec.d += dmg
         hits.push({ mi: tm.i, dmg: dealt, hp: Math.max(0, Math.ceil(tm.hp)), mx: tm.x, my: tm.y })
+        if (skillId && hits.length === 1) storyProgress(s, { t: 'skillHit' }, out)
         if (tm.hp <= 0) killMon(map, fields[me.m], tm)
       }
       const h0 = hits[0] || { mi: null, dmg: 0, hp: 0, mx: Number(b.x) || me.x, my: Number(b.y) || me.y }
@@ -1461,13 +1476,13 @@ async function handle(req, res) {
   // shared/game-rules.js 是前端也要載入的共用規則（沒有任何密碼或金鑰）。
   let f
   try { f = decodeURIComponent(rawPath === '/' ? '/index.html' : rawPath) } catch (e) { res.writeHead(400); return res.end('Bad request') }
-  if (!PUBLIC_FILE.test(f) || f.split('/').some((seg) => seg.startsWith('.'))) { res.writeHead(404); return res.end('Not found') }
+  if ((!storyFile && !PUBLIC_FILE.test(f)) || f.split('/').some((seg) => seg.startsWith('.'))) { res.writeHead(404); return res.end('Not found') }
   const full = path.join(__dirname, f)
   if (!full.startsWith(__dirname + path.sep)) { res.writeHead(403); return res.end('Forbidden') }
   fs.readFile(full, (err, buf) => {
     if (err) { res.writeHead(404); return res.end('Not found') }
     const file = f.toLowerCase()
-    if (file === '/index.html' || file.startsWith('/client/') || file === '/shared/game-rules.js') {
+    if (storyFile || file === '/index.html' || file.startsWith('/client/') || file === '/shared/game-rules.js') {
       const tag = '"' + crypto.createHash('sha1').update(buf).digest('hex') + '"'
       res.setHeader('Cache-Control', 'no-cache')
       res.setHeader('ETag', tag)
