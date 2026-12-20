@@ -1,0 +1,22 @@
+{
+  "cols": 8,
+  "rows": 2,
+  "size": 128,
+  "ids": [
+    "spiritGrass",
+    "pigIron",
+    "forgeCoal",
+    "zhuguo",
+    "blackIron",
+    "fireLotus",
+    "spiritSand",
+    "snowLotus",
+    "coldIronOre",
+    "thunderGrass",
+    "thunderCopper",
+    "sunGinseng",
+    "moltenGold",
+    "nineLeafZhi",
+    "starOre"
+  ]
+}
