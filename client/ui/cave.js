@@ -324,15 +324,20 @@
       const def = ITEMS[r.item], lock = c.lv < r.lv
       const okMats = Object.entries(r.mats).every(([m, k]) => (state.inventory[m] || 0) >= k * n), stones = (r.stones || 0) * n
       const jobLock = r.job > (state.life?.[fac]?.lv || 1)
-      const reason = !here ? '需回洞府' : job ? '爐中有東西' : !okMats || !choice.enough ? '材料不足'
-        : state.stones < stones ? '靈石不足' : jobLock ? '需' + R.LIFE[fac].name + ' ' + r.job + ' 級'
-        : lock ? '洞府等級不足' : ''
+      // 名稱旁列出所有未達的等級需求，離開洞府時也能看到。
+      const jobNeed = jobLock ? `需${R.LIFE[fac].name} ${r.job} 級` : ''
+      const caveNeed = lock ? `需「${CAVE_LEVELS[r.lv].name}」` : ''
+      const badge = [jobNeed, caveNeed].filter(Boolean).join('・')
+      const reason = !here ? '需回洞府' : jobNeed || caveNeed ||
+        (job ? '爐中有東西' : !okMats || !choice.enough ? '材料不足' : state.stones < stones ? '靈石不足' : '')
       const fx = r.refine ? refineUse(r.item) : def.type === 'tool' ? `需煉器 ${r.job || 1} 級` : def.equip ? equipText(r.item) : itemEffectText(r.item)
       return `<li class="item-card" id="recipe-${esc(r.id)}"><div class="item-icon">${itemArt(r.item)}</div><div class="col" style="flex:1;min-width:0">
-        <div class="row" style="align-items:baseline"><span class="bold">${esc(def.name)}${r.qty > 1 ? ` × ${r.qty}` : ''}</span><span class="xs muted">${craftStock(r.item)}</span></div>
+        <div class="row" style="align-items:baseline;flex-wrap:wrap"><span class="bold">${esc(def.name)}${r.qty > 1 ? ` × ${r.qty}` : ''}</span>
+          ${badge ? `<span style="color:#9b432e;font-size:12px;background:#fbe9dc;padding:1px 5px;border-radius:4px">${esc(badge)}</span>` : ''}
+          <span class="xs muted">${craftStock(r.item)}</span></div>
         <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${fx ? `<span class="muted">・${fx}</span>` : ''}</span>
         <p style="margin-top:4px;line-height:1.8">${caveMats(r.mats, n, fac)}${stones ? `　<span class="xs num" style="color:${state.stones >= stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${stones.toLocaleString()}</span>` : ''}</p>
-        <p class="xs muted">${n} 份約 ${duration}・${rate}${lock ? `・需「${CAVE_LEVELS[r.lv].name}」` : ''}</p>
+        <p class="xs muted">${n} 份約 ${duration}・${rate}</p>
         <div class="actions" style="justify-content:flex-start;margin-top:4px">${craftAmounts(r,batch,n,choice)}${choice.html}${caveBtn(reason || `開爐 × ${n}`, 'caveCraft', { fac, r: r.id, n, aura: choice.aura }, { disabled: !!reason })}</div></div></li>`
     }
     const groups = recipeGroups(fac)
