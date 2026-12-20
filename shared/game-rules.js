@@ -559,7 +559,7 @@
   const auraIds = [null, 'auraFine', 'auraRare', 'auraPeak']
   for (const { r, name } of GATHER.rarity) {
     ITEMS[auraIds[r]] = { name: name + '靈髓', icon: '💎', type: 'material', rarity: [null, '精良', '稀有', '史詩'][r],
-      sell: [0, 2, 6, 15][r], desc: '煉製裝備的上品輔料' }
+      sell: [0, 2, 6, 15][r], desc: '靈韻凝成的髓珠，日後可用來煉製上品裝備' }
   }
   function rollRarity(rnd = Math.random) {
     let x = rnd()
@@ -594,7 +594,11 @@
   function toolRepairCost(s, id) {
     const t = Object.prototype.hasOwnProperty.call(TOOLS, id) && TOOLS[id]
     const left = t && s.tools[t.kind][id]
-    return Number.isFinite(left) ? (t.dur - left) * 3 * t.tier : 0
+    if (!Number.isFinite(left)) return 0
+    const cost = (t.dur - left) * 3 * t.tier
+    // 商店販售的工具，修理費最高為新品售價的八成。
+    const buy = ITEMS[id].buy
+    return buy == null ? cost : Math.min(cost, Math.floor(buy * 0.8))
   }
   function toolFor(s, typeId) {
     const node = LIFE_NODES[typeId]
@@ -1954,11 +1958,12 @@
       const id = String(p.id || '')
       if (!Object.prototype.hasOwnProperty.call(TOOLS, id)) fail('沒有這個工具。')
       const t = TOOLS[id], bag = s.tools[t.kind]
-      if (id in bag) fail('工具袋已有' + ITEMS[id].name + '，耐久不足時可修理。')
+      const replacing = bag[id] === 0
+      if (id in bag && !replacing) fail('工具袋已有' + ITEMS[id].name + '，耐久不足時可修理。')
       if (have(s, id) < 1) fail('背包沒有此工具。')
       consumeItem(s, id)
       bag[id] = t.dur
-      log(out, ITEMS[id].name + '已放入工具袋。', 'success')
+      log(out, ITEMS[id].name + (replacing ? '新品已替換工具袋中損壞的舊工具。' : '已放入工具袋。'), 'success')
     },
     toolRepair(s, p, out) {
       const id = String(p.id || '')
