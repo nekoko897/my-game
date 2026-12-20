@@ -1,0 +1,90 @@
+"""將首領原圖整理為四欄三列的遊戲圖集。"""
+from pathlib import Path
+from statistics import median
+from PIL import Image, ImageChops
+
+ART = Path(__file__).resolve().parents[1] / "art"
+BOSSES = {
+    # 身體中心從每格可見外框左側量起，避開飄動的斗篷。
+    "ghostking": dict(height=212, lift=6, palette=True,
+                      centers=(125, 131, 133, 124, 107, 120, 129, 115,
+                               123, 151, 139, 123)),
+}
+
+
+def compress(sheet):
+    packed = sheet.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    background = Image.new("RGBA", sheet.size, (92, 84, 104, 255))
+    before = Image.alpha_composite(background, sheet)
+    after = Image.alpha_composite(background, packed.convert("RGBA"))
+    r, g, b, _ = ImageChops.difference(before, after).split()
+    maximum = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    count = sum(maximum.histogram()[41:])
+    print(f"壓縮後任一通道色差超過 40 的像素共 {count} 個")
+    if count > 600:
+        print("超過 600 個像素，改存全彩 PNG 以保留原色")
+        return sheet
+    return packed
+
+
+def extract(source, i):
+    w, h = source.width // 4, source.height // 3
+    x, y = i % 4 * w, i // 4 * h
+    frame = source.crop((x, y, x+w, y+h))
+    alpha = frame.getchannel("A").point(lambda a: a if a >= 20 else 0)
+    # 保留分離的鬼火，去掉微小雜點及從邊界伸入的鄰格殘片。
+    pixels = alpha.load()
+    seen = set()
+    for y in range(h):
+        for x in range(w):
+            if not pixels[x, y] or (x, y) in seen:
+                continue
+            part = [(x, y)]
+            seen.add((x, y))
+            edge = False
+            for u, v in part:
+                if u in (0, w-1) or v in (0, h-1):
+                    edge = True
+                for p in ((u-1,v), (u+1,v), (u,v-1), (u,v+1)):
+                    if (0 <= p[0] < w and 0 <= p[1] < h
+                            and pixels[p] and p not in seen):
+                        seen.add(p)
+                        part.append(p)
+            if len(part) < 10 or (edge and len(part) < w*h/20):
+                for p in part:
+                    pixels[p] = 0
+    frame.putalpha(alpha)
+    if not alpha.getbbox():
+        raise ValueError(f"第 {i+1} 格空白")
+    return frame.crop(alpha.getbbox())
+
+
+def build(name, cfg):
+    source = Image.open(ART / "concept" / "bosses" / "src" / (name+".png")).convert("RGBA")
+    frames = [extract(source, i) for i in range(12)]
+    foot = 236 - cfg["lift"]
+    centers = cfg.get("centers", [f.width/2 for f in frames])
+    scale = cfg["height"] / median(f.height for f in frames[:4])
+    sheet = Image.new("RGBA", (1280, 768))
+    for f, c in zip(frames, centers):
+        scale = min(scale, (foot-4)/f.height, 155/c, 155/(f.width-c))
+    for i, f in enumerate(frames):
+        tile = f.resize((round(f.width*scale), round(f.height*scale)), Image.Resampling.LANCZOS)
+        sheet.paste(tile, (320*(i%4)+160-round(centers[i]*scale),
+                           256*(i//4)+foot-tile.height))
+    path = ART / f"boss-{name}.png"
+    result = compress(sheet) if cfg["palette"] else sheet
+    result.save(path, optimize=True)
+    alpha = Image.open(path).convert("RGBA").getchannel("A")
+    for i in range(12):
+        x, y = i%4*320, i//4*256
+        box = alpha.crop((x,y,x+320,y+256)).getbbox()
+        if not box or min(box[:2]) < 4 or box[2] > 316 or box[3] != foot:
+            raise ValueError(f"第 {i+1} 格外框異常 {box}")
+        print(f"{name} 第 {i+1:2} 格 外框 {box} 腳底 {box[3]}")
+    print(path.name, path.stat().st_size, "位元組")
+
+
+if __name__ == "__main__":
+    for name, cfg in BOSSES.items():
+        build(name, cfg)
