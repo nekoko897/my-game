@@ -140,6 +140,13 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (e.target.id === 'caveN') { state.caveN = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(e.target.value) || 1))); e.target.value = state.caveN; renderInfo() }
   })
   $('infoBody').addEventListener('input', (e) => { if (e.target.id === 'listPrice' || e.target.id === 'listQty') updateListSuggest(false) })
+  for (const body of [$('infoBody'), $('bagModalBody')]) {
+    body.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tool-action]')
+      if (btn) act(btn.dataset.toolAction, { id: btn.dataset.tool })
+    })
+  }
+
   $('infoBody').addEventListener('click', async (e) => {
     if (e.target.id !== 'changeLook' || switchingLook) return
     if (!state.look) return lookOpen(false)

@@ -39,7 +39,7 @@
 
   function lifeProgress(kind) {
     const { lv, xp } = state.life?.[kind] || { lv: 1, xp: 0 }
-    return `${R.LIFE[kind].name} ${lv} 級・${lv >= R.LIFE_MAX ? '已滿級' : '熟練度 ' + xp + '／' + R.lifeNeed(lv)}`
+    return `${R.LIFE[kind].name} ${lv} 級・${lv >= R.LIFE_MAX ? '已滿級' : '熟練度 ' + xp + '／' + R.lifeNeed(lv, kind)}`
   }
 
   const lifePercent = value => Math.round(value * 10000) / 100
@@ -61,9 +61,9 @@
       let low = 0, high = 1
       for (let i = 0; i < 16; i++) {
         const mid = (low + high) / 2
-        const sample = { inventory: {}, life: R.cleanLife({ [kind]: { lv } }) }
+        const sample = { tools: R.cleanTools(), inventory: {}, life: R.cleanLife({ [kind]: { lv } }) }
         let roll = 0
-        const result = R.gatherReward(sample, node.id, null, () => ++roll === 2 ? mid : 0)
+        const result = R.gatherReward(sample, node.id, null, 0, () => ++roll === 2 ? mid : 0)
         if (result.items[0].qty > node.qty[0]) low = mid
         else high = mid
       }
@@ -72,20 +72,51 @@
     return `多採一份機率 ${gatherChances.get(key)}%`
   }
 
+  function toolButton(id, label, repair = false) {
+    return `<button type="button" class="small-btn" data-tool="${id}" data-tool-action="${repair ? 'toolRepair' : 'toolAdd'}">${label}</button>`
+  }
+
+  function bagToolAction(id) {
+    const tool = R.TOOLS[id]
+    if (!tool) return ''
+    return id in R.cleanTools(state.tools)[tool.kind] ? '工具袋已有此款' : toolButton(id, '放入工具袋')
+  }
+
+  function renderToolBag(kind, s) {
+    const rows = Object.values(R.TOOLS).filter(t => t.kind === kind).map(({ id, tier, dur }) => {
+      const left = s.tools[kind][id], owned = left != null
+      const low = owned && left < dur * 0.2
+      const source = tier === 1 ? '交易所購買' : '洞府煉器台製作'
+      const action = owned
+        ? left < dur ? toolButton(id, `修理（${R.toolRepairCost(s, id)} 靈石）`, true) : ''
+        : state.inventory[id] > 0 ? toolButton(id, '放入') : ''
+      return `<div class="lifeRow toolRow"><div class="${owned ? '' : 'missing'}">
+        ${itemArt(id)} ${tier} 階・${ITEMS[id].name}
+        <div class="${low ? 'toolLow' : ''}">耐久 ${owned ? left : '—'}／${dur} ${owned ? left === 0 ? '已損壞' : '' : source}
+        <span class="lifeTrack"><span style="width:${(left || 0) * 100 / dur}%"></span></span></div>
+      </div>${action}</div>`
+    }).join('')
+    return `<h3 class="panel-title">工具袋</h3>${rows}<p>優良、稀有、極品靈韻採集點會額外給予對應品質的靈髓。</p>`
+  }
+
   function renderLife() {
     const life = R.cleanLife(state.life)
     return Object.entries(R.LIFE).map(([kind, job]) => {
       const { lv, xp } = life[kind], open = state.lifeOpen === kind
-      const width = lv >= R.LIFE_MAX ? 100 : xp * 100 / R.lifeNeed(lv)
+      const width = lv >= R.LIFE_MAX ? 100 : xp * 100 / R.lifeNeed(lv, kind)
       const recipes = R.CAVE_RECIPES[kind]
       let detail = ''
       if (open) {
         const rows = recipes || Object.values(R.LIFE_NODES).filter(n => n.kind === kind)
+        const s = { tools: R.cleanTools(state.tools) }
         detail = rows.map(r => {
           const need = recipes ? r.job || 1 : r.lv
           const where = recipes ? '' : `第 ${r.ring} 圈・${REALMS[r.ring - 1]}期 `
-          return `<div class="lifeRow ${lv < need ? 'locked' : ''}"><span>${itemArt(r.item)} ${ITEMS[r.item].name}</span><span>${where}需${job.name} ${need} 級</span></div>`
+          const tool = recipes ? null : R.toolFor(s, r.id)
+          const usage = recipes ? '' : tool ? `使用${ITEMS[tool].name}` : `缺可用的 ${r.ring} 階以上${kind === 'herb' ? '藥鋤' : '礦鎬'}，請放入或修理`
+          return `<div class="lifeRow ${lv < need ? 'locked' : ''}"><span>${itemArt(r.item)} ${ITEMS[r.item].name}</span><span>${where}需${job.name} ${need} 級${usage ? `<br>${usage}` : ''}</span></div>`
         }).join('')
+        if (!recipes) detail = renderToolBag(kind, s) + detail
         if (recipes) detail = `<p>${state.cave ? '到洞府煉製' : '請找主城洞府管事購置洞府'}</p>` + detail
       }
       return `<section class="card lifeCard"><button type="button" data-life="${kind}" aria-expanded="${open}">
@@ -224,6 +255,7 @@
     { id: 'all', label: '全部' },
     { id: 'pill', label: '丹藥符籙', types: ['pill', 'talisman'] },
     { id: 'equip', label: '裝備', types: ['equip'] },
+    { id: 'tool', label: '工具', types: ['tool'] },
     { id: 'material', label: '材料', types: ['material'] },
     { id: 'treasure', label: '天材地寶', types: ['treasure'] },
     { id: 'pet', label: '靈寵', types: ['egg', 'feed'] },
@@ -285,6 +317,7 @@
             <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.equip ? ` · ${EQUIP_SLOTS[def.equip.slot].icon}${EQUIP_SLOTS[def.equip.slot].label}` : ''}</span>
             ${itemInfo(id)}
             <div class="actions" style="justify-content:flex-start;margin-top:6px;gap:8px">
+              ${bagToolAction(id)}
               ${def.effect ? `<button type="button" class="small-btn" data-use-item="${id}">使用</button>` : ''}
               ${def.equip ? `<button type="button" class="small-btn" data-equip-item="${id}">穿戴</button>` : ''}
               <button type="button" class="small-btn" data-sell-item="${id}">出售（${sellPrice(id)} 靈石）</button>
@@ -321,6 +354,7 @@
             <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.equip ? ` · ${EQUIP_SLOTS[def.equip.slot].icon}${EQUIP_SLOTS[def.equip.slot].label}` : ''}</span>
             ${itemInfo(id)}
             <div class="actions" style="justify-content:flex-start;margin-top:6px;gap:8px">
+              ${bagToolAction(id)}
               ${def.effect ? `<button type="button" class="small-btn" data-modal-use="${id}">使用</button>` : ''}
               ${def.equip ? `<button type="button" class="small-btn" data-modal-equip="${id}">穿戴</button>` : ''}
               <button type="button" class="small-btn" data-modal-sell="${id}">出售（${sellPrice(id)} 靈石）</button>
