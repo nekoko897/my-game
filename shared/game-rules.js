@@ -349,6 +349,21 @@
     yushouWhip: { name: '馭獸鞭', icon: '🪢', type: 'equip', rarity: '史詩', sell: 1100, sect: 'yushou', equip: { slot: 'weapon', req: 4, bonuses: [{ type: 'petAtk', value: 0.25 }, { type: 'petXp', value: 0.20 }, { type: 'atk', value: 0.08 }] }, desc: '以蛟龍筋與雷擊木編成的長鞭，揮舞間百獸臣服' },
     jinsuanPan: { name: '金算盤', icon: '🧮', type: 'equip', rarity: '稀有', sell: 400, sect: 'wanbao', equip: { slot: 'charm', req: 1, bonuses: [{ type: 'sell', value: 0.12 }, { type: 'discount', value: 0.08 }] }, desc: '萬寶商盟的招牌法寶，一撥珠子萬貫入帳' },
     caishenBoots: { name: '招財靴', icon: '👞', type: 'equip', rarity: '史詩', sell: 1100, sect: 'wanbao', equip: { slot: 'boots', req: 4, bonuses: [{ type: 'sell', value: 0.18 }, { type: 'discount', value: 0.12 }, { type: 'loot', value: 0.10 }] }, desc: '鞋底鑄有銅錢紋，行至哪裡財運跟到哪裡' },
+    jadeSword: { name: '碧鋒劍', icon: '⚔️', type: 'equip', rarity: '精良', sell: 195, equip: { slot: 'weapon', req: 1, bonuses: [{ type: 'atk', value: 0.08 }] }, desc: '以虎骨煉成，劍氣凝練' },
+    waterArmor: { name: '玄水甲', icon: '🥋', type: 'equip', rarity: '精良', sell: 170, equip: { slot: 'armor', req: 1, bonuses: [{ type: 'def', value: 0.065 }] }, desc: '以靈獸皮煉成，可抵禦外力' },
+    greenCrown: { name: '青玉冠', icon: '👑', type: 'equip', rarity: '精良', sell: 170, equip: { slot: 'head', req: 1, bonuses: [{ type: 'hp', value: 0.08 }] }, desc: '以鬼玉煉成，滋養氣血' },
+    cloudBoots: { name: '踏雲靴', icon: '👢', type: 'equip', rarity: '精良', sell: 150, equip: { slot: 'boots', req: 1, bonuses: [{ type: 'hpRegen', value: 1.5 }] }, desc: '以虎骨煉成，行走間回復氣血' },
+    cinnabarCharm: { name: '朱砂護符', icon: '📿', type: 'equip', rarity: '精良', sell: 182, equip: { slot: 'charm', req: 1, bonuses: [{ type: 'cultivate', value: 0.065 }] }, desc: '以幽魂火煉成，有助凝神修煉' },
+    frostSword: { name: '寒魄劍', icon: '🔥', type: 'equip', rarity: '稀有', sell: 600, equip: { slot: 'weapon', req: 3, bonuses: [{ type: 'atk', value: 0.17 }] }, desc: '以寒魄晶煉成，劍氣凝練' },
+    silkRobe: { name: '冰蠶寶衣', icon: '🛡️', type: 'equip', rarity: '稀有', sell: 530, equip: { slot: 'armor', req: 3, bonuses: [{ type: 'def', value: 0.125 }] }, desc: '以冰蠶絲煉成，可抵禦外力' },
+    moonCrown: { name: '霜月冠', icon: '👑', type: 'equip', rarity: '稀有', sell: 530, equip: { slot: 'head', req: 3, bonuses: [{ type: 'hp', value: 0.17 }] }, desc: '以寒魄晶煉成，滋養氣血' },
+    waveBoots: { name: '凌波履', icon: '👢', type: 'equip', rarity: '稀有', sell: 465, equip: { slot: 'boots', req: 3, bonuses: [{ type: 'hpRegen', value: 3 }] }, desc: '以冰蠶絲煉成，行走間回復氣血' },
+    snowCharm: { name: '雪魄玉墜', icon: '📿', type: 'equip', rarity: '稀有', sell: 615, equip: { slot: 'charm', req: 3, bonuses: [{ type: 'cultivate', value: 0.12 }] }, desc: '以墨珠煉成，有助凝神修煉' },
+    sunSword: { name: '熔日神劍', icon: '⚡', type: 'equip', rarity: '史詩', sell: 1950, equip: { slot: 'weapon', req: 5, bonuses: [{ type: 'atk', value: 0.28 }] }, desc: '以混沌碎片煉成，劍氣凝練' },
+    sunArmor: { name: '金烏戰甲', icon: '🐲', type: 'equip', rarity: '史詩', sell: 1800, equip: { slot: 'armor', req: 5, bonuses: [{ type: 'def', value: 0.205 }] }, desc: '以虛空珠煉成，可抵禦外力' },
+    solarCrown: { name: '曜陽冠', icon: '🪶', type: 'equip', rarity: '史詩', sell: 1800, equip: { slot: 'head', req: 5, bonuses: [{ type: 'hp', value: 0.28 }] }, desc: '以墨珠煉成，滋養氣血' },
+    chaseBoots: { name: '逐日靴', icon: '👢', type: 'equip', rarity: '史詩', sell: 1550, equip: { slot: 'boots', req: 5, bonuses: [{ type: 'hpRegen', value: 5.5 }] }, desc: '以虛空珠煉成，行走間回復氣血' },
+    sunCharm: { name: '日曜靈墜', icon: '🫧', type: 'equip', rarity: '史詩', sell: 2075, equip: { slot: 'charm', req: 5, bonuses: [{ type: 'cultivate', value: 0.195 }] }, desc: '以混沌碎片煉成，有助凝神修煉' },
     // ↑ 在這裡繼續加新道具，例如：
     // newItem: { name: '新道具', icon: '✨', type: 'material', rarity: '稀有', sell: 50, desc: '描述文字' },
   }
@@ -379,33 +394,44 @@
   const EQUIP_KEY = 'zqeqp'
   /* 煉製失敗率：依裝備佩戴境界 req（品階）決定，品階越高越容易失敗；配方也可自行加 fail 欄位（0~1）覆蓋
    * 失敗時：靈石全數損失、材料損失一半（無條件進位），宗門貢獻不扣 */
-  const FORGE_FAIL = { 0: 0.05, 1: 0.15, 2: 0.20, 4: 0.35, 6: 0.50 }
+  const FORGE_FAIL = { 0: 0, 1: 0.03, 2: 0.05, 3: 0.07, 4: 0.10, 5: 0.12, 6: 0.15 }
   const forgeFailRate = (r) => (r.fail != null ? r.fail : (FORGE_FAIL[ITEMS[r.item].equip.req] || 0))
   const FORGE_RECIPES = [
-    // 法器
-    { item: 'ironSword', mats: { blackIron: 3, forgeCoal: 4, wolfFang: 2 }, stones: 150 },
-    { item: 'hideRobe', mats: { beastHide: 6, forgeCoal: 3 }, stones: 120 },
-    { item: 'ironCrown', mats: { pigIron: 4, forgeCoal: 3 }, stones: 120 },
-    { item: 'wolfBoots', mats: { beastHide: 4, wolfFang: 3, forgeCoal: 2 }, stones: 100 },
-    { item: 'boneCharm', mats: { demonCore: 2, spiritGrass: 3, forgeCoal: 2 }, stones: 130 },
-    // 靈器
-    { item: 'fireBlade', mats: { steelIngot: 4, fireCrystal: 1, forgeCoal: 4 }, stones: 800 },
-    { item: 'scaleArmor', mats: { steelIngot: 3, crocScale: 6, spiritSand: 2 }, stones: 700 },
-    { item: 'spiritCrown', mats: { spiritJade: 2, steelIngot: 3, spiritSand: 2 }, stones: 700 },
-    { item: 'windBoots', mats: { iceSilk: 2, beastHide: 6, spiritSand: 2 }, stones: 600 },
-    { item: 'jadePendant', mats: { spiritJade: 2, soulFire: 2, spiritSand: 3 }, stones: 750 },
-    // 寶器
-    { item: 'thunderSword', mats: { thunderWood: 3, steelIngot: 6, thunderCrystal: 3 }, stones: 4000 },
-    { item: 'dragonArmor', mats: { dragonScale: 4, steelIngot: 6, iceIronEssence: 2 }, stones: 3500 },
-    { item: 'phoenixCrown', mats: { phoenixFeather: 3, fireCrystal: 3, steelIngot: 4 }, stones: 3500 },
-    { item: 'frostBoots', mats: { frostCrystal: 2, iceIronEssence: 2, iceSilk: 4 }, stones: 3000 },
-    { item: 'voidCharm', mats: { thunderEssence: 2, inkPearl: 2, skyGold: 1 }, stones: 3800 },
-    // 道器
-    { item: 'chaosSword', mats: { skyGold: 5, chaosShard: 3, divineForgeStone: 2 }, stones: 12000 },
-    { item: 'ancientArmor', mats: { skyGold: 5, dragonScale: 6, ancientRelic: 2 }, stones: 11000 },
-    { item: 'godCrown', mats: { voidPearl: 3, skyGold: 4, ancientRelic: 1 }, stones: 11000 },
-    { item: 'voidBoots', mats: { voidPearl: 2, chaosShard: 2, skyGold: 3 }, stones: 9000 },
-    { item: 'chaosCharm', mats: { chaosShard: 4, voidPearl: 2, divineForgeStone: 2 }, stones: 12000 },
+    { item: 'ironSword', mats: { steelIngot: 5, dewA: 2, wolfFang: 2 }, stones: 150 },
+    { item: 'hideRobe', mats: { steelIngot: 4, dewA: 3, beastHide: 4 }, stones: 120 },
+    { item: 'ironCrown', mats: { steelIngot: 3, dewA: 2, pigIron: 4 }, stones: 120 },
+    { item: 'wolfBoots', mats: { steelIngot: 2, dewA: 3, wolfFang: 3 }, stones: 100 },
+    { item: 'boneCharm', mats: { steelIngot: 2, dewA: 4, demonCore: 2 }, stones: 130 },
+    { item: 'jadeSword', mats: { ingotB: 5, dewB: 2, tigerBone: 2 }, stones: 475 },
+    { item: 'waterArmor', mats: { ingotB: 4, dewB: 3, beastHide: 4 }, stones: 410 },
+    { item: 'greenCrown', mats: { ingotB: 3, dewB: 2, ghostJade: 2 }, stones: 410 },
+    { item: 'cloudBoots', mats: { ingotB: 2, dewB: 3, tigerBone: 2 }, stones: 350 },
+    { item: 'cinnabarCharm', mats: { ingotB: 2, dewB: 4, soulFire: 2 }, stones: 440 },
+    { item: 'fireBlade', mats: { ingotC: 5, dewC: 2, fireCrystal: 1 }, stones: 800 },
+    { item: 'scaleArmor', mats: { ingotC: 4, dewC: 3, crocScale: 4 }, stones: 700 },
+    { item: 'spiritCrown', mats: { ingotC: 3, dewC: 2, spiritJade: 2 }, stones: 700 },
+    { item: 'windBoots', mats: { ingotC: 2, dewC: 3, iceSilk: 2 }, stones: 600 },
+    { item: 'jadePendant', mats: { ingotC: 2, dewC: 4, soulFire: 2 }, stones: 750 },
+    { item: 'frostSword', mats: { ingotD: 5, dewD: 2, frostCrystal: 2 }, stones: 2400 },
+    { item: 'silkRobe', mats: { ingotD: 4, dewD: 3, iceSilk: 2 }, stones: 2100 },
+    { item: 'moonCrown', mats: { ingotD: 3, dewD: 2, frostCrystal: 2 }, stones: 2100 },
+    { item: 'waveBoots', mats: { ingotD: 2, dewD: 3, iceSilk: 2 }, stones: 1800 },
+    { item: 'snowCharm', mats: { ingotD: 2, dewD: 4, inkPearl: 2 }, stones: 2275 },
+    { item: 'thunderSword', mats: { ingotE: 5, dewE: 2, thunderWood: 3 }, stones: 4000 },
+    { item: 'dragonArmor', mats: { ingotE: 4, dewE: 3, dragonScale: 4 }, stones: 3500 },
+    { item: 'phoenixCrown', mats: { ingotE: 3, dewE: 2, phoenixFeather: 3 }, stones: 3500 },
+    { item: 'frostBoots', mats: { ingotE: 2, dewE: 3, frostCrystal: 2 }, stones: 3000 },
+    { item: 'voidCharm', mats: { ingotE: 2, dewE: 4, thunderEssence: 2 }, stones: 3800 },
+    { item: 'sunSword', mats: { ingotF: 5, dewF: 2, chaosShard: 2 }, stones: 8000 },
+    { item: 'sunArmor', mats: { ingotF: 4, dewF: 3, voidPearl: 2 }, stones: 7250 },
+    { item: 'solarCrown', mats: { ingotF: 3, dewF: 2, inkPearl: 2 }, stones: 7250 },
+    { item: 'chaseBoots', mats: { ingotF: 2, dewF: 3, voidPearl: 2 }, stones: 6000 },
+    { item: 'sunCharm', mats: { ingotF: 2, dewF: 4, chaosShard: 2 }, stones: 7900 },
+    { item: 'chaosSword', mats: { ingotG: 5, dewG: 2, chaosShard: 3 }, stones: 12000 },
+    { item: 'ancientArmor', mats: { ingotG: 4, dewG: 3, ancientRelic: 2 }, stones: 11000 },
+    { item: 'godCrown', mats: { ingotG: 3, dewG: 2, voidPearl: 3 }, stones: 11000 },
+    { item: 'voidBoots', mats: { ingotG: 2, dewG: 3, voidPearl: 2 }, stones: 9000 },
+    { item: 'chaosCharm', mats: { ingotG: 2, dewG: 4, chaosShard: 4 }, stones: 12000 },
   ]
   const SECT_FORGE = {
     qingyun: { name: '鑄劍閣', desc: '青雲劍宗歷代名劍皆出於此，閣中劍爐晝夜不熄。', recipes: [
@@ -446,7 +472,62 @@
     ] },
   }
   // 煉器材料被哪些配方用到（背包說明用）
-  const forgeMatUsers = (id) => Object.values(CAVE_RECIPES).some(rs => rs.some(r => r.mats[id])) || FORGE_RECIPES.some((r) => r.mats[id]) || Object.values(SECT_FORGE).some((f) => f.recipes.some((r) => r.mats[id]))
+  const AURAS = ['auraFine', 'auraRare', 'auraPeak']
+  const grades = ['凡品', '良品', '上品', '珍品', '神品']
+  const suffix = ['', 'QB', 'QC', 'QD', 'QE']
+  // 宗門配方固定，售價預留至少 24% 空間給品質溢價。
+  for (const f of Object.values(SECT_FORGE)) for (const r of f.recipes) {
+    const cost = Object.entries(r.mats).reduce((v, [m, n]) => v + ITEMS[m].sell * n, 0)
+    ITEMS[r.item].sell = Math.min(ITEMS[r.item].sell, Math.floor(cost * 0.76))
+  }
+  for (const [base, d] of Object.entries(ITEMS)) {
+    if (d.type !== 'equip') continue
+    let prev = d.equip.bonuses
+    for (let quality = 1; quality <= 4; quality++) {
+      const factor = [1, 1.06, 1.12, 1.20, 1.30][quality]
+      const bonuses = d.equip.bonuses.map(({ type, value }, i) => {
+        const scale = type === 'hpRegen' ? 10 : 1000
+        let units = Math.round((value * factor + Number.EPSILON) * scale)
+        if (scale === 10) units = Math.max(units, Math.round(prev[i].value * 10) + 1)
+        return { type, value: units / scale }
+      })
+      const sell = Math.round(d.sell * [1, 1.1, 1.25, 1.5, 2][quality])
+      ITEMS[base + suffix[quality]] = { ...d, base, quality, name: grades[quality] + '・' + d.name, sell, equip: { ...d.equip, bonuses } }
+      prev = bonuses
+    }
+  }
+
+  function qualityOdds(lv, aura) {
+    const boost = 1 + 0.06 * (Math.min(10, Math.max(1, Number(lv) || 1)) - 1)
+    const floor = aura === 'auraPeak' ? 2 : aura === 'auraRare' ? 1 : 0
+    const mult = floor === 2 ? 4 : floor === 1 ? 2 : aura === 'auraFine' ? 1.5 : 1
+    const odds = [0, .25, .09, .025, .005].map((p, i) => i > floor ? p * boost * mult : 0)
+    odds[floor] = 1 - odds.reduce((a, b) => a + b, 0)
+    return odds
+  }
+  function rollQuality(lv, aura, rnd = Math.random) {
+    let x = rnd()
+    const odds = qualityOdds(lv, aura)
+    for (let i = 0; i < 4; i++) if ((x -= odds[i]) < 0) return i
+    return 4
+  }
+  function auraCost(r, aura) {
+    if (aura == null || aura === '') return 0
+    if (!AURAS.includes(aura) || !ITEMS[r.item].equip) fail('靈髓只能用於煉製裝備，請選擇有效的靈髓。')
+    return Math.ceil((ITEMS[r.item].equip.req + 1) / 2)
+  }
+  function grantGear(s, id, n, aura, out) {
+    const counts = grades.map(() => 0)
+    for (let i = 0; i < n; i++) counts[rollQuality(s.life.qi.lv, aura)]++
+    counts.forEach((count, q) => {
+      if (!count) return
+      const key = id + suffix[q]
+      addItem(s, key, count)
+      log(out, '獲得「' + (q ? '' : '凡品・') + ITEMS[key].name + '」× ' + count + '。', q >= 3 ? 'gold' : 'success')
+    })
+  }
+
+  const forgeMatUsers = (id) => AURAS.includes(id) || Object.values(CAVE_RECIPES).some(rs => rs.some(r => r.mats[id])) || FORGE_RECIPES.some((r) => r.mats[id]) || Object.values(SECT_FORGE).some((f) => f.recipes.some((r) => r.mats[id]))
 
   /* =====================================================================
    * 【洞府】個人洞府：主城「洞府管事」購置後，可隨時傳送進入（只有自己能進）
@@ -674,7 +755,7 @@
     fu: { name: '符案', verb: '制符', icon: '📜' },
   }
   // 煉器：通用裝備沿用 FORGE_RECIPES（成功率 = 1 − 原本的失敗率），時間與洞府等級依佩戴境界而定
-  const FORGE_CAVE_MIN = { 0: 20, 1: 30, 2: 45, 4: 90, 6: 150 }, FORGE_CAVE_LV = { 0: 1, 1: 1, 2: 2, 4: 3, 6: 4 }
+  const FORGE_CAVE_MIN = { 0: 20, 1: 30, 2: 45, 3: 60, 4: 90, 5: 120, 6: 150 }, FORGE_CAVE_LV = { 0: 1, 1: 1, 2: 2, 3: 3, 4: 3, 5: 4, 6: 4 }
   // 配方：{ id, item 產物, qty 每份產出幾個, mats 每份材料, stones 每份靈石, min 每份分鐘, lv 需要的洞府等級, rate 基礎成功率 }
   const CAVE_RECIPES = {
     dan: [
@@ -698,7 +779,7 @@
       { id: 'coldEssence', item: 'iceIronEssence', qty: 1, mats: { coldIronOre: 4, forgeCoal: 2 }, min: 24, lv: 2, job: 2, rate: 0.8 },
       { id: 'moltenStar', item: 'starIron', qty: 1, mats: { starOre: 2, moltenGold: 2 }, min: 48, lv: 4, job: 5, rate: 0.8 },
       { id: 'iceIronEssence', item: 'iceIronEssence', qty: 1, mats: { blackIron: 3, snowLotus: 1 }, min: 30, lv: 3, rate: 0.8 },
-      ...FORGE_RECIPES.map((r) => { const req = ITEMS[r.item].equip.req; return { id: r.item, item: r.item, qty: 1, mats: r.mats, stones: r.stones, min: FORGE_CAVE_MIN[req] || 60, lv: FORGE_CAVE_LV[req] || 1, rate: Math.round((1 - forgeFailRate(r)) * 100) / 100 } }),
+      ...FORGE_RECIPES.map((r) => { const req = ITEMS[r.item].equip.req; return { id: r.item, item: r.item, qty: 1, mats: r.mats, stones: r.stones, job: [1, 2, 3, 4, 5, 7, 9][req], min: FORGE_CAVE_MIN[req] || 60, lv: FORGE_CAVE_LV[req] || 1, rate: Math.round((1 - forgeFailRate(r)) * 100) / 100 } }),
     ],
     fu: [
       { id: 'jinzhong', item: 'jinzhong', qty: 2, mats: { talismanPaper: 2, cinnabar: 1, spiritSand: 1 }, min: 10, lv: 1, rate: 0.9 },
@@ -741,7 +822,29 @@
   addRefineChain('dew', dews, ['靈草液', '朱果液', '火蓮液', '雪蓮液', '雷草液', '陽參液', '仙芝液'])
 
   // 舊爐火沒有扣料紀錄，保留改版前每份用量。
-  const legacyMats = { steelIngot: { pigIron: 3, forgeCoal: 2 } }
+  const legacyMats = {
+    steelIngot: { pigIron: 3, forgeCoal: 2 },
+    ironSword: { blackIron: 3, forgeCoal: 4, wolfFang: 2 },
+    hideRobe: { beastHide: 6, forgeCoal: 3 },
+    ironCrown: { pigIron: 4, forgeCoal: 3 },
+    wolfBoots: { beastHide: 4, wolfFang: 3, forgeCoal: 2 },
+    boneCharm: { demonCore: 2, spiritGrass: 3, forgeCoal: 2 },
+    fireBlade: { steelIngot: 4, fireCrystal: 1, forgeCoal: 4 },
+    scaleArmor: { steelIngot: 3, crocScale: 6, spiritSand: 2 },
+    spiritCrown: { spiritJade: 2, steelIngot: 3, spiritSand: 2 },
+    windBoots: { iceSilk: 2, beastHide: 6, spiritSand: 2 },
+    jadePendant: { spiritJade: 2, soulFire: 2, spiritSand: 3 },
+    thunderSword: { thunderWood: 3, steelIngot: 6, thunderCrystal: 3 },
+    dragonArmor: { dragonScale: 4, steelIngot: 6, iceIronEssence: 2 },
+    phoenixCrown: { phoenixFeather: 3, fireCrystal: 3, steelIngot: 4 },
+    frostBoots: { frostCrystal: 2, iceIronEssence: 2, iceSilk: 4 },
+    voidCharm: { thunderEssence: 2, inkPearl: 2, skyGold: 1 },
+    chaosSword: { skyGold: 5, chaosShard: 3, divineForgeStone: 2 },
+    ancientArmor: { skyGold: 5, dragonScale: 6, ancientRelic: 2 },
+    godCrown: { voidPearl: 3, skyGold: 4, ancientRelic: 1 },
+    voidBoots: { voidPearl: 2, chaosShard: 2, skyGold: 3 },
+    chaosCharm: { chaosShard: 4, voidPearl: 2, divineForgeStone: 2 },
+  }
   const toolDrops = ['beastHide', 'demonCore', 'lavaCore', 'iceSilk', 'thunderEssence', 'voidPearl']
   for (const { id, tier } of Object.values(TOOLS)) {
     if (tier === 1) continue
@@ -790,13 +893,13 @@
       if (!r || !fin(j.end) || !fin(j.at) || !(j.n >= 1)) continue
       const n = Math.min(recipeBatch(r), Math.floor(j.n))
       const job = { r: j.r, n, at: j.at, end: j.end, stones: Math.max(0, Number(j.stones) || 0) }
-      if (j.mats != null) {
-        // 拒絕偽造的退料品項與數量。
-        const expected = batchMats(r.mats, n)
-        if (Array.isArray(j.mats) || Object.keys(j.mats).length !== Object.keys(expected).length ||
-            !Object.entries(expected).every(([id, count]) => j.mats[id] === count)) continue
-        job.mats = expected
+      // 保留開爐時的實付材料，改版後仍可原數退回。
+      if (j.mats && typeof j.mats === 'object' && !Array.isArray(j.mats)) {
+        const entries = Object.entries(j.mats)
+        if (entries.length && entries.length <= 8 && entries.every(([id, count]) =>
+          Object.prototype.hasOwnProperty.call(ITEMS, id) && Number.isInteger(count) && count > 0 && count <= 5000)) job.mats = j.mats
       }
+      if (ITEMS[r.item].equip && AURAS.includes(j.aura)) job.aura = j.aura
       jobs[f] = job
     }
     const sc = c.sec, sec = sc && fin(sc.start) && fin(sc.t) ? { start: sc.start, t: sc.t, gain: Number(sc.gain) || 0, paid: Number(sc.paid) || 0, owe: Number(sc.owe) || 0 } : null
@@ -982,15 +1085,17 @@
       if (r.job && s.life[fac].lv < r.job) fail('此配方需要' + LIFE[fac].name + ' ' + r.job + ' 級。')
       if (c.lv < r.lv) fail(`這個配方需要洞府擴建到「${CAVE_LEVELS[r.lv].name}」。`)
       const n = Math.max(1, Math.min(recipeBatch(r), Math.floor(Number(p.n) || 1)))
-      const lack = Object.entries(r.mats).find(([m, k]) => have(s, m) < k * n)
-      if (lack) fail(`材料不足：「${ITEMS[lack[0]].name}」需要 ${lack[1] * n} 個，你只有 ${have(s, lack[0])} 個。`)
+      const mats = batchMats(r.mats, n)
+      const dose = auraCost(r, p.aura)
+      if (dose) mats[p.aura] = dose * n
+      const lack = Object.entries(mats).find(([m, k]) => have(s, m) < k)
+      if (lack) fail(`材料不足：「${ITEMS[lack[0]].name}」需要 ${lack[1]} 個，你只有 ${have(s, lack[0])} 個。`)
       const stones = (r.stones || 0) * n
       if (s.stones < stones) fail(`需要 ${stones} 靈石，靈石不足。`)
       s.stones -= stones
-      const mats = batchMats(r.mats, n)
       for (const [m, k] of Object.entries(mats)) consumeItem(s, m, k)
       const ms = caveMs(s, r, n)
-      c.jobs[fac] = { r: r.id, n, at: ctx.now, end: ctx.now + ms, stones, mats }
+      c.jobs[fac] = { r: r.id, n, at: ctx.now, end: ctx.now + ms, stones, mats, ...(dose ? { aura: p.aura } : {}) }
       log(out, `${F.name}開爐${F.verb}：「${ITEMS[r.item].name}」× ${n} 份${stones ? `，耗費 ${stones} 靈石` : ''}，約 ${fmtDur(ms / 60000)}後完成。`, 'success')
     },
     caveClaim(s, p, out, ctx) {
@@ -1011,11 +1116,13 @@
       const rate = caveRate(s, r)
       let ok = 0
       for (let i = 0; i < job.n; i++) if (Math.random() < rate) ok++
-      if (ok) addItem(s, r.item, ok * r.qty)
+      if (ok && ITEMS[r.item].equip) grantGear(s, r.item, ok * r.qty, job.aura, out)
+      else if (ok) addItem(s, r.item, ok * r.qty)
       // 只在收爐時計算實際份數，失敗份數給兩成熟練度。
       const xp = 10 * r.lv + Math.ceil(r.min / 5)
       lifeAdd(s, fac, ok * xp + (job.n - ok) * Math.ceil(xp / 5), out)
       const def = ITEMS[r.item]
+      if (ok && def.equip) return log(out, F.name + "出爐：成功 " + ok + " / " + job.n + " 份。", "success")
       log(out, ok ? `${F.name}出爐：成功 ${ok} / ${job.n} 份，獲得 ${def.icon}「${def.name}」× ${ok * r.qty}${ok < job.n ? `（${job.n - ok} 份失敗，材料化為灰燼）` : ''}。` : `${F.name}出爐：${job.n} 份全部失敗，材料化為灰燼……`, ok ? 'gold' : 'danger')
     },
     caveCancel(s, p, out, ctx) {   // 中途熄爐：材料與靈石全數退回
@@ -1024,6 +1131,7 @@
       if (ctx.now >= job.end) fail('已經煉好了，直接收取吧。')
       const r = caveRecipe(fac, job.r)
       const mats = job.mats || batchMats(legacyMats[r.id] || r.mats, job.n)
+      if (!job.mats && job.aura) mats[job.aura] = auraCost(r, job.aura) * job.n
       for (const [m, k] of Object.entries(mats)) addItem(s, m, k)
       s.stones += job.stones || 0
       c.jobs[fac] = null
@@ -1655,7 +1763,7 @@
       }
     }
   }
-  function fillGM(s) { if (s.gm) for (const id of Object.keys(ITEMS)) s.inventory[id] = 99999 }
+  function fillGM(s) { if (s.gm) for (const id of Object.keys(ITEMS)) if (!ITEMS[id].quality) s.inventory[id] = 99999 }
   // 補算到 now：每過一整秒跑一次 tickSecond；太久沒動作最多補 OFFLINE_TICK_CAP 息
   function advance(s, now, out) {
     caveSettle(s, now, out)   // 【洞府】閉關照真實時間結算（離線也算）
@@ -2088,20 +2196,22 @@
       const r = own || FORGE_RECIPES.find((rr) => rr.item === itemId)
       if (!r) fail('沒有這個配方。')
       const def = ITEMS[itemId], fee = r.fee || 0
-      const lack = Object.entries(r.mats).find(([m, n]) => have(s, m) < n)
+      const mats = { ...r.mats }, dose = auraCost(r, p.aura)
+      if (dose) mats[p.aura] = dose
+      const lack = Object.entries(mats).find(([m, n]) => have(s, m) < n)
       if (lack) fail(`煉製「${def.name}」的材料不足：缺少「${ITEMS[lack[0]].name}」。`)
       if (s.stones < r.stones) fail(`煉製「${def.name}」需要 ${r.stones} 靈石，靈石不足。`)
       if (s.contribution < fee) fail(`煉製「${def.name}」需要 ${fee} 點宗門貢獻，貢獻不足。`)
       s.stones -= r.stones
       if (Math.random() < forgeFailRate(r)) {
         const lost = []
-        for (const [m, n] of Object.entries(r.mats)) { const k = Math.ceil(n / 2); consumeItem(s, m, k); lost.push(`${ITEMS[m].name} × ${k}`) }
+        for (const [m, n] of Object.entries(mats)) { const k = Math.ceil(n / 2); consumeItem(s, m, k); lost.push(`${ITEMS[m].name} × ${k}`) }
         return log(out, `爐火失控，煉製「${def.name}」失敗！損失 ${r.stones} 靈石與材料（${lost.join('、')}），貢獻未扣。`, 'danger')
       }
-      for (const [m, n] of Object.entries(r.mats)) consumeItem(s, m, n)
+      for (const [m, n] of Object.entries(mats)) consumeItem(s, m, n)
       s.contribution -= fee
-      addItem(s, itemId, 1)
-      log(out, `爐火燃起，你煉成了${def.icon}「${def.name}」（${def.rarity}）！耗費 ${r.stones} 靈石${fee ? `、${fee} 點貢獻` : ''}。`, 'gold')
+      grantGear(s, itemId, 1, p.aura, out)
+      log(out, `爐火燃起，你煉成了${def.icon}「${def.name}」（${def.rarity}）！耗費 ${r.stones} 靈石${fee ? `、${fee} 點貢獻` : ''}。`, 'success')
     },
 
     feed(s, p, out) {
@@ -2169,8 +2279,17 @@
         if ((s.quests[q.id] || 0) < q.qty) fail('任務尚未完成。')
         delete s.quests[q.id]
       } else {
-        if (have(s, q.item) < q.qty) fail(`「${ITEMS[q.item].name}」數量不足。`)
-        consumeItem(s, q.item, q.qty)
+        // 繳交裝備時先用凡品，再依品質由低至高扣除。
+        const base = ITEMS[q.item].base || q.item
+        const keys = ITEMS[base].equip ? suffix.map(t => base + t) : [base]
+        if (keys.reduce((sum, id) => sum + have(s, id), 0) < q.qty) fail(`「${ITEMS[q.item].name}」數量不足。`)
+        let left = q.qty
+        for (const id of keys) {
+          const take = Math.min(left, have(s, id))
+          if (take) consumeItem(s, id, take)
+          left -= take
+          if (!left) break
+        }
       }
       const r = q.reward
       if (q.cd) s.questCd[q.id] = ctx.now + q.cd * 60000
@@ -2278,7 +2397,7 @@
     return out
   }
 
-  const API = { REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
