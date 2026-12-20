@@ -2736,9 +2736,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     for (let id = to; id != null; id = prev[id]) path.unshift(id)
     return path
   }
+  function navResetMove() {
+    town.target = town.goalNpc = town.pending = town.aim = town.path = null
+  }
   function navSet(id, auto) {
     const c = wmCellOf(id); if (!c) return
     if (id === town.curMap) { town.nav = null; return roTip('你就在這裡') }
+    if (auto) navResetMove()
     town.nav = { to: id, auto: !!auto }; town.navMap = town.curMap; town.navExpect = null; town.navSig = ''
     addLog(`🧭 開始導航：前往「${c.name}」（${wmRealmTxt(c)}）${c.realm > state.realm ? '——此地妖獸遠比你強大，務必小心！' : ''}`, c.realm > state.realm ? 'danger' : 'gold')
     wmPanel()
@@ -2980,7 +2984,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         const { k, ox, oy } = wmRegionFit(wm.cvW, wm.cvH), x = (p.x - ox) / k, y = (p.y - oy) / k
         if (x < 0 || y < 0 || x > m.w || y > m.h) return
         if (town.nav) town.nav.auto = false
-        town.target = null; town.goalNpc = null
+        navResetMove()
         if (roGo(x, y)) town.marker = { x, y, t0: performance.now() }; else roTip('走不過去')
         return
       }
@@ -3020,7 +3024,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       const n = e.target.closest('[data-wm-nav]'); if (!n) return
       const a = n.dataset.wmNav
       if (a === 'go' || a === 'auto') navSet(wm.sel, a === 'auto')
-      if (a === 'toggle' && town.nav) { town.nav.auto = !town.nav.auto; wmPanel() }
+      if (a === 'toggle' && town.nav) { town.nav.auto = !town.nav.auto; if (town.nav.auto) navResetMove(); wmPanel() }
       if (a === 'clear') navClear('🧭 已取消導航。')
       if (a === 'auto') wmToggle(false)
     })
@@ -4495,7 +4499,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     w.querySelector('[data-core-close]').addEventListener('click', () => orpgToggleCore(false))
     const form = w.querySelector('#orpgChatForm'), inp = w.querySelector('#orpgChatInput')
     form.addEventListener('submit', (e) => { e.preventDefault(); const v = inp.value; inp.value = ''; if (!townPhone()) inp.blur(); if (v.trim()) sendChat(v) })
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; inp.blur() } })
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (e.isComposing) return; inp.value = ''; inp.blur() } })
     const chat = w.querySelector('#orpgChat'), slotChat = w.querySelector('#phChat')
     const log = w.querySelector('#orpgChatLog'), tasks = w.querySelector('#phTask')
     const home = document.createElement('span'), close = document.createElement('button')
@@ -4673,7 +4677,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         </div>
         ${ORPG ? ORPG_HUD : ''}`
       town.wrap = w; w.id = 'townWrap'
-      if (ORPG) { orpgBind(w); wmBind(w); w.querySelector('#navBar').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b || !town.nav) return; const a = b.dataset.nav; if (a === 'auto') { town.nav.auto = !town.nav.auto; town.navSig = '' } if (a === 'map') wmToggle(true, 'world'); if (a === 'x') { navClear('🧭 已取消導航。'); town.navSig = '' } }) }   // 【ORPG 介面】選單、聊天、世界地圖、導航列
+      if (ORPG) { orpgBind(w); wmBind(w); w.querySelector('#navBar').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b || !town.nav) return; const a = b.dataset.nav; if (a === 'auto') { town.nav.auto = !town.nav.auto; if (town.nav.auto) navResetMove(); town.navSig = '' } if (a === 'map') wmToggle(true, 'world'); if (a === 'x') { navClear('🧭 已取消導航。'); town.navSig = '' } }) }   // 【ORPG 介面】選單、聊天、世界地圖、導航列
       town.cv = w.querySelector('#townCv')
       town.cv.addEventListener('wheel', townWheel, { passive: false })
       town.cv.addEventListener('mousedown', e => {
@@ -5041,7 +5045,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       if (roApproach(pg.x, pg.y, pg.skill.range - 0.4, t, manual)) { town.pending = null; roFace(pg.x, pg.y); roCast(pg.skill, { x: pg.x, y: pg.y }); return true }
     } else if (town.target != null && inFieldMap()) {
       const o = roMob()
-      if (!o || o.st === 2) { town.target = null; town.pending = null }
+      if (!o || o.st === 2) { town.target = town.pending = town.path = null }
       else {
         const sk = town.pending && town.pending.skill
         const reach = sk ? sk.range - 0.4 : RO_MELEE_REACH
@@ -5112,6 +5116,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if ((state.cooldowns[s.id] || 0) > 0) return roTip(`「${s.name}」冷卻中`)
     if (state.mp < s.cost) return roTip('靈力不足')
     if (s.aoe) {
+      if (town.pending) town.pending = town.target = town.path = null
       town.aim = s
       return roTip(`點選「${s.name}」的施放位置`, '#ffd27a')
     }
