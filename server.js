@@ -750,7 +750,7 @@ function towerTimeout(key) {   // 時間到：送回主城（不扣修為，進�
   towerEnterAt.delete(key)
   const me = positions.get(key); if (!me) return
   leaveTower(key, me.m)
-  me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+  delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true
   const s = getSave(key); s.v = (s.v || 0) + 1; dirty = true
   sendTo(key, 'defeat', { dmg: 0, logs: [[`試煉時間已到（${Math.round((TOWER.TIME_LIMIT || 600) / 60)} 分鐘），你被傳送回主城。整理裝備再來挑戰吧！`, 'danger']], state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
@@ -929,6 +929,32 @@ function nodesOf(map) {
     placeNodes(2)
     placeHomes()
   }
+  // 原八點與妖獸排定後才用獨立亂數挑樹，優先保留出生點。
+  const treeRnd = mkRng([...map.id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 97))
+  const candidates = []
+  for (const [tx, ty] of tiles) {
+    const x = tx + 0.5, y = ty + 0.5
+    const dist2 = p => (x - p.x) ** 2 + (y - p.y) ** 2
+    const d = Math.min(...nodes.map(dist2))
+    if (d < 2.5 ** 2 || d > 36 || avoid.some(p => dist2(p) < 9)) continue
+    if ([-1, 0, 1].some(dx => [-1, 0, 1].some(dy => tileBlocked(map, x + dx, y + dy)))) continue
+    candidates.push({ x, y, rank: (d >= 9 && d <= 25 ? 0 : 1) + treeRnd() })
+  }
+  candidates.sort((a, b) => a.rank - b.rank)
+  while (nodes.length < 11) {
+    let best, loss = homes.length - 12 + 1
+    for (const p of candidates) {
+      if (nodes.some(n => n.i >= 8 && (p.x - n.x) ** 2 + (p.y - n.y) ** 2 < 9)) continue
+      const near = homes.filter(h => (p.x - h.x) ** 2 + (p.y - h.y) ** 2 < 7.5 ** 2)
+      if (near.length >= loss) continue
+      best = { ...p, near }
+      loss = near.length
+      if (!loss) break
+    }
+    if (!best) break
+    for (const h of best.near) homes.splice(homes.indexOf(h), 1)
+    nodes.push({ i: nodes.length, t: R.treeOf(map.world.ring), x: best.x, y: best.y })
+  }
   nodeCache.set(map.id, { nodes, homes })
   return nodes
 }
@@ -968,22 +994,58 @@ function consumeNode(key, m, i, t, { left, max, r }) {
 }
 setInterval(() => {
   const t = now()
+  for (const me of positions.values()) {
+    if (!me.corpses) continue
+    for (const [i, node] of me.corpses) {
+      if (node.end <= t && !(me.gather?.i === i && t <= me.gather.end + 4000)) me.corpses.delete(i)
+    }
+  }
   for (const [key, waits] of respawns) {
     for (const [id, { end }] of waits) if (end <= t) waits.delete(id)
     if (!waits.size) respawns.delete(key)
   }
 }, 60000)
 
+// 編號全服遞增，避免不同玩家或重新連線後誤用同號獸屍。
+let nextCorpse = 1000
+function corpseNode({ i, t, x, y, r, end }, time) {
+  return { i, t, x, y, left: 1, max: 1, r, wait: 0, reset: 0, corpse: true, ttl: end - time }
+}
+
+function dropCorpse(key, map, mon) {
+  const me = positions.get(key), time = now()
+  let { x, y } = mon
+  if (mapCollide(map, x, y)) {
+    let nearest = Infinity
+    for (const [tx, ty] of reachableTiles(map.rows, map.spawn)) {
+      const d = (mon.x - tx - 0.5) ** 2 + (mon.y - ty - 0.5) ** 2
+      if (d < nearest) { nearest = d; x = tx + 0.5; y = ty + 0.5 }
+    }
+  }
+  const list = me.corpses ??= new Map()
+  const node = { i: nextCorpse++, t: R.corpseOf(map.world.ring), x, y, m: map.id, r: R.rollRarity(), end: time + 60000 }
+  list.set(node.i, node)
+  if (list.size > 8) list.delete(list.keys().next().value)
+  sendTo(key, 'corpse', { m: map.id, node: corpseNode(node, time) })
+}
+
 function gather(key, me, b) {
   const { i, m, step } = b, t = now(), start = step === 'start'
   const fail = error => ({ ok: false, error })
   const stopped = { ...fail('採集已中斷，請重新開始。'), interrupted: true }
   if (!start && step !== 'finish') return fail('採集步驟無效。')
-  if (limited(key, 'gather:' + step, 100)) return fail('操作太快，請稍後再試。')
   const g = me.gather
-  if (!start && (!g || g.i !== i || g.m !== m || g.token !== b.token)) return stopped
+  const finishing = !start && g && g.i === i && g.m === m && g.token === b.token
+  const corpse = Number.isInteger(i) && i >= 1000
+  const body = corpse && me.corpses?.get(i)
+  // 期限內開始的剝皮可沿用原本的完成寬限時間。
+  if (corpse && (!body || body.m !== me.m || (body.end <= t && !(finishing && t <= g.end + 4000)))) {
+    return { ...fail('獸屍已消散。'), gone: true }
+  }
+  if (limited(key, 'gather:' + step, 100)) return fail('操作太快，請稍後再試。')
+  if (!start && !finishing) return stopped
   if (me.m !== m || !Number.isInteger(i)) return fail('地圖或採集點有誤。')
-  const map = MAPS[m], node = nodesOf(map)[i]
+  const map = MAPS[m], node = corpse ? body : nodesOf(map)[i]
   if (!node) return fail('沒有這個採集點。')
   if (start) {
     if (!updatePosition(me, map, b.x, b.y, b.f, t)) return fail('位置無效，請重新靠近採集點。')
@@ -993,7 +1055,7 @@ function gather(key, me, b) {
     if (t > g.end + 4000 || Math.hypot(me.x - g.x, me.y - g.y) > GATHER_MOVE_SLACK) return stopped
     if (t < g.end - 120) return fail('採集時間尚未到。')
   }
-  const point = nodeState(key, m, i, t), { wait } = point
+  const point = corpse ? corpseNode(body, t) : nodeState(key, m, i, t), { wait } = point
   if (wait) return { ...fail('採集點尚未重生。'), wait, reset: 0 }
   if (Math.hypot(me.x - node.x, me.y - node.y) > R.GATHER.range + 0.4) return fail('離採集點太遠。')
   const s = getSave(key), c = casting.get(key)
@@ -1009,7 +1071,8 @@ function gather(key, me, b) {
     return { ok: true, ms }
   }
   const logs = [], reward = R.gatherReward(s, node.t, logs, point.r)
-  const remaining = consumeNode(key, m, i, t, point)
+  if (corpse) me.corpses.delete(i)
+  const remaining = corpse ? { left: 0, max: 1, wait: 0, reset: 0, gone: true } : consumeNode(key, m, i, t, point)
   me.gatherUntil = t + 1000   // 保留連續採集之間的短暫空檔
   s.v++; dirty = true
   return { ok: true, ...reward, i, ...remaining, logs, state: R.publicSave(s) }
@@ -1073,6 +1136,7 @@ function killMon(map, f, m) {
   if (!entries.length) return
   if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; m.maxHp = 0 }   // 【試煉塔】擊敗 BOSS 即通關
   const top = entries.sort((a, b) => b[1].d - a[1].d)[0][0]
+  if (map.world && !map.tower) dropCorpse(top, map, m)
   const lm = 1 + R.sectBonus(getSave(top), 'loot')   // 掉落加成依傷害第一者的存檔計算
   const loot = []
   for (const e of def.loot) if (Math.random() < e.chance * lm && R.ITEMS[e.item]) loot.push({ item: e.item, qty: rint(e.min, e.max) })
@@ -1098,7 +1162,7 @@ function monHit(key, def, raw) {
   R.fieldDefeat(s, out); s.v++
   const me = positions.get(key)
   if (me) leaveTower(key, me.m)
-  if (me) { me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
+  if (me) { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
   sendTo(key, 'defeat', { dmg: r.dmg, logs: out, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
 setInterval(() => {
@@ -1208,8 +1272,8 @@ async function handle(req, res) {
       here = { map: mapInfo(MAPS[me.m] || MAPS.town), x: me.x, y: me.y }
     } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
       delete me.gather
-      if (sv.cave && sv.cave.sec) { me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(MAPS.cave), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府
-      else { me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
+      if (sv.cave && sv.cave.sec) { delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(MAPS.cave), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府
+      else { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
       me.t = Date.now(); posDirty = true }
     send(res, 'hello', { town: townInfo(), here, pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
     if (!wasOnline) { broadcast('presence', presence()); sysChat(`「${db.players[key].name}」進入了修仙界。`) }
@@ -1457,6 +1521,9 @@ async function handle(req, res) {
     if (p === '/api/nodes') {
       const { m } = ensurePos(key), t = now()
       const nodes = nodesOf(MAPS[m]).map(n => ({ ...n, ...nodeState(key, m, n.i, t) }))
+      for (const node of ensurePos(key).corpses?.values() || []) {
+        if (node.m === m && node.end > t) nodes.push(corpseNode(node, t))
+      }
       return json(res, 200, { ok: true, m, nodes })
     }
     if (p === '/api/gather') return json(res, 200, gather(key, ensurePos(key), b))
@@ -1494,7 +1561,7 @@ async function handle(req, res) {
       const changedMap = me.m !== id
       if (changedMap) leaveTower(key, me.m)
       delete me.gather
-      me.m = id; me.x = back ? CAVE_EXIT.x : map.spawn.x; me.y = back ? CAVE_EXIT.y : map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+      delete me.corpses; me.m = id; me.x = back ? CAVE_EXIT.x : map.spawn.x; me.y = back ? CAVE_EXIT.y : map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
@@ -1512,7 +1579,7 @@ async function handle(req, res) {
       const changedMap = me.m !== map.id
       if (changedMap) leaveTower(key, me.m)
       delete me.gather
-      me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
+      delete me.corpses; me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
@@ -1526,7 +1593,7 @@ async function handle(req, res) {
       casting.delete(key)
       leaveTower(key, me.m)
       delete me.gather
-      me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; me.t = Date.now(); me.f = 'u'; posDirty = true
+      delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; me.t = Date.now(); me.f = 'u'; posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(MAPS.cave), x: me.x, y: me.y, state: R.publicSave(s) })
     }
     if (p === '/api/tower') return json(res, 200, Object.assign({ ok: true }, towerInfo(key)))   // 【試煉塔】進度
