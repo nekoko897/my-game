@@ -120,6 +120,12 @@
   }
 
   function refreshNet(kind) {
+    // 推播時保留原本的輸入欄位，避免手機鍵盤收起。玩家操作仍直接呼叫 renderInfo。
+    const active = document.activeElement
+    if ($('infoBody').contains(active) && active.matches('[data-batch],[data-craft-aura]')) {
+      updateCaveTimers(true)
+      return
+    }
     if (kind === 'chat') { if (infoView() === 'world') updateChat(); return }
     if (kind === 'presence') { if (infoView() === 'world') updateOnline(); return }
     if (kind === 'auctions') { if (infoView() === 'auction') renderInfo(); return }
