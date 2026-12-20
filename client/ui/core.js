@@ -39,6 +39,7 @@
     { id: 'world', label: '世界', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>') },
     { id: 'boss', label: '魔蛟', icon: ICON('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>') },
     { id: 'tower', label: '試煉塔', icon: ICON('<path d="M12 2 7 6h10z"/><path d="M8 6v4h8V6"/><path d="M7 10h10v5H7z"/><path d="M6 15h12v7H6z"/><path d="M10 22v-3h4v3"/>') },   // 【試煉塔】
+    { id: 'life', label: '生活', icon: ICON('<path fill="#89af54" stroke="#603718" d="M5 18Q1 6 21 3Q21 22 5 18Z"/><path stroke="#603718" d="M3 22 16 9"/>') },
     { id: 'cave', label: '洞府', icon: ICON('<path d="M2 20h20"/><path d="M4 20a8 8 0 0 1 16 0"/><path d="M9.5 20v-3a2.5 2.5 0 0 1 5 0v3"/>') },   // 【洞府】
     { id: 'sect', label: '宗門', icon: ICON('<path d="M10 5V3"/><path d="M14 5V3"/><path d="M15 21v-3a3 3 0 0 0-6 0v3"/><path d="M18 3v8"/><path d="M18 5H6"/><path d="M22 11H2"/><path d="M22 9v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9"/><path d="M6 3v8"/>') },
     { id: 'report', label: '回報', icon: ICON('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>') },
@@ -58,6 +59,7 @@
     boss: '全服玩家共同挑戰的魔蛟。每個人造成的傷害會累計並有排行，被擊殺後倒數重生；氣血低於 30% 會狂暴，反擊傷害 ×1.5。',
     tower: '試煉塔共九層，每層一張秘境地圖與一隻守關 BOSS。擊敗這一層的 BOSS 才能挑戰下一層，進度永久保存；不需門票。',
     sect: '拜入宗門可獲得特色加成與宗門功法。完成宗門任務（每個任務完成後有冷卻時間）賺取貢獻，到「寶庫」兌換專屬道具與高階功法、到「工坊」煉製裝備。離開或改投宗門，貢獻會歸零。',
+    life: '點選職業查看各圈採集材料或洞府配方。',
     cave: '個人洞府：在主城「洞府管事」購置後可隨時傳送回去（只有自己看得到）。可閉關（下線也累積修為）、種靈田、養靈獸、煉丹、煉器、制符，並能逐級擴建。',
     report: '回報遊戲 BUG 或提出建議，GM 會看到。',
     gm: '（GM 專用）發送靈石或道具給指定玩家、重設玩家密碼、查看聊天紀錄與禁言。',
@@ -173,12 +175,21 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const itemSheet = new Image()
   itemSheet.onload = () => document.documentElement.classList.add('itemsLoaded')
   itemSheet.src = './hd2d/art/ui-items.png'
+  const lifeCells = ['coldIronOre','thunderGrass','thunderCopper','sunGinseng','moltenGold','nineLeafZhi','starOre']
+  const lifeSheet = new Image()
+  lifeSheet.onload = () => document.documentElement.classList.add('lifeLoaded')
+  lifeSheet.src = '/hd2d/art/life-items.png'
   function itemArt(id) {
+    const cell = lifeCells.indexOf(id)
+    if (cell >= 0) return `<span class="itemArt lifeArt" aria-hidden="true" style="--item-pos:${cell * 100 / 6}% 0%" data-fallback="${esc(ITEMS[id].icon)}"></span>`
     const n = itemCells[id], mapped = Number.isInteger(n)
     const pos = mapped ? '--item-pos:' + (n % 16 * 100 / 15) + '% ' + (Math.floor(n / 16) * 100 / 9) + '%' : ''
     return '<span class="itemArt' + (mapped ? ' mapped' : '') + '" aria-hidden="true" style="' + pos + '" data-fallback="' + esc(ITEMS[id]?.icon || '') + '"></span>'
   }
   function drawItem(ctx, id, x, y, size) {
+    const cell = lifeCells.indexOf(id)
+    if (cell >= 0 && lifeSheet.complete && lifeSheet.naturalWidth)
+      return ctx.drawImage(lifeSheet, cell * 96, 0, 96, 96, x - size / 2, y - size / 2, size, size)
     const n = itemCells[id]
     if (Number.isInteger(n) && itemSheet.complete && itemSheet.naturalWidth) {
       ctx.drawImage(itemSheet, n % 16 * 96, Math.floor(n / 16) * 96, 96, 96, x - size / 2, y - size / 2, size, size)
@@ -233,7 +244,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const e = ITEMS[id].equip
     return `${EQUIP_SLOTS[e.slot].label}・${REALMS[e.req]}期可佩戴・${e.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}`
   }
-  const itemInfo = (id) => `<p class="xs muted" style="margin-top:2px;line-height:1.6">${ITEMS[id].desc}</p><p class="xs" style="margin-top:2px;line-height:1.6;color:var(--accent)">${itemUseText(id)}</p>`
+  const itemInfo = (id) => `<p class="xs muted" style="margin-top:2px;line-height:1.6">${ITEMS[id].desc}</p>${lifeSource(id)}<p class="xs" style="margin-top:2px;line-height:1.6;color:var(--accent)">${itemUseText(id)}</p>`
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const rarityColor = (r) => ({ '普通': 'var(--muted-fg)', '精良': 'var(--primary)', '稀有': 'var(--rare, var(--accent))', '史詩': 'var(--epic, var(--destructive))' }[r] || 'var(--muted-fg)')
 

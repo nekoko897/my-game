@@ -246,10 +246,10 @@
     const c = state.cave, F = CAVE_FACS[fac], job = c.jobs[fac], here = inCave(), now = serverNow()
     const n = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(state.caveN) || 1)))
     const descs = { dan: '以靈田作物、獸欄產物與妖獸材料煉製丹藥。', qi: '精煉煉器材料，或煉製通用裝備（不需宗門）。失敗只會損失那一份的材料。', fu: '以符紙、硃砂畫符，煉成可在戰鬥中使用的符籙。' }
-    let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
+    let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span> <span class="lifeLevel">${lifeProgress(fac)}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
     if (job) {
       const r = R.caveRecipe(fac, job.r), def = ITEMS[r.item], done = now >= job.end
-      html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${itemArt(r.item)}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 <span class="xs muted">成功率 ${Math.round(R.caveRate(state, r) * 100)}%</span></span>
+      html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${itemArt(r.item)}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 <span class="xs muted">成功率 ${lifePercent(R.caveRate(state, r))}%</span></span>
         ${done ? '<span class="xs" style="color:var(--tone-gold)">已完成，可以出爐</span>' : `<span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span>${caveBar((now - job.at) / (job.end - job.at))}`}</div>
         <div class="actions" style="gap:6px">${done ? caveBtn('出爐收取', 'caveClaim', { fac }, { disabled: !here, hi: here }) : caveBtn('熄爐', 'caveCancel', { fac }, { disabled: !here })}</div></div>`
     } else html += `<p class="xs muted" style="margin-top:8px">爐火未起。</p>`
@@ -257,14 +257,15 @@
     const card = (r) => {
       const def = ITEMS[r.item], lock = c.lv < r.lv
       const okMats = Object.entries(r.mats).every(([m, k]) => (state.inventory[m] || 0) >= k * n), stones = (r.stones || 0) * n
-      const can = here && !job && !lock && okMats && state.stones >= stones
+      const jobLock = r.job > (state.life?.[fac]?.lv || 1)
+      const can = here && !jobLock && !job && !lock && okMats && state.stones >= stones
       const fx = def.equip ? equipText(r.item) : itemEffectText(r.item)
       return `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${itemArt(r.item)}</div><div class="col" style="flex:1;min-width:0">
         <div class="row" style="align-items:baseline"><span class="bold">${def.name}${r.qty > 1 ? ` × ${r.qty}` : ''}</span><span class="xs muted">持有 ${state.inventory[r.item] || 0}</span></div>
         <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${fx ? `<span class="muted">・${fx}</span>` : ''}</span>
         <p style="margin-top:4px;line-height:1.8">${caveMats(r.mats, n)}${stones ? `　<span class="xs num" style="color:${state.stones >= stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${stones.toLocaleString()}</span>` : ''}</p>
-        <p class="xs muted">${n} 份約 ${R.fmtDur(Math.ceil(R.caveMs(state, r, n) / 60000))}・成功率 ${Math.round(R.caveRate(state, r) * 100)}%${lock ? `・需「${CAVE_LEVELS[r.lv].name}」` : ''}</p>
-        <div class="actions" style="justify-content:flex-start;margin-top:4px">${caveBtn(`開爐 × ${n}`, 'caveCraft', { fac, r: r.id }, { disabled: !can })}</div></div></li>`
+        <p class="xs muted">${n} 份約 ${R.fmtDur(Math.ceil(R.caveMs(state, r, n) / 60000))}・成功率 ${lifePercent(R.caveRate(state, r))}%${lock ? `・需「${CAVE_LEVELS[r.lv].name}」` : ''}</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:4px">${caveBtn(jobLock ? `需${R.LIFE[fac].name} ${r.job} 級` : `開爐 × ${n}`, 'caveCraft', { fac, r: r.id }, { disabled: !can })}</div></div></li>`
     }
     const list = CAVE_RECIPES[fac]
     if (fac === 'qi') {
