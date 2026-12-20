@@ -8,7 +8,7 @@ body{background:#110f19;color:#ffedcf;font:16px system-ui;margin:3vw auto;max-wi
 header,section{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
 button{background:#392954;color:inherit;border:1px solid #9671bc;padding:10px 20px;border-radius:8px;cursor:pointer}
 figure{margin:0;max-width:100%;overflow:auto}
-canvas{display:block;background:#211e2d url("../../img/tower/floor1.jpg") center 65% no-repeat;border-radius:10px}
+canvas{display:block;background:#211e2d center 65% no-repeat;border-radius:10px}
 figcaption,p{color:#cabada;margin:8px 0}
 section{border-top:1px solid #534562;padding:12px 0}
 </style>
@@ -16,7 +16,10 @@ section{border-top:1px solid #534562;padding:12px 0}
 <p>左側為首領，右側為赤血狼。遊戲大小以原圖的 60% 顯示，放大時兩者同步放大。</p>
 <main></main>
 <script>
-const bosses = {ghostking:'幽冥鬼王'}
+const bosses = {
+  ghostking:'幽冥鬼王', lavageneral:'熔岩魔將', demonlord:'九幽魔尊',
+  icespirit:'玄冰晶魄', treespirit:'千年花妖'
+}
 const wolf = new Image()
 wolf.src = 'art/mon-wolf.png'
 let right = false
@@ -26,6 +29,7 @@ button.onclick = () => {
   button.textContent = right ? '翻面至朝左' : '翻面至朝右'
 }
 for (const [id,name] of Object.entries(bosses)) {
+  const floor = Object.keys(bosses).indexOf(id) + 1
   const boss = new Image()
   boss.onload = () => {
     const main = document.querySelector('main')
@@ -41,6 +45,7 @@ for (const [id,name] of Object.entries(bosses)) {
       for (const zoom of [1,2]) {
         const figure = document.createElement('figure')
         const canvas = document.createElement('canvas')
+        canvas.style.backgroundImage = `url("../../img/tower/floor${floor}.jpg")`
         canvas.width = 310*zoom
         canvas.height = 170*zoom
         const ctx = canvas.getContext('2d')
