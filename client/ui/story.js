@@ -1,8 +1,31 @@
 ﻿const storyUI = (() => {
   let book, active, pending = false, lastVisit, destination, folded = false
   try { folded = localStorage.getItem('storyFold') === '1' } catch {}
-  fetch('./content/story-main-1.json').then(r => r.ok ? r.json() : null)
-    .then(data => { if (Array.isArray(data?.quests)) book = data }).catch(() => {})
+  const delays = [2000, 5000, 10000]
+  let loading = false, retryTimer, failures = 0
+  async function loadBook() {
+    if (book || loading) return
+    // 恢復連線時取消原本的排程，避免重複請求。
+    clearTimeout(retryTimer)
+    loading = true
+    try {
+      const response = await fetch('./content/story-main-1.json')
+      const data = response.ok && await response.json()
+      if (Array.isArray(data?.quests) && data.quests.length) book = data
+    } catch {
+      // 網路中斷與解析失敗都沿用下方的重試排程。
+    } finally {
+      loading = false
+    }
+    if (!book) {
+      retryTimer = setTimeout(loadBook, delays[failures++] ?? 30000)
+      return
+    }
+    window.removeEventListener('online', loadBook)
+    // 任務列與 NPC 標記每 250 毫秒會透過 current() 讀取最新劇情。
+  }
+  window.addEventListener('online', loadBook)
+  loadBook()
 
   function current() {
     if (!book) return
@@ -271,8 +294,15 @@
     const { s, q, ready } = c
     const panelNpc = q.goal.panel && town.townMap?.npcs.find(n => n.panel === q.goal.panel)
     const id = !s.on ? q.giver : ready ? q.turnIn : panelNpc?.id || q.goal.npc || q.goal.panel || q.giver
-    const map = s.on && !ready && q.goal.map || 'town'
+    let map = s.on && !ready && q.goal.map || 'town'
     destination = null
+    if (s.on && !ready && q.goal.type === 'skillHit' && !q.goal.map) {
+      // 野外與試煉塔都能直接練習功法。
+      if (town.map?.tower || (town.curMap !== 'town' && town.curMap !== 'cave')) {
+        return roTip('對妖獸施展功法，擊中三次即可')
+      }
+      map = 'luoxiagu'
+    }
     if (map === 'town' && town.curMap === map) return approach(id)
     if (!await wmLoad() || !wmCellOf(map)) return wmToggle(true)
     navSet(map,true)
