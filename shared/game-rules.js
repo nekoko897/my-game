@@ -349,21 +349,21 @@
     yushouWhip: { name: '馭獸鞭', icon: '🪢', type: 'equip', rarity: '史詩', sell: 1100, sect: 'yushou', equip: { slot: 'weapon', req: 4, bonuses: [{ type: 'petAtk', value: 0.25 }, { type: 'petXp', value: 0.20 }, { type: 'atk', value: 0.08 }] }, desc: '以蛟龍筋與雷擊木編成的長鞭，揮舞間百獸臣服' },
     jinsuanPan: { name: '金算盤', icon: '🧮', type: 'equip', rarity: '稀有', sell: 400, sect: 'wanbao', equip: { slot: 'charm', req: 1, bonuses: [{ type: 'sell', value: 0.12 }, { type: 'discount', value: 0.08 }] }, desc: '萬寶商盟的招牌法寶，一撥珠子萬貫入帳' },
     caishenBoots: { name: '招財靴', icon: '👞', type: 'equip', rarity: '史詩', sell: 1100, sect: 'wanbao', equip: { slot: 'boots', req: 4, bonuses: [{ type: 'sell', value: 0.18 }, { type: 'discount', value: 0.12 }, { type: 'loot', value: 0.10 }] }, desc: '鞋底鑄有銅錢紋，行至哪裡財運跟到哪裡' },
-    jadeSword: { name: '碧鋒劍', icon: '⚔️', type: 'equip', rarity: '精良', sell: 195, equip: { slot: 'weapon', req: 1, bonuses: [{ type: 'atk', value: 0.08 }] }, desc: '以虎骨煉成，劍氣凝練' },
-    waterArmor: { name: '玄水甲', icon: '🥋', type: 'equip', rarity: '精良', sell: 170, equip: { slot: 'armor', req: 1, bonuses: [{ type: 'def', value: 0.065 }] }, desc: '以靈獸皮煉成，可抵禦外力' },
-    greenCrown: { name: '青玉冠', icon: '👑', type: 'equip', rarity: '精良', sell: 170, equip: { slot: 'head', req: 1, bonuses: [{ type: 'hp', value: 0.08 }] }, desc: '以鬼玉煉成，滋養氣血' },
-    cloudBoots: { name: '踏雲靴', icon: '👢', type: 'equip', rarity: '精良', sell: 150, equip: { slot: 'boots', req: 1, bonuses: [{ type: 'hpRegen', value: 1.5 }] }, desc: '以虎骨煉成，行走間回復氣血' },
-    cinnabarCharm: { name: '朱砂護符', icon: '📿', type: 'equip', rarity: '精良', sell: 182, equip: { slot: 'charm', req: 1, bonuses: [{ type: 'cultivate', value: 0.065 }] }, desc: '以幽魂火煉成，有助凝神修煉' },
-    frostSword: { name: '寒魄劍', icon: '🔥', type: 'equip', rarity: '稀有', sell: 600, equip: { slot: 'weapon', req: 3, bonuses: [{ type: 'atk', value: 0.17 }] }, desc: '以寒魄晶煉成，劍氣凝練' },
-    silkRobe: { name: '冰蠶寶衣', icon: '🛡️', type: 'equip', rarity: '稀有', sell: 530, equip: { slot: 'armor', req: 3, bonuses: [{ type: 'def', value: 0.125 }] }, desc: '以冰蠶絲煉成，可抵禦外力' },
-    moonCrown: { name: '霜月冠', icon: '👑', type: 'equip', rarity: '稀有', sell: 530, equip: { slot: 'head', req: 3, bonuses: [{ type: 'hp', value: 0.17 }] }, desc: '以寒魄晶煉成，滋養氣血' },
-    waveBoots: { name: '凌波履', icon: '👢', type: 'equip', rarity: '稀有', sell: 465, equip: { slot: 'boots', req: 3, bonuses: [{ type: 'hpRegen', value: 3 }] }, desc: '以冰蠶絲煉成，行走間回復氣血' },
-    snowCharm: { name: '雪魄玉墜', icon: '📿', type: 'equip', rarity: '稀有', sell: 615, equip: { slot: 'charm', req: 3, bonuses: [{ type: 'cultivate', value: 0.12 }] }, desc: '以墨珠煉成，有助凝神修煉' },
-    sunSword: { name: '熔日神劍', icon: '⚡', type: 'equip', rarity: '史詩', sell: 1950, equip: { slot: 'weapon', req: 5, bonuses: [{ type: 'atk', value: 0.28 }] }, desc: '以混沌碎片煉成，劍氣凝練' },
-    sunArmor: { name: '金烏戰甲', icon: '🐲', type: 'equip', rarity: '史詩', sell: 1800, equip: { slot: 'armor', req: 5, bonuses: [{ type: 'def', value: 0.205 }] }, desc: '以虛空珠煉成，可抵禦外力' },
-    solarCrown: { name: '曜陽冠', icon: '🪶', type: 'equip', rarity: '史詩', sell: 1800, equip: { slot: 'head', req: 5, bonuses: [{ type: 'hp', value: 0.28 }] }, desc: '以墨珠煉成，滋養氣血' },
-    chaseBoots: { name: '逐日靴', icon: '👢', type: 'equip', rarity: '史詩', sell: 1550, equip: { slot: 'boots', req: 5, bonuses: [{ type: 'hpRegen', value: 5.5 }] }, desc: '以虛空珠煉成，行走間回復氣血' },
-    sunCharm: { name: '日曜靈墜', icon: '🫧', type: 'equip', rarity: '史詩', sell: 2075, equip: { slot: 'charm', req: 5, bonuses: [{ type: 'cultivate', value: 0.195 }] }, desc: '以混沌碎片煉成，有助凝神修煉' },
+    jadeSword: { name: '碧鋒劍', icon: '⚔️', type: 'equip', rarity: '精良', sell: 195, equip: { slot: 'weapon', req: 1, bonuses: [{ type: 'atk', value: 0.08 }] }, desc: '劍鋒三寸常泛碧光，出鞘便有清風相隨' },
+    waterArmor: { name: '玄水甲', icon: '🥋', type: 'equip', rarity: '精良', sell: 170, equip: { slot: 'armor', req: 1, bonuses: [{ type: 'def', value: 0.065 }] }, desc: '甲上水紋隨息流轉，能將勁力卸入無形' },
+    greenCrown: { name: '青玉冠', icon: '👑', type: 'equip', rarity: '精良', sell: 170, equip: { slot: 'head', req: 1, bonuses: [{ type: 'hp', value: 0.08 }] }, desc: '冠中一縷青氣直貫百會，令人血脈充盈' },
+    cloudBoots: { name: '踏雲靴', icon: '👢', type: 'equip', rarity: '精良', sell: 150, equip: { slot: 'boots', req: 1, bonuses: [{ type: 'hpRegen', value: 1.5 }] }, desc: '足下白雲聚散，行過千峰仍覺氣息悠長' },
+    cinnabarCharm: { name: '朱砂護符', icon: '📿', type: 'equip', rarity: '精良', sell: 182, equip: { slot: 'charm', req: 1, bonuses: [{ type: 'cultivate', value: 0.065 }] }, desc: '符上赤篆隨吐納明滅，引一線清氣入丹田' },
+    frostSword: { name: '寒魄劍', icon: '⚔️', type: 'equip', rarity: '稀有', sell: 600, equip: { slot: 'weapon', req: 3, bonuses: [{ type: 'atk', value: 0.17 }] }, desc: '劍未出鞘寒意已至，一劍橫空萬籟俱寂' },
+    silkRobe: { name: '冰蠶寶衣', icon: '🛡️', type: 'equip', rarity: '稀有', sell: 530, equip: { slot: 'armor', req: 3, bonuses: [{ type: 'def', value: 0.125 }] }, desc: '衣薄如霧，遇襲時自有千重寒氣護身' },
+    moonCrown: { name: '霜月冠', icon: '👑', type: 'equip', rarity: '稀有', sell: 530, equip: { slot: 'head', req: 3, bonuses: [{ type: 'hp', value: 0.17 }] }, desc: '一彎冷月懸於眉心，夜夜引太陰之氣養身' },
+    waveBoots: { name: '凌波履', icon: '👢', type: 'equip', rarity: '稀有', sell: 465, equip: { slot: 'boots', req: 3, bonuses: [{ type: 'hpRegen', value: 3 }] }, desc: '踏水無痕，足下漣漪每轉一圈便生一分暖意' },
+    snowCharm: { name: '雪魄玉墜', icon: '📿', type: 'equip', rarity: '稀有', sell: 615, equip: { slot: 'charm', req: 3, bonuses: [{ type: 'cultivate', value: 0.12 }] }, desc: '入定時似聞空山落雪，紛紛雜念隨之消融' },
+    sunSword: { name: '熔日神劍', icon: '⚡', type: 'equip', rarity: '史詩', sell: 1950, equip: { slot: 'weapon', req: 5, bonuses: [{ type: 'atk', value: 0.28 }] }, desc: '劍光初起如朝陽破海，鋒芒所至群魔辟易' },
+    sunArmor: { name: '金烏戰甲', icon: '🐲', type: 'equip', rarity: '史詩', sell: 1800, equip: { slot: 'armor', req: 5, bonuses: [{ type: 'def', value: 0.205 }] }, desc: '甲上三足金烏振翅之際，真火環身不熄' },
+    solarCrown: { name: '曜陽冠', icon: '🪶', type: 'equip', rarity: '史詩', sell: 1800, equip: { slot: 'head', req: 5, bonuses: [{ type: 'hp', value: 0.28 }] }, desc: '朝曦初照，冠上九道金紋齊放華光溫養周身' },
+    chaseBoots: { name: '逐日靴', icon: '👢', type: 'equip', rarity: '史詩', sell: 1550, equip: { slot: 'boots', req: 5, bonuses: [{ type: 'hpRegen', value: 5.5 }] }, desc: '昔有道人穿此靴追日，至暮氣血猶如朝時' },
+    sunCharm: { name: '日曜靈墜', icon: '🫧', type: 'equip', rarity: '史詩', sell: 2075, equip: { slot: 'charm', req: 5, bonuses: [{ type: 'cultivate', value: 0.195 }] }, desc: '墜中藏有一輪小日，閉關深谷亦能引陽入體' },
     // ↑ 在這裡繼續加新道具，例如：
     // newItem: { name: '新道具', icon: '✨', type: 'material', rarity: '稀有', sell: 50, desc: '描述文字' },
   }
@@ -398,7 +398,7 @@
   const forgeFailRate = (r) => (r.fail != null ? r.fail : (FORGE_FAIL[ITEMS[r.item].equip.req] || 0))
   const FORGE_RECIPES = [
     { item: 'ironSword', mats: { steelIngot: 5, dewA: 2, wolfFang: 2 }, stones: 150 },
-    { item: 'hideRobe', mats: { steelIngot: 4, dewA: 3, beastHide: 4 }, stones: 120 },
+    { item: 'hideRobe', mats: { steelIngot: 4, dewA: 3, beastHide: 4, batWing: 2 }, stones: 120 },
     { item: 'ironCrown', mats: { steelIngot: 3, dewA: 2, pigIron: 4 }, stones: 120 },
     { item: 'wolfBoots', mats: { steelIngot: 2, dewA: 3, wolfFang: 3 }, stones: 100 },
     { item: 'boneCharm', mats: { steelIngot: 2, dewA: 4, demonCore: 2 }, stones: 130 },
@@ -407,31 +407,31 @@
     { item: 'greenCrown', mats: { ingotB: 3, dewB: 2, ghostJade: 2 }, stones: 410 },
     { item: 'cloudBoots', mats: { ingotB: 2, dewB: 3, tigerBone: 2 }, stones: 350 },
     { item: 'cinnabarCharm', mats: { ingotB: 2, dewB: 4, soulFire: 2 }, stones: 440 },
-    { item: 'fireBlade', mats: { ingotC: 5, dewC: 2, fireCrystal: 1 }, stones: 800 },
+    { item: 'fireBlade', mats: { ingotC: 5, dewC: 2, fireCrystal: 1, lionMane: 2 }, stones: 800 },
     { item: 'scaleArmor', mats: { ingotC: 4, dewC: 3, crocScale: 4 }, stones: 700 },
     { item: 'spiritCrown', mats: { ingotC: 3, dewC: 2, spiritJade: 2 }, stones: 700 },
     { item: 'windBoots', mats: { ingotC: 2, dewC: 3, iceSilk: 2 }, stones: 600 },
     { item: 'jadePendant', mats: { ingotC: 2, dewC: 4, soulFire: 2 }, stones: 750 },
-    { item: 'frostSword', mats: { ingotD: 5, dewD: 2, frostCrystal: 2 }, stones: 2400 },
+    { item: 'frostSword', mats: { ingotD: 5, dewD: 2, frostCrystal: 2, iceIronEssence: 1 }, stones: 2400 },
     { item: 'silkRobe', mats: { ingotD: 4, dewD: 3, iceSilk: 2 }, stones: 2100 },
     { item: 'moonCrown', mats: { ingotD: 3, dewD: 2, frostCrystal: 2 }, stones: 2100 },
-    { item: 'waveBoots', mats: { ingotD: 2, dewD: 3, iceSilk: 2 }, stones: 1800 },
+    { item: 'waveBoots', mats: { ingotD: 2, dewD: 3, iceSilk: 2, iceIronEssence: 1 }, stones: 1800 },
     { item: 'snowCharm', mats: { ingotD: 2, dewD: 4, inkPearl: 2 }, stones: 2275 },
-    { item: 'thunderSword', mats: { ingotE: 5, dewE: 2, thunderWood: 3 }, stones: 4000 },
-    { item: 'dragonArmor', mats: { ingotE: 4, dewE: 3, dragonScale: 4 }, stones: 3500 },
+    { item: 'thunderSword', mats: { ingotE: 5, dewE: 2, thunderWood: 3, thunderCrystal: 1 }, stones: 4000 },
+    { item: 'dragonArmor', mats: { ingotE: 4, dewE: 3, dragonScale: 4, iceIronEssence: 1 }, stones: 3500 },
     { item: 'phoenixCrown', mats: { ingotE: 3, dewE: 2, phoenixFeather: 3 }, stones: 3500 },
     { item: 'frostBoots', mats: { ingotE: 2, dewE: 3, frostCrystal: 2 }, stones: 3000 },
     { item: 'voidCharm', mats: { ingotE: 2, dewE: 4, thunderEssence: 2 }, stones: 3800 },
-    { item: 'sunSword', mats: { ingotF: 5, dewF: 2, chaosShard: 2 }, stones: 8000 },
+    { item: 'sunSword', mats: { ingotF: 5, dewF: 2, chaosShard: 2, starIron: 1 }, stones: 8000 },
     { item: 'sunArmor', mats: { ingotF: 4, dewF: 3, voidPearl: 2 }, stones: 7250 },
-    { item: 'solarCrown', mats: { ingotF: 3, dewF: 2, inkPearl: 2 }, stones: 7250 },
+    { item: 'solarCrown', mats: { ingotF: 3, dewF: 2, inkPearl: 2, starIron: 1 }, stones: 7250 },
     { item: 'chaseBoots', mats: { ingotF: 2, dewF: 3, voidPearl: 2 }, stones: 6000 },
     { item: 'sunCharm', mats: { ingotF: 2, dewF: 4, chaosShard: 2 }, stones: 7900 },
-    { item: 'chaosSword', mats: { ingotG: 5, dewG: 2, chaosShard: 3 }, stones: 12000 },
-    { item: 'ancientArmor', mats: { ingotG: 4, dewG: 3, ancientRelic: 2 }, stones: 11000 },
-    { item: 'godCrown', mats: { ingotG: 3, dewG: 2, voidPearl: 3 }, stones: 11000 },
-    { item: 'voidBoots', mats: { ingotG: 2, dewG: 3, voidPearl: 2 }, stones: 9000 },
-    { item: 'chaosCharm', mats: { ingotG: 2, dewG: 4, chaosShard: 4 }, stones: 12000 },
+    { item: 'chaosSword', mats: { ingotG: 5, dewG: 2, chaosShard: 3, divineForgeStone: 1 }, stones: 12000 },
+    { item: 'ancientArmor', mats: { ingotG: 4, dewG: 3, ancientRelic: 2, skyGold: 1 }, stones: 11000 },
+    { item: 'godCrown', mats: { ingotG: 3, dewG: 2, voidPearl: 3, skyGold: 1 }, stones: 11000 },
+    { item: 'voidBoots', mats: { ingotG: 2, dewG: 3, voidPearl: 2, skyGold: 1 }, stones: 9000 },
+    { item: 'chaosCharm', mats: { ingotG: 2, dewG: 4, chaosShard: 4, divineForgeStone: 1 }, stones: 12000 },
   ]
   const SECT_FORGE = {
     qingyun: { name: '鑄劍閣', desc: '青雲劍宗歷代名劍皆出於此，閣中劍爐晝夜不熄。', recipes: [
@@ -475,11 +475,6 @@
   const AURAS = ['auraFine', 'auraRare', 'auraPeak']
   const grades = ['凡品', '良品', '上品', '珍品', '神品']
   const suffix = ['', 'QB', 'QC', 'QD', 'QE']
-  // 宗門配方固定，售價預留至少 24% 空間給品質溢價。
-  for (const f of Object.values(SECT_FORGE)) for (const r of f.recipes) {
-    const cost = Object.entries(r.mats).reduce((v, [m, n]) => v + ITEMS[m].sell * n, 0)
-    ITEMS[r.item].sell = Math.min(ITEMS[r.item].sell, Math.floor(cost * 0.76))
-  }
   for (const [base, d] of Object.entries(ITEMS)) {
     if (d.type !== 'equip') continue
     let prev = d.equip.bonuses
