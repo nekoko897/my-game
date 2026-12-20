@@ -191,14 +191,16 @@
     town.updateTasks = () => {
       const list = (currentSect()?.quests || []).filter(q => q.id in state.quests)
       const compact = folded || innerHeight < 330
-      const rows = list.map(q => {
+      const main = storyUI.row()
+      const count = list.length + Number(!!main)
+      const rows = main + list.map(q => {
         const kill = q.type === 'kill'
         const n = (kill ? state.quests[q.id] : state.inventory[q.item]) || 0
         const label = kill ? '擊殺' + (monsterById(q.monster)?.m.name || q.monster) : '上交' + ITEMS[q.item].name
         const ready = n >= q.qty
         return `<button type="button" class="${ready ? 'ready' : ''}"><span>${esc(label)}</span>${ready ? '可回報' : esc(String(n) + '/' + q.qty)}</button>`
       }).join('')
-      const html = !list.length ? '' : compact ? `<button aria-label="展開任務">📜${list.length}</button>` :
+      const html = !count ? '' : compact ? `<button aria-label="展開任務">📜${count}</button>` :
         `<button>任務 ▴</button><section>${rows}</section>`
       if (taskSig === html) return
       taskSig = html
@@ -208,6 +210,7 @@
       if (scroll && tasks.lastElementChild) tasks.lastElementChild.scrollTop = scroll
     }
     tasks.onclick = e => {
+      if (e.target.closest('.storyRow')) return storyUI.navigate()
       if (e.target === tasks.firstElementChild && innerHeight >= 330) {
         folded = !folded
         try { localStorage.setItem('phTaskFold', folded ? '1' : '0') } catch {}
@@ -241,6 +244,7 @@
   function orpgHud(t) {
     if (t - (town.hudAt || 0) < 250 || !town.wrap) return
     town.hudAt = t
+    storyUI.update()
     const w = town.wrap, req = required()
     const face = w.querySelector('#orpgStatus canvas,#phFace canvas'), sheet = Looks.sheet(state.look)
     if (sheet && face.sourceSheet !== sheet) {

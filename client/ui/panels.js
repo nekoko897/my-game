@@ -32,6 +32,7 @@
       </div></section><div id="characterDetails"></div>`
   }
   function renderInfo() {
+    storyUI.visit()
     const view = infoView()
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
