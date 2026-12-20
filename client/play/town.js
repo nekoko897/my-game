@@ -1,0 +1,668 @@
+// 地圖狀態、縮放觸控、手機版切換、立體主城
+  /* ========== 主城即時地圖（階段 1）==========
+   * 地圖由伺服器 hello 提供（town.map）。繪圖全用 Canvas 程式碼；之後要換成圖片，
+   * 只要在 TOWN_ASSETS 填入圖片網址（key 為地形字元或 'player' / 'npc'），有載入成功就會改用圖片。 */
+  const TOWN_ASSETS = { /* 地形 32×32：'.': 'img/tiles/grass.png', ',': 'img/tiles/pave.png', '=': 'img/tiles/road.png', '~': 'img/tiles/water.png', H: 'img/tiles/bridge.png', W: 'img/tiles/wall.png'；樹 40×50：tree: 'img/tiles/tree.png'；建築（依 kind 整張貼）：bld_palace / bld_hall / bld_shop / bld_garden / bld_house / bld_forge / bld_gate；角色：player / npc */ }
+  const townImgs = {}
+  const mobImgs = {}
+  const MOB_SCALE = 1.5
+  for (const [k, u] of Object.entries(TOWN_ASSETS)) { const im = new Image(); im.onload = () => { townImgs[k] = im }; im.src = u }
+  // 天玄仙城整張美術底圖：放在專案的 img/tianxuan-city.png
+  const townMapBackground = new Image()
+  townMapBackground.onload = () => { if (town.cv && town.map && !town.raf && state.nav === 'town') townDraw() }
+  townMapBackground.src = './img/town-yunding.jpg'   // 【主城：雲頂仙京】
+  const TS = 32
+  function readTownZoom() {
+    try {
+      const z = Number(localStorage.getItem('townZoom'))
+      if (z >= 0.75 && z <= 1.8) return z
+    } catch {}
+    return 1
+  }
+  function setTownZoom(z, save = true) {
+    town.zoomTo = Math.max(0.75, Math.min(1.8, z))
+    if (!save) return
+    try { localStorage.setItem('townZoom', String(town.zoomTo)) } catch {}
+  }
+  // 只收畫布上開始的觸控。多指操作後，等全部放開才接受下一次短按。
+  const townTouches = new Map()
+  let townPinch = null
+  function finishTownPinch() {
+    if (townPinch?.changed) setTownZoom(town.zoomTo)
+    townPinch = null
+  }
+  function bindTownStick(area) {
+    const knob = area.querySelector('i')
+    let id = null
+    function reset(e) {
+      if (e && e.pointerId !== id) return
+      id = null
+      town.stick = null
+      area.classList.remove('held')
+      knob.style.transform = ''
+    }
+    function move(e) {
+      if (e.pointerId !== id) return
+      const r = area.getBoundingClientRect()
+      const x = e.clientX - r.left - r.width / 2
+      const y = e.clientY - r.top - r.height / 2
+      const d = Math.hypot(x, y)
+      const scale = 35 / Math.max(60, d)
+      knob.style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)'
+      town.stick = d > 60 * .18 ? { x:x/d, y:y/d } : null
+    }
+    area.addEventListener('pointerdown', e => {
+      e.preventDefault()
+      if (!townPhone() || id !== null || e.button !== 0 || state.hp <= 0) return
+      area.setPointerCapture(e.pointerId)
+      id = e.pointerId
+      area.classList.add('held')
+      move(e)
+    })
+    area.addEventListener('pointermove', move)
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) area.addEventListener(type, e => {
+      // 放開搖桿不應結束另一指按住的普攻或技能。
+      e.stopPropagation()
+      reset(e)
+    })
+    town.resetStick = reset
+    reset()
+  }
+  function resetTownTouches() {
+    town.stopPhoneAttack?.()
+    town.resetStick?.()
+    finishTownPinch()
+    townTouches.clear()
+  }
+  function updateTownPinch() {
+    const { a, b } = townPinch
+    const distance = Math.hypot(a.x - b.x, a.y - b.y)
+    if (!townPinch.start) {
+      if (distance >= 20) townPinch.start = distance
+      return
+    }
+    setTownZoom(townPinch.zoom * distance / townPinch.start, false)
+    townPinch.changed = true
+  }
+  function townPointerDown(e) {
+    if (e.pointerType !== 'touch') return roClick(e)
+    e.preventDefault()
+    town.cv.setPointerCapture(e.pointerId)
+    const point = { down: e, x: e.clientX, y: e.clientY, tap: !townTouches.size }
+    townTouches.set(e.pointerId, point)
+    if (townTouches.size === 2) {
+      const [a, b] = townTouches.values()
+      if (a.extra) { b.extra = true; return }
+      a.tap = false
+      townPinch = { a, b, zoom: town.zoomTo }
+      updateTownPinch()
+    } else if (townTouches.size > 2) point.extra = true
+  }
+  function townPointerMove(e) {
+    const p = townTouches.get(e.pointerId)
+    if (!p || p.extra) return
+    p.x = e.clientX
+    p.y = e.clientY
+    if (Math.hypot(p.x - p.down.clientX, p.y - p.down.clientY) >= 10) p.tap = false
+    if (townPinch) updateTownPinch()
+  }
+  function townPointerEnd(e) {
+    const p = townTouches.get(e.pointerId)
+    if (!p) return
+    const up = e.type === 'pointerup'
+    if (up) townPointerMove(e)
+    townTouches.delete(e.pointerId)
+    if (townPinch && !p.extra) finishTownPinch()
+    if (up && p.tap) roClick(p.down)
+  }
+  function townWheel(e) {
+    if (e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    const unit = e.deltaMode === 1 ? 1 / 3 : e.deltaMode === 2 ? 1 : 0.01
+    const factor = Math.pow(1.1, -e.deltaY * unit)
+    setTownZoom(town.zoomTo * Math.max(1 / 1.15, Math.min(1.15, factor)))
+  }
+  const initialZoom = readTownZoom()
+  const town = { zoom: initialZoom, zoomTo: initialZoom, map: null, players: {}, me: { x: 20.5, y: 13.5, f: 'd' }, inited: false, keys: {}, pad: {}, host: null, cv: null, raf: 0, lastT: 0, lastSend: 0, lastSent: '', sending: false, near: null, wrap: null, big: true, curMap: 'town', townMap: null, mobs: {}, fx: [], atkAt: 0, barSig: '', barAt: 0 }
+  // 主城共用一個場景，換地圖只暫停繪製。
+  window.town = town
+  const controlModes = { auto:'自動', phone:'手機', desktop:'電腦' }
+  let townControls = 'auto', phoneUi = false
+  try {
+    const saved = localStorage.getItem('townControls')
+    if (saved && Object.hasOwn(controlModes, saved)) townControls = saved
+  } catch {}
+  const coarsePointer = matchMedia('(pointer: coarse)')
+  const landscape = matchMedia('(orientation: landscape)')
+  function townPhone() { return phoneUi }
+  const townSafe = { t:0, l:0, r:0, b:0 }
+  function cacheTownSafe() {
+    const css = getComputedStyle(document.documentElement)
+    for (const side in townSafe) townSafe[side] = parseFloat(css.getPropertyValue('--safe-' + side)) || 0
+  }
+  window.addEventListener('resize', cacheTownSafe)
+  window.addEventListener('phoneui', cacheTownSafe)
+  cacheTownSafe()
+  function syncPhoneUi() {
+    const wrap = town.wrap
+    const next = !!(ORPG && town.big && wrap?.isConnected && wrap.classList.contains('orpg') &&
+      landscape.matches && (townControls === 'phone' ||
+        (townControls === 'auto' && coarsePointer.matches && innerHeight <= 560)))
+    wrap?.classList.toggle('phoneUi', next)
+    if (next === phoneUi) return
+    phoneUi = next
+    if (wm.open && wrap?.isConnected) wmSize()
+    window.dispatchEvent(new CustomEvent('phoneui', { detail:next }))
+  }
+  for (const query of [coarsePointer, landscape]) query.addEventListener('change', syncPhoneUi)
+  for (const type of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(type, syncPhoneUi)
+
+  const hdModes = { auto: '自動', high: '立體', low: '立體（省電）', flat: '平面' }
+  const hd = town.view3d = {
+    view: null, mode: 'auto', quality: 'high', active: false, loading: false,
+    failures: 0, retryAt: 0, limit: null,
+    frame: { me: {}, players: [], marker: null }, pool: [], marker: {}
+  }
+  try {
+    const mode = localStorage.getItem('townDisplay')
+    if (Object.hasOwn(hdModes, mode)) hd.mode = mode
+    const limit = localStorage.getItem('townDisplaySlow')
+    if (limit === 'low' || limit === 'flat') hd.limit = limit
+  } catch {}
+  document.addEventListener('pointerdown', e => {
+    if (hd.list && !hd.list.contains(e.target) && e.target !== hd.button) hd.list.remove()
+  }, true)
+  window.addEventListener('resize', () => hd.list?.remove())
+  function hdMenu(menu) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.id = 'townDisplay'
+    button.hidden = true
+    const controls = document.createElement('div')
+    controls.id = 'displayControls'
+    controls.append(button, fullscreenButton)
+    menu.append(controls)
+    hd.button = button
+    button.onclick = () => {
+      const list = document.createElement('div')
+      list.className = 'hud displayList'
+      list.style.cssText = 'position:absolute;left:var(--display-left,132px);top:30px;padding:6px;display:grid;gap:4px;z-index:5;background:var(--display-bg);border-radius:8px;transform-origin:top left;transform:scale(var(--display-scale,1))'
+      if (hd.list?.isConnected) return hd.list.remove()
+      hd.list = list
+      for (const [mode, label] of Object.entries(hdModes)) {
+        const item = document.createElement('button')
+        item.type = 'button'
+        item.className = 'small-btn'
+        item.textContent = (mode === hd.mode ? '✓ ' : '') + label
+        item.onclick = () => {
+          list.remove()
+          hdMode(mode)
+        }
+        list.append(item)
+      }
+      const heading = document.createElement('strong')
+      heading.textContent = '操作介面'
+      list.append(heading)
+      for (const [mode, label] of Object.entries(controlModes)) {
+        const item = document.createElement('button')
+        item.type = 'button'
+        item.className = 'small-btn'
+        item.textContent = (mode === townControls ? '✓ ' : '') + label
+        item.onclick = () => {
+          list.remove()
+          townControls = mode
+          try { localStorage.setItem('townControls', mode) } catch {}
+          syncPhoneUi()
+        }
+        list.append(item)
+      }
+      menu.append(list)
+    }
+    hdCaption()
+  }
+  function hdCaption() {
+    if (!hd.button) return
+    const suffix = hd.mode === 'auto' && hd.limit ? (hd.limit === 'low' ? '（省電）' : '（平面）') : ''
+    hd.button.title = '主城畫面・' + hdModes[hd.mode] + suffix
+    hd.button.textContent = '畫面：' + hdModes[hd.mode] + suffix
+  }
+  function hdLimit(value) {
+    hd.limit = value
+    try {
+      if (value) localStorage.setItem('townDisplaySlow', value)
+      else localStorage.removeItem('townDisplaySlow')
+    } catch {}
+    hdCaption()
+  }
+  function hdEffective() {
+    return hd.mode === 'auto' ? hd.limit || 'high' : hd.mode
+  }
+  function hdMode(mode) {
+    hd.mode = mode
+    if (mode === 'auto') hdLimit(null)
+    hd.last = 0
+    hd.slow = 0
+    hdCaption()
+    try { localStorage.setItem('townDisplay', mode) } catch {}
+    if (mode === 'flat') hdDispose()
+    else {
+      hd.retryAt = 0
+      hd.failures = 0
+      if (hd.view?.lost || hd.mode === 'high' && hd.view) hdDispose()
+    }
+  }
+  function hdHide() {
+    hd.last = 0
+    if (!hd.active) return
+    hd.active = false
+    hd.canvas.hidden = true
+    town.cv.style.background = '#1d2b1f'
+  }
+  function hdWanted() {
+    return isOnline() && !dc.fatal && hdEffective() !== 'flat'
+  }
+  function hdStay() {
+    if (hd.timer) clearTimeout(hd.timer)
+    hd.timer = null
+  }
+  function hdLeave() {
+    if (!hdWanted()) return hdDispose()
+    hdHide()
+    if (!hd.timer && (hd.view || hd.loading)) {
+      hd.timer = setTimeout(() => {
+        hd.timer = null
+        if (state.nav !== 'town' || town.map?.id !== 'town') hdDispose()
+      }, 60000)
+    }
+  }
+  function hdDispose() {
+    hdStay()
+    hdHide()
+    hd.loading = null
+    const { view, canvas } = hd
+    hd.view = null
+    hd.canvas = null
+    try { view?.dispose() } catch {}
+    canvas?.remove()
+  }
+  function hdFail(error) {
+    console.warn('立體主城無法顯示', error)
+    hdDispose()
+    hd.failures++
+    hd.retryAt = hd.failures < 2 ? performance.now() + 60000 : Infinity
+    if (!hd.warned) roTip('立體主城無法顯示，已切換平面')
+    hd.warned = true
+  }
+  async function hdLoad() {
+    const request = hd.loading = {}
+    try {
+      const mod = await import('/hd2d/town-embed.js')
+      if (request !== hd.loading || !hdWanted()) return
+      const canvas = hd.canvas = document.createElement('canvas')
+      canvas.hidden = true
+      canvas.style.cssText = 'position:absolute;pointer-events:none;border-radius:inherit'
+      town.cv.before(canvas)
+      hd.width = 0
+      hd.left = null
+      hd.inset = undefined
+      hd.quality = hdEffective()
+      const view = await mod.createTownView({
+        canvas, quality: hd.quality, drawActor: hdActor,
+        actorSize: { w: 96, h: 96, foot: 84, unitsPerPixel: 1 / 24 }
+      })
+      if (request !== hd.loading || !hdWanted()) {
+        try { view.dispose() } catch {}
+        canvas.remove()
+        if (canvas === hd.canvas) hd.canvas = null
+        return
+      }
+      hd.view = view
+      canvas.addEventListener('webglcontextlost', () => {
+        if (canvas === hd.canvas) hdFail(new Error('WebGL 情境遺失'))
+      })
+    } catch (error) {
+      if (request === hd.loading && hdWanted()) hdFail(error)
+    } finally {
+      if (request === hd.loading) hd.loading = null
+    }
+  }
+  function hdActor(ctx, actor, cx, footY) {
+    ctx.save()
+    ctx.translate(cx, footY)
+    ctx.imageSmoothingEnabled = false
+    townActor(ctx, 0, -9 / TS, actor === hd.frame.me ? '#e8e1c8' : '#7fb0e0', actor.id, actor.f, false, actor === hd.frame.me, actor.lk, actor)
+    ctx.restore()
+  }
+  function hdAssign(actor, id, pos, lk) {
+    actor.id = id
+    actor.x = pos.x
+    actor.y = pos.y
+    actor.f = pos.f
+    actor.lk = lk
+    actor.height = Looks.cell(Looks.sheet(lk)).h === 72 ? 3 : 2.75
+    return actor
+  }
+  document.addEventListener('visibilitychange', () => { hd.last = 0 })
+  // 使用未截斷的動畫時間，每秒計算一次平均幀率。
+  function hdBudget(t) {
+    if (!hd.active) {
+      hd.warmUntil = t + 5000
+      hd.last = 0
+    }
+    if (t < hd.warmUntil) return
+    if (!hd.last) {
+      hd.start = t
+      hd.frames = 0
+      hd.slow = 0
+    } else if (hd.mode === 'auto') {
+      hd.frames++
+      const elapsed = t - hd.start
+      if (elapsed >= 1000) {
+        const fps = hd.frames * 1000 / elapsed
+        hd.slow = fps < (hd.limit === 'low' ? 24 : 30) ? hd.slow + elapsed : 0
+        hd.start = t
+        hd.frames = 0
+        if (hd.slow >= 5000) {
+          hd.slow = 0
+          if (hd.limit === 'low') {
+            hdLimit('flat')
+            hdDispose()
+            roTip('畫面速度較慢，已切換平面，可從主城畫面改回')
+            return
+          }
+          hdLimit('low')
+        }
+      }
+    }
+    hd.last = t
+  }
+  // 只計入遮住主角所在欄的介面，每秒最多量四次。
+  // CSS 定位和各繪製模式共用快捷列量測。只有立體鏡頭需要量中央遮擋。
+  function townInsets(kind, wrap = town.wrap) {
+    if (kind === 'layout') {
+      const bar = wrap.querySelector('#townBar')
+      if (bar) {
+        const safeBottom = townSafe.b
+        wrap.style.setProperty('--bar-h', bar.offsetHeight + 18 + safeBottom + 'px')
+      }
+    }
+    const barH = ORPG && wrap ? parseFloat(wrap.style.getPropertyValue('--bar-h')) || 130 : 0
+    const insets = { top:0, left:0, right:ORPG ? 100 : 0, bottom:barH ? barH - 10 : 0 }
+    if (townPhone()) {
+      const top = Math.max(8,townSafe.t) + 54
+      if (kind === 'arrow') return {left:townSafe.l+24,right:townSafe.r+24,top:townSafe.t+24,bottom:townSafe.b+24}
+      const bottom = wrap.clientHeight - wrap.querySelector('#phChat').offsetTop
+      return { top, left:townSafe.l, right:townSafe.r, bottom }
+    }
+    if (kind === 'arrow') return { left:40, right:ORPG ? 110 : 40, top:44, bottom:ORPG ? barH + 26 : 40 }
+    if (kind !== 'hd') return insets
+    const rect = town.cv.getBoundingClientRect()
+    const center = rect.left + rect.width / 2
+    let bottom = 0
+    for (const el of town.wrap.querySelectorAll('#townBar,#orpgChat,#townPrompt')) {
+      if (!el.firstElementChild) continue
+      if (el.id === 'townPrompt' && innerHeight < 480 && innerWidth > innerHeight) continue
+      const r = el.getBoundingClientRect()
+      if (r.height && r.right > center - 80 && r.left < center + 80 && r.bottom > rect.top) {
+        bottom = Math.max(bottom, rect.bottom - r.top)
+      }
+    }
+    return { ...insets, bottom:Math.min(rect.height * .66, bottom) }
+  }
+  function hdInset(t) {
+    if (t < hd.nextMeasure) return
+    hd.nextMeasure = t + 250
+    const { bottom:px } = townInsets('hd')
+    if (px === hd.inset) return
+    hd.view.setInset?.(px)
+    hd.inset = px
+  }
+  function hdRender(t, dt) {
+    const inTown = state.nav === 'town' && town.map.id === 'town'
+    const showControls = inTown || townPhone()
+    if (hd.button && hd.button.hidden === showControls) hd.button.hidden = !showControls
+    if (!showControls) hd.list?.remove()
+    if (!inTown) { hdLeave(); return false }
+    hdStay()
+    if (!hdWanted()) { hdDispose(); return false }
+    if (document.hidden) { hdHide(); return false }
+    if (!hd.view) {
+      if (!hd.loading && performance.now() >= hd.retryAt) hdLoad()
+      return false
+    }
+    try {
+      const { view, frame, canvas } = hd
+      if (view.lost) throw new Error('WebGL 情境遺失')
+      hdBudget(t)
+      const quality = hdEffective()
+      if (quality === 'flat') return false
+      if (quality !== hd.quality) {
+        view.setQuality(quality)
+        hd.quality = quality
+      }
+      const cv = town.cv
+      const w = cv.clientWidth
+      const h = cv.clientHeight
+      const dpr = window.devicePixelRatio || 1
+      const left = cv.offsetLeft + cv.clientLeft
+      const top = cv.offsetTop + cv.clientTop
+      if (hd.left !== left || hd.top !== top) {
+        hd.left = left
+        hd.top = top
+        canvas.style.left = left + 'px'
+        canvas.style.top = top + 'px'
+      }
+      if (!w || !h) return hdHide()
+      if (w !== hd.width || h !== hd.height || dpr !== hd.dpr || !hd.active) {
+        hd.width = w
+        hd.height = h
+        hd.dpr = dpr
+        canvas.style.width = w + 'px'
+        canvas.style.height = h + 'px'
+        canvas.style.borderRadius = getComputedStyle(cv).borderRadius
+        view.setSize(w, h, dpr)
+      }
+      hdAssign(frame.me, net.name, town.me, state.look)
+      let count = 0
+      for (const id in town.players) {
+        if (id === net.name) continue
+        const pos = town.players[id]
+        const actor = hd.pool[count] ||= {}
+        frame.players[count++] = hdAssign(actor, id, pos, pos.lk)
+      }
+      frame.players.length = count
+      frame.time = t
+      frame.nearNpc = town.near?.id ?? null
+      frame.goalPortal = navPortal() || null
+      const mk = town.marker
+      frame.marker = null
+      if (mk && town.path && t - mk.t0 < 700) {
+        hd.marker.x = mk.x
+        hd.marker.y = mk.y
+        hd.marker.a = Math.max(0, (t - mk.t0) / 700)
+        frame.marker = hd.marker
+      }
+      hdInset(t)
+      view.setZoom?.(town.zoom)
+      view.update(dt, frame)
+      if (view.lost) throw new Error('WebGL 情境遺失')
+      if (!hd.active) {
+        hd.active = true
+        canvas.hidden = false
+        cv.style.background = 'transparent'
+        if (!townNpcMotion.matches) canvas.animate?.([{ opacity: .3 }, { opacity: 1 }], 220)
+      }
+      return true
+    } catch (error) {
+      hdFail(error)
+      return false
+    }
+  }
+  // 投影回疊層的邏輯像素，窄版面可能有額外的 CSS 縮放。
+  function hdPoint(x, y, height = 0) {
+    if (!hd.active) return { x: x * TS, y: y * TS }
+    const p = hd.view.project(x, y, height, {})
+    // 鏡頭後方的地面會反向投影，沿玩家到目標的方向校正。
+    if (!p.visible && height === 0 && y > town.me.y) {
+      const origin = hd.view.project(town.me.x, town.me.y, 0, {})
+      if (p.y < origin.y) {
+        p.x = 2 * origin.x - p.x
+        p.y = 2 * origin.y - p.y
+      }
+    }
+    p.x *= town.vw / hd.width
+    p.y *= town.vh / hd.height
+    return p
+  }
+  // 圖樣與量寬共用有界快取，避開每幀排字。
+  const tagCache = new Map()
+  const tagColors = {
+    gold: ['#ffd257', '#753611', '#46200d'],
+    paper: ['#fff1cf', '#753611', '#46200d'],
+    wood: ['#6b3217', '#efbd65', '#ffe6a8'],
+    mob: ['#492310ef', '#9c5325', '#fff1cf'],
+    target: ['#a32718', '#ffd257', '#fff1cf'],
+    flash: ['#a32718', '#ffd257', '#ffd257']
+  }
+  document.fonts?.addEventListener('loadingdone', () => tagCache.clear())
+  function tagImage(text, kind, size = 12, pad = 10, h = size + 5, bold = false) {
+    const light = kind === 'paper' || kind === 'bubble' || (kind === 'gold' && !bold)
+    if (light) bold = true
+    const d = (town.dpr || 1) * (hd.active || town.zoom <= 1 ? 1 : town.zoom <= 1.5 ? 1.5 : 2)
+    const limit = kind === 'bubble' ? Math.min(144, town.vw - 24) : 0
+    const key = d + '/' + kind + '/' + size + '/' + pad + '/' + h + '/' + light + '/' + bold + '/' + limit + '/' + text
+    const hit = tagCache.get(key)
+    if (hit) return hit
+    const cv = document.createElement('canvas'), g = cv.getContext('2d')
+    const font = (bold ? 'bold ' : '') + size + 'px sans-serif'
+    g.font = font
+    const width = s => g.measureText(s).width
+    const lines = ['']
+    if (limit) {
+      let i = 0
+      for (const ch of text) {
+        if (ch === '\n' || width(lines[i] + ch) > limit) {
+          if (i === 2) {
+            const last = Array.from(lines[i])
+            while (last.length && width(last.join('') + '…') > limit) last.pop()
+            lines[i] = last.join('') + '…'
+            break
+          }
+          lines[++i] = ''
+          if (ch === '\n') continue
+        }
+        lines[i] += ch
+      }
+      h = lines.length * 16 + 6
+    } else lines[0] = text
+    const measured = Math.max(...lines.map(width))
+    const w = Math.max(limit ? 36 : h, Math.ceil(measured) + pad)
+    const height = h + (limit ? 6 : 0)
+    cv.width = Math.ceil(w * d)
+    cv.height = Math.ceil(height * d)
+    g.scale(cv.width / w, cv.height / height)
+    const [bg, edge, ink] = tagColors[limit ? 'paper' : kind]
+    g.fillStyle = bg
+    g.strokeStyle = edge
+    g.lineWidth = limit || kind === 'target' || kind === 'flash' ? 2 : 1
+    const a = g.lineWidth / 2
+    g.beginPath()
+    if (limit) {
+      const mid = w / 2
+      g.moveTo(9, 1)
+      g.arcTo(w - 1, 1, w - 1, h - 1, 8)
+      g.arcTo(w - 1, h - 1, mid, h - 1, 8)
+      g.lineTo(mid + 6, h - 1)
+      g.bezierCurveTo(mid + 2, h + 6, mid - 2, h + 6, mid - 6, h - 1)
+      g.arcTo(1, h - 1, 1, 1, 8)
+      g.arcTo(1, 1, 9, 1, 8)
+      g.closePath()
+    } else g.roundRect(a, a, w - 2 * a, h - 2 * a, h / 2)
+    g.fill()
+    g.stroke()
+    g.font = font
+    g.fillStyle = light ? '#3b2112' : ink
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    lines.forEach((line, i) => g.fillText(line, Math.round(w / 2), Math.round(h / 2) + (i - (lines.length - 1) / 2) * 16))
+    const image = { cv, w, h: height, measured }
+    if (tagCache.size >= 200) tagCache.delete(tagCache.keys().next().value)
+    tagCache.set(key, image)
+    return image
+  }
+  function tagDraw(ctx, image, x, y) {
+    const { cv, w, h } = image
+    ctx.drawImage(cv, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
+  }
+  function townHealth(ctx, x, y, w, h, ratio, color) {
+    const left = Math.round(x - w / 2)
+    y = Math.round(y)
+    ctx.fillStyle = '#51230e'
+    ctx.beginPath()
+    ctx.roundRect(left - 1, y - 1, w + 2, h + 2, h)
+    ctx.fill()
+    if (!ratio) return
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.roundRect(left + 1, y + 1, (w - 2) * ratio, h - 2, h / 2)
+    ctx.fill()
+  }
+
+  function hdLabel(ctx, actor, npc, selfLabel) {
+    const me = hd.frame.me
+    if (actor !== me && Math.hypot(actor.x - me.x, actor.y - me.y) > 18) return
+    const name = npc ? actor.name : actor.id
+    const height = npc ? (actor.id === 'exit' ? .6 : (actor.id === 'world' ? 54 : 67) / 24) : actor.height
+    const p = hdPoint(actor.x, actor.y, height)
+    if (!p.visible) return
+    if (actor !== me && hd.view.occluded?.(actor.x, actor.y, height)) return
+    const image = tagImage(name, npc ? 'wood' : actor === me ? 'gold' : 'paper')
+    const w = image.measured + 8
+    if (selfLabel && Math.abs(p.x - selfLabel.x) < (w + selfLabel.w) / 2 && Math.abs(p.y - selfLabel.y) < 15) {
+      p.y = selfLabel.y - 17
+    }
+    tagDraw(ctx, image, p.x, p.y - 11)
+    if (!npc) townBubble(ctx, name, actor.x, actor.y, actor.lk, p)
+    if (actor === me) return { x: p.x, y: p.y, w, tag:{ x:p.x, y:p.y - 11, w:image.w, h:image.h } }
+  }
+  function hdOverlay(ctx, m) {
+    for (const actor of hd.frame.players) hdLabel(ctx, actor, false)
+    const selfLabel = hdLabel(ctx, hd.frame.me, false)
+    for (const n of m.npcs) if (!n.obj) hdLabel(ctx, n, true, selfLabel)
+    for (const p of m.deco?.portals || []) if (p.to) townPortalLabel(ctx, p, m, selfLabel?.tag)
+    navDrawPortal(ctx)
+    roDrawWorld(ctx)
+    SkillFX.drawWorld(ctx)
+    townDrawFx(ctx)
+    if (m.deco?.zones) townZoneLabels(ctx, m.deco.zones)
+  }
+
+
+  function townSetPlayers(list) {
+    const seen = {}
+    for (const p of list || []) {
+      if (p.m !== town.curMap) continue
+      seen[p.n] = 1
+      const o = town.players[p.n]
+      if (!o) town.players[p.n] = { x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f, lk: p.lk }
+      else { o.tx = p.x; o.ty = p.y; o.f = p.f; o.lk = p.lk }   // lk：人物造型
+      if (p.n === net.name && !town.inited) { town.me.x = p.x; town.me.y = p.y; town.inited = true }
+    }
+    if (net.name && !seen[net.name]) { seen[net.name] = 1; if (!town.players[net.name]) town.players[net.name] = { x: town.me.x, y: town.me.y, tx: town.me.x, ty: town.me.y, f: town.me.f } }   // 【洞府】洞府裡的人不廣播，自己仍要畫出來
+    for (const n of Object.keys(town.players)) if (!seen[n]) delete town.players[n]
+  }
+
+  const townBlocked = (x, y) => {
+    const m = town.map, tx = Math.floor(x), ty = Math.floor(y)
+    if (!m || tx < 0 || ty < 0 || tx >= m.w || ty >= m.h) return true
+    const c = m.rows[ty][tx]
+    return c === '#' || c === '~' || c === 'B' || c === 'R' || c === 'W' || c === 'F'
+  }
+  const townCollide = (x, y) => { const r = town.map.r; return townBlocked(x - r, y - r) || townBlocked(x + r, y - r) || townBlocked(x - r, y + r) || townBlocked(x + r, y + r) }
+
+  const TOWN_SIDE_W = 380
+  let INFO_SEC = null, INFO_HOME = null
+  function infoSecHome() {   // 把右側資訊面板放回原位
+    if (INFO_SEC && INFO_SEC.parentNode !== INFO_HOME) { INFO_HOME.insertBefore(INFO_SEC, INFO_HOME.firstChild); INFO_SEC.style.maxHeight = '' }
+  }
+  function closeTownPanel() { if (!state.townPanel) return; state.townPanel = null; town.panelNpc = null; renderInfo() }
