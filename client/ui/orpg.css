@@ -482,3 +482,37 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
     @media (max-width:519px) { --menu-y:78px }
   }
 }
+
+.lifeLoaded .itemArt.lifeArt::before { content:""; background:url(/hd2d/art/life-items.png) var(--item-pos) / 700% 100% no-repeat }
+#infoBody .lifeLevel, #infoBody .lifeCard { font-size:13px; line-height:1.6 }
+#infoBody .lifeCard { margin-bottom:7px; padding:6px 10px }
+#infoBody .lifeCard button {
+  width:100%; min-height:54px; padding:4px 0; border:0; background:transparent;
+  text-align:left; color:inherit; font:inherit; cursor:pointer;
+}
+.lifeCard b { font-size:14px; color:var(--accent) }
+.lifeTrack { display:block; height:6px; background:#54270633; border-radius:5px; overflow:hidden; margin:5px 0 }
+.lifeTrack span { display:block; height:100%; background:linear-gradient(#e9b950,#a65a19) }
+.lifeRow { display:flex; flex-wrap:wrap; justify-content:space-between; padding:7px 0; border-top:1px solid var(--border) }
+.lifeRow.locked { color:#756e66; filter:grayscale(1) }
+#infoBody :is([data-cave-tab],[data-cave-act],[data-cave-go]) { min-height:40px; font-size:13px }
+#infoBody:has(#caveN) .xs { font-size:12px }
+
+/* 桌面保留原圖集順序，短畫面分欄避開快捷列。 */
+#townWrap.orpg:not(.phoneUi) #orpgMenu {
+  & button { height:clamp(40px,6.25vh,64px); font-size:12px }
+  & :is(i,svg) { width:clamp(22px,3.8vh,40px); height:clamp(22px,3.8vh,40px) }
+  @media (max-width:1100px) {
+    display:grid; grid-template-columns:repeat(2,44px);
+    & button { height:40px; width:44px }
+    & :is(i,svg) { width:23px; height:23px }
+  }
+}
+#townWrap.orpg.phoneUi #phMenu {
+  &.open, &.open:has([data-gm-only]) { grid-template-columns:repeat(9,40px) }
+  @media (max-width:420px) {
+    &.open, &.open:has([data-gm-only]) { grid-template-columns:repeat(6,40px) }
+  }
+  & #orpgMenu button, & #btnFullscreen::after, & #townDisplay::after { font-size:12px }
+  & #orpgMenu svg { width:22px; height:22px }
+}

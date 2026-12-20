@@ -31,6 +31,70 @@
         </div>
       </div></section><div id="characterDetails"></div>`
   }
+  function lifeSource(id) {
+    const node = R.LIFE_NODES[id]
+    if (!node) return ''
+    return `<p class="lifeLevel">來源：第 ${node.ring} 圈野外採集（${R.LIFE[node.kind].name} ${node.lv} 級）</p>`
+  }
+
+  function lifeProgress(kind) {
+    const { lv, xp } = state.life?.[kind] || { lv: 1, xp: 0 }
+    return `${R.LIFE[kind].name} ${lv} 級・${lv >= R.LIFE_MAX ? '已滿級' : '熟練度 ' + xp + '／' + R.lifeNeed(lv)}`
+  }
+
+  const lifePercent = value => Math.round(value * 10000) / 100
+  const gatherChances = new Map()
+  function lifeBonus(kind, lv) {
+    const recipe = R.CAVE_RECIPES[kind]?.[0]
+    if (recipe) {
+      // 排除洞府加成與配方成功率上限，只比較職業差異。
+      const base = { ...recipe, rate: 0 }
+      const current = { life: { [kind]: { lv } } }
+      const rate = R.caveRate(current, base) - R.caveRate({}, base)
+      const time = 1 - R.caveMs(current, base) / R.caveMs({}, base)
+      return `成功率 +${lifePercent(rate)}%・時間 −${lifePercent(time)}%`
+    }
+    // 在獨立背包以固定亂數二分搜尋多採一份的門檻，按職業與等級快取。
+    const key = kind + lv
+    if (!gatherChances.has(key)) {
+      const node = Object.values(R.LIFE_NODES).find(n => n.kind === kind)
+      let low = 0, high = 1
+      for (let i = 0; i < 16; i++) {
+        const mid = (low + high) / 2
+        const sample = { inventory: {}, life: R.cleanLife({ [kind]: { lv } }) }
+        let roll = 0
+        const result = R.gatherReward(sample, node.id, null, () => ++roll === 2 ? mid : 0)
+        if (result.items[0].qty > node.qty[0]) low = mid
+        else high = mid
+      }
+      gatherChances.set(key, lifePercent(low))
+    }
+    return `多採一份機率 ${gatherChances.get(key)}%`
+  }
+
+  function renderLife() {
+    const life = R.cleanLife(state.life)
+    return Object.entries(R.LIFE).map(([kind, job]) => {
+      const { lv, xp } = life[kind], open = state.lifeOpen === kind
+      const width = lv >= R.LIFE_MAX ? 100 : xp * 100 / R.lifeNeed(lv)
+      const recipes = R.CAVE_RECIPES[kind]
+      let detail = ''
+      if (open) {
+        const rows = recipes || Object.values(R.LIFE_NODES).filter(n => n.kind === kind)
+        detail = rows.map(r => {
+          const need = recipes ? r.job || 1 : r.lv
+          const where = recipes ? '' : `第 ${r.ring} 圈・${REALMS[r.ring - 1]}期 `
+          return `<div class="lifeRow ${lv < need ? 'locked' : ''}"><span>${itemArt(r.item)} ${ITEMS[r.item].name}</span><span>${where}需${job.name} ${need} 級</span></div>`
+        }).join('')
+        if (recipes) detail = `<p>${state.cave ? '到洞府煉製' : '請找主城洞府管事購置洞府'}</p>` + detail
+      }
+      return `<section class="card lifeCard"><button type="button" data-life="${kind}" aria-expanded="${open}">
+        <b>${job.icon} ${lifeProgress(kind)} ${open ? '▴' : '▾'}</b>
+        <span class="lifeTrack"><span style="width:${width}%"></span></span>
+        ${lifeBonus(kind, lv)}</button>${detail}</section>`
+    }).join('')
+  }
+
   function renderInfo() {
     storyUI.visit()
     const view = infoView()
@@ -75,6 +139,9 @@
         break
       case 'tower':   // 【試煉塔】
         html = renderTower()
+        break
+      case 'life':
+        html = renderLife()
         break
       case 'cave':   // 【洞府】
         html = renderCave()
