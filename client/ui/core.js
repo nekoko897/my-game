@@ -185,7 +185,19 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const toolSheet = new Image()
   toolSheet.onload = () => document.documentElement.classList.add('toolsLoaded')
   toolSheet.src = '/hd2d/art/life-tools.png'
+  const gearCells = 'ingotB ingotC ingotD ingotE ingotF ingotG dewA dewB dewC dewD dewE dewF dewG jadeSword waterArmor greenCrown cloudBoots cinnabarCharm frostSword silkRobe moonCrown waveBoots snowCharm sunSword sunArmor solarCrown chaseBoots sunCharm'.split(' ')
+  const gearSheet = new Image()
+  gearSheet.onload = () => document.documentElement.classList.add('gearLoaded')
+  gearSheet.src = '/hd2d/art/life-gear.png'
+  const qualityLabels = ['凡品','良品','上品','珍品','神品']
+  const baseItem = id => ITEMS[id]?.base || id
+  const qualityMark = (q, label) => '<span class="grade' + (q || 0) + '">' + esc(label) + '</span>'
+  const gearName = id => qualityMark(ITEMS[id].quality, ITEMS[id].name)
   function itemArt(id) {
+    const q = ITEMS[id]?.quality
+    if (q) return '<span class="gradeFrame grade' + q + '">' + itemArt(baseItem(id)) + '</span>'
+    const g = gearCells.indexOf(id)
+    if (g >= 0) return '<span class="itemArt gearArt" aria-hidden="true" style="--item-pos:' + g % 7 * 100 / 6 + '% ' + Math.floor(g / 7) * 100 / 3 + '%" data-fallback="' + esc(ITEMS[id].icon) + '"></span>'
     const i = toolCells.indexOf(id)
     if (i >= 0) return `<span class="itemArt toolArt" aria-hidden="true" style="--item-pos:${i % 7 * 100 / 6}% ${Math.floor(i / 7) * 50}%" data-fallback="${esc(ITEMS[id].icon)}"></span>`
     const cell = lifeCells.indexOf(id)
@@ -195,6 +207,20 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     return '<span class="itemArt' + (mapped ? ' mapped' : '') + '" aria-hidden="true" style="' + pos + '" data-fallback="' + esc(ITEMS[id]?.icon || '') + '"></span>'
   }
   function drawItem(ctx, id, x, y, size) {
+    const q = ITEMS[id]?.quality
+    if (q) {
+      drawItem(ctx, baseItem(id), x, y, size)
+      ctx.save()
+      ctx.strokeStyle = ctx.shadowColor = ['', '#208448','#266bc2','#893baf','#cd920e'][q]
+      ctx.shadowBlur = 5
+      ctx.lineWidth = 1
+      ctx.strokeRect(x-size/2, y-size/2, size, size)
+      ctx.restore()
+      return
+    }
+    const g = gearCells.indexOf(id)
+    if (g >= 0 && gearSheet.complete && gearSheet.naturalWidth)
+      return ctx.drawImage(gearSheet, g % 7 * 96, Math.floor(g / 7) * 96, 96, 96, x-size/2, y-size/2, size, size)
     const i = toolCells.indexOf(id)
     if (i >= 0 && toolSheet.complete && toolSheet.naturalWidth)
       return ctx.drawImage(toolSheet, i % 7 * 96, Math.floor(i / 7) * 96, 96, 96, x - size / 2, y - size / 2, size, size)
@@ -236,10 +262,16 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       }
     }).filter(Boolean).join('；')
   }
+  function refineUse(id) {
+    const { tier, kind } = R.REFINE[id]
+    const uses = Object.values(R.CAVE_RECIPES).flat().filter(r => r.mats[id]).map(r => ITEMS[r.item].name)
+    return '第 ' + tier + ' 階' + (kind === 'ingot' ? '錠' : '靈液') + '・可煉製' + uses.slice(0, 3).map(esc).join('、') + (uses.length > 3 ? '等' : '')
+  }
   function itemUseText(id) {
     const def = ITEMS[id]
     let t
     if (def.effect) t = `效果：${itemEffectText(id)}`
+    else if (R.REFINE[id]) t = refineUse(id)
     else if (def.equip) t = `裝備：${equipText(id)}`
     else if (def.type === 'tool') t = `從背包放入工具袋後，自動用於第 ${R.TOOLS[id].tier} 圈及以下的${R.LIFE[R.TOOLS[id].kind].name}。每次消耗 1 耐久，可在生活面板修理。同款限放一把。`
     else if (def.type === 'seed') t = `種子：到洞府靈田播種，約 ${R.fmtDur(CAVE_CROPS[id].min)}後收成${ITEMS[CAVE_CROPS[id].crop].name}`
@@ -254,7 +286,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   // 裝備說明：部位、佩戴境界、加成
   const equipText = (id) => {
     const e = ITEMS[id].equip
-    return `${EQUIP_SLOTS[e.slot].label}・${REALMS[e.req]}期可佩戴・${e.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}`
+    const q = ITEMS[id].quality || 0
+    return `${qualityLabels[q]}加成 ×${[1,1.06,1.12,1.20,1.30][q].toFixed(2)}・${EQUIP_SLOTS[e.slot].label}・${REALMS[e.req]}期可佩戴・${e.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}`
   }
   const itemInfo = (id) => `<p class="xs muted" style="margin-top:2px;line-height:1.6">${ITEMS[id].desc}</p>${lifeSource(id)}<p class="xs" style="margin-top:2px;line-height:1.6;color:var(--accent)">${itemUseText(id)}</p>`
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min

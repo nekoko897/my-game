@@ -501,7 +501,7 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 .extraTools summary { cursor:pointer; padding:6px 0; border-top:1px solid var(--border) }
 .lifeRow.locked { color:#756e66; filter:grayscale(1) }
 #infoBody :is([data-cave-tab],[data-cave-act],[data-cave-go]) { min-height:40px; font-size:13px }
-#infoBody:has(#caveN) .xs { font-size:12px }
+
 
 /* 桌面保留原圖集順序，短畫面分欄避開快捷列。 */
 #townWrap.orpg:not(.phoneUi) #orpgMenu {
@@ -532,3 +532,34 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 :is(#infoBody,#bagModalBody) button[data-bag-tab="tool"] { font-size:12px; }
 :is(#infoBody,#bagModalBody) button:is([data-tool-action],[data-bag-tab="tool"]),
 :is(#infoBody,#bagModalBody) li:has(.toolArt) button { min-height:40px }
+
+/* 精煉與裝備品質：紙色底上保留深色字，框線沿用同一色系。 */
+.gearLoaded .itemArt.gearArt::before { content:""; background:url(/hd2d/art/life-gear.png) var(--item-pos) / 700% 400% no-repeat }
+.grade1 { --grade:#126339 }
+.grade2 { --grade:#164f98 }
+.grade3 { --grade:#762c92 }
+.grade4 { --grade:#865300 }
+:is(.grade1,.grade2,.grade3,.grade4) { color:var(--grade); font-weight:700 }
+.gradeFrame { display:inline-flex; vertical-align:middle; align-items:center }
+.gradeFrame .itemArt::before { border-radius:4px; outline:1px solid var(--grade); box-shadow:0 0 6px color-mix(in srgb,var(--grade) 42%,transparent) }
+.item-icon .gradeFrame .itemArt { width:36px }
+#infoBody .craftHeading { font-size:14px; margin:14px 0 8px }
+#infoBody .craftControls, #infoBody .actions:has([data-batch]) {
+  display:flex; flex-flow:row wrap; gap:5px; align-items:center; align-self:stretch; max-width:100%; font-size:13px
+}
+#infoBody .craftControls { margin:5px 0; flex-basis:100% }
+#infoBody .craftOdds { flex-basis:100%; font-size:13px; line-height:1.8 }
+.craftOdds span { display:inline-block }
+#infoBody .craftControls input { width:4.5em }
+#infoBody :is(.craftControls input,.craftControls select,.craftControls button,[data-forge],[data-cave-act],[data-cave-tab],[data-refine-link],[data-sect-tab],.lifeCard summary) {
+  min-height:40px; max-width:100%; font-size:13px; white-space:normal; overflow-wrap:anywhere
+}
+#infoBody .lifeCard summary { line-height:40px; cursor:pointer }
+#infoBody:has(.craftControls) :is(.xs,.small-btn,.muted), #infoBody .lifeRow { font-size:12px }
+#infoBody:has(.craftControls) :is(.item-card,.row,.actions) { flex-wrap:wrap; overflow-wrap:anywhere }
+#infoBody:has(.craftControls) .item-card > .col { min-width:min(100%,150px) !important }
+
+@media (max-height:450px) and (orientation:landscape) {
+  :is(#infoBody,#bagModalBody):has(.craftControls,.gradeFrame,.lifeCard) button { min-height:40px; font-size:12px }
+  :is(#infoBody,#bagModalBody):has(.gradeFrame) .xs { font-size:12px }
+}

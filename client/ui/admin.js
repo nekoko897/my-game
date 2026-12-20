@@ -91,7 +91,7 @@
   function renderGM() {
     if (!state.isGM) return '<p class="xs muted">無權限。</p>'
     const rank = { '普通': 0, '精良': 1, '稀有': 2, '史詩': 3 }
-    const opts = Object.entries(ITEMS).filter(([id]) => /^[A-Za-z]{1,24}$/.test(id))
+    const opts = Object.entries(ITEMS).filter(([id]) => !ITEMS[id].quality && /^[A-Za-z]{1,24}$/.test(id))
       .sort((a, b) => (rank[a[1].rarity] || 0) - (rank[b[1].rarity] || 0) || String(a[1].name).localeCompare(String(b[1].name)))
       .map(([id, d]) => `<option value="${id}">${esc(d.name || id)}（${d.rarity || '—'}）</option>`).join('')
     const online = net.online.map((p) => `<option value="${esc(p.name)}"></option>`).join('')
@@ -349,7 +349,7 @@
         <li class="card">
           <div class="row" style="align-items:flex-start">
             <div class="cluster"><div class="item-icon">${itemArt(a.item)}</div>
-              <div class="col"><span class="bold">${def.name} <span class="xs muted">× ${a.qty}</span></span>
+              <div class="col"><span class="bold">${gearName(a.item)} <span class="xs muted">× ${a.qty}</span></span>
               <span class="xs muted">賣家：${esc(a.seller)}${mineSell ? '（你）' : ''} · ${a.bidder ? `最高：${lead ? '你' : esc(a.bidder)}` : '尚無人出價'}</span></div></div>
             <span class="xs muted num" style="white-space:nowrap">剩餘 <span data-ends="${a.endsAt}"></span>s</span>
           </div>
@@ -366,7 +366,7 @@
         </li>`
     }).join('') || '<li class="xs muted">目前沒有拍賣品，成為第一個上架的人吧。</li>'
     const eligible = Object.entries(state.inventory).filter(([id, q]) => q > 0 && !SHOP_ITEMS.includes(id) && ITEMS[id])
-    const options = eligible.length ? eligible.map(([id, q]) => `<option value="${id}">${ITEMS[id].name}（持有 ${q}）</option>`).join('') : '<option value="">（目前沒有可上架的物品）</option>'
+    const options = eligible.length ? eligible.map(([id, q]) => `<option class="grade${ITEMS[id].quality || 0}" value="${id}">${esc(ITEMS[id].name)}（持有 ${q}）</option>`).join('') : '<option value="">（目前沒有可上架的物品）</option>'
     return `
       <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">全服拍賣</h3>
       <ul class="stack" style="margin-bottom:18px">${cards}</ul>

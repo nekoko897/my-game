@@ -134,10 +134,50 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
 
   // 換選物品 → 自動帶入建議價；改價格／數量 → 即時更新判斷與總價
   $('infoBody').addEventListener('change', (e) => { if (e.target.id === 'listItemSelect') updateListSuggest(true) })
+  // 編輯時保留原本的輸入節點，只更新同類配方的用量、選項與按鈕。
+  $('infoBody').addEventListener('input', e => {
+    const field = e.target, batch = field.dataset.batch
+    if (!batch) return
+    craftUI.batch[batch] = Math.max(1, Math.min(+field.max, Math.floor(+field.value || 1)))
+    const fresh = document.createElement('template')
+    fresh.innerHTML = caveFac(state.caveTab)
+    for (const next of fresh.content.querySelectorAll('[data-batch="' + batch + '"]')) {
+      const card = next.closest('li'), old = $(card.id)
+      if (!old) continue
+      if (!old.contains(field)) old.replaceWith(card)
+      else {
+        const col = old.querySelector('.col'), actions = field.closest('.actions')
+        const paragraphs = card.querySelectorAll('.col > p')
+        col.querySelectorAll(':scope > p').forEach((p,i) => p.replaceWith(paragraphs[i]))
+        const controls = field.parentElement
+        while (controls.nextElementSibling) controls.nextElementSibling.remove()
+        actions.append(...Array.from(next.closest('.actions').children).slice(1))
+      }
+    }
+  })
+  $('infoBody').addEventListener('click', e => {
+    const btn = e.target.closest('button')
+    if (!btn) return
+    const d = btn.dataset
+    if (d.refineLink) return $('recipe-' + d.refineLink)?.scrollIntoView({ block: 'center' })
+    if (d.realmKey) craftUI.realms[d.realmKey] = +d.craftRealm
+    else if (d.maxBatch) craftUI.batch[d.maxBatch] = +d.count
+    else return
+    renderInfo()
+  })
+  $('infoBody').addEventListener('toggle', e => {
+    const key = e.target.dataset.recipeGroup
+    if (key) craftUI.expanded[e.target.open ? 'add' : 'delete'](key)
+  }, true)
   $('infoBody').addEventListener('change', (e) => {   // 【洞府】記住選擇的種子、幼崽、開爐份數
     if (e.target.id === 'caveSeed') state.caveSeed = e.target.value
     if (e.target.id === 'caveCub') state.caveCub = e.target.value
-    if (e.target.id === 'caveN') { state.caveN = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(e.target.value) || 1))); e.target.value = state.caveN; renderInfo() }
+    const { batch, craftAura } = e.target.dataset
+    if (batch) e.target.value = craftUI.batch[batch]
+    if (craftAura) {
+      craftUI.aura[craftAura] = e.target.value
+      renderInfo(true)
+    }
   })
   $('infoBody').addEventListener('input', (e) => { if (e.target.id === 'listPrice' || e.target.id === 'listQty') updateListSuggest(false) })
   for (const body of [$('infoBody'), $('bagModalBody')]) {
@@ -171,7 +211,6 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
       const p = JSON.parse(cvAct.dataset.caveP || '{}')
       if (p.seed === '@') p.seed = ($('caveSeed') || {}).value || ''
       if (p.cub === '@') p.cub = ($('caveCub') || {}).value || ''
-      if (cvAct.dataset.caveAct === 'caveCraft') p.n = Number(($('caveN') || {}).value) || 1
       cvAct.disabled = true
       return act(cvAct.dataset.caveAct, p).then((r) => {   // 開始閉關：走到石室的蒲團上坐下
         const q = town.map && town.map.deco && town.map.deco.cave && town.map.deco.cave.fac.sec
@@ -208,7 +247,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     const unequipBtn = e.target.closest('[data-unequip]')
     if (unequipBtn) return unequipSlot(unequipBtn.dataset.unequip)
     const forgeBtn = e.target.closest('[data-forge]')
-    if (forgeBtn) return forgeItem(forgeBtn.dataset.forge)
+    if (forgeBtn) return forgeItem(forgeBtn.dataset.forge, forgeBtn.dataset.aura)
     const sellBtn = e.target.closest('[data-sell-item]')
     if (sellBtn) return sellItem(sellBtn.dataset.sellItem)
     const buyBtn = e.target.closest('[data-buy-item]')
