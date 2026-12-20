@@ -1278,9 +1278,9 @@ async function handle(req, res) {
         if (Math.hypot(cx - me.x, cy - me.y) > range + SLACK) return json(res, 200, { ok: false, far: true, error: '施放位置太遠' })
         targets = mons.filter((m) => alive(m) && Math.hypot(m.x - cx, m.y - cy) <= k.aoe).sort((a, c) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(c.x - cx, c.y - cy)).slice(0, R.RO_AOE_MAX)
       } else {
-        const ti = b.target == null ? null : Math.floor(Number(b.target))
-        let tm = ti != null && ti >= 0 ? mons.find((m) => m.i === ti) : null
-        if (tm && !alive(tm)) return json(res, 200, { ok: false, miss: true, dead: true })
+        const ti = b.target == null ? null : (typeof b.target === 'number' && Number.isInteger(b.target) && b.target >= 0) || (typeof b.target === 'string' && /^\d+$/.test(b.target)) ? Number(b.target) : -1
+        let tm = ti != null && Number.isSafeInteger(ti) && ti >= 0 ? mons.find((m) => m.i === ti) : null
+        if (ti != null && (!tm || !alive(tm))) return json(res, 200, { ok: false, miss: true, dead: true })   // 指定目標無效、不存在或已死亡，不改打別隻
         if (!tm) { let bd = range; for (const m of mons) { if (!alive(m)) continue; const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; tm = m } } }
         if (!tm) return json(res, 200, { ok: false, miss: true })
         if (Math.hypot(tm.x - me.x, tm.y - me.y) > range + SLACK) return json(res, 200, { ok: false, far: true, mi: tm.i })
