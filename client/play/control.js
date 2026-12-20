@@ -7,15 +7,44 @@
     gatherMap = map
     gatherNodes = []
     if (!map) return
+    gatherRefresh(map)
+  }
+  let gatherTimer
+  function gatherRefresh(map) {
+    clearTimeout(gatherTimer)
     api('nodes', {}).then(r => {
       if (!r?.ok || map !== gatherMap || map !== town.map || r.m !== town.curMap || !Array.isArray(r.nodes)) return
       const now = performance.now()
-      gatherNodes = r.nodes.map(n => ({ ...n, ready: now + n.wait, resource: R.LIFE_NODES[n.t] })).filter(n => n.resource)
+      // 重生時重新取得靈韻與次數，保留正在操作的點位物件。
+      const old = new Map(gatherNodes.map(n => [n.i, n]))
+      gatherNodes = r.nodes.map(n => {
+        const prev = old.get(n.i)
+        if (prev && gatherJob?.node === prev) return prev
+        return Object.assign(prev || {}, n, { left: n.left ?? 1, max: n.max ?? 1, r: n.r ?? 0,
+          ready: now + (n.wait || 0), resource: R.LIFE_NODES[n.t] })
+      }).filter(n => n.resource)
+      gatherSchedule(map)
       if (gatherNodes.length) gatherArtLoad()
     })
   }
 
-  function gatherNeed({ resource: { kind, lv } }) {
+  function gatherSchedule(map) {
+    clearTimeout(gatherTimer)
+    const now = performance.now()
+    let next = Infinity
+    for (const n of gatherNodes) if (n.ready > now) next = Math.min(next, n.ready)
+    if (next < Infinity) gatherTimer = setTimeout(() => {
+      if (map === gatherMap) gatherRefresh(map)
+    }, next - now + 50)
+  }
+
+  function gatherError(n) {
+    try { R.gatherCheck(state, n.t) } catch (e) { return e.message || String(e) }
+    return ''
+  }
+
+  function gatherNeed({ t, resource: { kind, lv, ring } }) {
+    if (!R.toolFor(state, t)) return '需' + R.ITEMS[(kind === 'herb' ? 'hoe' : 'pick') + 'ABCDEFG'[ring - 1]].name
     return (state.life?.[kind]?.lv || 1) < lv ? '需' + R.LIFE[kind].name + ' ' + lv + ' 級' : ''
   }
 
@@ -47,7 +76,8 @@
   function gatherSelect(n) {
     if (gatherMap !== town.map || town.casting || town.warping || townStoryOpen() || state.hp <= 0 || !gatherNodes.includes(n)) return
     if (n.ready > performance.now()) return roTip('採集點尚未重生')
-    if (gatherNeed(n)) return roTip(gatherNeed(n))
+    const error = gatherError(n)
+    if (error) return roTip(error)
     if (gatherJob?.node === n) return
     gatherStop()
     if (town.nav) town.nav.auto = false
@@ -75,6 +105,8 @@
       }
       // 等前一筆移動校正完成，開始請求一併同步最後位置。
       if (!town.sending) {
+        const error = gatherError(n)
+        if (error) { gatherStop(); roTip(error); return true }
         roFace(n.x, n.y)
         g.busy = true
         gatherRequest(g, 'start')
@@ -101,7 +133,7 @@
     const r = await api('gather', payload)
     if (!gatherCurrent(g)) return
     const now = performance.now()
-    if (r.wait) g.node.ready = now + r.wait
+    if (!r.ok && r.wait && !r.left) { g.node.ready = now + r.wait; gatherSchedule(g.map) }
     if (!r.ok) {
       if (step === 'finish' && !retry && /尚未到|太早|操作太快/.test(r.error)) {
         setTimeout(() => { if (gatherCurrent(g)) gatherRequest(g, step, true) }, 200)
@@ -111,18 +143,37 @@
       return roTip(r.interrupted ? '採集中斷' : r.error || '採集失敗')
     }
     if (step === 'start') {
+      g.tool = R.TOOLS[R.toolFor(state, g.node.t)]
       g.start = now
       g.ms = r.ms
       return
     }
-    gatherJob = null
+    const n = g.node
+    n.left = r.left ?? 0
+    n.max = r.max ?? n.max
+    n.r = r.r ?? n.r
+    if (!n.left) {
+      n.ready = now + (r.wait || R.GATHER.respawnMs)
+      gatherSchedule(g.map)
+    }
+    g.busy = g.finishing = false
+    g.ms = 0
     showResult(r)
+    if (r.tool && r.dur != null) state.tools[n.resource.kind][r.tool] = r.dur
     let delay = 0
     for (const { item, qty } of r.items) {
       townFloat(x, y, R.ITEMS[item].name + ' ×' + qty, '#afffa6', delay)
       delay += 300
     }
     townFloat(x, y, g.label + ' +' + r.xp, '#ffdf83', delay)
+    if (!n.left) townFloat(x, y, '採集完成', '#ffe399', delay + 300)
+    if (!gatherCurrent(g)) return
+    const error = r.dur === 0 ? (R.ITEMS[r.tool]?.name || '工具') + '已損壞，請先修理。' : n.left && gatherError(n)
+    if (!n.left || error) {
+      gatherJob = null
+      if (error) roTip(error)
+    }
+    // 尚有次數時由下一幀重新確認距離並開始。
   }
 
   function townMount() {
