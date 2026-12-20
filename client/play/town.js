@@ -529,12 +529,12 @@
     flash: ['#a32718', '#ffd257', '#ffd257']
   }
   document.fonts?.addEventListener('loadingdone', () => tagCache.clear())
-  function tagImage(text, kind, size = 12, pad = 10, h = size + 5, bold = false) {
+  function tagImage(text, kind, size = 12, pad = 10, h = size + 5, bold = false, tint = '') {
     const light = kind === 'paper' || kind === 'bubble' || (kind === 'gold' && !bold)
     if (light) bold = true
     const d = (town.dpr || 1) * (hd.active || town.zoom <= 1 ? 1 : town.zoom <= 1.5 ? 1.5 : 2)
     const limit = kind === 'bubble' ? Math.min(144, town.vw - 24) : 0
-    const key = d + '/' + kind + '/' + size + '/' + pad + '/' + h + '/' + light + '/' + bold + '/' + limit + '/' + text
+    const key = tint + '/' + d + '/' + kind + '/' + size + '/' + pad + '/' + h + '/' + light + '/' + bold + '/' + limit + '/' + text
     const hit = tagCache.get(key)
     if (hit) return hit
     const cv = document.createElement('canvas'), g = cv.getContext('2d')
@@ -585,7 +585,7 @@
     g.fill()
     g.stroke()
     g.font = font
-    g.fillStyle = light ? '#3b2112' : ink
+    g.fillStyle = tint || (light ? '#3b2112' : ink)
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     lines.forEach((line, i) => g.fillText(line, Math.round(w / 2), Math.round(h / 2) + (i - (lines.length - 1) / 2) * 16))
