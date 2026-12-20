@@ -159,8 +159,13 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     const btn = e.target.closest('button')
     if (!btn) return
     const d = btn.dataset
-    if (d.refineLink) return $('recipe-' + d.refineLink)?.scrollIntoView({ block: 'center' })
-    if (d.realmKey) craftUI.realms[d.realmKey] = +d.craftRealm
+    if (d.refineLink) {
+      craftUI.groups[state.caveTab] = '精煉'
+      renderInfo()
+      return $('recipe-' + d.refineLink)?.scrollIntoView({ block: 'center' })
+    }
+    if (d.craftGroup) craftUI.groups[state.caveTab] = d.craftGroup
+    else if (d.realmKey) craftUI.realms[d.realmKey] = +d.craftRealm
     else if (d.maxBatch) craftUI.batch[d.maxBatch] = +d.count
     else return
     renderInfo()
@@ -176,7 +181,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (batch) e.target.value = craftUI.batch[batch]
     if (craftAura) {
       craftUI.aura[craftAura] = e.target.value
-      renderInfo(true)
+      renderInfo()
     }
   })
   $('infoBody').addEventListener('input', (e) => { if (e.target.id === 'listPrice' || e.target.id === 'listQty') updateListSuggest(false) })

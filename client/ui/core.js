@@ -287,7 +287,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const equipText = (id) => {
     const e = ITEMS[id].equip
     const q = ITEMS[id].quality || 0
-    return `${qualityLabels[q]}加成 ×${[1,1.06,1.12,1.20,1.30][q].toFixed(2)}・${EQUIP_SLOTS[e.slot].label}・${REALMS[e.req]}期可佩戴・${e.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}`
+    return `${q ? qualityLabels[q] + '加成 ×' + [1,1.06,1.12,1.20,1.30][q].toFixed(2) + '・' : ''}${EQUIP_SLOTS[e.slot].label}・${REALMS[e.req]}期可佩戴・${e.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}`
   }
   const itemInfo = (id) => `<p class="xs muted" style="margin-top:2px;line-height:1.6">${ITEMS[id].desc}</p>${lifeSource(id)}<p class="xs" style="margin-top:2px;line-height:1.6;color:var(--accent)">${itemUseText(id)}</p>`
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min

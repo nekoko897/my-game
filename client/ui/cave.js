@@ -1,17 +1,17 @@
 
   // 只記住介面選擇，份數分成精煉與一般兩種。
-  const craftUI = { realms: {}, aura: {}, batch: { refine: 1, normal: 1 }, expanded: new Set() }
+  const craftUI = { groups: {}, realms: {}, aura: {}, batch: { refine: 1, normal: 1 }, expanded: new Set() }
   const craftRealm = key => craftUI.realms[key] ?? state.realm ?? 0
   function realmButtons(key) {
     return '<div class="craftControls">' + REALMS.map((name, i) =>
       '<button class="small-btn" data-realm-key="' + key + '" data-craft-realm="' + i + '" aria-pressed="' + (i === craftRealm(key)) + '">' + esc(name) + '</button>').join('') + '</div>'
   }
   function recipeGroups(fac) {
-    const groups = new Map(['精煉（錠）','採集工具','其他材料','裝備','精煉（靈液）','丹藥','符籙'].map(label => [label, []]))
+    const groups = new Map(['精煉','工具','材料','裝備','丹藥','符籙'].map(label => [label, []]))
     for (const r of CAVE_RECIPES[fac]) {
-      const label = r.refine ? (fac === 'qi' ? '精煉（錠）' : '精煉（靈液）')
-        : ITEMS[r.item].equip ? '裝備' : R.TOOLS[r.item] ? '採集工具'
-        : fac === 'dan' ? '丹藥' : fac === 'fu' ? '符籙' : '其他材料'
+      const label = r.refine ? '精煉'
+        : ITEMS[r.item].equip ? '裝備' : R.TOOLS[r.item] ? '工具'
+        : fac === 'dan' ? '丹藥' : fac === 'fu' ? '符籙' : '材料'
       groups.get(label).push(r)
     }
     return [...groups].filter(([, rows]) => rows.length)
@@ -296,38 +296,51 @@
     }
     return html + '</ul>'
   }
-  function caveFac(fac) {
-    const c = state.cave, F = CAVE_FACS[fac], job = c.jobs[fac], here = inCave(), now = serverNow()
-    const descs = { dan: '以靈田作物、獸欄產物與妖獸材料煉製丹藥。', qi: '精煉煉器材料，或煉製通用裝備（不需宗門）。失敗只會損失那一份的材料。', fu: '以符紙、硃砂畫符，煉成可在戰鬥中使用的符籙。' }
-    let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span> <span class="lifeLevel">${lifeProgress(fac)}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
+  function furnaceStatus(fac) {
+    const F = CAVE_FACS[fac], job = state.cave.jobs[fac], here = inCave(), now = serverNow()
+    let html = ''
     if (job) {
       const r = R.caveRecipe(fac, job.r), def = ITEMS[r.item], done = now >= job.end
       html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${itemArt(r.item)}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 ${def.equip ? esc(ITEMS[job.aura]?.name || "未使用靈髓") : ""} <span class="xs muted">成功率 ${lifePercent(R.caveRate(state, r))}%</span></span>
         ${done ? '<span class="xs" style="color:var(--tone-gold)">已完成，可以出爐</span>' : `<span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span>${caveBar((now - job.at) / (job.end - job.at))}`}</div>
         <div class="actions" style="gap:6px">${done ? caveBtn('出爐收取', 'caveClaim', { fac }, { disabled: !here, hi: here }) : caveBtn('熄爐', 'caveCancel', { fac }, { disabled: !here })}</div></div>`
     } else html += `<p class="xs muted" style="margin-top:8px">爐火未起。</p>`
+    return html
+  }
+  function caveFac(fac) {
+    const c = state.cave, F = CAVE_FACS[fac], job = c.jobs[fac], here = inCave()
+    const descs = { dan: '以靈田作物、獸欄產物與妖獸材料煉製丹藥。', qi: '精煉煉器材料，或煉製通用裝備（不需宗門）。失敗只會損失那一份的材料。', fu: '以符紙、硃砂畫符，煉成可在戰鬥中使用的符籙。' }
+    let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span> <span class="lifeLevel">${lifeProgress(fac)}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
+    html += '<div id="furnaceStatus">' + furnaceStatus(fac) + '</div>'
     html += '</div>'
     const card = (r) => {
       const batch = r.refine ? 'refine' : 'normal'
       const n = craftUI.batch[batch]
       const choice = craftAura(r, 'cave-' + r.id, n)
-      const seconds = count => Math.ceil(R.caveMs(state, r, count) / 1000) + ' 秒'
-      const duration = r.refine ? seconds(n) : R.fmtDur(Math.ceil(R.caveMs(state, r, n) / 60000))
-      const rate = r.refine ? '每份 ' + seconds(1) + '・固定成功・額外多得 ' + R.craftLevels(state, r) * 2 + '%'
+      const refineTime = count => R.fmtDur(R.caveMs(state, r, count) / 60000)
+      const duration = r.refine ? refineTime(n) : R.fmtDur(Math.ceil(R.caveMs(state, r, n) / 60000))
+      const rate = r.refine ? '每份 ' + refineTime(1) + '・固定成功・額外多得 ' + R.craftLevels(state, r) * 2 + '%'
         : '成功率 ' + lifePercent(R.caveRate(state, r)) + '%'
       const def = ITEMS[r.item], lock = c.lv < r.lv
       const okMats = Object.entries(r.mats).every(([m, k]) => (state.inventory[m] || 0) >= k * n), stones = (r.stones || 0) * n
       const jobLock = r.job > (state.life?.[fac]?.lv || 1)
-      const can = choice.enough && here && !jobLock && !job && !lock && okMats && state.stones >= stones
+      const reason = !here ? '需回洞府' : job ? '爐中有東西' : !okMats || !choice.enough ? '材料不足'
+        : state.stones < stones ? '靈石不足' : jobLock ? '需' + R.LIFE[fac].name + ' ' + r.job + ' 級'
+        : lock ? '洞府等級不足' : ''
       const fx = r.refine ? refineUse(r.item) : def.type === 'tool' ? `需煉器 ${r.job || 1} 級` : def.equip ? equipText(r.item) : itemEffectText(r.item)
       return `<li class="item-card" id="recipe-${esc(r.id)}"><div class="item-icon">${itemArt(r.item)}</div><div class="col" style="flex:1;min-width:0">
         <div class="row" style="align-items:baseline"><span class="bold">${esc(def.name)}${r.qty > 1 ? ` × ${r.qty}` : ''}</span><span class="xs muted">${craftStock(r.item)}</span></div>
         <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${fx ? `<span class="muted">・${fx}</span>` : ''}</span>
         <p style="margin-top:4px;line-height:1.8">${caveMats(r.mats, n, fac)}${stones ? `　<span class="xs num" style="color:${state.stones >= stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${stones.toLocaleString()}</span>` : ''}</p>
         <p class="xs muted">${n} 份約 ${duration}・${rate}${lock ? `・需「${CAVE_LEVELS[r.lv].name}」` : ''}</p>
-        <div class="actions" style="justify-content:flex-start;margin-top:4px">${craftAmounts(r,batch,n,choice)}${choice.html}${caveBtn(jobLock ? `需${R.LIFE[fac].name} ${r.job} 級` : `開爐 × ${n}`, 'caveCraft', { fac, r: r.id, n, aura: choice.aura }, { disabled: !can })}</div></div></li>`
+        <div class="actions" style="justify-content:flex-start;margin-top:4px">${craftAmounts(r,batch,n,choice)}${choice.html}${caveBtn(reason || `開爐 × ${n}`, 'caveCraft', { fac, r: r.id, n, aura: choice.aura }, { disabled: !!reason })}</div></div></li>`
     }
-    for (const [label, rows] of recipeGroups(fac)) {
+    const groups = recipeGroups(fac)
+    const selected = craftUI.groups[fac] || groups[0]?.[0]
+    if (groups.length > 1) html += '<div class="craftControls craftGroups">' + groups.map(([name]) =>
+      '<button class="small-btn" data-craft-group="' + name + '" aria-pressed="' + (name === selected) + '">' + name + '</button>').join('') + '</div>'
+    for (const [label, rows] of groups) {
+      if (label !== selected) continue
       const gear = label === '裝備'
       const visible = gear ? rows.filter(r => ITEMS[r.item].equip.req === craftRealm('cave')) : rows
       html += '<h3 class="panel-title craftHeading">' + label + '</h3>' + (gear ? realmButtons('cave') : '') +
@@ -442,6 +455,14 @@
     if (!els.length) return
     let done = false
     els.forEach((el) => { const left = Number(el.dataset.caveUntil) - serverNow(); if (left <= 0) done = true; else el.textContent = fmtCd(left) })
-    if (done && infoView() === 'cave') renderInfo()
+    if (!done || infoView() !== 'cave') return
+    // 只有定時更新要保留輸入焦點；爐火完成時仍可直接收取。
+    const active = document.activeElement
+    if ($('infoBody').contains(active) && active.matches('[data-batch],[data-craft-aura],#caveSeed,#caveCub')) {
+      const status = $('furnaceStatus')
+      if (status) status.innerHTML = furnaceStatus(state.caveTab)
+      return
+    }
+    renderInfo()
   }, 1000)
 
