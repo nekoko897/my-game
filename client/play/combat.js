@@ -287,12 +287,50 @@
     tbState(d.i).max = d.max
     tb.left = d.left; tb.leftAt = performance.now(); tb.leftMap = d.m
   }
-  function towerDrawTimer(ctx, W) {   // 畫面上方的 10 分鐘倒數
+  // 等手機介面完成排版，再快取兩側框的位置（畫面像素）。
+  let towerHud
+  function cacheTowerHud() {
+    towerHud = null
+    if (!townPhone()) return
+    requestAnimationFrame(() => {
+      if (!townPhone()) return
+      const status = town.wrap.querySelector('#phTL').getBoundingClientRect()
+      const map = town.wrap.querySelector('#phTR').getBoundingClientRect()
+      towerHud = { status, map }
+      if (towerSpace) towerSpace.sheet.cssRules[0].style.top = status.bottom + 'px'
+    })
+  }
+  window.addEventListener('phoneui', cacheTowerHud)
+  window.addEventListener('resize', cacheTowerHud)
+
+  // 方向牌會避開任務欄，將倒數區納入任務欄的透明上邊框。
+  let towerSpace
+  function reserveTowerSpace() {
+    if (towerSpace || !towerHud || tb.left == null || tb.leftMap !== town.curMap) return
+    const style = towerSpace = document.createElement('style')
+    style.textContent = `#townWrap.orpg.phoneUi #phTask.phoneSlot {
+      display:block; box-sizing:content-box; top:${towerHud.status.bottom}px; border-top:30px solid transparent;
+      background-clip:padding-box; min-width:130px;
+    }`
+    document.head.appendChild(style)
+    requestAnimationFrame(function checkTowerSpace() {
+      if (townPhone() && town.map?.tower && tb.left != null && tb.leftMap === town.curMap)
+        return requestAnimationFrame(checkTowerSpace)
+      style.remove()
+      towerSpace = null
+    })
+  }
+  function towerDrawTimer(ctx, W) {   // 試煉塔的 10 分鐘倒數
     if (tb.left == null || tb.leftMap !== town.curMap) return
     const left = Math.max(0, Math.ceil(tb.left - (performance.now() - tb.leftAt) / 1000))
     const txt = `⏳ 剩餘 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
     const kind = left > 60 ? 'wood' : Math.floor(performance.now() / 400) % 2 ? 'flash' : 'target'
-    tagDraw(ctx, tagImage(txt, kind, 15, 24, 26, true), W / 2, townPhone() ? Math.max(8,townSafe.t) + 54 : 19)
+    if (townPhone()) {
+      if (!towerHud) return
+      const timer = tagImage(txt, kind, 13, 14, 22, true)
+      const { left, bottom } = towerHud.status
+      tagDraw(ctx, timer, left + timer.w / 2, bottom + 4 + timer.h / 2)
+    } else tagDraw(ctx, tagImage(txt, kind, 15, 24, 26, true), W / 2, 19)
   }
   function tbBossTop(i) {
     const o = town.mobs[i] || tb.last
@@ -390,10 +428,19 @@
     const label = tagImage(ty.name + (rage ? '・狂暴' : ''), isTarget || rage ? 'target' : 'wood', 13, 12, 18, true)
     const width = art ? 116 : 96, half = Math.max(label.w, width) / 2 + 3
     const cam = town.cam, z = cam.zoom, right = cam.x + town.vw / z
-    const top = cam.y + (townPhone() ? Math.max(8, townSafe.t) + 72 : 37) / z + label.h / 2
+    const phone = townPhone()
+    const top = cam.y + (phone ? townSafe.t + 8 : 37) / z + label.h / 2
     let x = px, y = py - h - 18
-    // 上方空間不足時移至較寬的一側，避開倒數及臉部。
-    if (y < top) {
+    // 手機貼頂時仍對準頭部，只有碰到兩側介面才往內移。
+    if (phone) {
+      y = Math.max(y, top)
+      if (towerHud) {
+        const { status, map } = towerHud
+        const edge = (y - label.h / 2 - cam.y) * z
+        if (edge < status.bottom) x = Math.max(x, cam.x + status.right / z + half)
+        if (edge < map.bottom) x = Math.min(x, cam.x + map.left / z - half)
+      }
+    } else if (y < top) {
       y = top
       x += (px < (cam.x + right) / 2 ? 1 : -1) * (half + (art ? art.radius : 48) + 6)
     }
@@ -418,6 +465,7 @@
     delete tb.st[o.i]
   }
   function towerDrawWarn(ctx) {   // 地上的紅色預警範圍（畫在角色底下）
+    if (townPhone()) reserveTowerSpace()
     const now = performance.now()
     const f = tb.fallen
     if (f) {
