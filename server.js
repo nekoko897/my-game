@@ -1103,10 +1103,12 @@ setInterval(() => {
       if (m.st === 2) { m.rs -= dt; if (m.rs <= 0) { m.st = 0; m.hp = def.hp; m.x = m.sx; m.y = m.sy; m.dmg = {} } continue }
       m.cd -= dt
       if (map.tower) { towerBossTick(id, map, m, def, byMap[id], dt); continue }   // 【試煉塔 BOSS】技能 AI
-      // 目標：沿用現有目標，否則找範圍內最近的玩家
+      // 練氣、築基妖獸只追擊傷害處理指定的玩家，失去目標後直接回家。
+      const PASSIVE_MAX_RING = 2
+      const passive = map.world?.ring >= 1 && map.world.ring <= PASSIVE_MAX_RING
       let tgt = m.tg && byMap[id].find(([k]) => k === m.tg), best = tgt ? Math.hypot(tgt[1].x - m.x, tgt[1].y - m.y) : Infinity
-      if (!tgt || best > AGGRO * 2) {
-        tgt = null
+      if (best > AGGRO * 2) tgt = null
+      if (!tgt && !passive) {
         best = AGGRO
         for (const e of byMap[id]) {
           const p = e[1], d = Math.hypot(p.x - m.x, p.y - m.y)
