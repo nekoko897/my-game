@@ -304,12 +304,18 @@ setInterval(() => {
 }, 1000)
 
 /* ---------- 拍賣 ---------- */
+function npcBidLimit(a) {
+  const sell = R.ITEMS[a.item]?.sell
+  return sell > 0 ? Math.floor(sell * a.qty * 1.3) : 0
+}
+
 setInterval(() => {
   const t = now(); let changed = false
   db.auctions = db.auctions.filter((a) => {
     if (a.endsAt > t) return true
     changed = true; dirty = true
-    if (a.bidder) {
+    // 舊拍賣若已有超額的 NPC 出價，按流標退回，避免超額付款。
+    if (a.bidder && (!isNpc(a.bidder) || a.current <= npcBidLimit(a))) {
       mail(a.seller, { kind: 'stones', amount: a.current, text: `你上架的物品被「${nameOf(a.bidder)}」以 ${a.current} 靈石標走。` })
       mail(a.bidder, { kind: 'item', item: a.item, qty: a.qty, text: `你以 ${a.current} 靈石標得拍賣品。` })
     } else mail(a.seller, { kind: 'item', item: a.item, qty: a.qty, text: '你上架的物品流拍，已退回。' })
@@ -349,8 +355,9 @@ setInterval(() => {
   const pick = NPC_POOL.find((x) => (roll -= x.w) < 0) || NPC_POOL[0]
   const [qlo, qhi] = NPC_RARITY_QTY[pick.rarity]
   const qty = rnd(qlo, qhi)
-  const unit = Math.max(1, Math.round(pick.sell * (1.1 + Math.random() * 0.7)))  // 每件約為出售價的 1.1～1.8 倍（下限高於商店收購價，避免套利）
-  const price = unit * qty
+  // 起標單價為出售價的 1.5～2.2 倍，首口再加至少 10%，高於最高售價加成 59%。
+  const unit = Math.ceil(pick.sell * (1.5 + Math.random() * 0.7))
+  const price = Math.ceil(unit * qty)
   const npc = NPC_PREFIX + NPC_NAMES[rnd(0, NPC_NAMES.length - 1)]
   db.auctions.push({ id: 'a' + db.nextId++, seller: npc, item: pick.id, qty, start: price, current: price, bidder: null, inc: auctionMinInc(price), endsAt: t + 180000 })
   dirty = true
@@ -366,7 +373,10 @@ setInterval(() => {
       const randomNpc = NPC_NAMES[Math.floor(Math.random() * NPC_NAMES.length)];
       const rate = Math.random() < 0.7 ? 0.1 : 0.3;
       const inc = Math.ceil(a.current * rate);
-      a.current += inc;
+      const limit = npcBidLimit(a);
+      const total = a.current + inc;
+      if (!limit || a.start > limit || total > limit) return;
+      a.current = total;
       a.bidder = NPC_PREFIX + randomNpc;
       a.inc = auctionMinInc(a.current);
       dirty = true;
