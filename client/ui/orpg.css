@@ -560,6 +560,10 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 #infoBody:has(.craftControls) .item-card > .col { min-width:min(100%,150px) !important }
 
 @media (max-height:450px) and (orientation:landscape) {
+  /* 覆蓋城鎮視窗的緊湊按鈕高度。 */
+  :is(#infoBody,#bagModalBody) :is([data-bag-tab],[data-bag-slot],[data-sect-tab],[data-forge],[data-cave-tab],[data-cave-act],[data-cave-go],[data-refine-link],.craftControls button) { min-height:40px !important }
   :is(#infoBody,#bagModalBody):has(.craftControls,.gradeFrame,.lifeCard) button { min-height:40px; font-size:12px }
   :is(#infoBody,#bagModalBody):has(.gradeFrame) .xs { font-size:12px }
 }
+#infoBody .craftGroups { flex-wrap:nowrap; overflow-x:auto }
+#infoBody .craftGroups button { flex:1 0 auto; white-space:nowrap }

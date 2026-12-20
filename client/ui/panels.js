@@ -148,17 +148,10 @@
     }).join('')
   }
 
-  function renderInfo(forceCraft = false) {
+  function renderInfo() {
     storyUI.visit()
     const view = infoView()
-    // 避免定時刷新關閉原生選單或打斷份數輸入。
     const body = $('infoBody')
-    if (forceCraft !== true && body.dataset.activeView === view && body.contains(document.activeElement) &&
-        document.activeElement.matches('[data-batch],[data-craft-aura],#caveSeed,#caveCub')) {
-      tickTimers()
-      return
-    }
-    body.dataset.activeView = view
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
