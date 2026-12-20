@@ -1,0 +1,51 @@
+﻿<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生活職業｜採集圖鑑</title>
+<style>
+body{background:#151923;color:#fff4da;font:16px system-ui;margin:3vw auto;width:94%;max-width:1190px}
+h2{color:#ffd689;font-size:20px;margin-top:32px}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:10px}
+figure{margin:0;background:#2a3040;border-radius:10px;overflow:hidden}
+div{display:flex;align-items:end;justify-content:space-evenly;padding:6px}
+figcaption{text-align:center;padding:8px}
+span{image-rendering:pixelated;background-repeat:no-repeat}
+</style>
+<h1>生活職業・採集圖鑑</h1>
+<nav><a href="#bag" style="color:#9de8ce">查看背包材料</a></nav>
+<script>
+const names='靈草 生鐵礦脈 赤炭礦脈 朱果 玄鐵礦脈 火蓮 靈砂礦 雪蓮 寒鐵礦脈 雷心草 雷紋銅礦脈 赤陽參 熔金石 九葉仙芝 星隕礦'.split(' ')
+function gallery(title,color,items=false){
+  const heading=document.createElement('h2')
+  const grid=document.createElement('section')
+  const sizes=items?[96,40]:[128,48]
+  if(items) heading.id='bag'
+  heading.textContent=title+'　'+sizes.join(' ／ ')+' 像素'
+  document.body.append(heading,grid)
+  const labels=items?'寒鐵礦 雷心草 雷紋銅 赤陽參 熔金石 九葉仙芝 星隕礦'.split(' '):names
+  labels.forEach((label,i)=>{
+    const card=document.createElement('figure')
+    const pair=document.createElement('div')
+    pair.style.background=color
+    const cols=items?7:8
+    for(const s of sizes){
+      const icon=document.createElement('span')
+      Object.assign(icon.style,{
+        width:s+'px',height:s+'px',
+        backgroundImage:'url(art/life-'+(items?'items':'nodes')+'.png)',
+        backgroundSize:cols*s+'px auto',
+        backgroundPosition:-(i%cols)*s+'px '+(-Math.floor(i/cols)*s)+'px'
+      })
+      pair.append(icon)
+    }
+    const caption=document.createElement('figcaption')
+    caption.textContent=label
+    card.append(pair,caption)
+    grid.append(card)
+  })
+}
+for(const [title,color] of Object.entries({草地:'#729651',沙漠:'#dab373',雪地:'#e1f3ff',熔岩:'#a63821',星空:'#191638'})) gallery(title,color)
+gallery('背包材料','#393449',true)
+</script>
+</html>
