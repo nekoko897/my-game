@@ -333,58 +333,7 @@
     addLog(r.win ? `你與「${name}」切磋，獲勝！` : `你與「${name}」切磋，惜敗。`, r.win ? 'success' : 'danger')
   }
 
-  function renderNetAuction() {
-    const me = (net.name || '').toLowerCase()
-    const cards = net.auctions.map((a) => {
-      const def = ITEMS[a.item]; if (!def) return ''
-      const mineSell = a.seller.toLowerCase() === me, lead = a.bidder && a.bidder.toLowerCase() === me
-      
-      // 計算四種百分比的新出價金額 (10%, 30%, 50%, 100%)
-      const basePrice = a.bidder ? a.current : a.start;
-      const bid10 = basePrice + Math.ceil(basePrice * 0.1);
-      const bid30 = basePrice + Math.ceil(basePrice * 0.3);
-      const bid50 = basePrice + Math.ceil(basePrice * 0.5);
-      const bid100 = basePrice + Math.ceil(basePrice * 1.0);
-      return `
-        <li class="card">
-          <div class="row" style="align-items:flex-start">
-            <div class="cluster"><div class="item-icon">${itemArt(a.item)}</div>
-              <div class="col"><span class="bold">${gearName(a.item)} <span class="xs muted">× ${a.qty}</span></span>
-              <span class="xs muted">賣家：${esc(a.seller)}${mineSell ? '（你）' : ''} · ${a.bidder ? `最高：${lead ? '你' : esc(a.bidder)}` : '尚無人出價'}</span></div></div>
-            <span class="xs muted num" style="white-space:nowrap">剩餘 <span data-ends="${a.endsAt}"></span>s</span>
-          </div>
-          <div style="margin-top:6px">${itemInfo(a.item)}</div>
-          <div class="row" style="margin-top:8px">
-            <span class="xs muted">目前 <span class="bold num" style="color:var(--accent)">${a.current}</span> 靈石${a.qty > 1 ? `（每件約 ${Math.round(a.current / a.qty)}）` : ''}</span>
-          </div>
-          <div class="actions" style="justify-content:flex-start; margin-top:8px; gap:4px; flex-wrap:wrap;">
-            <button type="button" class="small-btn" data-net-bid-rate="${a.id}" data-rate="0.1" ${mineSell || lead ? 'disabled' : ''}>+10% (${bid10})</button>
-            <button type="button" class="small-btn" data-net-bid-rate="${a.id}" data-rate="0.3" ${mineSell || lead ? 'disabled' : ''}>+30% (${bid30})</button>
-            <button type="button" class="small-btn" data-net-bid-rate="${a.id}" data-rate="0.5" ${mineSell || lead ? 'disabled' : ''}>+50% (${bid50})</button>
-            <button type="button" class="small-btn" data-net-bid-rate="${a.id}" data-rate="1.0" ${mineSell || lead ? 'disabled' : ''}>+100% (${bid100})</button>
-          </div>
-        </li>`
-    }).join('') || '<li class="xs muted">目前沒有拍賣品，成為第一個上架的人吧。</li>'
-    const eligible = Object.entries(state.inventory).filter(([id, q]) => q > 0 && !SHOP_ITEMS.includes(id) && ITEMS[id])
-    const options = eligible.length ? eligible.map(([id, q]) => `<option class="grade${ITEMS[id].quality || 0}" value="${id}">${esc(ITEMS[id].name)}（持有 ${q}）</option>`).join('') : '<option value="">（目前沒有可上架的物品）</option>'
-    return `
-      <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">全服拍賣</h3>
-      <ul class="stack" style="margin-bottom:18px">${cards}</ul>
-      <div class="card">
-        <h3 class="xs muted" style="letter-spacing:.2em;margin-bottom:10px">上架我的物品（可選數量，價格為每件單價，最多同時 5 件）</h3>
-        <div class="row" style="gap:8px;flex-wrap:wrap">
-          <select id="listItemSelect" class="exchange-input" style="flex:2;min-width:140px">${options}</select>
-          <input id="listQty" class="exchange-input" type="number" min="1" step="1" value="1" placeholder="數量" style="flex:0 0 70px;min-width:60px" aria-label="上架數量" />
-          <input id="listPrice" class="exchange-input" type="number" min="1" placeholder="每件起標靈石" style="flex:1;min-width:100px" aria-label="每件起標價格" />
-          <button type="button" class="small-btn" data-net-list>上架</button>
-        </div>
-        <div id="listSuggest" class="xs" style="margin-top:10px;line-height:1.7"></div>
-      </div>`
-  }
-  /* 拍賣建議售價（每件單價）
-   *   參考一：全服目前同款拍賣品的每件單價平均（有市場行情時優先採用）
-   *   參考二：道具基準價 ITEMS.sell；NPC 上架價約為其 0.8～1.6 倍，所以建議區間取 0.8～1.6 倍，推薦 1.2 倍
-   *   起標價太高會流拍，太低會吃虧：推薦價 = 行情均價（或 1.2 倍基準價），保守價 = 0.8 倍、搶手價 = 1.6 倍 */
+  // 沿用同款均價與商店基準價的建議公式
   function suggestPrice(id) {
     const def = ITEMS[id]; if (!def) return null
     const base = def.sell
@@ -393,22 +342,8 @@
     const rec = Math.max(1, market || Math.round(base * 1.4))
     return { base, market, count: same.length, low: Math.max(1, Math.round(base * 1.1)), rec, high: Math.max(rec, Math.round(base * 1.8)) }
   }
-  function updateListSuggest(fill) {
-    const box = $('listSuggest'); if (!box) return
-    const sel = $('listItemSelect'), id = sel && sel.value
-    const s = id && suggestPrice(id)
-    if (!s) { box.innerHTML = ''; return }
-    const qty = Math.max(1, Math.floor(Number($('listQty') && $('listQty').value) || 1))
-    const price = Math.floor(Number($('listPrice') && $('listPrice').value) || 0)
-    if (fill && $('listPrice')) $('listPrice').value = s.rec
-    const cur = fill ? s.rec : price
-    const verdict = !cur ? '' : cur < s.low ? '<span style="color:var(--destructive)">低於建議區間，可能賣虧</span>' : cur > s.high ? '<span style="color:var(--destructive)">高於建議區間，容易流拍</span>' : '<span style="color:var(--primary)">在合理區間內</span>'
-    box.innerHTML = `
-      <div class="muted">基準價 ${s.base} 靈石／件${s.count ? `　全服同款 ${s.count} 筆，行情均價約 ${s.market}` : '　目前全服無同款行情'}</div>
-      <div>建議每件 <span class="bold num" style="color:var(--accent)">${s.rec}</span> 靈石（合理區間 ${s.low}～${s.high}）　${cur ? `${verdict}　` : ''}<button type="button" class="small-btn" data-suggest-apply>套用建議價</button></div>
-      <div class="muted">${qty} 件起標總價：${(cur * qty).toLocaleString()} 靈石</div>`
-  }
   function tickTimers() {
+    auctionUI.tick()
     document.querySelectorAll('[data-ends]').forEach((el) => { el.textContent = Math.max(0, Math.ceil((Number(el.dataset.ends) - serverNow()) / 1000)) })
     document.querySelectorAll('[data-respawn]').forEach((el) => { el.textContent = Math.max(0, Math.ceil((Number(el.dataset.respawn) - serverNow()) / 1000)) + 's' })
   }

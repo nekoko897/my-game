@@ -149,13 +149,20 @@
   }
 
   function renderInfo() {
+    if (state.nav === 'auction') {
+      state.nav = 'town'
+      state.townPanel = 'auction'
+      renderNav()
+    }
     storyUI.visit()
+    auctionUI.sync(infoView() === 'auction')
+    if (infoView() === 'auction') return
     const view = infoView()
     const body = $('infoBody')
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
-    for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
+    for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const active = document.activeElement
     const focusId = active?.id
     // 份數可能由多張卡共用，洞府用配方編號，工坊用煉製按鈕的物品編號定位。
@@ -189,9 +196,7 @@
       case 'market':
         html = renderMarket()
         break
-      case 'auction':
-        html = renderAuction()
-        break
+
       case 'world':
         html = renderWorld()
         break
@@ -237,7 +242,6 @@
     } else if (focusId) $(focusId)?.focus({ preventScroll: true })
     if (state.nav === 'town') townMount(); else townUnmount()
     if (infoView() === 'world') { updateChat(); updateOnline() }
-    if (infoView() === 'auction') updateListSuggest(!keep.listPrice && !!$('listItemSelect') && !!$('listItemSelect').value)
     tickTimers()
   }
 
@@ -605,9 +609,7 @@
       <ul class="stack">${sell}</ul>`
   }
 
-  function renderAuction() {
-    return renderNetAuction()
-  }
+
 
   /* ---------- 宗門畫面 ---------- */
   const bonusText = (s) => s.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')

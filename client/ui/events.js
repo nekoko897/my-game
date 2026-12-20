@@ -1,4 +1,4 @@
-// 世界王、拍賣動作、每秒更新、面板事件
+// 世界王、每秒更新、面板事件
   /* ---------- 世界王 ---------- */
   async function attackBoss(skill = null) {
     const r = await api('boss/attack', skill ? { skill: skill.id } : {})
@@ -8,39 +8,6 @@
   }
 
   /* ---------- 拍賣 ---------- */
-  async function netBidWithRate(id, rate) {
-    const a = net.auctions.find((x) => x.id === id); if (!a) return
-    const basePrice = a.bidder ? a.current : a.start
-    const target = basePrice + Math.ceil(basePrice * Number(rate))
-    if (state.stones < target) { addLog('靈石不足，無法出價。', 'danger'); render(); return }
-    const r = await api('auction/bid', { id, amount: target })   // 伺服器檢查並扣款
-    if (!r.ok) { addLog(r.error, 'danger'); return }
-    applyServerState(r.state)
-    addLog(`你出價 ${r.amount} 靈石（加價 ${Number(rate) * 100}%）。`, 'gold')
-    render()
-  }
-  let listingPending = false
-  async function netList() {
-    if (listingPending) return
-    const itemId = $('listItemSelect') && $('listItemSelect').value
-    const price = Math.max(0, Math.floor(Number($('listPrice') && $('listPrice').value) || 0))
-    if (!itemId || (state.inventory[itemId] || 0) <= 0) { addLog('沒有可上架的物品。', 'danger'); return }
-    if (SHOP_ITEMS.includes(itemId)) { addLog('交易所販售的道具無法上架拍賣場。', 'danger'); return }
-    const qty = Math.max(1, Math.floor(Number($('listQty') && $('listQty').value) || 1))
-    if (price <= 0) { addLog('請輸入有效的每件起標價格。', 'danger'); return }
-    if (qty > (state.inventory[itemId] || 0)) { addLog('物品數量不足，無法上架這麼多。', 'danger'); return }
-    const total = price * qty // 伺服器的起標價為整組總價
-    listingPending = true
-    try {
-      const r = await api('auction/list', { item: itemId, price: total, qty })   // 伺服器驗證並扣除背包
-      if (!r.ok) addLog(r.error, 'danger')
-      else { applyServerState(r.state); addLog(`將「${ITEMS[itemId].name}」× ${qty} 送上全服拍賣，每件 ${price} 靈石，起標總價 ${total} 靈石。`, 'gold') }
-      render(); renderInfo()
-    } finally {
-      listingPending = false
-    }
-  }
-
   /* ---------- 每秒：畫面預測＋定期同步 ---------- */
   function tick() {
     if ($('game-screen').classList.contains('hidden')) return
@@ -133,7 +100,6 @@ window.addEventListener('resize', () => { if (bagOpen()) placeBagPanel() })
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen()) closeBagPanel() })
 
   // 換選物品 → 自動帶入建議價；改價格／數量 → 即時更新判斷與總價
-  $('infoBody').addEventListener('change', (e) => { if (e.target.id === 'listItemSelect') updateListSuggest(true) })
   // 編輯時保留原本的輸入節點，只更新同類配方的用量、選項與按鈕。
   $('infoBody').addEventListener('input', e => {
     const field = e.target, batch = field.dataset.batch
@@ -184,7 +150,6 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
       renderInfo()
     }
   })
-  $('infoBody').addEventListener('input', (e) => { if (e.target.id === 'listPrice' || e.target.id === 'listQty') updateListSuggest(false) })
   for (const body of [$('infoBody'), $('bagModalBody')]) {
     body.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-tool-action]')
@@ -223,7 +188,6 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
       })
     }
     const twBtn = e.target.closest('[data-tower-enter]'); if (twBtn) return fieldEnter(twBtn.dataset.towerEnter)   // 【試煉塔】
-    if (e.target.closest('[data-suggest-apply]')) return updateListSuggest(true)
     if (e.target.closest('[data-gm-send]')) return sendGM()
     if (e.target.closest('[data-gm-broadcast]')) return sendGMBroadcast()
     if (e.target.closest('[data-chatlog-load]')) return loadChatLog()
@@ -243,8 +207,6 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (e.target.closest('[data-report-reload]')) return loadReports()
     const rAct = e.target.closest('[data-report-act]')
     if (rAct) return actReport(rAct.dataset.reportAct, rAct.dataset.act)
-    const nbRate =e.target.closest('[data-net-bid-rate]')
-    if (nbRate) return netBidWithRate(nbRate.dataset.netBidRate, nbRate.dataset.rate)
     const useBtn = e.target.closest('[data-use-item]')
     if (useBtn) return useItem(useBtn.dataset.useItem)
     const equipBtn = e.target.closest('[data-equip-item]')
@@ -307,7 +269,6 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (petActBtn) return toggleActivePet(petActBtn.dataset.petActive)
     const petRelBtn = e.target.closest('[data-pet-release]')
     if (petRelBtn) return releasePet(petRelBtn.dataset.petRelease)
-    if (e.target.closest('[data-net-list]')) return netList()
     const pv = e.target.closest('[data-pvp]')
     if (pv) return challengePlayer(pv.dataset.pvp)
     const wh = e.target.closest('[data-whisper]')
