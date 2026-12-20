@@ -614,16 +614,31 @@ MAPS.cave = {
 
 let LOCS = []
 // 【野外世界】妖獸出生點：從傳點走得到、離傳點與中央 5 格以上的空地（中央可能是湖，所以從第一個傳點開始找）
-function worldSpots(rows, portals) {
-  const H = rows.length, W = rows[0].length, cx = Math.floor(portals[0].x), cy = Math.floor(portals[0].y)
+function reachableTiles(rows, origin) {
+  const H = rows.length, W = rows[0].length, cx = Math.floor(origin.x), cy = Math.floor(origin.y)
   const ok = (x, y) => x >= 0 && y >= 0 && x < W && y < H && '.oO'.includes(rows[y][x])
-  const seen = new Set([cy * W + cx]), q = [[cx, cy]], out = []
+  const seen = new Set([cy * W + cx]), q = [[cx, cy]]
   for (let k = 0; k < q.length; k++) {
     const [x, y] = q[k]
-    if (rows[y][x] === '.' && Math.hypot(x + 0.5 - W / 2, y + 0.5 - H / 2) > 5 && portals.every((p) => Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > 5)) out.push([x, y])
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, i = ny * W + nx; if (ok(nx, ny) && !seen.has(i)) { seen.add(i); q.push([nx, ny]) } }
   }
-  return out
+  return q
+}
+function worldSpots({ rows, portals, spawn: [sx, sy] }) {
+  const H = rows.length, W = rows[0].length, out = []
+  // 部分預設出生點位於水中或孤島，取傳點可達區內最近的安全格。
+  let spawn = { x: sx, y: sy }, best = Infinity
+  for (const [x, y] of reachableTiles(rows, portals[0])) {
+    if (x === Math.floor(sx) && y === Math.floor(sy) && !mapCollide({ rows }, sx, sy)) {
+      best = 0
+      spawn = { x: sx, y: sy }
+    } else if (best > 0) {
+      const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy)
+      if (d < best) { best = d; spawn = { x: x + 0.5, y: y + 0.5 } }
+    }
+    if (rows[y][x] === '.' && Math.hypot(x + 0.5 - W / 2, y + 0.5 - H / 2) > 5 && portals.every((p) => Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > 5)) out.push([x, y])
+  }
+  return { spots: out, spawn, originalSpawn: { x: sx, y: sy } }
 }
 function loadGameData() {   // 【野外世界】原本的 10 張秘境保留名稱、妖獸與掉落，併入各圈；其餘 46 張用 world.json 的新妖獸
   LOCS = R.LOCATIONS
@@ -631,7 +646,7 @@ function loadGameData() {   // 【野外世界】原本的 10 張秘境保留名
   for (const w of WORLD.maps) {
     const loc = old[w.id] ? Object.assign({}, old[w.id], { reqRealm: w.realm }) : { id: w.id, name: w.name, icon: '🗺️', reqRealm: w.realm, desc: '', monsters: w.monsters }
     MAPS[w.id] = {
-      id: w.id, name: w.name, loc, world: { ring: w.ring, dir: w.dir, realm: w.realm, gx: w.gx, gy: w.gy }, rows: w.rows, npcs: [], spawn: { x: w.spawn[0], y: w.spawn[1] }, spots: worldSpots(w.rows, w.portals),
+      id: w.id, name: w.name, loc, world: { ring: w.ring, dir: w.dir, realm: w.realm, gx: w.gx, gy: w.gy }, rows: w.rows, npcs: [], ...worldSpots(w),
       theme: { g1: '#3d5a3a', g2: '#40603d' }, bg: w.bg, occ: w.occ,
       types: loc.monsters.map((m) => ({ id: m.id, name: m.name, icon: m.icon, hp: m.hp, atkMin: m.atkMin, atkMax: m.atkMax, exp: m.exp })),
       deco: { portals: w.portals.map((p) => ({ x: p.x, y: p.y, name: p.name, to: p.to, ax: p.ax, ay: p.ay })) },
@@ -844,9 +859,92 @@ function updatePosition(me, map, nx, ny, facing, t) {
   if (d > maxD || mapCollide(map, nx, ny)) return false
   if (d > 0.001) posDirty = true
   me.x = nx; me.y = ny
+  if (me.gather && Math.hypot(nx - me.gather.x, ny - me.gather.y) > CAST_MOVE_SLACK) delete me.gather
   if (['u', 'd', 'l', 'r'].includes(facing)) me.f = facing
   return true
 }
+// 從出生點可達的格子中選點。只用地圖編號決定洗牌順序，重啟後編號與位置保持一致。
+const nodeCache = new Map()
+function nodesOf(map) {
+  if (!map.world) return []
+  if (nodeCache.has(map.id)) return nodeCache.get(map.id)
+  const types = R.lifeNodesOf(map.world.ring)
+  const herbs = types.filter(t => R.LIFE_NODES[t].kind === 'herb')
+  const mines = types.filter(t => R.LIFE_NODES[t].kind === 'mine')
+  const tiles = reachableTiles(map.rows, map.spawn), nodes = []
+  const avoid = [map.spawn, map.originalSpawn, ...map.deco.portals]
+  const rnd = mkRng([...map.id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))
+  for (let j = tiles.length - 1; j > 0; j--) {
+    const k = Math.floor(rnd() * (j + 1))
+    ;[tiles[j], tiles[k]] = [tiles[k], tiles[j]]
+  }
+  for (let gap = 6; gap >= 1 && nodes.length < 8; gap--) {
+    for (const [tx, ty] of tiles) {
+      const x = tx + 0.5, y = ty + 0.5
+      if (avoid.some(p => Math.hypot(x - p.x, y - p.y) < 3)) continue
+      if (nodes.some(p => Math.hypot(x - p.x, y - p.y) < gap)) continue
+      // 半徑 0.6 格會碰到相鄰八格，邊與角都要檢查。
+      if ([-1, 0, 1].some(d => tileBlocked(map, x + d, y - 1) || tileBlocked(map, x + d, y) || tileBlocked(map, x + d, y + 1))) continue
+      const i = nodes.length, pool = i % 2 ? mines : herbs
+      nodes.push({ i, t: pool[Math.floor(i / 2) % pool.length], x, y })
+      if (nodes.length === 8) break
+    }
+  }
+  nodeCache.set(map.id, nodes)
+  return nodes
+}
+
+// 重生時間依帳號保存，與登入連線、目前位置分開。
+const respawns = new Map()
+function nodeWait(key, m, i, t) {
+  return Math.max(0, (respawns.get(key)?.get(m + ':' + i) || 0) - t)
+}
+setInterval(() => {
+  const t = now()
+  for (const [key, waits] of respawns) {
+    for (const [id, end] of waits) if (end <= t) waits.delete(id)
+    if (!waits.size) respawns.delete(key)
+  }
+}, 60000)
+
+function gather(key, me, b) {
+  const { i, m, step } = b, t = now(), start = step === 'start'
+  const fail = error => ({ ok: false, error })
+  const stopped = { ...fail('採集已中斷，請重新開始。'), interrupted: true }
+  if (!start && step !== 'finish') return fail('採集步驟無效。')
+  if (limited(key, 'gather:' + step, 100)) return fail('操作太快，請稍後再試。')
+  const g = me.gather
+  if (!start && (!g || g.i !== i || g.m !== m || g.token !== b.token)) return stopped
+  if (me.m !== m || !Number.isInteger(i)) return fail('地圖或採集點有誤。')
+  const map = MAPS[m], node = nodesOf(map)[i]
+  if (!node) return fail('沒有這個採集點。')
+  if (start) {
+    if (!updatePosition(me, map, b.x, b.y, b.f, t)) return fail('位置無效，請重新靠近採集點。')
+  } else {
+    // 同步消耗開始紀錄，避免雙開或重送時重複發獎。
+    delete me.gather
+    if (t > g.end + 4000 || Math.hypot(me.x - g.x, me.y - g.y) > CAST_MOVE_SLACK) return stopped
+    if (t < g.end - 120) return fail('採集時間尚未到。')
+  }
+  const wait = nodeWait(key, m, i, t)
+  if (wait) return { ...fail('採集點尚未重生。'), wait }
+  if (Math.hypot(me.x - node.x, me.y - node.y) > R.GATHER.range + 0.8) return fail('離採集點太遠。')
+  const s = getSave(key), c = casting.get(key)
+  if (s.hp <= 0) return fail('重傷時無法採集。')
+  if (c && !c.interrupted && c.end > t) return fail('詠唱中無法採集。')
+  try { R.gatherCheck(s, node.t) } catch (e) { if (e.game) return fail(e.message); throw e }
+  if (start) {
+    casting.delete(key)
+    me.gather = { i, m, token: b.token, end: t + R.GATHER.ms, x: me.x, y: me.y }
+    return { ok: true, ms: R.GATHER.ms }
+  }
+  const logs = [], reward = R.gatherReward(s, node.t, logs)
+  if (!respawns.has(key)) respawns.set(key, new Map())
+  respawns.get(key).set(m + ':' + i, t + R.GATHER.respawnMs)
+  s.v++; dirty = true
+  return { ok: true, ...reward, i, wait: R.GATHER.respawnMs, logs, state: R.publicSave(s) }
+}
+
 const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, lk: (db.players[k].save && db.players[k].save.look) || undefined }))   // lk：人物造型
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town' }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
@@ -919,7 +1017,9 @@ function monHit(key, def, raw) {
   R.advance(s, now(), out)
   const r = R.fieldHit(s, raw)
   s.v++; dirty = true
-  if (!r.dead) return sendTo(key, 'hit', { name: def.name, icon: def.icon, dmg: r.dmg, hp: s.hp, v: s.v, logs: out })
+  const pos = positions.get(key), g = pos?.gather
+  if (g) delete pos.gather
+  if (!r.dead) return sendTo(key, 'hit', { ...(g && now() <= g.end + 4000 ? { gatherStop: true } : {}), name: def.name, icon: def.icon, dmg: r.dmg, hp: s.hp, v: s.v, logs: out })
   R.fieldDefeat(s, out); s.v++
   const me = positions.get(key)
   if (me) leaveTower(key, me.m)
@@ -1012,6 +1112,7 @@ async function handle(req, res) {
       const me = positions.get(key)
       here = { map: mapInfo(MAPS[me.m] || MAPS.town), x: me.x, y: me.y }
     } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
+      delete me.gather
       if (sv.cave && sv.cave.sec) { me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(MAPS.cave), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府
       else { me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
       me.t = Date.now(); posDirty = true }
@@ -1020,6 +1121,8 @@ async function handle(req, res) {
     const hb = setInterval(() => res.write(': hb\n\n'), 20000)
     req.on('close', () => {
       clearInterval(hb); clients.delete(cid)
+      const me = positions.get(key)
+      if (me?.gather?.token === token) delete me.gather
       if (!onlineKeys().includes(key)) { positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
     })
     return
@@ -1256,6 +1359,12 @@ async function handle(req, res) {
       console.log(`[GM] ${key} ${minutes > 0 ? '禁言' : '解除禁言'} ${tk}${minutes > 0 ? ` ${minutes} 分鐘` : ''}`)
       return json(res, 200, { ok: true, name: tp.name, mutes: muteList() })
     }
+    if (p === '/api/nodes') {
+      const { m } = ensurePos(key), t = now()
+      const nodes = nodesOf(MAPS[m]).map(n => ({ ...n, wait: nodeWait(key, m, n.i, t) }))
+      return json(res, 200, { ok: true, m, nodes })
+    }
+    if (p === '/api/gather') return json(res, 200, gather(key, ensurePos(key), b))
     if (p === '/api/move') {
       const me = ensurePos(key), map = MAPS[me.m] || MAPS.town, t = Date.now()
       if (limited(key, 'move', 80)) return json(res, 200, { ok: true, x: me.x, y: me.y })
@@ -1289,6 +1398,7 @@ async function handle(req, res) {
       s.v = (s.v || 0) + 1; dirty = true
       const changedMap = me.m !== id
       if (changedMap) leaveTower(key, me.m)
+      delete me.gather
       me.m = id; me.x = back ? CAVE_EXIT.x : map.spawn.x; me.y = back ? CAVE_EXIT.y : map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
@@ -1306,6 +1416,7 @@ async function handle(req, res) {
       casting.delete(key)
       const changedMap = me.m !== map.id
       if (changedMap) leaveTower(key, me.m)
+      delete me.gather
       me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
@@ -1319,6 +1430,7 @@ async function handle(req, res) {
       s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
       casting.delete(key)
       leaveTower(key, me.m)
+      delete me.gather
       me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; me.t = Date.now(); me.f = 'u'; posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(MAPS.cave), x: me.x, y: me.y, state: R.publicSave(s) })
     }
@@ -1349,6 +1461,7 @@ async function handle(req, res) {
       if (err) return json(res, 200, { ok: false, error: err, state: R.publicSave(s) })
       updatePosition(me, map, b.x, b.y, b.f, Date.now())
       const ms = Math.round((k.cast || 0) * 1000)
+      delete me.gather
       casting.set(key, { skill: k.id, end: now() + ms, x: me.x, y: me.y, m: me.m })
       const who = db.players[key].name
       for (const [k2, p2] of positions) if (k2 !== key && p2.m === me.m) sendTo(k2, 'cast', { n: who, s: k.name, ms })   // 同圖玩家看得到詠唱條
@@ -1357,6 +1470,7 @@ async function handle(req, res) {
     if (p === '/api/attack') {   // 【RO 戰鬥】打指定的妖獸（target）；功法要先詠唱完；範圍功法打點選位置（x, y）周圍的所有妖獸
       const me = positions.get(key), map = me && MAPS[me.m]
       if (!map || !map.loc || !fields[me.m]) return json(res, 200, { ok: false, miss: true })
+      delete me.gather
       if (limited(key, 'atk', 450)) return json(res, 200, { ok: false, cd: true })
       const skillId = b.skill ? String(b.skill) : null, k = skillId ? R.skillById(skillId) : null
       if (skillId && (!k || !k.range)) return json(res, 200, { ok: false, error: '這不是攻伐功法' })
@@ -1469,6 +1583,7 @@ async function handle(req, res) {
     if (p === '/api/pvp') {
       const tk = String(b.target || '').toLowerCase(), tp = db.players[tk]
       if (!tp || tk === key || !onlineKeys().includes(tk)) return json(res, 400, { error: '對手不在線上' })
+      delete positions.get(key)?.gather
       if (limited(key, 'pvp', 30000)) return json(res, 429, { error: '切磋冷卻中（30 秒）' })
       const a = getSave(key), c = getSave(tk)
       const win = duel(a, c), winner = win ? key : tk, loser = win ? tk : key
@@ -1482,6 +1597,7 @@ async function handle(req, res) {
     }
     if (p === '/api/boss/attack') {
       if (!boss.alive) return json(res, 400, { error: '魔蛟尚未現世' })
+      delete positions.get(key)?.gather
       if (limited(key, 'boss', 1800)) return json(res, 429, { error: '出手太快' })
       const s = getSave(key), out = []
       R.advance(s, now(), out)
