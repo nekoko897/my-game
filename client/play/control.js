@@ -277,7 +277,7 @@
       if (o.st === 2) continue
       const big = mobType(o).boss ? 1.6 : 1
       const dx = Math.abs(p.x - o.x), dy = p.y - o.y
-      const sheet = mobSheet(mobType(o))
+      const sheet = o.bossArt || mobSheet(mobType(o))
       if (sheet) {
         if (dx * TS <= sheet.radius && dy * TS >= 8 - sheet.height && dy * TS <= 12) {
           const d = dx + Math.abs(dy - mobImpact(o) / TS)
