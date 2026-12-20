@@ -1,0 +1,68 @@
+﻿#storyDialog, #townWrap.orpg #storyBar {
+  box-sizing:border-box;
+  color:#522408;
+  background:#ffe6ba;
+  border:2px solid #713410;
+  border-image:url(/hd2d/art/ui-hud.png) 36 fill / 19px;
+  border-radius:14px;
+  box-shadow:0 6px 24px var(--hud-shadow,#35160366);
+  font:500 16px/1.55 "Noto Sans TC",sans-serif;
+}
+#storyDialog {
+  --gap:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+  position:fixed;
+  inset:auto 0 max(12px,env(safe-area-inset-bottom));
+  margin:0 auto;
+  width:min(720px,100% - 2 * var(--gap));
+  max-height:calc(100dvh - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)));
+  padding:18px 22px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  overflow-wrap:anywhere;
+}
+#storyDialog::backdrop { background:#28120455 }
+#storyDialog canvas {
+  float:left; width:clamp(62px,15vw,96px); height:auto; margin:0 14px 6px 0;
+  border-radius:50%; background:#ffd381; border:2px solid #924b19; image-rendering:pixelated;
+}
+#storySpeaker {
+  display:inline-block; padding:3px 22px; font-weight:700; color:#fff2bc;
+  background:#793617; border:1px solid #b97824; border-image:url(/hd2d/art/ui-title.png) 12 48 fill / 6px 24px;
+}
+#storyText { margin:8px 0; white-space:pre-line; min-height:3.1em }
+#storyDialog [role=alert] { color:#962412 }
+#storyDialog footer { clear:both; display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap }
+#storyDialog button {
+  font:700 16px sans-serif; min-height:44px; padding:6px 18px; color:#462007; cursor:pointer;
+  background:#ffcf69; border:1px solid #924b19; border-image:url(/hd2d/art/ui-btn-gold.png) 24 fill / 12px;
+}
+#storyDialog button + button { border-image-source:url(/hd2d/art/ui-btn.png) }
+#storyDialog button:disabled { opacity:.6 }
+#storyDialog button:focus-visible, #storyBar button:focus-visible { outline:3px solid #994709; outline-offset:1px }
+#townWrap.orpg #storyBar {
+  position:absolute; top:calc(100% + 6px); left:100px; width:max-content; max-width:min(260px,100vw - 180px);
+  padding:6px; display:flex; align-items:center; font-size:14px; pointer-events:auto;
+}
+#townWrap.orpg #storyBar button {
+  min-width:44px; min-height:44px; background:none; border:none; color:inherit; cursor:pointer;
+  font:inherit; padding:2px 5px;
+}
+#townWrap.orpg #storyBar .storyRow, #townWrap.orpg.phoneUi #phTask section .storyRow {
+  display:block; min-width:0; text-align:left; white-space:nowrap; overflow:hidden;
+}
+.storyRow b, .storyRow span { display:block; overflow:hidden; text-overflow:ellipsis }
+.storyRow span { display:flex; gap:4px }
+.storyRow i { font-style:normal; overflow:hidden; text-overflow:ellipsis }
+#townWrap.orpg.phoneUi #phTask {
+  width:192px; align-items:flex-start;
+  &:not(:empty) { display:flex !important }
+  &.fold { width:54px; height:44px }
+  & button, &.fold button { height:44px; font-size:14px }
+  & > button { flex:0 0 54px; padding:0 }
+  & section { min-width:0; flex:1; max-height:clamp(44px,100dvh - var(--st) - var(--sb) - var(--stick-size) - 96px,132px) }
+  & b { color:#ffd379 }
+}
+@media(max-width:520px) {
+  #townWrap.orpg #storyBar { left:78px; max-width:calc(100vw - 166px) }
+  #storyDialog { padding:16px }
+}
