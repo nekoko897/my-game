@@ -851,6 +851,7 @@ loadGameData()
 loadTower()   // 【試煉塔】
 const positions = new Map()   // key -> { x, y, f, t, m }（只存在記憶體，不寫入雲端）
 let posDirty = false
+const GATHER_MOVE_SLACK = 0.6   // 以開始請求同步後的位置為準
 function updatePosition(me, map, nx, ny, facing, t) {
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null
   const dt = Math.min(1000, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35
@@ -859,7 +860,7 @@ function updatePosition(me, map, nx, ny, facing, t) {
   if (d > maxD || mapCollide(map, nx, ny)) return false
   if (d > 0.001) posDirty = true
   me.x = nx; me.y = ny
-  if (me.gather && Math.hypot(nx - me.gather.x, ny - me.gather.y) > CAST_MOVE_SLACK) delete me.gather
+  if (me.gather && Math.hypot(nx - me.gather.x, ny - me.gather.y) > GATHER_MOVE_SLACK) delete me.gather
   if (['u', 'd', 'l', 'r'].includes(facing)) me.f = facing
   return true
 }
@@ -903,14 +904,14 @@ function nodeState(key, m, i, t) {
   const active = respawns.get(key)?.get(id)
   if (active && active.end > t) {
     const { left, max, r, end } = active
-    return { left, max, r, wait: left ? 0 : end - t }
+    return { left, max, r, wait: left ? 0 : end - t, reset: left && left < max ? end - t : 0 }
   }
   const round = nodeRounds.get(db.players[key])?.get(id) || 0
   const hash = crypto.createHmac('sha256', nodeSecret).update(JSON.stringify([key, m, i, round])).digest()
   const { chargesMin, chargesMax } = R.GATHER
   const max = chargesMin + Math.floor(hash.readUInt32BE(0) / 2 ** 32 * (chargesMax - chargesMin + 1))
   const r = R.rollRarity(() => hash.readUInt32BE(4) / 2 ** 32)
-  return { left: max, max, r, wait: 0 }
+  return { left: max, max, r, wait: 0, reset: 0 }
 }
 
 function consumeNode(key, m, i, t, { left, max, r }) {
@@ -925,7 +926,7 @@ function consumeNode(key, m, i, t, { left, max, r }) {
   if (!respawns.has(key)) respawns.set(key, new Map())
   left--
   respawns.get(key).set(id, { left, max, r, end: t + R.GATHER.respawnMs })
-  return { left, max, r, wait: left ? 0 : R.GATHER.respawnMs }
+  return { left, max, r, wait: left ? 0 : R.GATHER.respawnMs, reset: left ? R.GATHER.respawnMs : 0 }
 }
 setInterval(() => {
   const t = now()
@@ -951,24 +952,27 @@ function gather(key, me, b) {
   } else {
     // 同步消耗開始紀錄，避免雙開或重送時重複發獎。
     delete me.gather
-    if (t > g.end + 4000 || Math.hypot(me.x - g.x, me.y - g.y) > CAST_MOVE_SLACK) return stopped
+    if (t > g.end + 4000 || Math.hypot(me.x - g.x, me.y - g.y) > GATHER_MOVE_SLACK) return stopped
     if (t < g.end - 120) return fail('採集時間尚未到。')
   }
   const point = nodeState(key, m, i, t), { wait } = point
-  if (wait) return { ...fail('採集點尚未重生。'), wait }
-  if (Math.hypot(me.x - node.x, me.y - node.y) > R.GATHER.range + 0.8) return fail('離採集點太遠。')
+  if (wait) return { ...fail('採集點尚未重生。'), wait, reset: 0 }
+  if (Math.hypot(me.x - node.x, me.y - node.y) > R.GATHER.range + 0.4) return fail('離採集點太遠。')
   const s = getSave(key), c = casting.get(key)
   if (s.hp <= 0) return fail('重傷時無法採集。')
   if (c && !c.interrupted && c.end > t) return fail('詠唱中無法採集。')
+  const tool = R.toolFor(s, node.t)
+  if (!start && tool !== g.tool) return stopped
   try { R.gatherCheck(s, node.t) } catch (e) { if (e.game) return fail(e.message); throw e }
   if (start) {
     casting.delete(key)
     const ms = R.gatherMs(s, node.t)
-    me.gather = { i, m, token: b.token, end: t + ms, x: me.x, y: me.y }
+    me.gather = { i, m, tool, token: b.token, end: t + ms, x: me.x, y: me.y }
     return { ok: true, ms }
   }
   const logs = [], reward = R.gatherReward(s, node.t, logs, point.r)
   const remaining = consumeNode(key, m, i, t, point)
+  me.gatherUntil = t + 1000   // 保留連續採集之間的短暫空檔
   s.v++; dirty = true
   return { ok: true, ...reward, i, ...remaining, logs, state: R.publicSave(s) }
 }
@@ -1055,7 +1059,7 @@ function monHit(key, def, raw) {
   sendTo(key, 'defeat', { dmg: r.dmg, logs: out, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
 setInterval(() => {
-  const dt = 0.1, byMap = {}
+  const dt = 0.1, byMap = {}, tickTime = now()
   for (const [k, p] of positions) if (p.m !== 'town' && onlineKeys().includes(k)) (byMap[p.m] = byMap[p.m] || []).push([k, p])
   for (const id of Object.keys(fields)) if (!byMap[id]) delete fields[id]
   for (const id of Object.keys(byMap)) {
@@ -1068,7 +1072,16 @@ setInterval(() => {
       if (map.tower) { towerBossTick(id, map, m, def, byMap[id], dt); continue }   // 【試煉塔 BOSS】技能 AI
       // 目標：沿用現有目標，否則找範圍內最近的玩家
       let tgt = m.tg && byMap[id].find(([k]) => k === m.tg), best = tgt ? Math.hypot(tgt[1].x - m.x, tgt[1].y - m.y) : Infinity
-      if (!tgt || best > AGGRO * 2) { tgt = null; best = AGGRO; for (const e of byMap[id]) { const d = Math.hypot(e[1].x - m.x, e[1].y - m.y); if (d < best) { best = d; tgt = e } } }
+      if (!tgt || best > AGGRO * 2) {
+        tgt = null
+        best = AGGRO
+        for (const e of byMap[id]) {
+          const p = e[1], d = Math.hypot(p.x - m.x, p.y - m.y)
+          // 只限制新目標，採集有效期包含完成請求的延遲容許時間。
+          if (d > 3 && ((p.gather && tickTime <= p.gather.end + 4000) || tickTime < p.gatherUntil)) continue
+          if (d < best) { best = d; tgt = e }
+        }
+      }
       if (tgt && Math.hypot(m.x - m.sx, m.y - m.sy) > LEASH) tgt = null
       if (tgt) {
         m.tg = tgt[0]; m.st = 1
