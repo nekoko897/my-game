@@ -4,9 +4,12 @@
   async function gatherArtLoad() {
     if (gatherArt) return
     const art = gatherArt = { image: new Image() }
-    const tools = new Image()
-    tools.onload = () => { art.tools = tools }
-    tools.src = '/hd2d/art/life-tools.png'
+    for (const [key, file] of Object.entries({ tools: 'life-tools', wild: 'life-wild', wildTools: 'life-wild-items' })) {
+      const img = new Image()
+      img.onload = () => { art[key] = img }
+      img.onerror = () => { art[key] = null }
+      img.src = '/hd2d/art/' + file + '.png'
+    }
     try {
       // 圖集每列八格，第二列最後一格留空。
       const ids = [
@@ -37,12 +40,13 @@
     }
     const size = TS * gatherHeight * (1.45 + r * .24)
     ctx.save()
-    ctx.globalAlpha = .28 + r * .15
+    const alpha = ctx.globalAlpha
+    ctx.globalAlpha = alpha * (.28 + r * .15)
     ctx.drawImage(gatherHalos[r], x - size / 2, y - size / 2, size, size)
     ctx.fillStyle = gatherColors[r]
     for (let j = 0; j < r + 2; j++) {
       const u = (time / 2400 + j * .39) % 1
-      ctx.globalAlpha = Math.sin(Math.PI * u)
+      ctx.globalAlpha = alpha * Math.sin(Math.PI * u)
       ctx.fillRect(x + Math.sin(j * 4 + u) * 19, y + 15 - u * 54, 2, 2)
     }
     ctx.restore()
@@ -50,32 +54,47 @@
 
   // 握柄固定在手邊，落下與碎屑共用同一個時間軸。
   function gatherSwing(ctx, me, time) {
-    const g = gatherJob, img = gatherArt?.tools
-    if (!g?.ms || !g.tool || !img || townNpcMotion.matches) return
+    const g = gatherJob
+    if (!g?.ms || !g.tool || townNpcMotion.matches) return
+    const { kind, tier, id } = g.tool
+    const skin = kind === 'skin'
+    const row = { herb: 0, mine: 1, wood: 4, skin: 5 }[kind]
+    const img = row >= 4 ? gatherArt?.wildTools : gatherArt?.tools
     const phase = (time - g.start) % 600
     const k = phase < 210 ? phase / 210 : (600 - phase) / 390
     const dir = me.f === 'l' || g.node.x < me.x ? -1 : 1
     ctx.save()
-    ctx.translate(me.x * TS + dir * 8, me.y * TS - 20)
+    ctx.translate(me.x * TS + dir * 8, me.y * TS - (skin ? 8 : 20))
     ctx.scale(dir, 1)
-    ctx.rotate(-.78 + 1.93 * k * k)
-    ctx.drawImage(img, (g.tool.tier - 1) * 96, g.tool.kind === 'mine' ? 96 : 0, 96, 96, -8, -40, 48, 48)
+    if (skin) ctx.translate(7 * k, 0)
+    ctx.rotate(skin ? .8 + .3 * k : -.78 + 1.93 * k * k)
+    if (img) ctx.drawImage(img, (tier - 1) * 96, row * 96, 96, 96, -8, -40, 48, 48)
+    else {
+      ctx.font = '24px sans-serif'
+      ctx.fillStyle = '#fff'
+      ctx.fillText(R.ITEMS[id]?.icon || R.LIFE[kind].icon, -8, 0)
+    }
     ctx.restore()
   }
 
   function gatherDraw(ctx, n, time) {
-    const x = n.x * TS, y = n.y * TS, h = TS * gatherHeight
-    const i = gatherArt?.ids?.indexOf(n.t) ?? -1
+    const x = n.x * TS, y = n.y * TS, h = TS * gatherNodeHeight(n)
+    const wood = n.resource.kind === 'wood'
+    const img = wood || n.corpse ? gatherArt?.wild : gatherArt?.image
+    const i = n.corpse ? 7 : wood ? n.resource.ring - 1 : gatherArt?.ids?.indexOf(n.t) ?? -1
     ctx.save()
     const active = gatherJob?.node === n
     const color = gatherColors[n.r]
     const motion = !townNpcMotion.matches
+    if (n.corpse && !(active && gatherJob.busy) && n.expire - time < 10000) {
+      ctx.globalAlpha *= Math.max(0, (n.expire - time) / 10000) * (motion ? .8 + .2 * Math.cos(time / 100) : 1)
+    }
     if (color && motion) gatherGlow(ctx, n.r, x, y - h * .42, time + n.i * 137)
     const hit = motion && active && gatherJob.ms ? (time - gatherJob.start) % 600 - 210 : -1
     ctx.save()
     if (hit >= 0 && hit < 130) ctx.translate(2 * Math.sin(hit / 13) * (1 - hit / 130), 0)
-    if (i >= 0) {
-      ctx.drawImage(gatherArt.image, i % 8 * 128, Math.floor(i / 8) * 128, 128, 128, x - h / 2, y - h, h, h)
+    if (img && i >= 0) {
+      ctx.drawImage(img, i % 8 * 128, Math.floor(i / 8) * 128, 128, 128, x - h / 2, y - h, h, h)
     } else {
       ctx.font = h + 'px sans-serif'
       ctx.textAlign = 'center'
@@ -86,13 +105,13 @@
     ctx.restore()
     if (hit >= 0 && hit < 360) {
       const u = hit / 360
-      ctx.fillStyle = gatherOre[n.t] || '#77dc60'
+      ctx.fillStyle = wood ? '#c69257' : n.corpse ? '#c98d72' : gatherOre[n.t] || '#77dc60'
       ctx.globalAlpha = 1 - u
       for (let j = 0; j < 4; j++) ctx.fillRect(x + (j - 1.5) * 16 * u, y - h * .3 - (45 + j % 2 * 24) * u + 70 * u * u, 3, 2)
       ctx.globalAlpha = 1
     }
     const detail = active || town.hover?.node === n
-    if (detail || Math.hypot(town.me.x - n.x, town.me.y - n.y) <= 3) {
+    if ((detail && !n.corpse) || Math.hypot(town.me.x - n.x, town.me.y - n.y) <= 3) {
       const need = gatherNeed(n)
       const label = gatherPrefixes[n.r] + n.resource.name + (need ? '・' + need : '')
       tagDraw(ctx, tagImage(label, 'wood', 12, 10, 17, false, need ? '#bbb' : color), x, y - h - 10)
@@ -113,11 +132,11 @@
     for (const n of gatherNodes) {
       if (n.ready > now) continue
       const [x, y] = project(n.x, n.y)
-      ctx.fillStyle = gatherNeed(n) ? '#999' : n.resource.kind === 'herb' ? '#60ed82' : '#ffa039'
+      ctx.fillStyle = n.corpse ? '#c08a5a' : n.resource.kind === 'wood' ? '#2fa05a' : gatherNeed(n) ? '#999' : n.resource.kind === 'herb' ? '#60ed82' : '#ffa039'
       ctx.beginPath()
       ctx.strokeStyle = gatherColors[n.r] || "#17212a"
       ctx.lineWidth = n.r ? 1.6 : 1
-      ctx.arc(x, y, radius + (n.r ? 1 : 0), 0, Math.PI * 2)
+      ctx.arc(x, y, (radius + (n.r ? 1 : 0)) * (n.corpse ? .7 : 1), 0, Math.PI * 2)
       ctx.fill()
       ctx.stroke()
     }
@@ -192,7 +211,7 @@
     for (const pr of deco.props || []) if (pr.x * TS > cx - 64 && pr.x * TS < cx + W + 64 && pr.y * TS > cy - 64 && pr.y * TS < cy + H + 64) acts.push({ y: pr.y, f: () => townProp(ctx, pr) })
     for (const n of gatherNodes) {
       if (n.ready > npcTime || n.x < x0 - 1 || n.x > x1 + 2 || n.y < y0 || n.y > y1 + 3) continue
-      acts.push({ y: n.y, f: () => gatherDraw(ctx, n, npcTime) })
+      acts.push({ y: n.corpse ? -1 : n.y, f: () => gatherDraw(ctx, n, npcTime) })
     }
     for (const [n, o] of Object.entries(town.players)) {
       const self = n === net.name

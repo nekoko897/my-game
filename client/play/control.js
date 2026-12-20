@@ -4,6 +4,34 @@
   let gatherTimer, gatherRetry, gatherFailures = 0, gatherUp = false
   let gatherLoading = null, gatherPending = false, gatherUnsupported = false
 
+  function gatherNodeHeight(n) {
+    return gatherHeight * (n.corpse ? .9 : n.resource.kind === 'wood' ? 1.5 : 1)
+  }
+
+  // 查詢期間收到的推播與移除優先，避免舊快照覆蓋或復活獸屍。
+  function corpseAdd({ m, node }) {
+    if (m !== town.curMap || !town.map || !node?.corpse || !R.LIFE_NODES[node.t]?.corpse) return
+    if (town.map !== gatherMap) gatherMapSync(town.map)
+    gatherLoading?.changed.add(node.i)
+    const now = performance.now()
+    let n = gatherNodes.find(o => o.i === node.i)
+    if (!n) gatherNodes.push(n = {})
+    Object.assign(n, node, { resource: R.LIFE_NODES[node.t], ready: now, expire: now + node.ttl })
+    gatherArtLoad()
+  }
+
+  function corpseRemove(n) {
+    gatherLoading?.changed.add(n.i)
+    gatherNodes = gatherNodes.filter(o => o !== n)
+    if (gatherJob?.node === n) gatherJob = town.path = null
+  }
+
+  function corpseExpire(t) {
+    for (const n of gatherNodes) {
+      if (n.corpse && t >= n.expire && !(gatherJob?.node === n && gatherJob.busy)) corpseRemove(n)
+    }
+  }
+
   function gatherMapSync(map) {
     const reconnect = net.up && !gatherUp
     gatherUp = net.up
@@ -26,6 +54,7 @@
     clearTimeout(gatherTimer)
     clearTimeout(gatherRetry)
     const controller = gatherLoading = new AbortController()
+    controller.changed = new Set()
     try {
       // 共用的 api 會捨棄狀態碼，這裡需區分舊版伺服器與暫時斷線。
       const response = await fetch('/api/nodes', {
@@ -40,12 +69,17 @@
       const now = performance.now()
       // 重生時重新取得靈韻與次數，保留正在操作的點位物件。
       const old = new Map(gatherNodes.map(n => [n.i, n]))
-      gatherNodes = r.nodes.map(n => {
+      const bodies = gatherNodes.filter(n => n.corpse)
+      gatherNodes = r.nodes.filter(n => !n.corpse).map(n => {
         const prev = old.get(n.i)
         const resetAt = n.reset > 0 ? now + n.reset : 0
         return Object.assign(prev || {}, n, { left: n.left ?? 1, max: n.max ?? 1, r: n.r ?? 0,
           resetAt, ready: now + (n.wait || 0), resource: R.LIFE_NODES[n.t] })
-      }).filter(n => n.resource)
+      }).filter(n => n.resource).concat(bodies)
+      for (const node of r.nodes) {
+        if (node.corpse && !controller.changed.has(node.i)) corpseAdd({ m: r.m, node })
+      }
+      corpseExpire(now)
       gatherSchedule(map)
       if (gatherNodes.length) gatherArtLoad()
     } catch {
@@ -68,6 +102,7 @@
     const now = performance.now()
     let next = Infinity
     for (const n of gatherNodes) {
+      if (n.corpse) continue
       if (n.ready > now) next = Math.min(next, n.ready)
       if (n.resetAt) next = Math.min(next, n.resetAt)
     }
@@ -82,17 +117,25 @@
   }
 
   function gatherNeed({ t, resource: { kind, lv, ring } }) {
-    if (!R.toolFor(state, t)) return '需' + R.ITEMS[(kind === 'herb' ? 'hoe' : 'pick') + 'ABCDEFG'[ring - 1]].name
+    if (!R.toolFor(state, t)) return '需' + R.ITEMS[R.toolId(kind, ring)].name
     return (state.life?.[kind]?.lv || 1) < lv ? '需' + R.LIFE[kind].name + ' ' + lv + ' 級' : ''
   }
 
   function gatherNear(t) {
     if (!gatherNodes.length || gatherJob || town.casting || state.hp <= 0) return null
-    let best = null, range = R.GATHER.range
+    let best = null, range = Infinity, danger
     for (const n of gatherNodes) {
       if (n.ready > t || gatherNeed(n)) continue
       const d = Math.hypot(n.x - town.me.x, n.y - town.me.y)
-      if (d <= range) { range = d; best = n }
+      if (d > range || d > (n.corpse ? 3 : R.GATHER.range)) continue
+      if (n.corpse) {
+        // 妖獸快照只有追擊狀態，未提供追擊對象。
+        danger ??= town.target != null || Object.values(town.mobs).some(o =>
+          o.st === 1 && Math.hypot(o.x - town.me.x, o.y - town.me.y) <= 4)
+        if (danger) continue
+      }
+      range = d
+      best = n
     }
     return best
   }
@@ -102,12 +145,16 @@
     for (const [name, o] of Object.entries(town.players)) {
       if (name !== net.name && Math.abs(p.x - o.x) < .7 && p.y > o.y - 1.5 && p.y < o.y + .3) return null
     }
-    let hit = null, radius = gatherHeight / 2 + .07
-    if (touch) radius = Math.max(radius, 44 / (TS * town.cam.zoom))
+    let hit = null, best = Infinity
+    const min = touch ? 44 / (TS * town.cam.zoom) : 0
     const now = performance.now()
     for (const n of gatherNodes) {
-      const d = Math.hypot(p.x - n.x, p.y - n.y + gatherHeight / 2)
-      if (d <= radius && (n.ready <= now || d < gatherHeight / 2)) { radius = d; hit = { node: n } }
+      const radius = gatherNodeHeight(n) / 2
+      const d = Math.hypot(p.x - n.x, p.y - n.y + radius)
+      if (d <= Math.max(radius + .07, min) && d < best && (n.ready <= now || d < radius)) {
+        best = d
+        hit = { node: n }
+      }
     }
     return hit
   }
@@ -170,10 +217,17 @@
     const payload = { i: g.node.i, m: g.m, step }
     if (step === 'start') Object.assign(payload, { x, y, f })
     const r = await api('gather', payload)
+    const gone = g.node.corpse && r.gone
+    const current = gatherJob === g
+    if (gone && g.map === gatherMap) {
+      g.node.left = 0
+      corpseRemove(g.node)
+      if (!r.ok && current) roTip(r.error || '妖獸遺骸已消失')
+    }
     // 移動只取消演出，伺服器已結算的收益仍須同步。
     if (step === 'finish' && r.ok) {
       showResult(r)
-      if (g.map === gatherMap && g.map === town.map && g.m === town.curMap) {
+      if (!g.node.corpse && g.map === gatherMap && g.map === town.map && g.m === town.curMap) {
         const n = g.node, now = performance.now()
         n.left = r.left ?? 0
         n.max = r.max ?? n.max
@@ -185,9 +239,9 @@
         gatherSchedule(g.map)
       }
     }
-    if (!gatherCurrent(g)) return
+    if (gone ? !current || !r.ok || step !== 'finish' : !gatherCurrent(g)) return
     const now = performance.now()
-    if (!r.ok && r.wait && !r.left) { g.node.ready = now + r.wait; gatherSchedule(g.map) }
+    if (!g.node.corpse && !r.ok && r.wait && !r.left) { g.node.ready = now + r.wait; gatherSchedule(g.map) }
     if (!r.ok) {
       if (step === 'finish' && !retry && /尚未到|太早|操作太快/.test(r.error)) {
         setTimeout(() => { if (gatherCurrent(g)) gatherRequest(g, step, true) }, 200)
@@ -388,6 +442,7 @@
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
     gatherMapSync(m && isOnline() && inFieldMap() && !m.tower ? m : null)
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
+    corpseExpire(t)
     // 移動（客戶端預測，伺服器會再驗證）
     const talking = townStoryOpen()
     if (talking) {
