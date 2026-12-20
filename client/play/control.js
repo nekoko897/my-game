@@ -93,11 +93,16 @@
   }
   window.addEventListener('resize', () => { if (state.nav === 'town') townMount(); else syncPhoneUi() })
 
+  function townStoryOpen() {
+    return !!document.querySelector('#storyDialog:not([hidden])')
+  }
   function useBattleHotkeys() {
+    if (townStoryOpen()) return false
     return !!state.battle || (infoView() === 'boss' && !!net.boss?.alive)
   }
   const townTyping = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) }
   window.addEventListener('keydown', (e) => {
+    if (townStoryOpen()) return
     if (townPhone() && (town.hotEdit || (['Enter',' '].includes(e.key) && e.target.closest?.('#townWrap button')))) return
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
     if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
@@ -125,10 +130,12 @@
   window.addEventListener('pointerup', () => { if (!townPhone()) town.pad.atk = false })
 
   function townInteract() {
+    if (townStoryOpen()) return
     resetTownTouches()
     const n = town.near; if (!n) return
     if (n.panel === '__exit') return fieldLeave()
     if (n.panel === '__towerclear') return towerClearStone()   // 【試煉塔】
+    if (!n.obj && !n.tab && typeof storyTalk === 'function' && storyTalk(n)) return
     if (n.tab) state.caveTab = n.tab   // 【洞府】設施直接開到對應分頁
     if (town.big) { state.townPanel = n.panel; town.panelNpc = n; renderInfo(); return }   // 全螢幕：面板開在地圖右側
     state.lastNav = state.nav; state.nav = n.panel
@@ -150,6 +157,17 @@
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
     // 移動（客戶端預測，伺服器會再驗證）
+    const talking = townStoryOpen()
+    if (talking) {
+      if (!town.storyPaused || town.path || town.goalNpc || town.target != null || town.pending || town.casting || town.aim) {
+        roReset()
+        town.keys = {}
+        town.pad = {}
+      }
+      if (town.stick?.x || town.stick?.y) town.resetStick?.()
+      if (town.nav) town.nav.auto = false
+    }
+    town.storyPaused = talking
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
     if (townPhone() && town.pad.atk && phoneFightBlocked()) town.stopPhoneAttack()
@@ -163,7 +181,7 @@
       town.path = null; town.goalNpc = null
       if (!town.casting && !town.pending) town.target = null
     }
-    if (roStep(dt, t, manual)) { dx = 0; dy = 0 }
+    if (talking || roStep(dt, t, manual)) { dx = 0; dy = 0 }
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len
       const step = m.speed * dt
@@ -172,7 +190,7 @@
       if (!townCollide(me.x, me.y + dy * step)) me.y += dy * step
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
-    if ((k.atk || p.atk) && inFieldMap()) townBasicAttack()
+    if ((k.atk || p.atk) && inFieldMap() && !townStoryOpen()) townBasicAttack()
     if (!town.warping && !town.casting && m.deco && m.deco.portals) {   // 【野外世界】踩進傳點就傳送
       const i = m.deco.portals.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9)
       if (i >= 0) roWarp(i)

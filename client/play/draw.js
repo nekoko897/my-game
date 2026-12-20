@@ -526,7 +526,15 @@
       ctx.fillStyle = '#ff674b'
       for (const mob of Object.values(town.mobs)) if (mob.st !== 2) ctx.fillRect(ox + mob.x*s - 1, oy + mob.y*s - 1, 3, 3)
     }
-    ctx.fillStyle = '#ffd27a'; for (const n of m.npcs) ctx.fillRect(ox + n.x * s - 1, oy + n.y * s - 1, 3, 3)
+    ctx.fillStyle = '#ffd27a'
+    for (const n of m.npcs) {
+      const mark = townStoryMark(n), x = ox + n.x * s, y = oy + n.y * s
+      if (mark === 'new' || mark === 'ready') {
+        ctx.fillStyle = '#ffdf42'
+        ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = '#ffd27a'
+      } else ctx.fillRect(x - 1, y - 1, 3, 3)
+    }
     ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(ox + town.me.x * s, oy + town.me.y * s, 3, 0, 7); ctx.fill()
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke()
   }
@@ -579,6 +587,53 @@
   townNpcIds.forEach((id, col) => townNpcArt.set(id, {
     key: 'npcs', col, w: 48, h: 72, height: id === 'world' ? 54 : 67, ms: 500, frames: 2
   }))
+  // 名牌與小地圖共用查詢結果，沒有任務時也快取。
+  const townStoryStates = new Map(), townStoryIcons = new Map()
+  function townStoryMark(n) {
+    if (typeof storyMark !== 'function' || n.obj || n.tab || n.panel === '__exit' || n.panel === '__towerclear') return null
+    const now = performance.now()
+    let entry = townStoryStates.get(n.id)
+    if (!entry) {
+      entry = { next: 0, mark: null }
+      townStoryStates.set(n.id, entry)
+    }
+    if (now >= entry.next) {
+      entry.mark = storyMark(n.id)
+      entry.next = now + 250
+    }
+    return entry.mark
+  }
+  function townStoryIcon(mark) {
+    if (townStoryIcons.has(mark)) return townStoryIcons.get(mark)
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 88
+    const g = cv.getContext('2d')
+    g.scale(2, 2)
+    g.lineCap = g.lineJoin = 'round'
+    g.beginPath()
+    if (mark === 'new') {
+      g.moveTo(22, 14); g.lineTo(22, 23)
+    } else {
+      g.moveTo(16, 18)
+      g.bezierCurveTo(17, 11, 28, 12, 28, 17)
+      g.bezierCurveTo(28, 21, 22, 20, 22, 24)
+    }
+    g.moveTo(22, 30); g.lineTo(22, 30.2)
+    if (mark === 'ready') { g.shadowColor = '#ffdb52'; g.shadowBlur = 12 }
+    g.strokeStyle = '#46280f'; g.lineWidth = 8; g.stroke()
+    g.shadowBlur = 0
+    g.strokeStyle = mark === 'doing' ? '#b2a392' : '#ffdf49'
+    g.lineWidth = 4.5; g.stroke()
+    townStoryIcons.set(mark, cv)
+    return cv
+  }
+  function townStoryDraw(ctx, n, x, top) {
+    const mark = townStoryMark(n)
+    if (!mark) return
+    const bob = mark === 'doing' || townNpcMotion.matches ? 0 : 2 * Math.sin(performance.now() * .003)
+    const scale = hd.active ? 1 : 1 / town.zoom
+    ctx.drawImage(townStoryIcon(mark), x - 22 * scale, top - (40 + bob) * scale, 44 * scale, 44 * scale)
+  }
   function townDrawNpc(ctx, n, time) {
     const art = townNpcArt.get(n.id)
     if (art && !(art.key in townImgs)) {
@@ -588,7 +643,7 @@
       im.src = 'img/characters/' + art.key + '.png'
     }
     const img = art && townImgs[art.key]
-    if (!img) return townActor(ctx, n.x, n.y, n.color, n.name, 'd', true)
+    if (!img) return townActor(ctx, n.x, n.y, n.color, n.name, 'd', true, false, null, null, n)
     const px = Math.round(n.x * TS), py = Math.round(n.y * TS)
     const person = art.col != null, portal = n.id === 'exit'
     const frame = townNpcMotion.matches ? 0 : Math.floor((time + (person ? art.col * 137 : 0)) / art.ms) % art.frames
@@ -603,10 +658,12 @@
     }
     ctx.drawImage(img, (person ? art.col : frame) * art.w, person ? frame * art.h : 0,
       art.w, art.h, px - art.w / 2, top, art.w, art.h)
-    tagDraw(ctx, tagImage(n.name, 'wood'), px, labelY - 4)
+    const badge = tagImage(n.name, 'wood')
+    tagDraw(ctx, badge, px, labelY - 4)
     ctx.restore()
+    townStoryDraw(ctx, n, px, labelY - 4 - badge.h / 2)
   }
-  function townActor(ctx, x, y, color, name, f, isNpc, self, lk, actor) {
+  function townActor(ctx, x, y, color, name, f, isNpc, self, lk, actor, npc) {
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
     if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       if (actor) return
@@ -638,6 +695,7 @@
     const badge = tagImage(name, self ? 'gold' : isNpc ? 'wood' : 'paper'), badgeY = py - 32
     if (self) town.selfTag = { x:px, y:badgeY, w:badge.w, h:badge.h }
     tagDraw(ctx, badge, px, badgeY)
+    if (npc) townStoryDraw(ctx, npc, px, badgeY - badge.h / 2)
   }
 
   function townLookOffset(lk) {
