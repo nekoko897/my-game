@@ -514,9 +514,9 @@
     if (!AURAS.includes(aura) || !ITEMS[r.item].equip) fail('靈髓只能用於煉製裝備，請選擇有效的靈髓。')
     return Math.ceil((ITEMS[r.item].equip.req + 1) / 2)
   }
-  function grantGear(s, id, n, aura, out) {
+  function grantGear(s, id, n, aura, out, artisan = fateLv(s, 'qiC')) {
     const counts = grades.map(() => 0)
-    for (let i = 0; i < n; i++) counts[rollQuality(s.life.qi.lv, aura, Math.random, fateLv(s, 'qiC'))]++
+    for (let i = 0; i < n; i++) counts[rollQuality(s.life.qi.lv, aura, Math.random, artisan)]++
     counts.forEach((count, q) => {
       if (!count) return
       const key = id + suffix[q]
@@ -953,7 +953,13 @@
   const caveSecCost = (s) => (s.gm ? 0 : Math.round(40 * Math.pow(1.5, s.realm)))   // 閉關每小時消耗的靈石
   const recipeBatch = r => r.refine ? 50 : CAVE_BATCH
   const batchMats = (mats, n) => Object.fromEntries(Object.entries(mats).map(([id, k]) => [id, k * n]))
-  const caveRate = (s, r) => r.refine ? 1 : Math.min(Math.max(0.98, r.rate), r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005 + fateBonus(s, recipeKinds[r.id] + 'B'))   // 煉製成功率
+  const craftRate = (s, r, bonus) => r.refine ? 1 : Math.min(Math.max(0.98, r.rate), r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005 + bonus)   // 煉製成功率
+  const caveRate = (s, r) => craftRate(s, r, fateBonus(s, recipeKinds[r.id] + 'B'))
+  // ???????????????????????
+  function cleanJobFate(fate) {
+    const level = n => Number.isInteger(n) && n >= 0 && n <= 5 ? n : 0
+    return { A: level(fate?.A), B: level(fate?.B), C: level(fate?.C) }
+  }
   const caveMs = (s, r, n = 1) => Math.round(r.min * 60000 * n * (caveLv(s) ? caveLv(s).speed : 1) * (1 - craftLevels(s, r) * 0.01) * (1 - fateBonus(s, recipeKinds[r.id] + 'A')))   // 煉製所需時間
   const caveRecipe = (fac, id) => (CAVE_RECIPES[fac] || []).find((r) => r.id === id) || null
   const fmtDur = (min) => {
@@ -995,6 +1001,7 @@
           Object.prototype.hasOwnProperty.call(ITEMS, id) && Number.isInteger(count) && count > 0 && count <= 5000)) job.mats = j.mats
       }
       if (ITEMS[r.item].equip && AURAS.includes(j.aura)) job.aura = j.aura
+      if (j.fate) job.fate = cleanJobFate(j.fate)
       jobs[f] = job
     }
     const sc = c.sec, sec = sc && fin(sc.start) && fin(sc.t) ? { start: sc.start, t: sc.t, gain: Number(sc.gain) || 0, paid: Number(sc.paid) || 0, owe: Number(sc.owe) || 0 } : null
@@ -1190,7 +1197,8 @@
       s.stones -= stones
       for (const [m, k] of Object.entries(mats)) consumeItem(s, m, k)
       const ms = caveMs(s, r, n)
-      c.jobs[fac] = { r: r.id, n, at: ctx.now, end: ctx.now + ms, stones, mats, ...(dose ? { aura: p.aura } : {}) }
+      const fate = { A: fateLv(s, fac + 'A'), B: fateLv(s, fac + 'B'), C: fateLv(s, fac + 'C') }
+      c.jobs[fac] = { r: r.id, n, fate, at: ctx.now, end: ctx.now + ms, stones, mats, ...(dose ? { aura: p.aura } : {}) }
       log(out, `${F.name}開爐${F.verb}：「${ITEMS[r.item].name}」× ${n} 份${stones ? `，耗費 ${stones} 靈石` : ''}，約 ${fmtDur(ms / 60000)}後完成。`, 'success')
     },
     caveClaim(s, p, out, ctx) {
@@ -1199,7 +1207,8 @@
       if (ctx.now < job.end) fail(`還要 ${fmtCd(job.end - ctx.now)} 才完成。`)
       const r = caveRecipe(fac, job.r)
       c.jobs[fac] = null
-      const bonus = fac === 'qi' ? 0 : fateBonus(s, fac + 'C')
+      const { B, C } = cleanJobFate(job.fate)
+      const bonus = fac === 'qi' ? 0 : C * FATE[fac + 'C'].per
       if (r.refine) {
         const chance = craftLevels(s, r) * 0.02 + bonus
         let extra = 0
@@ -1209,10 +1218,10 @@
         log(out, F.name + '精煉成功 ' + job.n + ' 份，額外多得 ' + extra + ' 個，共獲得「' + ITEMS[r.item].name + '」× ' + (job.n + extra) + '。', 'gold')
         return
       }
-      const rate = caveRate(s, r)
+      const rate = craftRate(s, r, B * FATE[fac + 'B'].per)
       let ok = 0
       for (let i = 0; i < job.n; i++) if (Math.random() < rate) ok++
-      if (ok && ITEMS[r.item].equip) grantGear(s, r.item, ok * r.qty, job.aura, out)
+      if (ok && ITEMS[r.item].equip) grantGear(s, r.item, ok * r.qty, job.aura, out, C)
       let produced = ok
       if (bonus) for (let i = 0; i < ok; i++) if (Math.random() < bonus) produced++
       if (ok && !ITEMS[r.item].equip) addItem(s, r.item, produced * r.qty)
