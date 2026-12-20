@@ -294,7 +294,7 @@
     // ── 煉器材料（秘境妖獸掉落，宗門「煉器工坊」煉製裝備用） ──
     forgeCoal: { name: '赤炭', icon: '🪨', type: 'material', rarity: '普通', sell: 9, desc: '地火餘燼壓成的炭塊，煉器起爐必備的燃料' },
     pigIron: { name: '生鐵', icon: '⛓️', type: 'material', rarity: '普通', sell: 14, desc: '尚未淬鍊的粗鐵，是鑄造器胚的基底' },
-    steelIngot: { name: '百煉精鋼', icon: '🔩', type: 'material', rarity: '精良', sell: 48, desc: '千錘百煉後的精鋼錠，中階法器的骨架' },
+    steelIngot: { name: '百煉精鋼', icon: '🔩', type: 'material', rarity: '精良', sell: 48, desc: '第 1 階錠，可製作工具、法器與玄鐵錠' },
     spiritSand: { name: '靈砂', icon: '✨', type: 'material', rarity: '精良', sell: 40, desc: '蘊含靈氣的細砂，煉器時摻入可穩固靈紋' },
     fireCrystal: { name: '離火晶', icon: '🔥', type: 'material', rarity: '稀有', sell: 125, desc: '離火精華凝成的赤紅晶石，灼手生煙' },
     iceIronEssence: { name: '玄冰鐵精', icon: '🧊', type: 'material', rarity: '稀有', sell: 135, desc: '寒鐵千年提煉出的精華，觸之刺骨' },
@@ -446,7 +446,7 @@
     ] },
   }
   // 煉器材料被哪些配方用到（背包說明用）
-  const forgeMatUsers = (id) => FORGE_RECIPES.some((r) => r.mats[id]) || Object.values(SECT_FORGE).some((f) => f.recipes.some((r) => r.mats[id]))
+  const forgeMatUsers = (id) => Object.values(CAVE_RECIPES).some(rs => rs.some(r => r.mats[id])) || FORGE_RECIPES.some((r) => r.mats[id]) || Object.values(SECT_FORGE).some((f) => f.recipes.some((r) => r.mats[id]))
 
   /* =====================================================================
    * 【洞府】個人洞府：主城「洞府管事」購置後，可隨時傳送進入（只有自己能進）
@@ -693,7 +693,7 @@
       { id: 'ningyuan', item: 'ningyuan', qty: 1, mats: { lingzhi: 2, snowLotus: 3, demonCore: 4 }, min: 90, lv: 5, rate: 0.55 },
     ],
     qi: [
-      { id: 'steelIngot', item: 'steelIngot', qty: 1, mats: { pigIron: 3, forgeCoal: 2 }, min: 15, lv: 1, rate: 0.9 },
+
       { id: 'fireCrystal', item: 'fireCrystal', qty: 1, mats: { forgeCoal: 6, fireLotus: 1 }, min: 30, lv: 2, rate: 0.8 },
       { id: 'coldEssence', item: 'iceIronEssence', qty: 1, mats: { coldIronOre: 4, forgeCoal: 2 }, min: 24, lv: 2, job: 2, rate: 0.8 },
       { id: 'moltenStar', item: 'starIron', qty: 1, mats: { starOre: 2, moltenGold: 2 }, min: 48, lv: 4, job: 5, rate: 0.8 },
@@ -711,12 +711,45 @@
       { id: 'dujie', item: 'dujie', qty: 1, mats: { talismanPaper: 4, cinnabar: 3, thunderCrystal: 1, inkPearl: 1 }, min: 90, lv: 4, rate: 0.6 },
     ],
   }
-  // 只使用前一圈的採集物與妖獸掉落物。
+  const REFINE = {}
+  const ingots = ['steelIngot', 'ingotB', 'ingotC', 'ingotD', 'ingotE', 'ingotF', 'ingotG']
+  const dews = ['dewA', 'dewB', 'dewC', 'dewD', 'dewE', 'dewF', 'dewG']
+  function addRefineChain(kind, ids, names) {
+    const metal = kind === 'ingot'
+    const recipes = ids.map((id, i) => {
+      const tier = i + 1
+      const [herb, ore] = lifeNodesOf(tier)
+      const from = metal ? ore : herb
+      REFINE[id] = { kind, tier, from }
+      const mats = { [from]: 3 }
+      if (i) mats[ids[i - 1]] = 1
+      else if (metal) mats.forgeCoal = 2
+      // 逐階計入前階售價，折價兩成以吸收滿級額外產出。
+      const cost = Object.entries(mats).reduce((sum, [m, n]) => sum + ITEMS[m].sell * n, 0)
+      if (id !== 'steelIngot') {
+        const use = tier === 7 ? (metal ? '煉器' : '煉丹') : '製作工具或精煉下一階'
+        ITEMS[id] = { name: names[i], icon: metal ? '🧱' : '⚗️', type: 'material',
+          rarity: i < 2 ? '精良' : i < 5 ? '稀有' : '史詩', sell: Math.floor(cost * 0.8),
+          desc: '第 ' + tier + ' 階' + (metal ? '錠' : '靈液') + '，可用於' + use }
+      }
+      return { id, item: id, qty: 1, mats, refine: true, rate: 1, xp: 2 + tier,
+        min: 0.5 + i * 0.25, job: [1, 2, 3, 4, 5, 7, 9][i], lv: [1, 1, 2, 2, 3, 3, 4][i] }
+    })
+    CAVE_RECIPES[metal ? 'qi' : 'dan'].unshift(...recipes)
+  }
+  addRefineChain('ingot', ingots, [ITEMS.steelIngot.name, '玄鐵錠', '靈砂錠', '寒鐵錠', '雷紋錠', '熔金錠', '星隕錠'])
+  addRefineChain('dew', dews, ['靈草液', '朱果液', '火蓮液', '雪蓮液', '雷草液', '陽參液', '仙芝液'])
+
+  // 舊爐火沒有扣料紀錄，保留改版前每份用量。
+  const legacyMats = { steelIngot: { pigIron: 3, forgeCoal: 2 } }
   const toolDrops = ['beastHide', 'demonCore', 'lavaCore', 'iceSilk', 'thunderEssence', 'voidPearl']
   for (const { id, tier } of Object.values(TOOLS)) {
     if (tier === 1) continue
     const [herb, ore] = lifeNodesOf(tier - 1)
-    CAVE_RECIPES.qi.push({ id, item: id, qty: 1, mats: { [ore]: 4, [herb]: 2, [toolDrops[tier - 2]]: 1 },
+    const i = tier - 2
+    legacyMats[id] = { [ore]: 4, [herb]: 2, [toolDrops[i]]: 1 }
+    const mats = { [ingots[i]]: 2, [dews[i]]: 1, [toolDrops[i]]: 1 }
+    CAVE_RECIPES.qi.push({ id, item: id, qty: 1, mats,
       min: 5 * tier, lv: Math.min(5, tier - 1), job: tier - 1, rate: 0.95 })
   }
   // 以配方編號找出所屬職業，介面傳入配方副本也能套用。
@@ -730,10 +763,12 @@
   const caveSecFrac = (s) => { const L = caveLv(s); return L ? L.sec * (1 + sectBonus(s, 'cultivate') + statBonus(s, 'insight')) : 0 }   // 每小時得到幾層的修為
   const caveSecRate = (s) => required(s) * caveSecFrac(s)
   const caveSecCost = (s) => (s.gm ? 0 : Math.round(40 * Math.pow(1.5, s.realm)))   // 閉關每小時消耗的靈石
-  const caveRate = (s, r) => Math.min(0.98, r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005)   // 煉製成功率
+  const recipeBatch = r => r.refine ? 50 : CAVE_BATCH
+  const batchMats = (mats, n) => Object.fromEntries(Object.entries(mats).map(([id, k]) => [id, k * n]))
+  const caveRate = (s, r) => r.refine ? 1 : Math.min(0.98, r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005)   // 煉製成功率
   const caveMs = (s, r, n = 1) => Math.round(r.min * 60000 * n * (caveLv(s) ? caveLv(s).speed : 1) * (1 - craftLevels(s, r) * 0.01))   // 煉製所需時間
   const caveRecipe = (fac, id) => (CAVE_RECIPES[fac] || []).find((r) => r.id === id) || null
-  const fmtDur = (min) => { min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分鐘` }
+  const fmtDur = (min) => { if (min > 0 && min < 1) return Math.max(1, Math.round(min * 60)) + ' 秒'; min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分鐘` }
   const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: null, qi: null, fu: null }, sec: null, bank: 0 })
   function fitCave(c) {
     const L = CAVE_LEVELS[c.lv]
@@ -748,7 +783,22 @@
     const plots = (Array.isArray(c.plots) ? c.plots : []).slice(0, L.plots).map((x) => (x && CAVE_CROPS[x.seed] && fin(x.at) ? { seed: x.seed, at: x.at } : null))
     const pens = (Array.isArray(c.pens) ? c.pens : []).slice(0, L.pens).map((x) => (x && CAVE_BEASTS[x.cub] && fin(x.at) ? { cub: x.cub, at: Math.max(0, x.at) } : null))
     const jobs = {}
-    for (const f of Object.keys(CAVE_FACS)) { const j = c.jobs && c.jobs[f]; jobs[f] = j && caveRecipe(f, j.r) && fin(j.end) && fin(j.at) && j.n >= 1 ? { r: j.r, n: Math.min(CAVE_BATCH, Math.floor(j.n)), at: j.at, end: j.end, stones: Math.max(0, Number(j.stones) || 0) } : null }
+    for (const f of Object.keys(CAVE_FACS)) {
+      const j = c.jobs && c.jobs[f]
+      const r = j && caveRecipe(f, j.r)
+      jobs[f] = null
+      if (!r || !fin(j.end) || !fin(j.at) || !(j.n >= 1)) continue
+      const n = Math.min(recipeBatch(r), Math.floor(j.n))
+      const job = { r: j.r, n, at: j.at, end: j.end, stones: Math.max(0, Number(j.stones) || 0) }
+      if (j.mats != null) {
+        // 拒絕偽造的退料品項與數量。
+        const expected = batchMats(r.mats, n)
+        if (Array.isArray(j.mats) || Object.keys(j.mats).length !== Object.keys(expected).length ||
+            !Object.entries(expected).every(([id, count]) => j.mats[id] === count)) continue
+        job.mats = expected
+      }
+      jobs[f] = job
+    }
     const sc = c.sec, sec = sc && fin(sc.start) && fin(sc.t) ? { start: sc.start, t: sc.t, gain: Number(sc.gain) || 0, paid: Number(sc.paid) || 0, owe: Number(sc.owe) || 0 } : null
     const out = { lv, plots, pens, jobs, sec, bank: Math.min(CAVE_BANK_MAX, Math.max(0, Number(c.bank) || 0)) }
     fitCave(out)
@@ -931,16 +981,17 @@
       if (!r) fail('沒有這個配方。')
       if (r.job && s.life[fac].lv < r.job) fail('此配方需要' + LIFE[fac].name + ' ' + r.job + ' 級。')
       if (c.lv < r.lv) fail(`這個配方需要洞府擴建到「${CAVE_LEVELS[r.lv].name}」。`)
-      const n = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(p.n) || 1)))
+      const n = Math.max(1, Math.min(recipeBatch(r), Math.floor(Number(p.n) || 1)))
       const lack = Object.entries(r.mats).find(([m, k]) => have(s, m) < k * n)
       if (lack) fail(`材料不足：「${ITEMS[lack[0]].name}」需要 ${lack[1] * n} 個，你只有 ${have(s, lack[0])} 個。`)
       const stones = (r.stones || 0) * n
       if (s.stones < stones) fail(`需要 ${stones} 靈石，靈石不足。`)
       s.stones -= stones
-      for (const [m, k] of Object.entries(r.mats)) consumeItem(s, m, k * n)
+      const mats = batchMats(r.mats, n)
+      for (const [m, k] of Object.entries(mats)) consumeItem(s, m, k)
       const ms = caveMs(s, r, n)
-      c.jobs[fac] = { r: r.id, n, at: ctx.now, end: ctx.now + ms, stones }
-      log(out, `${F.name}開爐${F.verb}：「${ITEMS[r.item].name}」× ${n} 份${stones ? `，耗費 ${stones} 靈石` : ''}，約 ${fmtDur(Math.ceil(ms / 60000))}後完成。`, 'success')
+      c.jobs[fac] = { r: r.id, n, at: ctx.now, end: ctx.now + ms, stones, mats }
+      log(out, `${F.name}開爐${F.verb}：「${ITEMS[r.item].name}」× ${n} 份${stones ? `，耗費 ${stones} 靈石` : ''}，約 ${fmtDur(ms / 60000)}後完成。`, 'success')
     },
     caveClaim(s, p, out, ctx) {
       const c = atCave(s, ctx), fac = String(p.fac || ''), F = CAVE_FACS[fac], job = F && c.jobs[fac]
@@ -948,6 +999,15 @@
       if (ctx.now < job.end) fail(`還要 ${fmtCd(job.end - ctx.now)} 才完成。`)
       const r = caveRecipe(fac, job.r)
       c.jobs[fac] = null
+      if (r.refine) {
+        const chance = craftLevels(s, r) * 0.02
+        let extra = 0
+        for (let i = 0; i < job.n; i++) if (Math.random() < chance) extra++
+        addItem(s, r.item, job.n + extra)
+        lifeAdd(s, fac, job.n * r.xp, out)
+        log(out, F.name + '精煉成功 ' + job.n + ' 份，額外多得 ' + extra + ' 個，共獲得「' + ITEMS[r.item].name + '」× ' + (job.n + extra) + '。', 'gold')
+        return
+      }
       const rate = caveRate(s, r)
       let ok = 0
       for (let i = 0; i < job.n; i++) if (Math.random() < rate) ok++
@@ -963,7 +1023,8 @@
       if (!job) fail('爐中沒有東西。')
       if (ctx.now >= job.end) fail('已經煉好了，直接收取吧。')
       const r = caveRecipe(fac, job.r)
-      for (const [m, k] of Object.entries(r.mats)) addItem(s, m, k * job.n)
+      const mats = job.mats || batchMats(legacyMats[r.id] || r.mats, job.n)
+      for (const [m, k] of Object.entries(mats)) addItem(s, m, k)
       s.stones += job.stones || 0
       c.jobs[fac] = null
       log(out, `${F.name}熄爐，材料${job.stones ? '與靈石' : ''}已全數取回。`)
@@ -2217,7 +2278,7 @@
     return out
   }
 
-  const API = { TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
