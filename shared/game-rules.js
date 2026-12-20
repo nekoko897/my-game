@@ -863,10 +863,20 @@
   const caveSecCost = (s) => (s.gm ? 0 : Math.round(40 * Math.pow(1.5, s.realm)))   // 閉關每小時消耗的靈石
   const recipeBatch = r => r.refine ? 50 : CAVE_BATCH
   const batchMats = (mats, n) => Object.fromEntries(Object.entries(mats).map(([id, k]) => [id, k * n]))
-  const caveRate = (s, r) => r.refine ? 1 : Math.min(0.98, r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005)   // 煉製成功率
+  const caveRate = (s, r) => r.refine ? 1 : Math.min(Math.max(0.98, r.rate), r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005)   // 煉製成功率
   const caveMs = (s, r, n = 1) => Math.round(r.min * 60000 * n * (caveLv(s) ? caveLv(s).speed : 1) * (1 - craftLevels(s, r) * 0.01))   // 煉製所需時間
   const caveRecipe = (fac, id) => (CAVE_RECIPES[fac] || []).find((r) => r.id === id) || null
-  const fmtDur = (min) => { if (min > 0 && min < 1) return Math.max(1, Math.round(min * 60)) + ' 秒'; min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分鐘` }
+  const fmtDur = (min) => {
+    // 不足一小時先換算成整秒，讓秒數自然進位。
+    if (min > 0 && min < 60) {
+      const total = Math.max(1, Math.round(min * 60))
+      const m = Math.floor(total / 60), sec = total % 60
+      if (sec) return (m ? m + ' 分 ' : '') + sec + ' 秒'
+    }
+    min = Math.max(0, Math.round(min))
+    const h = Math.floor(min / 60), m = min % 60
+    return h ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分鐘`
+  }
   const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: null, qi: null, fu: null }, sec: null, bank: 0 })
   function fitCave(c) {
     const L = CAVE_LEVELS[c.lv]
@@ -1393,22 +1403,24 @@
     beast: { label: '靈獸', color: 'oklch(0.78 0.13 130)' },
     neutral: { label: '中立', color: 'var(--accent)' },
   }
+  // 僅顯示時四捨五入至小數第一位。
+  const fmtBonus = (v) => Math.round(v * 10) / 10
   const BONUS_TYPES = {
-    atk: (v) => `攻擊 +${Math.round(v * 100)}%`,
-    hp: (v) => `氣血上限 +${Math.round(v * 100)}%`,
-    def: (v) => `受到傷害 -${Math.round(v * 100)}%`,
-    cultivate: (v) => `打怪修為 +${Math.round(v * 100)}%`,
-    breakthrough: (v) => `突破機率 +${Math.round(v * 100)}%`,
-    mpRegen: (v) => `靈力回復 +${v}/息`,
-    hpRegen: (v) => `氣血回復 +${v}/息`,
-    pill: (v) => `丹藥效果 +${Math.round(v * 100)}%`,
-    lifesteal: (v) => `擊殺妖獸回復 ${Math.round(v * 100)}% 氣血`,
-    loot: (v) => `秘境掉落機率 +${Math.round(v * 100)}%`,
-    exp: (v) => `擊殺修為 +${Math.round(v * 100)}%`,
-    petAtk: (v) => `靈寵攻擊 +${Math.round(v * 100)}%`,
-    petXp: (v) => `靈寵修為獲取 +${Math.round(v * 100)}%`,
-    sell: (v) => `出售價格 +${Math.round(v * 100)}%`,
-    discount: (v) => `交易所購買 -${Math.round(v * 100)}%`,
+    atk: (v) => `攻擊 +${fmtBonus(v * 100)}%`,
+    hp: (v) => `氣血上限 +${fmtBonus(v * 100)}%`,
+    def: (v) => `受到傷害 -${fmtBonus(v * 100)}%`,
+    cultivate: (v) => `打怪修為 +${fmtBonus(v * 100)}%`,
+    breakthrough: (v) => `突破機率 +${fmtBonus(v * 100)}%`,
+    mpRegen: (v) => `靈力回復 +${fmtBonus(v)}/息`,
+    hpRegen: (v) => `氣血回復 +${fmtBonus(v)}/息`,
+    pill: (v) => `丹藥效果 +${fmtBonus(v * 100)}%`,
+    lifesteal: (v) => `擊殺妖獸回復 ${fmtBonus(v * 100)}% 氣血`,
+    loot: (v) => `秘境掉落機率 +${fmtBonus(v * 100)}%`,
+    exp: (v) => `擊殺修為 +${fmtBonus(v * 100)}%`,
+    petAtk: (v) => `靈寵攻擊 +${fmtBonus(v * 100)}%`,
+    petXp: (v) => `靈寵修為獲取 +${fmtBonus(v * 100)}%`,
+    sell: (v) => `出售價格 +${fmtBonus(v * 100)}%`,
+    discount: (v) => `交易所購買 -${fmtBonus(v * 100)}%`,
   }
   const SECTS = [
     // ── 正道 ──
