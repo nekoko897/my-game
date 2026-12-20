@@ -65,6 +65,10 @@
     face.hidden = false
   }
   function close() {
+    if (active?.retry != null) {
+      clearTimeout(active.retry)
+      pending = false
+    }
     active = null
     box.close()
   }
@@ -82,7 +86,7 @@
   }
   function watch(a) {
     if (active !== a) return
-    if (!valid(a)) return close()
+    if (!valid(a) || (a.retry != null && !canSubmit(a))) return close()
     requestAnimationFrame(() => watch(a))
   }
   function draw() {
@@ -131,8 +135,11 @@
     start({ ...c, npc, kind, lines })
     return true
   }
-  async function submit(a) {
-    if (pending || mark(a.npc.id) !== a.kind || current()?.q.id !== a.q.id) return close()
+  function canSubmit(a) {
+    return mark(a.npc.id) === a.kind && current()?.q.id === a.q.id
+  }
+  async function submit(a, retries = 0) {
+    if (pending || !canSubmit(a)) return close()
     pending = true
     primary.disabled = true
     const accept = a.kind === 'new'
@@ -142,6 +149,24 @@
     finally { pending = false }
     if (active !== a) return
     if (!valid(a)) return close()
+    // 限流期間保持按鈕停用，關閉對話時一併取消等待。
+    if (!r?.ok && r?.error === '操作太快') {
+      if (!canSubmit(a)) return close()
+      if (retries < 3) {
+        pending = true
+        a.retry = setTimeout(() => {
+          a.retry = null
+          pending = false
+          if (active !== a) return
+          if (!valid(a)) return close()
+          submit(a, retries + 1)
+        }, 300)
+        return
+      }
+      primary.disabled = false
+      primary.focus()
+      return
+    }
     if (!r?.ok) {
       error.textContent = r?.error || '連線失敗，請稍後再試'
       primary.disabled = false
@@ -171,7 +196,7 @@
     advance(e.target === primary, e.target === secondary)
   }
   box.oncancel = e => { e.preventDefault(); close() }
-  window.addEventListener('offline', close)
+  window.addEventListener('offline', () => { close(); cancelVisit() })
   // 對話結束後，仍攔住同一次長按產生的重複按鍵。
   const held = new Set()
   window.addEventListener('keyup', e => held.delete(e.key), true)
@@ -192,17 +217,38 @@
     else if ([' ','Enter','e','E'].includes(e.key)) advance(true, document.activeElement === secondary)
   }, true)
 
-  function visit() {
+  let visiting = false
+  function visitId() {
     const c = current(), panel = state.townPanel
-    if (!c?.s.on || c.ready || c.q.goal.type !== 'visitPanel' || panel !== c.q.goal.panel) {
-      lastVisit = null
-      return
+    if (c?.s.on && !c.ready && c.q.goal.type === 'visitPanel' &&
+        panel === c.q.goal.panel && isOnline() && net.up !== false && navigator.onLine !== false) return c.q.id
+  }
+  function cancelVisit() {
+    clearTimeout(lastVisit?.timer)
+    lastVisit = null
+  }
+  function visit() {
+    const id = visitId()
+    if (lastVisit && lastVisit.id !== id) cancelVisit()
+    if (id == null || lastVisit || visiting) return
+    lastVisit = { id, failures:0 }
+    sendVisit(lastVisit)
+  }
+  async function sendVisit(job) {
+    if (lastVisit !== job || visitId() !== job.id) return visit()
+    visiting = true
+    let r
+    try { r = await act('storyVisit', { panel:state.townPanel }) }
+    catch { r = null }
+    finally { visiting = false }
+    // 關閉後重開時先等舊請求結束，舊回應不計入新面板的失敗次數。
+    if (lastVisit !== job || visitId() !== job.id) return visit()
+    if (r?.ok) return
+    if (++job.failures < 5) {
+      job.timer = setTimeout(() => sendVisit(job), 400)
+    } else {
+      roTip(r?.error && r.error !== '操作太快' ? r.error : '任務進度未更新，請重新開啟面板')
     }
-    if (lastVisit === c.q.id) return
-    lastVisit = c.q.id
-    act('storyVisit',{panel}).then(r => {
-      if (!r?.ok) roTip(r?.error || '連線失敗，請重新開啟面板')
-    }).catch(() => roTip('連線失敗，請重新開啟面板'))
   }
   function row() {
     const c = current()
