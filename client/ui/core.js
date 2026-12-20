@@ -185,6 +185,11 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const toolSheet = new Image()
   toolSheet.onload = () => document.documentElement.classList.add('toolsLoaded')
   toolSheet.src = '/hd2d/art/life-tools.png'
+  const refineNames = { ingot: '錠', plank: '木板', leather: '皮革', dew: '靈液' }
+  const wildCells = ['wood','skin','plank','leather','axe','knife'].flatMap(k => Array.from('ABCDEFG', t => k + t))
+  const wildSheet = new Image()
+  wildSheet.onload = () => document.documentElement.classList.add('wildLoaded')
+  wildSheet.src = '/hd2d/art/life-wild-items.png'
   const gearCells = 'ingotB ingotC ingotD ingotE ingotF ingotG dewA dewB dewC dewD dewE dewF dewG jadeSword waterArmor greenCrown cloudBoots cinnabarCharm frostSword silkRobe moonCrown waveBoots snowCharm sunSword sunArmor solarCrown chaseBoots sunCharm'.split(' ')
   const gearSheet = new Image()
   gearSheet.onload = () => document.documentElement.classList.add('gearLoaded')
@@ -196,6 +201,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function itemArt(id) {
     const q = ITEMS[id]?.quality
     if (q) return '<span class="gradeFrame grade' + q + '">' + itemArt(baseItem(id)) + '</span>'
+    const w = wildCells.indexOf(id)
+    if (w >= 0) return '<span class="itemArt wildArt" aria-hidden="true" style="--item-pos:' + w % 7 * 100 / 6 + '% ' + Math.floor(w / 7) * 100 / 5 + '%" data-fallback="' + esc(ITEMS[id].icon) + '"></span>'
     const g = gearCells.indexOf(id)
     if (g >= 0) return '<span class="itemArt gearArt" aria-hidden="true" style="--item-pos:' + g % 7 * 100 / 6 + '% ' + Math.floor(g / 7) * 100 / 3 + '%" data-fallback="' + esc(ITEMS[id].icon) + '"></span>'
     const i = toolCells.indexOf(id)
@@ -218,6 +225,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       ctx.restore()
       return
     }
+    const w = wildCells.indexOf(id)
+    if (w >= 0 && wildSheet.complete && wildSheet.naturalWidth)
+      return ctx.drawImage(wildSheet, w % 7 * 96, Math.floor(w / 7) * 96, 96, 96, x-size/2, y-size/2, size, size)
     const g = gearCells.indexOf(id)
     if (g >= 0 && gearSheet.complete && gearSheet.naturalWidth)
       return ctx.drawImage(gearSheet, g % 7 * 96, Math.floor(g / 7) * 96, 96, 96, x-size/2, y-size/2, size, size)
@@ -265,7 +275,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function refineUse(id) {
     const { tier, kind } = R.REFINE[id]
     const uses = Object.values(R.CAVE_RECIPES).flat().filter(r => r.mats[id]).map(r => ITEMS[r.item].name)
-    return '第 ' + tier + ' 階' + (kind === 'ingot' ? '錠' : '靈液') + '・可煉製' + uses.slice(0, 3).map(esc).join('、') + (uses.length > 3 ? '等' : '')
+    return '第 ' + tier + ' 階' + refineNames[kind] + '・可煉製' + uses.slice(0, 3).map(esc).join('、') + (uses.length > 3 ? '等' : '')
   }
   function itemUseText(id) {
     const def = ITEMS[id]

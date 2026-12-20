@@ -26,7 +26,7 @@ const auctionUI = (() => {
     if (['pill','talisman'].includes(d.type)) return '丹藥'
     return '其他'
   }
-  const tier = id => ITEMS[id].equip ? ITEMS[id].equip.req + 1 : R.TOOLS[id]?.tier || R.REFINE[id]?.tier
+  const tier = id => ITEMS[id].equip ? ITEMS[id].equip.req + 1 : R.TOOLS[id]?.tier || R.REFINE[id]?.tier || R.LIFE_NODES[id]?.ring
   const mine = name => !!name && name.toLowerCase() === net.name?.toLowerCase()
   const minimum = a => a.current + a.inc
   const unit = a => a.current / a.qty

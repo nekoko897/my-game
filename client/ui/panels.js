@@ -31,10 +31,11 @@
         </div>
       </div></section><div id="characterDetails"></div>`
   }
+  const lifeOrigin = kind => kind === 'skin' ? '妖獸剝皮' : kind === 'wood' ? '伐木' : '野外採集'
   function lifeSource(id) {
     const node = R.LIFE_NODES[id]
     if (!node) return ''
-    return `<p class="lifeLevel">來源：第 ${node.ring} 圈野外採集（${R.LIFE[node.kind].name} ${node.lv} 級）</p>`
+    return `<p class="lifeLevel">來源：第 ${node.ring} 圈${lifeOrigin(node.kind)}（${R.LIFE[node.kind].name} ${node.lv} 級）</p>`
   }
 
   function lifeProgress(kind) {
@@ -43,33 +44,19 @@
   }
 
   const lifePercent = value => Math.round(value * 10000) / 100
-  const gatherChances = new Map()
   function lifeBonus(kind, lv) {
     const recipe = R.CAVE_RECIPES[kind]?.find(r => !r.refine)
     if (recipe) {
       // 排除洞府加成與配方成功率上限，只比較職業差異。
       const base = { ...recipe, rate: 0 }
-      const current = { life: { [kind]: { lv } } }
+      const current = { fate: state.fate, life: { [kind]: { lv } } }
       const rate = R.caveRate(current, base) - R.caveRate({}, base)
       const time = 1 - R.caveMs(current, base) / R.caveMs({}, base)
       return `成功率 +${lifePercent(rate)}%・時間 −${lifePercent(time)}%`
     }
-    // 在獨立背包以固定亂數二分搜尋多採一份的門檻，按職業與等級快取。
-    const key = kind + lv
-    if (!gatherChances.has(key)) {
-      const node = Object.values(R.LIFE_NODES).find(n => n.kind === kind)
-      let low = 0, high = 1
-      for (let i = 0; i < 16; i++) {
-        const mid = (low + high) / 2
-        const sample = { tools: R.cleanTools(), inventory: {}, life: R.cleanLife({ [kind]: { lv } }) }
-        let roll = 0
-        const result = R.gatherReward(sample, node.id, null, 0, () => ++roll === 2 ? mid : 0)
-        if (result.items[0].qty > node.qty[0]) low = mid
-        else high = mid
-      }
-      gatherChances.set(key, lifePercent(low))
-    }
-    return `多採一份機率 ${gatherChances.get(key)}%`
+    const id = kind + 'B'
+    const chance = Math.min(.18, (lv - 1) * .02) + R.fateLv(state, id) * R.FATE[id].per
+    return `多採一份機率 ${lifePercent(chance)}%`
   }
 
   function toolButton(id, label, repair = false) {
@@ -118,8 +105,44 @@
     return `<h3 class="panel-title">工具袋</h3>${rows}<p>優良、稀有、極品靈韻採集點會額外給予對應品質的靈髓。</p>`
   }
 
+  // 保留選取節點，讓推播重繪時仍可查看；確認只適用於同一筆花費。
+  const lifeUI = { tab: 'jobs', node: null, confirm: null }
+  function fateBoard(s, { left, total, used }) {
+    const cost = used * 200
+    const reset = lifeUI.confirm === cost ? '確認重置（' + cost + ' 靈石）' : '重置'
+    const head = `<div class="fateHead">可用點數 ${left}／已得 ${total}
+      <button class="small-btn" data-reset-fate ${used ? '' : 'disabled'}>${reset}</button></div>`
+    return head + Object.entries(R.LIFE).map(([kind, job]) => {
+      let detail = ''
+      const nodes = Object.entries(R.FATE).filter(([, n]) => n.kind === kind).map(([id, n]) => {
+        const lv = R.fateLv(s, id), full = lv === n.max, open = lifeUI.node === id
+        const locked = n.need && R.fateLv(s, n.need.id) < n.need.lv
+        let reason = ''
+        try { R.fateCheck(s, id) } catch (e) { reason = e.message }
+        if (open) {
+          const effect = level => (n.type === 'speed' ? '−' : '+') + lifePercent(n.per * level) + '%'
+          detail = `<div class="fateDetail">${n.desc}<br>目前 ${effect(lv)}${full ? '' : ' → 下一級 ' + effect(lv + 1)}
+            <button class="small-btn" data-up-fate="${id}" ${reason ? 'disabled' : ''}>提升（1 點）</button>
+            ${esc(reason)}</div>`
+        }
+        const style = full ? 'lifeGold' : locked ? 'fateLocked' : reason ? '' : 'fateReady'
+        return `<button class="small-btn ${style}" data-node-fate="${id}" aria-expanded="${open}">${n.name}<br>${lv}/${n.max}</button>`
+      }).join('')
+      return `<section class="card fateRow"><b>${job.icon} ${job.name}<br>${s.life[kind].lv} 級</b>
+        <div class="fateNodes">${nodes}</div>${detail}</section>`
+    }).join('')
+  }
+
   function renderLife() {
-    const life = R.cleanLife(state.life)
+    const s = { life: R.cleanLife(state.life), fate: state.fate }
+    const points = R.fatePoints(s), board = lifeUI.tab === 'board'
+    const tabs = `<div class="craftControls lifeTabs">
+      <button class="small-btn" data-life-tab="jobs" aria-pressed="${!board}">職業</button>
+      <button class="small-btn ${points.left ? 'lifeGold' : ''}" data-life-tab="board" aria-pressed="${board}">命運之板${points.left ? '（' + points.left + '）' : ''}</button></div>`
+    return tabs + (board ? fateBoard(s, points) : lifeJobs(s.life))
+  }
+
+  function lifeJobs(life) {
     return Object.entries(R.LIFE).map(([kind, job]) => {
       const { lv, xp } = life[kind], open = state.lifeOpen === kind
       const width = lv >= R.LIFE_MAX ? 100 : xp * 100 / R.lifeNeed(lv, kind)
@@ -130,15 +153,16 @@
         const s = { tools: R.cleanTools(state.tools) }
         const row = r => {
           const need = recipes ? r.job || 1 : r.lv
-          const where = recipes ? '' : `第 ${r.ring} 圈・${REALMS[r.ring - 1]}期 `
+          const where = recipes ? '' : `第 ${r.ring} 圈${lifeOrigin(kind)}・${REALMS[r.ring - 1]}期 `
           const tool = recipes ? null : R.toolFor(s, r.id)
-          const usage = recipes ? '' : tool ? `使用${ITEMS[tool].name}` : `缺可用的 ${r.ring} 階以上${kind === 'herb' ? '藥鋤' : '礦鎬'}，請放入或修理`
+          const usage = recipes ? '' : tool ? `使用${ITEMS[tool].name}` : `缺可用的${ITEMS[R.toolId(kind, r.ring)].name}或更高階工具，請放入或修理`
           return `<div class="lifeRow ${lv < need ? 'locked' : ''}"><span class="lifeItem">${itemArt(r.item)} ${ITEMS[r.item].name}</span><span>${where}需${job.name} ${need} 級${usage ? `<br>${usage}` : ''}</span></div>`
         }
         detail = recipes ? recipeGroups(kind).map(([label, list]) => {
           const key = kind + label
           return '<details data-recipe-group="' + esc(key) + '"' + (craftUI.expanded.has(key) ? ' open' : '') + '><summary>' + esc(label) + '（' + list.length + '）</summary>' + list.map(row).join('') + '</details>'
         }).join('') : renderToolBag(kind, s) + rows.map(row).join('')
+        if (kind === 'skin') detail = '<p>打倒野外妖獸後，60 秒內剝取遺骸</p>' + detail
         if (recipes) detail = `<p>${state.cave ? '到洞府煉製' : '請找主城洞府管事購置洞府'}</p>` + detail
       }
       return `<section class="card lifeCard"><button type="button" data-life="${kind}" aria-expanded="${open}">

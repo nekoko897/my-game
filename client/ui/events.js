@@ -126,11 +126,13 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (!btn) return
     const d = btn.dataset
     if (d.refineLink) {
+      if (state.caveTab === 'qi') craftUI.sub['精煉'] = R.REFINE[d.refineLink].kind
       craftUI.groups[state.caveTab] = '精煉'
       renderInfo()
       return $('recipe-' + d.refineLink)?.scrollIntoView({ block: 'center' })
     }
-    if (d.craftGroup) craftUI.groups[state.caveTab] = d.craftGroup
+    if (d.sub) craftUI.sub[d.subGroup] = d.sub
+    else if (d.craftGroup) craftUI.groups[state.caveTab] = d.craftGroup
     else if (d.realmKey) craftUI.realms[d.realmKey] = +d.craftRealm
     else if (d.maxBatch) craftUI.batch[d.maxBatch] = +d.count
     else return
@@ -169,6 +171,21 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     }
   })
   $('infoBody').addEventListener('click', (e) => {
+    const fate = e.target.closest('[data-life-tab],[data-node-fate],[data-up-fate],[data-reset-fate]')
+    if (fate) {
+      const d = fate.dataset
+      const confirmed = lifeUI.confirm
+      lifeUI.confirm = null
+      if (d.lifeTab) lifeUI.tab = d.lifeTab
+      else if (d.nodeFate) lifeUI.node = lifeUI.node === d.nodeFate ? null : d.nodeFate
+      else if (d.upFate) return act('fateUp', { id: d.upFate })
+      else {
+        const cost = R.fatePoints(state).used * 200
+        if (confirmed === cost) return act('fateReset')
+        lifeUI.confirm = cost
+      }
+      return renderInfo()
+    }
     const lifeButton = e.target.closest('[data-life]')
     if (lifeButton) {
       state.lifeOpen = state.lifeOpen === lifeButton.dataset.life ? null : lifeButton.dataset.life
