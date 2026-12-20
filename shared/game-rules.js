@@ -355,7 +355,7 @@
 
   // ───── 商店（原 index.html）─────
   /* 交易所「仙品鋪」要賣什麼，就把 ITEMS 裡有設定 buy 價格的道具 id 填進這個陣列 */
-  const SHOP_ITEMS = ['qi', 'bigQi', 'hpPill', 'huichun', 'foundation', 'commonEgg', 'commonFeed', 'zhuanggu', 'kaiqiao', 'ningshen', 'zhuanyun']
+  const SHOP_ITEMS = ['hoeA', 'pickA', 'qi', 'bigQi', 'hpPill', 'huichun', 'foundation', 'commonEgg', 'commonFeed', 'zhuanggu', 'kaiqiao', 'ningshen', 'zhuanyun']
 
   // ───── 裝備煉器寶箱（原 index.html）─────
   /* =========================================================
@@ -522,19 +522,21 @@
     cubTurtle: { name: '墨鱗玄龜', icon: '🐢', min: 480, lv: 4, feed: { snowLotus: 1 }, out: [{ item: 'cinnabar', qty: [2, 3] }, { item: 'spiritSand', qty: [1, 2] }, { item: 'inkPearl', qty: [1, 1], p: 0.2 }] },
   }
   // 三種煉製設施
-  // 生活職業共用同一條熟練度曲線，滿級不再累積。
+  // 採集按次數調整，煉製沿用原曲線，滿級不再累積。
   const LIFE = {
     herb: { name: '採藥', icon: '🌿' }, mine: { name: '採礦', icon: '⛏️' },
     dan: { name: '煉丹', icon: '⚗️' }, qi: { name: '煉器', icon: '🔨' }, fu: { name: '制符', icon: '📜' },
   }
   const LIFE_MAX = 10
-  const lifeNeed = lv => lv >= LIFE_MAX ? 0 : 40 * lv * lv
+  const gatherNeeds = [0, 40, 500, 850, 12000, 26000, 43000, 70000, 105000, 150000]
+  const lifeNeed = (lv, kind = 'herb') => lv >= LIFE_MAX ? 0 :
+    (kind === 'herb' || kind === 'mine' ? gatherNeeds[lv] : 40 * lv * lv)
   function cleanLife(raw) {
     const life = {}
     for (const kind of Object.keys(LIFE)) {
       const p = raw && raw[kind] || {}
       const lv = Number.isFinite(p.lv) ? Math.max(1, Math.min(LIFE_MAX, Math.floor(p.lv))) : 1
-      const xp = Number.isFinite(p.xp) ? Math.max(0, Math.min(lifeNeed(lv) - 1, Math.floor(p.xp))) : 0
+      const xp = Number.isFinite(p.xp) ? Math.max(0, Math.min(lifeNeed(lv, kind) - 1, Math.floor(p.xp))) : 0
       life[kind] = { lv, xp }
     }
     return life
@@ -544,15 +546,71 @@
     const p = s.life[kind]
     if (!Number.isFinite(xp) || xp <= 0 || p.lv >= LIFE_MAX) return
     p.xp += Math.floor(xp)
-    while (p.lv < LIFE_MAX && p.xp >= lifeNeed(p.lv)) {
-      p.xp -= lifeNeed(p.lv++)
+    while (p.lv < LIFE_MAX && p.xp >= lifeNeed(p.lv, kind)) {
+      p.xp -= lifeNeed(p.lv++, kind)
       log(out, LIFE[kind].name + '提升至 ' + p.lv + ' 級！', 'gold')
     }
     if (p.lv === LIFE_MAX) p.xp = 0
   }
 
   // 地圖端依玩家管理八個點位、距離及重生時間。
-  const GATHER = { ms: 3000, respawnMs: 300000, range: 1.8 }
+  const GATHER = { chargesMin: 3, chargesMax: 5, ms: 2500, respawnMs: 300000, range: 1.8,
+    rarity: [{ r: 1, name: '優良', p: 0.08 }, { r: 2, name: '稀有', p: 0.02 }, { r: 3, name: '極品', p: 0.004 }] }
+  const auraIds = [null, 'auraFine', 'auraRare', 'auraPeak']
+  for (const { r, name } of GATHER.rarity) {
+    ITEMS[auraIds[r]] = { name: name + '靈髓', icon: '💎', type: 'material', rarity: [null, '精良', '稀有', '史詩'][r],
+      sell: [0, 2, 6, 15][r], desc: '煉製裝備的上品輔料' }
+  }
+  function rollRarity(rnd = Math.random) {
+    let x = rnd()
+    for (const { r, p } of GATHER.rarity) {
+      if (x < p) return r
+      x -= p
+    }
+    return 0
+  }
+
+  const TOOLS = {}
+  const toolId = (kind, tier) => (kind === 'herb' ? 'hoe' : 'pick') + 'ABCDEFG'[tier - 1]
+  for (const kind of ['herb', 'mine']) {
+    for (let tier = 1; tier <= 7; tier++) {
+      const id = toolId(kind, tier)
+      const name = ['粗鐵', '玄鐵', '靈砂', '寒鐵', '雷紋', '熔金', '星隕'][tier - 1] + (kind === 'herb' ? '藥鋤' : '礦鎬')
+      TOOLS[id] = { id, kind, tier, dur: 40 * tier }
+      ITEMS[id] = { name, icon: LIFE[kind].icon, type: 'tool', rarity: '普通', sell: 5 * tier,
+        desc: '第 ' + tier + ' 階' + LIFE[kind].name + '工具，可放入工具袋並修理。' }
+      if (tier === 1) Object.assign(ITEMS[id], { buy: 60, currency: 'stones' })
+    }
+  }
+  function cleanTools(raw) {
+    if (raw == null) return { herb: { hoeA: TOOLS.hoeA.dur }, mine: { pickA: TOOLS.pickA.dur } }
+    const bag = { herb: {}, mine: {} }
+    for (const { id, kind, dur } of Object.values(TOOLS)) {
+      const n = raw[kind]?.[id]
+      if (Number.isFinite(n)) bag[kind][id] = Math.max(0, Math.min(dur, Math.floor(n)))
+    }
+    return bag
+  }
+  function toolRepairCost(s, id) {
+    const t = Object.prototype.hasOwnProperty.call(TOOLS, id) && TOOLS[id]
+    const left = t && s.tools[t.kind][id]
+    return Number.isFinite(left) ? (t.dur - left) * 3 * t.tier : 0
+  }
+  function toolFor(s, typeId) {
+    const node = LIFE_NODES[typeId]
+    if (!node?.ring) return null
+    for (let tier = node.ring; tier <= 7; tier++) {
+      const id = toolId(node.kind, tier)
+      if (s.tools[node.kind][id] > 0) return id
+    }
+    return null
+  }
+  function gatherMs(s, typeId) {
+    const node = LIFE_NODES[typeId], t = TOOLS[toolFor(s, typeId)]
+    if (!t) return GATHER.ms
+    const ms = GATHER.ms - 60 * (s.life[node.kind].lv - 1) - 130 * (t.tier - node.ring)
+    return Math.min(4500, Math.max(1200, Math.round(ms * (node.slow || 1))))
+  }
   const LIFE_NODES = {}
   ;[
     ['spiritGrass', 'pigIron', 'forgeCoal'], ['zhuguo', 'blackIron'],
@@ -568,26 +626,42 @@
         item: id, ring: i + 1, lv, xp: 10 + i, qty: [1, 1], rare: [{ item, p: 0.005 }] }
     })
   })
+  // 高價產物需要較長採集時間，每次都能取得主產物。
+  LIFE_NODES.pigIron.slow = 1.12
+  LIFE_NODES.blackIron.slow = 1.1
+  LIFE_NODES.fireLotus.slow = 2.3
+  LIFE_NODES.snowLotus.slow = 1.75
+  LIFE_NODES.coldIronOre.slow = 1.1
   const lifeNodesOf = ring => Object.keys(LIFE_NODES).filter(id => LIFE_NODES[id].ring === ring)
   function gatherCheck(s, typeId) {
     if (!Object.prototype.hasOwnProperty.call(LIFE_NODES, typeId)) fail('沒有這個採集點。')
     const node = LIFE_NODES[typeId]
     if (s.life[node.kind].lv < node.lv) fail('採集' + node.name + '需要' + LIFE[node.kind].name + ' ' + node.lv + ' 級。')
+    if (!toolFor(s, typeId)) {
+      const broken = Object.values(TOOLS).find(t => t.kind === node.kind && t.tier >= node.ring && s.tools[t.kind][t.id] === 0)
+      if (broken) fail(ITEMS[broken.id].name + '已損壞，請先修理。')
+      fail('採集' + node.name + '需要' + ITEMS[toolId(node.kind, node.ring)].name + '或更高階工具。')
+    }
     return node
   }
-  function gatherReward(s, typeId, out, rnd = Math.random) {
+  function gatherReward(s, typeId, out, rarity = 0, rnd = Math.random) {
     const node = gatherCheck(s, typeId)
+    const tool = toolFor(s, typeId)
+    const dur = --s.tools[node.kind][tool]
+    if (!Number.isInteger(rarity) || rarity < 0 || rarity > 3) rarity = 0
     const lv = s.life[node.kind].lv
     const [min, max] = node.qty
     let qty = min + Math.floor(rnd() * (max - min + 1))
     if (rnd() < Math.min(0.18, (lv - 1) * 0.02)) qty++
     const items = [{ item: node.item, qty }]
+    if (rarity) items.push({ item: auraIds[rarity], qty: Math.ceil(node.ring / 2) })
     for (const drop of node.rare) if (rnd() < drop.p) items.push({ item: drop.item, qty: 1 })
     for (const d of items) addItem(s, d.item, d.qty)
-    const xp = lv === LIFE_MAX ? 0 : Math.max(1, Math.floor(node.xp / (1 + (lv - node.lv) * 0.5)))
+    const xp = lv === LIFE_MAX ? 0 : Math.max(1, Math.floor(node.xp * (1 + rarity * 0.5) / (1 + (lv - node.lv) * 0.5)))
     log(out, '採集獲得' + lootText(items) + '，' + LIFE[node.kind].name + '熟練度 +' + xp + '。', 'success')
     lifeAdd(s, node.kind, xp, out)
-    return { items, xp }
+    if (!dur) log(out, ITEMS[tool].name + '已損壞，請修理。', 'danger')
+    return { items, xp, tool, dur }
   }
 
   const CAVE_FACS = {
@@ -632,6 +706,14 @@
       { id: 'tianleiFu', item: 'tianleiFu', qty: 1, mats: { talismanPaper: 4, cinnabar: 3, thunderEssence: 1 }, min: 60, lv: 4, rate: 0.65 },
       { id: 'dujie', item: 'dujie', qty: 1, mats: { talismanPaper: 4, cinnabar: 3, thunderCrystal: 1, inkPearl: 1 }, min: 90, lv: 4, rate: 0.6 },
     ],
+  }
+  // 只使用前一圈的採集物與妖獸掉落物。
+  const toolDrops = ['beastHide', 'demonCore', 'lavaCore', 'iceSilk', 'thunderEssence', 'voidPearl']
+  for (const { id, tier } of Object.values(TOOLS)) {
+    if (tier === 1) continue
+    const [herb, ore] = lifeNodesOf(tier - 1)
+    CAVE_RECIPES.qi.push({ id, item: id, qty: 1, mats: { [ore]: 4, [herb]: 2, [toolDrops[tier - 2]]: 1 },
+      min: 5 * tier, lv: Math.min(5, tier - 1), job: tier - 1, rate: 0.95 })
   }
   // 以配方編號找出所屬職業，介面傳入配方副本也能套用。
   const recipeKinds = {}
@@ -1312,7 +1394,7 @@
    * ===================================================================== */
   const SAVE_FMT = 2                       // 存檔格式版本（2 = 伺服器權威版）
   const OFFLINE_TICK_CAP = 60              // 太久沒連線時，最多補算幾息（避免離線也一直閉關、回血）
-  const STATE_KEYS = ['life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look']
+  const STATE_KEYS = ['tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -1524,7 +1606,7 @@
 
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
   function newSave() {
-    return { life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
+    return { tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, breakBonus: 0, cooldowns: {},
       pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
@@ -1580,6 +1662,7 @@
     for (const k of ['xp', 'hp', 'mp', 'stones', 'jade', 'contribution', 'breakBonus']) s[k] = Math.max(0, Number(s[k]) || 0)
     s.xp = Math.min(s.xp, required(s)); s.hp = Math.min(s.hp, maxHp(s)); s.mp = Math.min(s.mp, maxMp(s))
     if (!s.acc || typeof s.acc !== 'object') s.acc = { hp: 0, mp: 0 }
+    s.tools = cleanTools(s.tools)
     s.life = cleanLife(s.life)
     s.cave = cleanCave(s.cave)
     s.look = cleanLook(s.look)
@@ -1867,6 +1950,27 @@
       log(out, `售出「${def.name}」，獲得 ${price} 靈石。`)
     },
 
+    toolAdd(s, p, out) {
+      const id = String(p.id || '')
+      if (!Object.prototype.hasOwnProperty.call(TOOLS, id)) fail('沒有這個工具。')
+      const t = TOOLS[id], bag = s.tools[t.kind]
+      if (id in bag) fail('工具袋已有' + ITEMS[id].name + '，耐久不足時可修理。')
+      if (have(s, id) < 1) fail('背包沒有此工具。')
+      consumeItem(s, id)
+      bag[id] = t.dur
+      log(out, ITEMS[id].name + '已放入工具袋。', 'success')
+    },
+    toolRepair(s, p, out) {
+      const id = String(p.id || '')
+      if (!Object.prototype.hasOwnProperty.call(TOOLS, id) || !(id in s.tools[TOOLS[id].kind])) fail('工具袋沒有此工具。')
+      const cost = toolRepairCost(s, id)
+      if (!cost) fail('工具耐久已滿。')
+      if (s.stones < cost) fail('修理需要 ' + cost + ' 靈石。')
+      s.stones -= cost
+      s.tools[TOOLS[id].kind][id] = TOOLS[id].dur
+      log(out, '花費 ' + cost + ' 靈石修復' + ITEMS[id].name + '。', 'success')
+    },
+
     buy(s, p, out) {
       const id = String(p.id || ''), def = ITEMS[id]
       if (!def || !def.buy || !SHOP_ITEMS.includes(id)) fail('商店沒有販售這個道具。')
@@ -2108,7 +2212,7 @@
     return out
   }
 
-  const API = { LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
