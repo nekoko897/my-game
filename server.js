@@ -204,16 +204,48 @@ function mail(key, m) {
   sendTo(key, 'mail', { mail: [m], state: R.publicSave(s) })
 }
 // 取得玩家存檔（必要時建立新存檔，或把舊格式轉成新格式）
+// 記錄已做過「補缺欄位」的存檔物件，避免每次 getSave() 都重複檢查
+const patchedSaves = new WeakSet()
+// 以 R.newSave() 為範本補齊同版本存檔缺少的欄位（不呼叫 R.migrate，避免刪除既有任務或資料）
+function patchSave(s) {
+  if (!s || typeof s !== 'object' || patchedSaves.has(s)) return false
+  patchedSaves.add(s)
+  const tpl = R.newSave()
+  let fixed = false
+  for (const [k, dv] of Object.entries(tpl)) {
+    if (s[k] === undefined) {
+      s[k] = dv
+      fixed = true
+    } else if (Array.isArray(dv)) {
+      if (!Array.isArray(s[k])) { s[k] = dv; fixed = true }
+    } else if (dv !== null && typeof dv === 'object') {
+      if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) { s[k] = dv; fixed = true }
+    }
+  }
+  if (s.acc && typeof s.acc === 'object' && !Array.isArray(s.acc)) {
+    if (s.acc.hp === undefined) { s.acc.hp = 0; fixed = true }
+    if (s.acc.mp === undefined) { s.acc.mp = 0; fixed = true }
+  }
+  // 舊的 5 碼造型轉成完整格式（已有 6 碼或 7 碼新造型的不動）
+  if (typeof s.look === 'string' && s.look.length === 5) {
+    const lk = R.cleanLook(s.look)
+    if (lk !== null && lk !== s.look) { s.look = lk; fixed = true }
+  }
+  return fixed
+}
 function getSave(key) {
   const p = db.players[key]
   if (!p.save || p.save.fmt !== R.SAVE_FMT) { p.save = R.migrate(p.save); dirty = true }
+  if (patchSave(p.save)) dirty = true
   p.save.gm = isGMKey(key)
   return p.save
 }
 const NPC_PREFIX = 'npc_'
 const isNpc = (k) => typeof k === 'string' && k.startsWith(NPC_PREFIX)
 const nameOf = (k) => (db.players[k] || {}).name || (isNpc(k) ? k.slice(NPC_PREFIX.length) : k)
-const pubAuctions = () => db.auctions.map((a) => ({ id: a.id, seller: nameOf(a.seller), item: a.item, qty: a.qty, start: a.start, current: a.current, bidder: a.bidder ? nameOf(a.bidder) : null, inc: a.inc, endsAt: a.endsAt }))
+// 拍賣最低加價：目前基準價格的 10%，無條件進位，至少 1 靈石
+const auctionMinInc = (price) => Math.max(1, Math.ceil(price * 0.1))
+const pubAuctions = () => db.auctions.map((a) => ({ id: a.id, seller: nameOf(a.seller), item: a.item, qty: a.qty, start: a.start, current: a.current, bidder: a.bidder ? nameOf(a.bidder) : null, inc: auctionMinInc(a.bidder ? a.current : a.start), endsAt: a.endsAt }))
 const pubBoss = () => ({ name: boss.name, maxHp: boss.maxHp, hp: boss.hp, alive: boss.alive, respawnAt: boss.respawnAt, top: topDamage(5) })
 
 /* ---------- 世界 Boss ---------- */
@@ -296,7 +328,7 @@ setInterval(() => {
   const unit = Math.max(1, Math.round(pick.sell * (1.1 + Math.random() * 0.7)))  // 每件約為出售價的 1.1～1.8 倍（下限高於商店收購價，避免套利）
   const price = unit * qty
   const npc = NPC_PREFIX + NPC_NAMES[rnd(0, NPC_NAMES.length - 1)]
-  db.auctions.push({ id: 'a' + db.nextId++, seller: npc, item: pick.id, qty, start: price, current: price, bidder: null, inc: Math.max(3, Math.round(price * 0.1)), endsAt: t + 180000 })
+  db.auctions.push({ id: 'a' + db.nextId++, seller: npc, item: pick.id, qty, start: price, current: price, bidder: null, inc: auctionMinInc(price), endsAt: t + 180000 })
   dirty = true
   broadcast('auctions', pubAuctions())
   sysChat(`「${nameOf(npc)}」在拍賣場上架了 ${pick.icon}「${pick.name}」× ${qty}，起標 ${price} 靈石。`)
@@ -311,7 +343,8 @@ setInterval(() => {
       const rate = Math.random() < 0.7 ? 0.1 : 0.3;
       const inc = Math.ceil(a.current * rate);
       a.current += inc;
-      a.bidder = NPC_PREFIX + randomNpc; 
+      a.bidder = NPC_PREFIX + randomNpc;
+      a.inc = auctionMinInc(a.current);
       dirty = true;
       broadcast('auctions', pubAuctions());
     }
@@ -929,10 +962,15 @@ async function handle(req, res) {
     if (!key) { res.writeHead(401); return res.end() }
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     const wasOnline = onlineKeys().includes(key)
+    const hadPos = positions.has(key)
     clients.set(token + Math.random(), { res, key })
     const cid = [...clients.entries()].find(([, c]) => c.res === res)[0]
     let here = null
-    { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
+    if (wasOnline && hadPos) {
+      // 同帳號雙開：沿用目前連線的地圖與座標，不把原本視窗拉回主城
+      const me = positions.get(key)
+      here = { map: mapInfo(MAPS[me.m] || MAPS.town), x: me.x, y: me.y }
+    } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
       if (sv.cave && sv.cave.sec) { me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(MAPS.cave), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府
       else { me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
       me.t = Date.now(); posDirty = true }
@@ -981,9 +1019,9 @@ async function handle(req, res) {
       } else if (hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       loginFails.delete(key)
       const token = crypto.randomBytes(24).toString('hex'); sessions.set(token, key)
-      // 登入時不補算離線時間；戰鬥、門票、閉關狀態重設（與舊版重新整理頁面時的行為相同）
+      // 不在線時：不補算離線時間，戰鬥、門票、閉關狀態重設（與舊版重新整理頁面時的行為相同）；已在線（同帳號雙開）時不重設這些狀態
       const sv = getSave(key)
-      sv.t = now(); sv.battle = null; sv.selectedLocation = null; sv.secluded = false
+      if (!onlineKeys().includes(key)) { sv.t = now(); sv.battle = null; sv.selectedLocation = null; sv.secluded = false }
       R.advance(sv, now(), [])   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定
       sv.v = (sv.v || 0) + 1; dirty = true
       return json(res, 200, { token, name: pl.name, created, gm: isGMKey(key), save: R.publicSave(sv), mail: pl.mail || [] })
@@ -1182,6 +1220,11 @@ async function handle(req, res) {
       if (limited(key, 'move', 80)) return json(res, 200, { ok: true, x: me.x, y: me.y })
       const ok = updatePosition(me, map, Number(b.x), Number(b.y), b.f, t)
       if (ok === null) return json(res, 400, { error: '座標無效' })
+      if (ok) {
+        // 詠唱中只要曾經離開起點超過容許距離，就標記為已中斷（避免走出去再走回來仍可施放）
+        const c = casting.get(key)
+        if (c && c.m === me.m && Math.hypot(me.x - c.x, me.y - c.y) > CAST_MOVE_SLACK) c.interrupted = true
+      }
       return json(res, 200, { ok, x: me.x, y: me.y })
     }
     if (p === '/api/enter') {   // 換地圖：主城 <-> 秘境野外
@@ -1291,7 +1334,7 @@ async function handle(req, res) {
         if (!c || c.skill !== k.id || c.m !== me.m) return json(res, 200, { ok: false, error: '需要先詠唱（請重新整理頁面）' })
         if (now() < c.end - 120) return json(res, 200, { ok: false, error: '詠唱尚未完成' })
         if (now() > c.end + 4000) return json(res, 200, { ok: false, error: '詠唱已失效' })
-        if (Math.hypot(me.x - c.x, me.y - c.y) > CAST_MOVE_SLACK) return json(res, 200, { ok: false, interrupted: true, error: '移動打斷了詠唱' })
+        if (c.interrupted || Math.hypot(me.x - c.x, me.y - c.y) > CAST_MOVE_SLACK) return json(res, 200, { ok: false, interrupted: true, error: '移動打斷了詠唱' })
       }
       const s = getSave(key), out = []
       R.advance(s, now(), out)
@@ -1338,7 +1381,7 @@ async function handle(req, res) {
       if ((inv[item] || 0) < qty) return json(res, 400, { error: '背包中的物品數量不足' })
       if (!s.gm) { inv[item] -= qty; if (inv[item] <= 0) delete inv[item] }
       s.v = (s.v || 0) + 1
-      const a = { id: 'a' + db.nextId++, seller: key, item, qty, start: price, current: price, bidder: null, inc: Math.max(3, Math.round(price * 0.1)), endsAt: now() + 180000 }
+      const a = { id: 'a' + db.nextId++, seller: key, item, qty, start: price, current: price, bidder: null, inc: auctionMinInc(price), endsAt: now() + 180000 }
       db.auctions.push(a); dirty = true
       broadcast('auctions', pubAuctions())
       return json(res, 200, { ok: true, state: R.publicSave(s) })
@@ -1350,7 +1393,7 @@ async function handle(req, res) {
       if (a.bidder === key) return json(res, 400, { error: '你已是最高出價者' })
       
       const basePrice = a.bidder ? a.current : a.start;
-      const minInc = Math.max(1, Math.ceil(basePrice * 0.1));
+      const minInc = auctionMinInc(basePrice);
       const minBid = basePrice + minInc;
       let amount;
       if (b.amount === undefined || b.amount === null) {
@@ -1367,7 +1410,7 @@ async function handle(req, res) {
       ps.stones -= amount; ps.v = (ps.v || 0) + 1
 
       if (a.bidder) mail(a.bidder, { kind: 'stones', amount: a.current, text: `你在拍賣中被超越，退還 ${a.current} 靈石。` })
-      a.current = amount; a.bidder = key; 
+      a.current = amount; a.bidder = key; a.inc = auctionMinInc(a.current);
       if (a.endsAt - now() < 15000) a.endsAt += 15000; 
       dirty = true
       
