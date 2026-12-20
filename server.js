@@ -868,7 +868,7 @@ function updatePosition(me, map, nx, ny, facing, t) {
 const nodeCache = new Map()
 function nodesOf(map) {
   if (!map.world) return []
-  if (nodeCache.has(map.id)) return nodeCache.get(map.id)
+  if (nodeCache.has(map.id)) return nodeCache.get(map.id).nodes
   const types = R.lifeNodesOf(map.world.ring)
   const herbs = types.filter(t => R.LIFE_NODES[t].kind === 'herb')
   const mines = types.filter(t => R.LIFE_NODES[t].kind === 'mine')
@@ -879,19 +879,47 @@ function nodesOf(map) {
     const k = Math.floor(rnd() * (j + 1))
     ;[tiles[j], tiles[k]] = [tiles[k], tiles[j]]
   }
-  for (let gap = 6; gap >= 1 && nodes.length < 8; gap--) {
-    for (const [tx, ty] of tiles) {
-      const x = tx + 0.5, y = ty + 0.5
-      if (avoid.some(p => Math.hypot(x - p.x, y - p.y) < 3)) continue
-      if (nodes.some(p => Math.hypot(x - p.x, y - p.y) < gap)) continue
-      // 半徑 0.6 格會碰到相鄰八格，邊與角都要檢查。
-      if ([-1, 0, 1].some(d => tileBlocked(map, x + d, y - 1) || tileBlocked(map, x + d, y) || tileBlocked(map, x + d, y + 1))) continue
-      const i = nodes.length, pool = i % 2 ? mines : herbs
-      nodes.push({ i, t: pool[Math.floor(i / 2) % pool.length], x, y })
-      if (nodes.length === 8) break
+  function placeNodes(startGap) {
+    nodes.length = 0
+    for (let gap = startGap; gap >= 2 && nodes.length < 8; gap--) {
+      for (const [tx, ty] of tiles) {
+        const x = tx + 0.5, y = ty + 0.5
+        if (avoid.some(p => Math.hypot(x - p.x, y - p.y) < 3)) continue
+        if (nodes.some(p => Math.hypot(x - p.x, y - p.y) < gap)) continue
+        // 半徑 0.6 格會碰到相鄰八格，邊與角都要檢查。
+        if ([-1, 0, 1].some(d => tileBlocked(map, x + d, y - 1) || tileBlocked(map, x + d, y) || tileBlocked(map, x + d, y + 1))) continue
+        const i = nodes.length, pool = i % 2 ? mines : herbs
+        nodes.push({ i, t: pool[Math.floor(i / 2) % pool.length], x, y })
+        if (nodes.length === 8) break
+      }
     }
   }
-  nodeCache.set(map.id, nodes)
+  // 沿用原本的採集位置，另洗牌出生格，避免妖獸集中在傳點附近。
+  placeNodes(6)
+  const spots = map.spots.slice()
+  for (let j = spots.length - 1; j > 0; j--) {
+    const k = Math.floor(rnd() * (j + 1))
+    ;[spots[j], spots[k]] = [spots[k], spots[j]]
+  }
+  const homes = []
+  function placeHomes() {
+    homes.length = 0
+    for (const [tx, ty] of spots) {
+      const x = tx + 0.5, y = ty + 0.5
+      if (nodes.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < 7.5 ** 2)) continue
+      if (homes.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < 2.5 ** 2)) continue
+      homes.push({ x, y })
+      if (homes.length === MON_SPAWN) break
+    }
+  }
+  placeHomes()
+  // 狹窄地圖才將採集點集中在角落，保留另一側給妖獸。
+  if (homes.length < 12) {
+    tiles.sort(([x, y], [u, v]) => x + y - u - v)
+    placeNodes(2)
+    placeHomes()
+  }
+  nodeCache.set(map.id, { nodes, homes })
   return nodes
 }
 
@@ -1010,9 +1038,14 @@ function makeField(map) {
   if (map.tower) return makeTowerField(map)   // 【試煉塔】
   const mons = []
   const defs = map.loc.monsters
-  for (let i = 0; i < MON_SPAWN && map.spots.length; i++) {
-    const [tx, ty] = map.spots[Math.floor(Math.random() * map.spots.length)], t = Math.floor(Math.random() * defs.length)
-    mons.push({ i, t, x: tx + 0.5, y: ty + 0.5, sx: tx + 0.5, sy: ty + 0.5, hp: defs[t].hp, st: 0, tg: null, cd: 1, wt: Math.random() * 3, wx: tx + 0.5, wy: ty + 0.5, rs: 0, dmg: {} })
+  if (map.world) nodesOf(map)
+  const homes = map.world && nodeCache.get(map.id).homes
+  const count = homes ? homes.length : map.spots.length ? MON_SPAWN : 0
+  for (let i = 0; i < count; i++) {
+    const spot = !homes && map.spots[Math.floor(Math.random() * map.spots.length)]
+    const { x, y } = homes ? homes[i] : { x: spot[0] + 0.5, y: spot[1] + 0.5 }
+    const t = homes ? i % defs.length : Math.floor(Math.random() * defs.length)
+    mons.push({ i, t, x, y, sx: x, sy: y, hp: defs[t].hp, st: 0, tg: null, cd: 1, wt: Math.random() * 3, wx: x, wy: y, rs: 0, dmg: {} })
   }
   return { mons, acc: 0 }
 }
@@ -1092,7 +1125,16 @@ setInterval(() => {
         m.tg = null
         const away = Math.hypot(m.x - m.sx, m.y - m.sy)
         if (m.st === 1 || away > LEASH) { m.st = 1; stepMon(map, m, m.sx, m.sy, 4, dt); m.hp = Math.min(def.hp, m.hp + def.hp * 0.05 * dt); if (away < 0.6) { m.st = 0; m.hp = def.hp } }
-        else { m.wt -= dt; if (m.wt <= 0) { m.wt = 2 + Math.random() * 3; m.wx = m.sx + (Math.random() - 0.5) * 6; m.wy = m.sy + (Math.random() - 0.5) * 6 }
+        else {
+          m.wt -= dt
+          if (m.wt <= 0) {
+            m.wt = 2 + Math.random() * 3
+            const x = m.sx + (Math.random() - 0.5) * 6, y = m.sy + (Math.random() - 0.5) * 6
+            // 每次只試一點，太靠近採集點就保留舊目標，等下次再選。
+            if (!map.world || !nodesOf(map).some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < 6.5 ** 2)) {
+              m.wx = x; m.wy = y
+            }
+          }
           if (!mapCollide(map, m.wx, m.wy, MON_R)) stepMon(map, m, m.wx, m.wy, 0.9, dt) }
       }
     }
