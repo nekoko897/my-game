@@ -94,7 +94,8 @@
   window.addEventListener('resize', () => { if (state.nav === 'town') townMount(); else syncPhoneUi() })
 
   function townStoryOpen() {
-    return !!document.querySelector('#storyDialog:not([hidden])')
+    // 原生對話框關閉後仍留在頁面上，只有開啟時才有 open 屬性。
+    return !!document.querySelector('#storyDialog[open]')
   }
   function useBattleHotkeys() {
     if (townStoryOpen()) return false
@@ -114,7 +115,13 @@
     if (k === 'escape' && ORPG) { if (orpgCoreOpen()) orpgToggleCore(false); return }   // 【ORPG 介面】不會退回舊選單
     if (k === 'escape' && town.big) { town.big = false; townMount(); return }
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
-    if (map[k]) { town.keys[map[k]] = true; e.preventDefault(); if (town.nav) town.nav.auto = false }
+    if (map[k]) {
+      e.preventDefault()
+      // 對話期間按住的方向鍵，放開再按才恢復移動。
+      if (e.repeat) return
+      town.keys[map[k]] = true
+      if (town.nav) town.nav.auto = false
+    }
     else if (k === 'enter' && ORPG) { e.preventDefault(); const i = $('orpgChatInput'); if (i) i.focus() }   // 【ORPG 介面】Enter 聊天
     else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) { e.preventDefault(); orpgOpen(ORPG_KEYS[k]) }
     else if (k === 'e' || k === 'enter') townInteract()
@@ -167,6 +174,7 @@
       if (town.stick?.x || town.stick?.y) town.resetStick?.()
       if (town.nav) town.nav.auto = false
     }
+    // 關閉後保留本幀收到的新操作，直接恢復移動與尋路。
     town.storyPaused = talking
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
