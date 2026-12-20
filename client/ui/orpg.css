@@ -1,0 +1,484 @@
+/* 遊戲畫面樣式：常駐介面、功能視窗、暖木卷軸 */
+/* 【ORPG 介面】登入後直接進入主城全螢幕；各功能以浮動視窗疊在地圖上 */
+#townWrap.orpg { position: fixed; inset: 0; z-index: 50; background: var(--town-bg); overflow: hidden; padding: 0 }
+#townWrap.orpg #townHead, #townWrap.orpg #townPad, #townWrap.orpg #townHelp { display: none }
+#townWrap.orpg #townMain, #townWrap.orpg #townCol { position: absolute; inset: 0; display: block; width: 100% !important; margin: 0 }
+#townCol, #townCv { position: relative }
+#townWrap.orpg #townCv { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none !important; border: 0; border-radius: 0 }
+#townWrap.orpg .hud { position: absolute; z-index: 2; background: var(--hud-bg); border: 1px solid var(--hud-border); border-radius: 12px; color: var(--tone-text-2); backdrop-filter: blur(4px); box-shadow: 0 6px 24px var(--hud-shadow) }
+#townWrap.orpg #townBar { position: absolute; z-index: 2; background: var(--hud-bg); border: 1px solid var(--hud-border); border-radius: 12px; color: var(--tone-text-2); backdrop-filter: blur(4px); left: 350px; right: 76px; bottom: 10px; width: auto !important; max-width: 860px; margin: 0 auto !important; padding: 8px 10px }
+#townWrap.orpg #townPrompt { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: var(--bar-h, 130px); margin: 0; min-height: 0; text-align: center; pointer-events: none }
+#townWrap.orpg #townPrompt button { pointer-events: auto }
+#townWrap.orpg #townPrompt span { padding: 3px 10px; border-radius: 10px; outline: 1px solid var(--prompt-border) }
+#townWrap #townPrompt :is(button, span) {
+  background: var(--prompt-bg);
+  border-color: var(--prompt-border);
+  color: var(--prompt-text);
+}
+#townWrap.orpg #orpgStatus { top: 34px; left: 8px; width: 220px; padding: 8px 10px; font-size: 12px; line-height: 1.6 }
+#townWrap.orpg #orpgStatus .nm { font-weight: 700; font-size: 14px; color: var(--tone-gold-2) }
+#townWrap.orpg #orpgStatus .xpbar { height: 6px; background: var(--track-bg); border-radius: 3px; overflow: hidden; margin: 3px 0 }
+#townWrap.orpg #orpgStatus .xpbar div { height: 100%; background: linear-gradient(90deg, var(--xp-start), var(--xp-end)) }
+#townWrap.orpg #orpgMenu { top: 50%; right: 8px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 6px }
+#displayControls { position:absolute; left:var(--display-left,132px); top:1px; z-index:4; display:flex; gap:4px; width:max-content; transform-origin:left center; transform:scale(var(--display-scale,1)) }
+#btnFullscreen {
+  white-space:nowrap; height:32px; padding:0 8px; font:bold 12px sans-serif;
+  color:#4a2c17; background:#ffe6ba; border:2px solid #753611;
+  border-image:url(/hd2d/art/ui-btn.png) 24 fill / 12px; cursor:pointer;
+}
+body > #btnFullscreen { position:fixed; top:6px; right:8px; z-index:21 }
+body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:44px }
+#townCol #townDisplay { height:22px; z-index:4; padding:0 5px; font-size:11px; white-space:nowrap; background:var(--display-bg); color:var(--tone-gold-2); border:1px solid var(--display-border); border-radius:7px }
+#townWrap.orpg #orpgMenu button { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; padding: 5px 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--tone-text-2); font-size: 11px; cursor: pointer }
+@media (hover:hover) { #townWrap.orpg #orpgMenu button:hover { background: var(--btn-hover-bg) } }
+#townWrap.orpg #orpgMenu button[aria-pressed="true"] { border-color: var(--accent); background: var(--btn-active-bg) }
+#townWrap.orpg #orpgMenu button svg { width: 18px; height: 18px }
+#townWrap.orpg #orpgMenu kbd { font-size: 9px; opacity: .55; font-family: inherit }
+#townWrap.orpg #orpgChat { left: 8px; bottom: 10px; width: 330px; display: flex; flex-direction: column; padding: 6px 8px; font-size: 12px }
+#townWrap.orpg #orpgChatLog { list-style: none; margin: 0; padding: 0 2px; height: 150px; overflow-y: auto; line-height: 1.55 }
+#townWrap.orpg #orpgChatLog li { word-break: break-all }
+#townWrap.orpg #orpgChatForm { display: flex; gap: 4px; margin-top: 4px }
+#townWrap.orpg #orpgChatForm input { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--field-border); background: var(--field-bg); color: inherit; font-size: 12px }
+#townWrap.orpg #townSide, #townWrap.orpg #orpgCoreWin { position: absolute; z-index: 3; top: 110px; right: 76px; width: min(420px, calc(100% - 90px)); max-height: calc(100% - 120px - var(--bar-h, 130px)); overflow-y: auto; background: var(--background); border: 1px solid var(--border); border-radius: 12px; padding: 10px; box-shadow: 0 10px 40px var(--panel-shadow) }
+#townWrap.orpg #orpgCoreWin { right: auto; left: 240px; top: 34px; width: 340px; max-height: calc(100% - 44px - var(--bar-h, 130px)) }
+/* 【世界地圖】M 鍵大地圖、導航列 */
+#townWrap.orpg #wmWin { position: absolute; z-index: 6; top: 10px; left: 10px; right: 76px; bottom: 10px; display: flex; flex-direction: column; background: var(--win-bg); border: 1px solid var(--win-border); border-radius: 14px; box-shadow: 0 16px 60px var(--win-shadow); color: var(--tone-text-2); overflow: hidden }
+#townWrap.orpg #wmWin[hidden], #townWrap.orpg #navBar[hidden] { display: none }
+#wmHead { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--divider); flex-wrap: wrap }
+#wmHead .sp { flex: 1 }
+#wmHead button[aria-pressed="true"] { border-color: var(--accent); background: var(--btn-active-bg-2); color: var(--accent) }
+#wmBody { flex: 1; display: flex; min-height: 0 }
+#wmCvBox { flex: 1; position: relative; min-width: 0 }
+#wmCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab }
+#wmInfo { width: 270px; padding: 12px; overflow-y: auto; border-left: 1px solid var(--divider) }
+#townWrap.orpg #navBar { top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 5px 8px; font-size: 12px; max-width: calc(100% - 520px); white-space: nowrap }
+#townWrap.orpg #navBar > span { overflow: hidden; text-overflow: ellipsis }
+@media (max-width: 1100px) { #townWrap.orpg #navBar { top: auto; bottom: calc(var(--bar-h, 130px) + 10px); left: 350px; right: 76px; transform: none; max-width: none } }
+@media (max-width: 760px) {
+  #townWrap.orpg #wmWin { left: 4px; right: 60px; top: 4px; bottom: 4px }
+  #wmBody { flex-direction: column } #wmInfo { width: auto; height: 36%; border-left: 0; border-top: 1px solid var(--divider) }
+  #townWrap.orpg #navBar { left: 6px; right: 60px; bottom: calc(var(--bar-h, 130px) + 112px); white-space: normal; flex-wrap: wrap }
+}
+@media (max-height: 860px) {   /* 右側選單按鈕變多：矮螢幕縮緊一點才放得下 */
+  #townWrap.orpg #orpgMenu { gap: 1px; padding: 4px }
+  #townWrap.orpg #orpgMenu button { padding: 2px 2px; gap: 0 }
+  #townWrap.orpg #orpgMenu button svg { width: 16px; height: 16px }
+}
+/* 【人物造型】創建畫面 */
+#lookWin { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--overlay); backdrop-filter: blur(6px) }
+#lookWin .look-card { width: min(760px, 100%); max-height: 100%; overflow-y: auto; background: var(--background); border: 1px solid var(--look-border); border-radius: 16px; padding: 18px 20px; box-shadow: 0 20px 70px var(--win-shadow) }
+#lookWin h2 { margin: 0 0 4px; color: var(--accent); letter-spacing: .2em; font-size: 20px }
+#lookWin .look-main { display: flex; gap: 18px; margin-top: 12px; align-items: flex-start }
+#lookWin .look-pv { flex: 0 0 210px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: radial-gradient(circle at 50% 70%, var(--look-preview-bg), var(--look-preview-shade)); border: 1px solid var(--border); border-radius: 12px; padding: 8px }
+#lookWin .look-opts { flex: 1; min-width: 0 }
+#lookWin .look-row { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--border) }
+#lookWin .look-row > b { flex: 0 0 2.6em; color: var(--accent); font-size: 13px }
+#lookWin .look-row > div { display: flex; flex-wrap: wrap; gap: 6px }
+#lookWin .look-chip { padding: 5px 14px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer; font-size: 13px }
+#lookWin .look-sw { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; cursor: pointer }
+#lookWin .look-sw span { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--swatch-border); display: block }
+#lookWin .look-sw small { font-size: 10px; opacity: .8 }
+#lookWin .look-chip[aria-pressed="true"], #lookWin .look-sw[aria-pressed="true"] { border-color: var(--accent); background: var(--btn-active-bg-2); color: var(--accent) }
+#lookWin .look-foot { justify-content: flex-end; gap: 8px; margin-top: 14px }
+@media (max-width: 640px) { #lookWin .look-main { flex-direction: column; align-items: stretch } #lookWin .look-pv { flex: none } #lookWin { padding: 8px } #lookWin .look-card { padding: 14px } }
+#btnCultivate, #btnSeclude { display: none !important }   /* 【停用修煉】只保留突破 */
+#townWrap.orpg #orpgCoreWin .core { margin: 0; padding: 0; background: none; border: 0; box-shadow: none }
+#townWrap.orpg #orpgCoreWin .orb { zoom:.78; max-width:100%; overflow:clip }
+#townWrap.orpg #townSide section.info { max-height: none !important; margin: 0; border: 0; box-shadow: none; padding: 0; background: none }
+@media (max-width: 760px) {
+  #townWrap.orpg #orpgStatus { width: 170px; top: 30px; padding: 6px 8px }
+  #townWrap.orpg #townBar { left: 6px; right: 6px; bottom: 6px; padding: 6px }
+  #townWrap.orpg #townBar button { padding: 3px 4px !important; font-size: 11px !important; min-width: 38px !important }
+  #townWrap.orpg #townBar button small { display: none }
+  #townWrap.orpg #orpgChat { width: calc(100% - 70px); bottom: auto; top: calc(100% - var(--bar-h, 130px) - 104px) }
+  #townWrap.orpg #orpgChatLog { height: 64px }
+  #townWrap.orpg #orpgMenu button { width: 44px; font-size: 10px }
+  #townWrap.orpg #orpgMenu kbd { display: none }
+  #townWrap.orpg #townSide, #townWrap.orpg #orpgCoreWin { left: 6px; right: 62px; width: auto; top: 30px; max-height: calc(100% - var(--bar-h, 130px) - 40px) }
+}
+
+/* 暖木卷軸只套用於常駐介面。框線獨立切片，圖片失效時保留底色及實線。 */
+#townWrap.orpg {
+  & :is(#orpgStatus,#orpgChat,#orpgMenu,#townBar,#townPrompt,#navBar,#townDisplay,.displayList) {
+    --tone-text: #4a2c17; --tone-text-2: #4a2c17; --tone-gold-2: #66300c;
+    --tone-sys: #8a5a00; --tone-gold: #8a5a00; --tone-success: #2f6b2f;
+    --tone-danger-2: #a8281c; --tone-info: #1f5f94; --accent: #b94109;
+    --display-bg: #ffe6ba; color: var(--tone-text); color-scheme: light;
+  }
+  & :is(#orpgStatus,#orpgChat,#orpgMenu,#townBar,#navBar,.displayList) {
+    background: #ffe6ba; border: 2px solid #713410; border-radius: 15px;
+    border-image: url(/hd2d/art/ui-hud.png) 36 fill / 19px;
+    padding: 10px 12px; backdrop-filter: none;
+  }
+  & :is(#townDisplay,#orpgChat button,#navBar button,.displayList button,#townPrompt > *) {
+    background: #ffe6ba; color: #4a2c17; border: 2px solid #753611; outline: none;
+    border-image: url(/hd2d/art/ui-btn.png) 24 fill / 12px;
+    padding: 4px 10px; min-height: 32px; letter-spacing: normal; display: inline-block;
+  }
+  & #townDisplay[hidden] { display:none }
+  & #townDisplay { top:1px; height:32px; padding:0 8px }
+  & .displayList { top:34px !important; padding:10px !important; max-height:calc(100% - 36px); overflow:auto }
+  & #townPrompt button, & #orpgMenu button[aria-pressed=true] {
+    background:#ffcf69; color:#462007; border-image:url(/hd2d/art/ui-btn-gold.png) 24 fill / 12px;
+  }
+  & #orpgStatus { width:248px; line-height:1.4; top:36px; overflow-wrap:anywhere }
+  & #orpgRealm { display:flow-root; background:#793617; color:#fff2bc; border:1px solid #b97824; border-image:url(/hd2d/art/ui-title.png) 12 48 fill / 6px 24px; text-align:center; font-size:11px }
+  & #orpgStatus .xpbar { height:10px; border-radius:8px; background:#522712; border:1px solid #843909 }
+  & #orpgXp { background:linear-gradient(#f2ccff,#bc63ef 40%,#8333b2); border-radius:8px }
+  & #orpgStatus .xs { clear:both; opacity:1 !important }
+  & #orpgMenu {
+    padding:11px 6px; gap:0; max-height:calc(100% - 16px); overflow:auto; scrollbar-width:none;
+  }
+  & #orpgMenu button { position:relative; flex:none; width:52px; height:clamp(32px,7.1vh,64px); padding:0; gap:0; justify-content:center; color:#50260f; font-size:11px; line-height:13px }
+@media (hover:hover) {   & #orpgMenu button:hover { background-color:#ffd581 } }
+  & #orpgMenu kbd { display:block; position:absolute; right:1px; top:1px; opacity:1; font-weight:bold }
+  & #orpgMenu i { width:clamp(18px,4.6vh,42px); aspect-ratio:1; background:url(/hd2d/art/ui-icons.png) var(--icon) / 700% 200% no-repeat }
+  & #orpgChatForm input { background:#fff0cf; border-color:#925227; box-shadow:inset 0 2px 4px #79371844 }
+  & #orpgChatForm input::placeholder { color:#765339 }
+  & #townBar {
+    --hp-fill:linear-gradient(#ffbbb1,#fa5044 35%,#b5141e);
+    --mp-fill:linear-gradient(#baffff,#28d6de 35%,#008eaa);
+    padding:8px 11px; right:82px; font-weight:700;
+  }
+  & #townBar > div:first-child { height:18px; margin-bottom:4px !important; gap:4px !important }
+  & #townBar span { min-width:0 !important; color:#4a2c17 }
+  & #townBar > div:first-child > div {
+    height:18px !important; background:#492516 !important; border:2px solid #713410;
+    border-image:url(/hd2d/art/ui-bar.png) 10 16 fill / 5px 8px; border-radius:10px !important; padding:1px 2px;
+  }
+  & #townBar > div:first-child > div > div { border-radius:9px; box-shadow:inset 0 2px #ffffff66 }
+  & #townBar > div:last-child { display:grid !important; grid-template-columns:repeat(11,minmax(0,1fr)); gap:2px !important }
+  & #townBar > div:last-child > div { display:contents !important }
+  & #townBar label { min-width:0; gap:1px !important; color:#642c0d }
+  & #townBar select { height:32px; padding:0; background:#fff1cb; color:#522408; border:1px solid #a55318 }
+  & #townBar button {
+    min-width:0 !important; margin:0 !important; height:48px; padding:2px !important; letter-spacing:0;
+    border:1px solid #874819; border-image:url(/hd2d/art/ui-slot.png) 24 fill / 12px;
+    background:#ffe6ba; color:#482006; font-size:12px; line-height:14px; white-space:nowrap;
+  }
+  & #townBar button[draggable] { padding-top:11px !important }
+  & #townBar button b { left:0 !important; top:-2px !important; width:15px; line-height:15px; border-radius:50%; color:#fff5c5 !important; background:#712f0a; box-shadow:0 0 0 1px #f2ad36 }
+  & #townBar button:not([draggable]) b { opacity:.45 }
+  & #townBar small { display:block; color:#18546c; font-size:11px }
+  & #townBar button:is(:disabled,.unavailable) { filter:grayscale(.85); opacity:.76 }
+  & #townBar .cooling small { color:#a8281c }
+  & #townBar .chant { outline:2px solid #7334a6 }
+  & :is(#orpgMenu,#townBar,#orpgChat,#navBar,#townPrompt,.displayList) button, & #townDisplay { transition:none }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #townWrap.orpg #orpgMenu i { transition:transform .14s }
+@media (hover:hover) {   #townWrap.orpg #orpgMenu button:hover i { transform:scale(1.09) } }
+  #townWrap.orpg :is(#orpgMenu,#townBar,#orpgChat,#navBar,#townPrompt,.displayList) button:active,
+  #townWrap.orpg #townDisplay:active { transform:translateY(2px) !important }
+}
+
+@media (max-width:1100px), (max-height:480px) {
+  #townWrap.orpg {
+    & #townBar { left:5px; right:5px; bottom:4px; padding:5px 8px; max-width:none }
+    & #orpgChat { left:5px; top:auto; bottom:calc(var(--bar-h) - 10px); width:min(320px,100% - 76px); padding:7px 9px }
+    & #orpgChatLog { height:54px; line-height:18px }
+    & #orpgMenu { right:4px; top:114px; transform:none; max-height:calc(100% - 114px - var(--bar-h)); padding:9px 5px }
+    & #orpgMenu button { height:40px; width:48px }
+    & #orpgMenu i { width:24px }
+    & #townPrompt { bottom:calc(var(--bar-h) + 100px); width:75%; margin:0 !important }
+    & #navBar { left:5px; right:70px; bottom:calc(var(--bar-h) + 148px); padding:7px; flex-wrap:nowrap }
+    & #townBar button { font-size:11px !important; overflow:hidden; text-overflow:ellipsis }
+    & #townBar button b { top:0 !important; width:12px; line-height:12px }
+  }
+}
+@media (max-width:760px) {
+  #townWrap.orpg {
+    & #orpgMenu { padding-inline:3px }
+    & #orpgStatus { width:218px; padding:8px; left:5px }
+    & #townBar { padding-block:3px }
+    & #townBar > div:last-child { row-gap:0 !important; grid-template-columns:repeat(6,minmax(0,1fr)) }
+    & #townBar > div:first-child { height:16px; margin-bottom:0 !important; font-size:11px !important }
+    & #townBar button { height:32px; line-height:12px }
+    & #townBar button[draggable] { padding:0 0 0 9px !important }
+    & #townBar button small { display:block; font-size:10px }
+    & #townBar [data-hotset] { grid-column:span 2 }
+  }
+}
+@media (max-width:519px) {
+  #townWrap.orpg #orpgMenu { top:78px; max-height:calc(100% - 78px - var(--bar-h)) }
+}
+@media (max-height:480px) and (orientation:landscape) {
+  #townWrap.orpg {
+    & #townBar > div:last-child { grid-template-columns:repeat(11,minmax(0,1fr)) }
+    & #townBar [data-hotset] { grid-column:auto }
+    & #townBar button { height:36px; line-height:12px }
+    & #townBar button[draggable] { padding:0 0 0 9px !important }
+    & #townBar .skillName { display:inline-block; max-width:2em; overflow:hidden; vertical-align:bottom }
+    & #orpgChat { width:min(34%,275px); padding:6px 8px }
+    & #orpgChatLog { height:54px; line-height:18px }
+    & #townPrompt { left:auto; right:72px; transform:none; bottom:var(--bar-h); width:32% }
+    & #navBar { left:auto; width:35%; bottom:calc(var(--bar-h) + 60px) }
+    & #orpgStatus { padding:7px 10px; line-height:1.2 }
+  }
+}
+
+/* 暖木卷軸：保留外窗定位，只捲動內文 */
+#townWrap.orpg #orpgStatus .portrait { float:left; width:54px; height:54px; margin:0 7px 3px 0; border-radius:50%; border:2px solid #924b19; background:#ffd381; overflow:hidden }
+#townWrap.orpg #orpgStatus .portrait canvas { display:block; width:180%; height:180%; max-width:none; margin-left:-40%; image-rendering:pixelated }
+@media (max-width:519px) {
+  #townWrap.orpg #orpgStatus .portrait { width:43px; height:43px }
+  #townWrap.orpg #townBar button[draggable] { padding:0 0 0 10px !important }
+  #townWrap.orpg #townBar button b { width:10px; line-height:11px; font-size:9px; top:0 !important }
+  #townWrap.orpg #townBar .skillName { font-size:min(10px,2.55vw) }
+}
+#townWrap.orpg #townSide[style*="block"] {
+  display:grid !important; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto minmax(0,1fr);
+  gap:8px 5px; align-items:center; overflow:hidden;
+  & > div:first-child { grid-area:1/2; margin:0 !important }
+  & section.info { display:contents }
+  & #info-title { grid-area:1/1; margin:0 }
+  & #infoBody { grid-area:2/1/3/-1; align-self:stretch; overflow:auto; padding:2px 12px 4px 2px }
+}
+#townWrap.orpg #orpgCoreWin:not([hidden]) {
+  display:flex; flex-direction:column; overflow:hidden;
+  & > div:first-child { flex:none; gap:4px }
+  & .core { overflow-y:auto; overflow-x:hidden; gap:8px; min-height:0; padding:4px }
+  & .orb { flex:none; background:radial-gradient(circle,#fff9e5 54%,transparent 55%) }
+  & .glow { display:none }
+  & .orbit circle { stroke:#975411; stroke-opacity:.8 }
+  & .ring-progress circle:first-child { stroke:#dbb977; stroke-opacity:1 }
+  & #ring { stroke:#087159 !important }
+  & .ready #ring { stroke:#ad5b05 !important }
+}
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmWin,#loginForm,#lookWin .look-card,#game-screen .shell .panel,#bag-modal,#help-modal > .panel,[role=alertdialog] > .panel,dialog.wood) {
+  --background:#ffe6ba; --card:#fff6df; --secondary:#ffedce; --border:#bb8650;
+  --foreground:#4a2c17; --muted-fg:#715036; --primary:#145d48; --accent:#814900;
+  --tone-text:var(--foreground); --tone-text-2:var(--foreground); --tone-gold-2:#66300c;
+  --tone-gold:#805000; --tone-sys:var(--tone-gold); --tone-success:#2f652f;
+  --destructive:#a8281c; --tone-danger:var(--destructive); --tone-danger-2:var(--destructive);
+  --tone-alert:var(--destructive); --tone-info:#1f598a; --tone-info-2:var(--tone-info);
+  --rare:var(--tone-info); --epic:var(--tone-purple); --tone-purple:#743284; --field-bg:#fff9ea; --radius:10px;
+  color-scheme:light; color:var(--foreground); overflow-wrap:anywhere;
+  background:var(--background); border:2px solid #713410; border-radius:15px;
+  border-image:url(/hd2d/art/ui-panel.png) 36 fill / 18px;
+  padding:14px; box-shadow:0 8px 26px #35170466;
+  &, & * { scrollbar-width:thin; scrollbar-color:#975722 #f9deaf }
+  & ::-webkit-scrollbar { width:6px }
+  & ::-webkit-scrollbar-thumb { background:#975722; border-radius:6px }
+  & :is(#info-title,#dcTitle,#mailTitle), & > .row > h2, & > div:first-child > b, & > h2 {
+    background:#793617; color:#fff2bc !important; border:1px solid #b97824;
+    border-image:url(/hd2d/art/ui-title.png) 12 48 fill / 6px 24px;
+    padding:5px 15px; text-align:center; font:700 14px/20px var(--serif); letter-spacing:.08em; flex:1;
+  }
+  & :is(.card,.item-card,.location-card,.sect-card,.tech) {
+    background:var(--card); border:1px solid var(--border); border-radius:11px; opacity:1 !important;
+  }
+  & .tech { padding:10px }
+  & [style*="oklch(0.78 0.13 130)"] { color:var(--tone-success) !important }
+  & .card[style*="border-color:color-mix"] { background:var(--card) !important; box-shadow:inset 0 0 0 2px #efb73e }
+  & .tone-normal { color:var(--foreground) }
+  & :is(.selected,.card[style*="border-color:var(--accent)"]) { border-color:#a85d00; box-shadow:inset 0 0 0 2px #efb73e }
+  & :is(.item-icon,.seal,.monster-icon) {
+    background:#f7dba8; border:1px solid #874819; border-image:url(/hd2d/art/ui-slot.png) 24 fill / 10px;
+  }
+  & .seal { color:var(--foreground) !important }
+  & button:where(:not(.look-sw)) {
+    background:#ffe6ba !important; color:#4a2c17 !important; border:2px solid #753611;
+    border-image:url(/hd2d/art/ui-btn.png) 24 fill / 12px;
+    min-height:32px; max-width:100%; padding:5px 10px; white-space:nowrap; flex-shrink:0; letter-spacing:normal; border-radius:9px;
+  }
+  & button:where(:not(.look-sw)):is(.btn-gold,.btn-primary,[aria-pressed=true],[style*="background:color-mix"],[data-buy-item],[data-forge],
+    [data-field-enter],[data-tower-enter],[data-location],[data-quest-accept],[data-quest-done],[data-use-item],
+    [data-modal-use],[data-modal-equip],[data-equip-item],[data-pet-active],[data-pet-feed],[data-hatch],[data-cave-act],
+    [data-net-list],[data-net-bid-rate],[data-exchange],[data-sect],[data-sect-buy],[data-sect-skill],[data-report-send],[data-gm-send],[type=submit]) {
+    background:#ffcf69 !important; color:#462007 !important; border-image-source:url(/hd2d/art/ui-btn-gold.png);
+  }
+  & button :is(.muted,.num,small) { color:inherit !important }
+  & button:is([data-pet-release],[data-quest-abandon],[data-sect-leave],[data-act=delete],[data-mute-do],[data-pw-reset],[data-flee],[data-sell-item],[data-modal-sell]) {
+    background:#873324 !important; border-image:none; color:#fff6df !important;
+  }
+  & button:disabled, & .locked {
+    opacity:1 !important; background:#e4d6c1 !important; color:#655341 !important; border-image:none;
+    border:1px dashed #8a7156; cursor:not-allowed; box-shadow:none;
+  }
+  & :is(input,select,textarea) {
+    min-width:0; max-width:100%; color:var(--foreground) !important; background:var(--field-bg) !important;
+    border:1px solid #a56d3a; border-radius:7px; box-shadow:inset 0 2px 4px #66300c29; accent-color:var(--primary);
+  }
+  & ::placeholder { color:var(--muted-fg); opacity:1 }
+  & :is(.track,.mini-track) { height:10px; background:#693914; border-radius:20px; overflow:hidden }
+  & :is(.fill,.mini-track div,[style*="--track-bg-2"] > div) { box-shadow:inset 0 2px 2px #ffffffa6,inset 0 -2px 2px #421e0a55; border-radius:20px }
+  & .mini-track div { background:#27a17a }
+  & :is(.locked,[style*="opacity:.55"]) { --muted-fg:#624631; --card:#f3e6cf }
+  & :is(.locked,button:disabled) * { color:inherit !important }
+  & :is(#mailMessages,#helpBody,#bagModalBody,#infoBody) { min-height:0; min-width:0; overflow-x:hidden }
+  & :is(.row,.cluster,.col,.actions,.item-card,.tech) > * { min-width:0 }
+  @media (max-width:519px) {
+    & .row, & .cluster { flex-wrap:wrap; gap:6px }
+    & .sect-grid { grid-template-columns:1fr }
+    & .small-btn { padding:4px 7px }
+    & .item-card { gap:6px; padding:7px }
+  }
+  @media (hover:hover) { & button:enabled:hover { filter:brightness(1.06); box-shadow:0 0 0 1px #934918 } }
+}
+[role=alertdialog] > .panel, dialog.wood { max-height:90dvh; overflow:auto }
+dialog.wood { margin:auto; width:min(380px,92vw); text-align:center }
+dialog.wood::backdrop { background:var(--modal-overlay) }
+dialog.wood p { white-space:pre-wrap; margin:14px 0; max-height:50dvh; overflow:auto }
+
+/* 暖木卷軸：小格、訊息與獨立視窗 */
+button { white-space:nowrap; flex-shrink:0 }
+#infoBody .tower-head { align-items:flex-start; flex-wrap:wrap; gap:6px }
+#infoBody .tower-head .col { flex:1 1 9em }
+#infoBody .tower-head > span { flex:none; max-width:100% }
+:is(#infoBody,#bagModalBody) .worn-grid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:0;
+  & .card { padding:6px 8px; margin:0 !important; min-width:0 }
+  & .row { flex-wrap:wrap; gap:3px }
+}
+#townWrap.orpg #orpgChatLog {
+  flex:none; line-height:18px; height:144px; scrollbar-width:thin; scrollbar-color:#975722 #f9deaf;
+  & li, & li * { line-height:18px; margin:0; padding:0 }
+  @media (max-width:1100px), (max-height:480px) { height:54px }
+}
+#townWrap.orpg #wmWin {
+  --divider:#b88042;
+  & #wmHead { padding:0 0 6px; flex:none }
+  & #wmInfo { background:var(--card); padding-right:14px }
+  @media (max-width:760px) {
+    & #wmHead { gap:4px; justify-content:center }
+    & #wmHead b { flex:none; padding-inline:12px; margin:0 !important; font-size:13px }
+    & #wmHead .sp { flex:0 0 100%; height:0 }
+    & #wmHead button { padding:4px 5px; min-width:32px }
+    & #wmHead [data-wm=out], & #wmHead [data-wm=in] { width:32px }
+  }
+}
+#login-screen {
+  position:fixed; height:100dvh; min-height:0; overflow:auto; padding:12px;
+  background:radial-gradient(ellipse at top,#fff1ce,#e0b579 65%,#97613b) !important;
+}
+#loginForm { margin:auto; flex:none; max-width:100% }
+#loginForm input { flex:none; min-height:40px }
+#loginForm input:-webkit-autofill {
+  -webkit-text-fill-color:var(--foreground);
+  box-shadow:inset 0 2px 4px #66300c29,inset 0 0 0 100px var(--field-bg);
+}
+#lookWin .look-card {
+  min-width:0; overscroll-behavior:contain;
+  & .look-pv { background:linear-gradient(#b9d5b6,#fff0ca) }
+  & .look-row > div { min-width:0 }
+  & button.look-sw {
+    min-height:32px; padding:4px; border:2px solid transparent; border-image:none; background:transparent !important;
+    & span { border-color:#885c36 }
+    & small { opacity:1 }
+    &[aria-pressed=true] { border-color:#834209; box-shadow:inset 0 0 0 2px #eaa324; background:#fff1be !important }
+  }
+}
+#homeSettings h2 { margin-bottom:14px }
+#townWrap.orpg #orpgStatus #orpgName {
+  overflow:hidden; line-height:16px;
+  & span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  & span + span { font-size:11px; font-weight:400; line-height:13px }
+}
+@media (max-height:480px) and (orientation:landscape) {
+  #townWrap.orpg {
+    & :is(#townSide,#orpgCoreWin) {
+      /* --bar-h includes 18px. Keep the bar's 4px bottom inset plus a 6px gap. */
+      top:6px; bottom:calc(var(--bar-h,130px) - 8px); max-height:none;
+      left:auto; right:72px; width:min(460px,100vw - 80px); z-index:5; padding-block:9px;
+      & > div:first-child button { min-height:26px; padding-block:1px }
+      & > div:first-child > b, & #info-title { padding-block:2px }
+    }
+    & #townSide[style*="block"] { row-gap:4px }
+    & #orpgCoreWin:not([hidden]) .core {
+      display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 10px;
+      & .orb { grid-row:1 / 3; zoom:.6; width:min(320px,66vw,150vh - 300px); height:auto; aspect-ratio:1 }
+      & .actions { flex-direction:column; gap:4px; align-self:end }
+      & #coreHint { align-self:start; margin:0; text-align:center }
+    }
+  }
+}
+  .itemArt { display:inline-block; position:relative; width:18px; height:0; vertical-align:middle; flex:none }
+  .itemArt::before { content:attr(data-fallback); position:absolute; top:0; left:0; transform:translateY(-50%); width:100%; aspect-ratio:1; display:grid; place-items:center; line-height:1; font-size:16px }
+  .item-icon > .itemArt { width:40px; min-width:40px }
+  .item-icon > .itemArt::before { font-size:20px }
+  .itemsLoaded .itemArt.mapped::before { content:""; background:url(/hd2d/art/ui-items.png) var(--item-pos) / 1600% 1000% no-repeat }
+  :is(:disabled,.itemShort,.locked,.unavailable) .itemArt { filter:grayscale(1) }
+
+  .skillArt { display:grid; place-items:center; width:100%; height:100%; border-radius:18%; background-size:800% 600%; font-weight:bold }
+  .skillsLoaded .skillArt.mapped { background-image:url(/hd2d/art/ui-skills.png); font-size:0 }
+  body .tech .seal.skillFrame, body .skill .seal.skillFrame { width:44px; height:44px; border-image:none; border-radius:9px; border-width:2px }
+  #townWrap.orpg #townBar {
+    & button.skillSlot { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; padding:0 !important; position:relative; container-type:inline-size }
+    & .skillFace { position:relative; display:block; width:29px; height:29px; flex:none }
+    & .skillFace .skillArt { background-color:#ffdf99; box-shadow:inset 0 0 0 1px #925023 }
+    .skillsLoaded & .skillFace .mapped { background-color:transparent; box-shadow:none }
+    @media (min-width:761px) and (min-height:481px) {
+      & button.skillSlot { justify-content:flex-start; padding-top:1px !important }
+    }
+    @media (max-width:1100px), (max-height:480px) {
+      & > div:last-child:has(select) {
+        grid-template-columns:repeat(3,minmax(0,1fr));
+        & > button { grid-column:1 / -1; height:32px }
+        & button[data-atk] { display:none }
+      }
+    }
+    & .skillName { font-size:min(11px,23cqw); line-height:12px; font-weight:bold }
+    & .skillSlot b { z-index:2; text-align:center }
+    & .skillFace small { position:absolute; right:-7px; bottom:0; padding:0 3px; background:#121525ed; color:#90e6ff; border-radius:7px; font:bold 10px/12px sans-serif }
+    & .skillSlot.unavailable, & .skillSlot:disabled { opacity:1; filter:none }
+    & .unavailable .skillArt, & :disabled .skillArt { filter:grayscale(1) brightness(.86) }
+    & .lowMana .skillArt { filter:grayscale(.85) sepia(.45) hue-rotate(160deg) brightness(.78) }
+    & .lowMana small { color:#ff8383 }
+    & .skillSlot.chant { outline:2px solid #ffce38; outline-offset:-2px; box-shadow:inset 0 0 8px #f90 }
+    & .skillFace em { position:absolute; inset:0; border-radius:18%; display:grid; place-items:center; color:white; font:900 21px/1 sans-serif; -webkit-text-stroke:3px #160c07; paint-order:stroke; background:linear-gradient(#080917bb var(--remaining),#08091766 var(--remaining)) }
+    & .skillFace em:empty { display:none }
+    @media (max-width:760px), (max-height:480px) {
+      & button.skillSlot .skillName { display:none }
+      & .skillFace { width:min(30px,90cqw); height:min(30px,90cqw) }
+      & .skillFace small { right:max(-6px,calc(50% - 49cqw)) }
+    }
+  }
+
+:root {
+  --safe-l:env(safe-area-inset-left,0px); --safe-r:env(safe-area-inset-right,0px);
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  --safe-width:calc(100dvw - var(--safe-l) - var(--safe-r));
+  --safe-height:calc(100dvh - var(--safe-t) - var(--safe-b));
+}
+#start-screen { padding:var(--safe-padding) }
+#start-screen .start-stage { max-width:min(var(--safe-width),calc(var(--safe-height) * 1358 / 768)) }
+#login-screen, .shell, #help-modal, #lookWin, [role=alertdialog] {
+  --gap-safe:12px;
+  padding:calc(var(--gap-safe) + var(--safe-t)) calc(var(--gap-safe) + var(--safe-r))
+          calc(var(--gap-safe) + var(--safe-b)) calc(var(--gap-safe) + var(--safe-l)) !important;
+}
+@media (min-width:768px) { .shell { --gap-safe:16px } }
+#lookWin, [role=alertdialog] { --gap-safe:16px }
+@media (max-width:640px) { #lookWin { --gap-safe:8px } }
+body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:calc(44px + var(--safe-t)) !important }
+body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--safe-r)) }
+#bag-modal { margin:var(--safe-padding) }
+#townWrap {
+  --edge:8px;
+  --sl:max(var(--safe-l),var(--edge)); --sr:max(var(--safe-r),var(--edge));
+  --st:max(var(--safe-t),var(--edge)); --sb:max(var(--safe-b),var(--edge));
+  --stick-size:150px; --fight-w:230px; --fight-h:210px;
+  --map-size:100px; --chat-w:min(38vw,320px);
+}
+#townWrap.orpg {
+  & :is(#orpgStatus,#displayControls,.displayList) { margin-top:var(--safe-t); margin-left:var(--safe-l) }
+  & .displayList { max-height:calc(var(--safe-height) - 36px) }
+  & #orpgMenu { margin-right:var(--safe-r) }
+  & #orpgChat { margin-left:var(--safe-l) }
+  & #townBar { margin-bottom:var(--safe-b) !important }
+  @media (max-width:1100px), (max-height:480px) {
+    & #townBar { left:calc(5px + var(--safe-l)); right:calc(5px + var(--safe-r)) }
+    & #navBar { margin-right:var(--safe-r) }
+  }
+  &:not(.phoneUi) :is(#townSide,#orpgCoreWin,#wmWin) { margin:var(--safe-padding) }
+}
+@media (orientation:portrait) and (max-width:1100px) {
+  #townWrap.orpg #orpgMenu {
+    --menu-y:114px;
+    top:calc(var(--menu-y) + var(--safe-t));
+    max-height:calc(100% - var(--menu-y) - var(--safe-t) - var(--bar-h));
+    @media (max-width:519px) { --menu-y:78px }
+  }
+}
