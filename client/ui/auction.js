@@ -13,26 +13,23 @@ const auctionUI = (() => {
   const get = key => box.querySelector('.au-' + key)
   const btn = (key, label) => `<button type="button" data-cmd="${esc(key)}">${label}</button>`
   const options = labels => labels.map((s,i) => `<option value="${i}">${esc(s)}</option>`).join('')
-  const slots = Object.values(EQUIP_SLOTS).map(x => x.label)
-  const cats = ['全部','裝備',...slots,'工具','精煉品','採集材料','妖獸素材','丹藥符籙','靈寵','其他']
+  const slots = Object.keys(EQUIP_SLOTS)
+  const cats = ['全部','裝備','工具','材料','丹藥','其他']
   const gathered = new Set(Object.values(R.LIFE_NODES).map(n => n.item))
   const drops = new Set(R.LOCATIONS.flatMap(loc => loc.monsters.flatMap(m => m.loot.map(x => x.item))))
   function category(id) {
     const d = ITEMS[id]
-    if (d.equip) return EQUIP_SLOTS[d.equip.slot].label
+    if (d.equip) return '裝備'
     if (R.TOOLS[id]) return '工具'
-    if (R.REFINE[id]) return '精煉品'
-    if (gathered.has(id)) return '採集材料'
-    if (['pill','talisman'].includes(d.type)) return '丹藥符籙'
-    if (['egg','feed'].includes(d.type)) return '靈寵'
-    if (d.type === 'material' && drops.has(id)) return '妖獸素材'
+    if (R.REFINE[id] || gathered.has(id) || (d.type === 'material' && drops.has(id))) return '材料'
+    if (['pill','talisman'].includes(d.type)) return '丹藥'
     return '其他'
   }
   const tier = id => ITEMS[id].equip ? ITEMS[id].equip.req + 1 : R.TOOLS[id]?.tier || R.REFINE[id]?.tier
   const mine = name => !!name && name.toLowerCase() === net.name?.toLowerCase()
   const minimum = a => a.current + a.inc
   const unit = a => a.current / a.qty
-  const icon = id => `<span class="au-icon gradeFrame grade${Number(ITEMS[id].quality || 0)}">${itemArt(id)}</span>`
+  const icon = id => `<span title="${esc(ITEMS[id].desc || '')}" class="au-icon gradeFrame grade${Number(ITEMS[id].quality || 0)}">${itemArt(id)}</span>`
   let tab, cat, expanded, selected, pending = false, confirmation, lastDetail
   const selling = () => tab === 1
   const stock = () => Math.min(99999, state.inventory[selected] || 0)
@@ -55,10 +52,14 @@ const auctionUI = (() => {
           <div class="au-main">
             <div class="au-filters">
               <input class="au-search" placeholder="搜尋名稱" type="search" aria-label="搜尋名稱">
-              <select class="au-tier" aria-label="階級">${options(['全部階級',...'1234567'.split('').map(n=>n+' 階')])}</select>
-              <select class="au-quality" aria-label="品質">${options(['全部品質',...qualityLabels])}</select>
               <select class="au-sort" aria-label="排序">${options(['快結束','單價低到高','單價高到低','最新'])}</select>
-              ${btn('reset','清除篩選')}
+              ${btn('filter','篩選')}
+              <div class="au-extra" hidden>
+                <select class="au-slot" aria-label="部位">${options(['全部部位',...slots.map(k=>EQUIP_SLOTS[k].label)])}</select>
+                <select class="au-tier" aria-label="階級">${options(['全部階級',...'1234567'.split('').map(n=>n+' 階')])}</select>
+                <select class="au-quality" aria-label="品質">${options(['全部品質',...qualityLabels])}</select>
+                ${btn('reset','清除篩選')}
+              </div>
             </div>
             <div class="au-list"></div>
           </div>
@@ -83,17 +84,17 @@ const auctionUI = (() => {
     get('msg').textContent = ''
     reset()
   }
-  const heading = '<div class="au-row au-head"><span>物品／數量</span><span>階級</span><span>賣家</span><span>單價</span><span>總價</span><span>剩餘</span><span>狀態</span></div>'
+  const heading = '<div class="au-row au-head"><span>物品</span><span>價格</span><span>剩餘</span><span>狀態</span></div>'
   function row(a) {
     const id = a.item
     if (selling()) return `<button class="au-row" data-pick="${esc(a.id)}" aria-pressed="${selected===a.id}">${icon(id)}<span>${esc(ITEMS[id].name)}</span><b>×${Number(a.qty)}</b></button>`
     const name = `${icon(id)}<span>${esc(ITEMS[id].name)} ×${Number(a.qty)}</span>`
-    const status = tab !== 2 && mine(a.seller) ? '你的商品' : mine(a.bidder) ? '你領先' : a.bidder ? '最高：'+esc(a.bidder) : '無人出價'
+    const status = tab !== 2 && mine(a.seller) ? '你的商品' : mine(a.bidder) ? '你領先'
+      : !a.bidder ? '無人出價' : tab===2 ? '最高：'+esc(a.bidder) : '有人出價'
+    const each = a.qty>1 ? '<small>每件 '+unit(a).toLocaleString('zh-TW',{maximumFractionDigits:2})+'</small>' : ''
     return `<button class="au-row" data-pick="${esc(a.id)}" aria-pressed="${selected===a.id}">
       <span>${name}</span>
-      <span>${tier(id) ? Number(tier(id))+'階' : '—'}</span><span>${esc(a.seller)}</span>
-      <span>${unit(a).toLocaleString('zh-TW',{maximumFractionDigits:2})}</span>
-      <b>${money(a.current)}</b><time data-until="${Number(a.endsAt)}"></time><span>${status}</span></button>`
+      <span><b>${money(a.current)}</b>${each}</span><time data-until="${Number(a.endsAt)}"></time><span class="${mine(a.bidder)?'au-up':''}">${status}</span></button>`
   }
   function refresh() {
     if (!box.open) return
@@ -111,18 +112,27 @@ const auctionUI = (() => {
       const all = selling() ? Object.entries(state.inventory)
         .filter(([id,q])=>q>0 && ITEMS[id] && /^[a-z]+$/i.test(id) && !SHOP_ITEMS.includes(id))
         .map(([id,qty])=>({id,item:id,qty})) : net.auctions.filter(a=>ITEMS[a.item])
-      const matches = (a,i) => !i || (i===1 ? !!ITEMS[a.item].equip : category(a.item)===cats[i])
+      const matches = (a,i) => !i || category(a.item)===cats[i]
       get('cats').querySelectorAll('button').forEach((b,i)=>{
-        b.hidden = !expanded && slots.includes(cats[i])
-        b.textContent = (i===1 ? expanded?'▾ ':'▸ ' : '')+cats[i]+' '+all.filter(a=>matches(a,i)).length
+        b.textContent = cats[i]+' '+all.filter(a=>matches(a,i)).length
         b.setAttribute('aria-pressed',i===cat)
       })
       const q = +get('quality').value, t = +get('tier').value, search = get('search').value.trim().toLowerCase()
-      const rows = all.filter(a=>matches(a,cat) && (!t || tier(a.item)===t) &&
+      // 收合只隱藏控制項，推播時仍沿用已選條件。
+      const slot = +get('slot').value
+      get('slot').hidden = cat>1
+      get('extra').hidden = !expanded
+      const count = [slot,t,q].filter(Boolean).length
+      const filter = box.querySelector('[data-cmd=filter]')
+      filter.textContent = count ? '篩選 ('+count+')' : '篩選'
+      filter.setAttribute('aria-expanded',expanded)
+      filter.classList.toggle('au-active',!!count)
+      const rows = all.filter(a=>(!slot || ITEMS[a.item].equip?.slot===slots[slot-1]) &&
+        matches(a,cat) && (!t || tier(a.item)===t) &&
         (!q || (ITEMS[a.item].quality||0)===q-1) && ITEMS[a.item].name.toLowerCase().includes(search))
       if (!selling()) rows.sort([(a,b)=>a.endsAt-b.endsAt,(a,b)=>unit(a)-unit(b),(a,b)=>unit(b)-unit(a),(a,b)=>b.endsAt-a.endsAt][get('sort').selectedIndex])
       html = rows.length ? (selling()?'':heading)+rows.map(row).join('') :
-        '<p>'+(all.length ? '沒有符合篩選的商品 '+btn('reset','清除篩選') : selling()?'背包裡沒有可上架的物品':'目前沒有商品，稍後再來看看。')+'</p>'
+        '<p>'+(all.length ? '沒有符合篩選的商品' : selling()?'背包裡沒有可上架的物品':'目前沒有商品，稍後再來看看。')+'</p>'
     }
     // 清單重排後還原鍵盤焦點與捲動距離。
     const focus = list.contains(document.activeElement) && document.activeElement.dataset.pick
@@ -139,16 +149,18 @@ const auctionUI = (() => {
     const old = state.equipped[eq.slot]
     const values = e => Object.fromEntries((e?.bonuses || []).map(b=>[b.type,b.value]))
     const before = values(ITEMS[old]?.equip), after = values(eq)
-    return '<p>對比 '+(ITEMS[old] ? '身上：'+esc(ITEMS[old].name) : '未穿戴')+'</p>'+Object.keys({...before,...after}).map(k=>{
+    return Object.keys({...before,...after}).map(k=>{
       const diff = (after[k]||0)-(before[k]||0)
-      return `<div class="${diff>0?'au-up':diff<0?'au-down':''}">${diff>0?'▲':diff<0?'▼':'＝'} ${esc(BONUS_TYPES[k](before[k]||0))} → ${esc(BONUS_TYPES[k](after[k]||0))}</div>`
+      if (!diff) return ''
+      const next = BONUS_TYPES[k](after[k]||0).replace(/^[^+\d-]+/,'')
+      return `<div class="${diff>0?'au-up':'au-down'}">${esc(BONUS_TYPES[k](before[k]||0))} → ${esc(next)} ${diff>0?'▲':'▼'}</div>`
     }).join('')
   }
   const back = btn('back','‹ 返回')
   function detail() {
     const panel = get('detail'), a = current()
     box.classList.toggle('picked',!!selected)
-    if (!selected) { panel.innerHTML = tab===2 ? '<p>成交物品與靈石以傳書寄到。</p><p>起標後 3 分鐘結束，被超價時自動退款。</p>' : '<p>選取物品查看詳情</p>'; return }
+    if (!selected) { panel.innerHTML = tab===2 ? '' : '<div class="au-empty"><div>◇</div>點選物品查看</div>'; return }
     if (!selling() && (!a || a.endsAt<=serverNow())) {
       panel.innerHTML = back+'<p>這筆拍賣已結束</p>'
       lastDetail = confirmation = null
@@ -157,17 +169,17 @@ const auctionUI = (() => {
     const id = selling()?selected:a.item, d = ITEMS[id]
     if (lastDetail !== selected) {
       lastDetail = selected
-      panel.innerHTML = `<div class="au-title">${back}<h3>${icon(id)}${esc(d.name)}</h3></div><div class="au-scroll">
-        <p class="au-desc">${esc(d.desc)}</p><div>${esc(itemUseText(id))}</div>${compare(id)}
-        <p>商店收購價　${money(R.sellPrice(state,id))} 靈石／件</p>
-        <div class="au-data"></div>`+(selling()?`
-        <label>數量 <input class="au-qty" type="number" min="1" value="1"></label>${btn('all','全部')}
+      const effect = d.equip ? d.equip.bonuses.map(b=>BONUS_TYPES[b.type](b.value)).join('、')+'・需'+REALMS[d.equip.req]+'期' : itemUseText(id).split(/[。；]/)[0]
+      panel.innerHTML = `<div class="au-title">${back}<h3>${icon(id)}${esc(d.name)}${tier(id)?'<small>'+Number(tier(id))+'階</small>':''}</h3></div><div class="au-scroll">
+        <div title="${esc(effect)}" class="au-effect">${esc(effect)}</div>${compare(id)}`+(selling()?`
+        <div>商店收購價 ${money(R.sellPrice(state,id))} 靈石／件</div>
+        <div class="au-field"><label>數量 <input class="au-qty" type="number" min="1" value="1"></label>${btn('all','全部')}</div>
         <input class="au-range" type="range" min="1" value="1" aria-label="調整數量">
-        <label>每件單價 <input class="au-price" type="number" min="1" value="${suggestPrice(id).rec}"></label>
-        <div>${btn('less','−10%')}${btn('more','+10%')}${btn('suggest','套用建議價')}</div>
-        <p>起標後 3 分鐘結束。NPC 最多只會出到商店收購價的 1.3 倍。</p></div><div class="au-footer">`:`
-        <div class="au-bids">${btn('min','最低出價')}${[10,30,50,100].map(n=>btn('rate'+n,'+'+n+'%')).join('')}</div>
-        </div><div class="au-footer"><label>出價總額 <input class="au-price" type="number" min="1" value="${minimum(a)}"></label>`)+
+        <div class="au-field"><label>每件單價 <input class="au-price" type="number" min="1" value="${suggestPrice(id).rec}"></label>${btn('suggest','建議價')}</div>
+        <div class="au-warning au-down"></div><div class="au-note"></div></div><div class="au-footer">`:`
+        <div class="au-data"></div></div><div class="au-footer">
+        <div class="au-bids">${btn('min','最低')}${btn('rate30','+30%')}${btn('rate100','+100%')}</div>
+        <label>自訂金額 <input class="au-price" type="number" min="1" value="${minimum(a)}"></label>`)+
         '<div class="au-summary"></div><div class="au-reason"></div>'+btn('review',selling()?'上架':'出價')+
         '<div class="au-confirm"><p></p>'+btn('submit',selling()?'確認上架':'確認出價')+btn('cancel','取消')+'</div></div>'
       panel.scrollTop = 0
@@ -175,19 +187,24 @@ const auctionUI = (() => {
     if (selling()) {
       const s = suggestPrice(id)
       get('range').max = get('qty').max = stock()
-      get('data').textContent = `建議每件 ${money(s.rec)}（${money(s.low)}～${money(s.high)}）・同款行情 ${s.count?s.count+' 筆，均價 '+money(s.market):'暫無'}・目前上架 ${own().length}／5`
+      box.querySelector('[data-cmd=suggest]').textContent = '建議價 '+money(s.rec)
+      get('note').textContent = `3 分鐘競標，已上架 ${own().length}／5`
     } else {
       get('bids').querySelectorAll('button').forEach(b=>{
         const n = Number(b.dataset.cmd.slice(4))
-        b.textContent = n ? '+'+n+'%　'+money(bidAt(a,n)) : '最低出價　'+money(minimum(a))
+        b.textContent = n ? '+'+n+'% '+money(bidAt(a,n)) : '最低 '+money(minimum(a))
       })
-      get('data').textContent = `賣家 ${a.seller} ×${a.qty}・起標價 ${money(a.start)}・目前價 ${money(a.current)}・最低出價 ${money(minimum(a))}`
+      get('data').innerHTML = `賣家 ${esc(a.seller)}・最高 ${esc(a.bidder || '無人出價')}<b>目前價 ${money(a.current)}</b>`
     }
     validate()
   }
   function validate() {
     const a = current(), price = +get('price').value, qty = selling()?+get('qty').value:1
     const total = qty*price
+    if (selling()) {
+      const s = suggestPrice(selected)
+      get('warning').textContent = get('price').value && (price<s.low || price>s.high) ? `超出建議區間 ${money(s.low)}～${money(s.high)}` : ''
+    }
     let reason = ''
     if (pending) reason = '交易處理中'
     else if (selling()) {
@@ -256,6 +273,7 @@ const auctionUI = (() => {
     }
     const k = b.dataset.cmd
     if (k==='close') return closeTownPanel()
+    if (k==='filter') { expanded = !expanded; return refresh() }
     if (k==='reset') return reset()
     if (k==='back' || b.dataset.pick) {
       selected = b.dataset.pick || null
@@ -266,7 +284,7 @@ const auctionUI = (() => {
     if (k.startsWith('tab')) return switchTab(+k.slice(3))
     if (k.startsWith('cat')) {
       cat = +k.slice(3)
-      if (cat===1) expanded = !expanded
+      if (cat>1) get('slot').selectedIndex = 0
       get('list').scrollTop=0
       return refresh()
     }
@@ -278,7 +296,6 @@ const auctionUI = (() => {
     if (k.startsWith('rate')) price.value = bidAt(a,Number(k.slice(4)))
     if (k==='all') get('range').value = get('qty').value = stock()
     if (k==='suggest') price.value = suggestPrice(selected).rec
-    if (k==='less'||k==='more') price.value = Math.max(1,Math[k==='less'?'floor':'ceil'](price.value*(k==='less'?90:110)/100))
     validate()
 
   }
