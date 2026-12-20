@@ -19,6 +19,17 @@ BOSSES = {
                       centers=(95,94,95,96, 89,86,88,87, 88,99,166,94)),
     "treespirit": dict(height=212, lift=0, palette=True,
                        centers=(105,106,111,104, 109,105,116,105, 102,114,146,104)),
+    "tigerking": dict(height=210, lift=0, palette=True, fit_attack=True,
+                      lifts=(0,0,0,0, 0,0,0,0, 0,26,8,0),
+                      centers=(106,106,107,106, 115,116,120,108, 120,141,135,110)),
+    "seadragon": dict(height=208, lift=12, palette=True, fit_attack=True,
+                      lifts=(12,15,18,15, 12,12,12,12, 12,12,12,12),
+                      centers=(110,110,111,112, 115,131,146,126, 108,116,139,111)),
+    "heavengeneral": dict(height=210, lift=0, palette=True, fit_attack=True,
+                          centers=(94,99,95,94, 94,93,91,91, 108,110,164,98)),
+    "thunderroc": dict(height=202, lift=24, palette=True, fit_attack=True,
+                       lifts=(24,24,24,24, 28,24,20,24, 24,24,10,24),
+                       centers=(100,103,103,100, 103,127,99,128, 85,123,122,128)),
 }
 
 
@@ -76,9 +87,12 @@ def build(name, cfg):
     centers = cfg.get("centers", [f.width/2 for f in frames])
     scale = cfg["height"] / median(f.height for f in frames[:4])
     sheet = Image.new("RGBA", (1280, 768))
-    for f, c, foot in zip(frames, centers, feet):
-        scale = min(scale, (foot-4)/f.height, 155/c, 155/(f.width-c))
+    limits = [min((foot-4)/f.height, 155/c, 155/(f.width-c))
+              for f, c, foot in zip(frames, centers, feet)]
+    # 預設全套共用比例，指定的首領可逐格縮小出招動作以容納武器或躍起。
+    base = min(scale, min(limits[:8] if cfg.get("fit_attack") else limits))
     for i, f in enumerate(frames):
+        scale = min(base, limits[i])
         tile = f.resize((round(f.width*scale), round(f.height*scale)), Image.Resampling.LANCZOS)
         sheet.paste(tile, (320*(i%4)+160-round(centers[i]*scale),
                            256*(i//4)+feet[i]-tile.height))

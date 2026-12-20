@@ -18,7 +18,8 @@ section{border-top:1px solid #534562;padding:12px 0}
 <script>
 const bosses = {
   ghostking:'幽冥鬼王', lavageneral:'熔岩魔將', demonlord:'九幽魔尊',
-  icespirit:'玄冰晶魄', treespirit:'千年花妖'
+  icespirit:'玄冰晶魄', treespirit:'千年花妖', tigerking:'白額虎王',
+  seadragon:'鎮海蛟龍', heavengeneral:'天庭神將', thunderroc:'雷翼妖鵬'
 }
 const wolf = new Image()
 wolf.src = 'art/mon-wolf.png'
@@ -30,9 +31,10 @@ button.onclick = () => {
 }
 for (const [id,name] of Object.entries(bosses)) {
   const floor = Object.keys(bosses).indexOf(id) + 1
+  const main = document.createElement('div')
+  document.querySelector('main').append(main)
   const boss = new Image()
   boss.onload = () => {
-    const main = document.querySelector('main')
     const title = document.createElement('h2')
     title.textContent = name
     main.append(title)
