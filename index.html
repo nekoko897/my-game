@@ -3128,7 +3128,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (town.casting || town.pending) roReset()
     if (!net.token) return
     if (!dc.since) dc.since = Date.now()
-    if (fatal) dc.fatal = true
+    if (fatal) { dc.fatal = true; hdDispose() }
     const open = () => { dc.timer = 0; dcPaint(); dcBuild().style.display = 'flex'; if (!dc.tm) dc.tm = setInterval(dcPaint, 1000) }
     if (dc.fatal) { if (dc.timer) { clearTimeout(dc.timer); dc.timer = 0 } open(); return }
     if (!dc.timer && dc.el?.style.display !== 'flex') dc.timer = setTimeout(open, DC_GRACE)
@@ -3238,14 +3238,23 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         <button type="button" class="small-btn" data-report-send>送出回報</button>
       </div>`
   }
+  let reportSending = false
   async function sendReport() {
-    const text = $('reportText').value.trim(), type = $('reportType').value
+    if (reportSending) return
+    const original = $('reportText').value
+    const text = original.trim(), type = $('reportType').value
     if (text.length < 5) return addLog('請至少寫 5 個字，說明遇到的問題。', 'danger')
     const ctx = { page: state.lastNav || state.nav, realm: state.realm, layer: state.layer, sect: state.sect || '', ua: String(navigator.userAgent || '').slice(0, 120) }
-    const r = await api('report', { type, text, ctx })
-    if (!r.ok) return addLog(r.error || '回報失敗', 'danger')
-    $('reportText').value = ''
-    addLog('回報已送出，感謝你的反饋！', 'gold')
+    reportSending = true
+    try {
+      const r = await api('report', { type, text, ctx })
+      if (!r.ok) return addLog(r.error || '回報失敗', 'danger')
+      const input = $('reportText')
+      if (input && input.value === original) input.value = ''
+      addLog('回報已送出，感謝你的反饋！', 'gold')
+    } finally {
+      reportSending = false
+    }
   }
   async function loadReports() {
     const r = await api('gm/reports', {})
@@ -4007,7 +4016,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     hd.slow = 0
     hdCaption()
     try { localStorage.setItem('townDisplay', mode) } catch {}
-    if (mode === 'flat') hdHide()
+    if (mode === 'flat') hdDispose()
     else {
       hd.retryAt = 0
       hd.failures = 0
@@ -4021,12 +4030,32 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     hd.canvas.hidden = true
     town.cv.style.background = '#1d2b1f'
   }
-  function hdDispose() {
+  function hdWanted() {
+    return isOnline() && !dc.fatal && hdEffective() !== 'flat'
+  }
+  function hdStay() {
+    if (hd.timer) clearTimeout(hd.timer)
+    hd.timer = null
+  }
+  function hdLeave() {
+    if (!hdWanted()) return hdDispose()
     hdHide()
-    try { hd.view?.dispose() } catch {}
+    if (!hd.timer && (hd.view || hd.loading)) {
+      hd.timer = setTimeout(() => {
+        hd.timer = null
+        if (state.nav !== 'town' || town.map?.id !== 'town') hdDispose()
+      }, 60000)
+    }
+  }
+  function hdDispose() {
+    hdStay()
+    hdHide()
+    hd.loading = null
+    const { view, canvas } = hd
     hd.view = null
-    hd.canvas?.remove()
     hd.canvas = null
+    try { view?.dispose() } catch {}
+    canvas?.remove()
   }
   function hdFail(error) {
     console.warn('立體主城無法顯示', error)
@@ -4037,10 +4066,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     hd.warned = true
   }
   async function hdLoad() {
-    hd.loading = true
+    const request = hd.loading = {}
     try {
       const mod = await import('/hd2d/town-embed.js')
-      if (hdEffective() === 'flat') return
+      if (request !== hd.loading || !hdWanted()) return
       const canvas = hd.canvas = document.createElement('canvas')
       canvas.hidden = true
       canvas.style.cssText = 'position:absolute;pointer-events:none;border-radius:inherit'
@@ -4049,17 +4078,24 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       hd.left = null
       hd.inset = undefined
       hd.quality = hdEffective()
-      hd.view = await mod.createTownView({
+      const view = await mod.createTownView({
         canvas, quality: hd.quality, drawActor: hdActor,
         actorSize: { w: 96, h: 96, foot: 84, unitsPerPixel: 1 / 24 }
       })
+      if (request !== hd.loading || !hdWanted()) {
+        try { view.dispose() } catch {}
+        canvas.remove()
+        if (canvas === hd.canvas) hd.canvas = null
+        return
+      }
+      hd.view = view
       canvas.addEventListener('webglcontextlost', () => {
         if (canvas === hd.canvas) hdFail(new Error('WebGL 情境遺失'))
       })
     } catch (error) {
-      hdFail(error)
+      if (request === hd.loading && hdWanted()) hdFail(error)
     } finally {
-      hd.loading = false
+      if (request === hd.loading) hd.loading = null
     }
   }
   function hdActor(ctx, actor, cx, footY) {
@@ -4102,7 +4138,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
           hd.slow = 0
           if (hd.limit === 'low') {
             hdLimit('flat')
-            hdHide()
+            hdDispose()
             roTip('畫面速度較慢，已切換平面，可從主城畫面改回')
             return
           }
@@ -4158,10 +4194,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const showControls = inTown || townPhone()
     if (hd.button && hd.button.hidden === showControls) hd.button.hidden = !showControls
     if (!showControls) hd.list?.remove()
-    if (!inTown || hdEffective() === 'flat' || document.hidden) {
-      hdHide()
-      return false
-    }
+    if (!inTown) { hdLeave(); return false }
+    hdStay()
+    if (!hdWanted()) { hdDispose(); return false }
+    if (document.hidden) { hdHide(); return false }
     if (!hd.view) {
       if (!hd.loading && performance.now() >= hd.retryAt) hdLoad()
       return false
@@ -4508,6 +4544,46 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     chat.before(home)
     close.type = 'button'
     close.textContent = '收合'
+    let followChat = true, scrollUntil = 0, draggingLog = false
+    function chatInput() {
+      if (log.clientHeight) scrollUntil = performance.now() + 250
+    }
+    log.addEventListener('wheel', chatInput, { passive:true })
+    log.addEventListener('touchmove', chatInput, { passive:true })
+    log.addEventListener('keydown', e => {
+      if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key)) chatInput()
+    })
+    log.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button === 0 && e.target === log) {
+        draggingLog = true
+        chatInput()
+      }
+    })
+    function releaseLog() {
+      if (draggingLog) chatInput()
+      draggingLog = false
+    }
+    window.addEventListener('pointerup', releaseLog, true)
+    window.addEventListener('pointercancel', releaseLog, true)
+    window.addEventListener('blur', releaseLog)
+    log.addEventListener('scroll', () => {
+      if (!log.clientHeight || (!draggingLog && performance.now() >= scrollUntil)) return
+      followChat = log.scrollHeight - log.clientHeight - log.scrollTop <= 8
+      chatInput()
+    })
+    log.addEventListener('scrollend', () => { scrollUntil = 0 })
+    function scrollChat() {
+      if (followChat && log.clientHeight) log.scrollTop = log.scrollHeight
+    }
+    // Moving or resizing the log can reset scrollTop without player input.
+    town.syncChatScroll = () => {
+      draggingLog = false
+      scrollUntil = 0
+      requestAnimationFrame(scrollChat)
+    }
+    window.addEventListener('resize', town.syncChatScroll)
+    if (window.ResizeObserver) new ResizeObserver(town.syncChatScroll).observe(log)
+    town.scrollChat = scrollChat
     function fitChat() {
       if (!slotChat.classList.contains('open')) return
       const v = window.visualViewport
@@ -4521,7 +4597,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       slotChat.classList.toggle('open', open)
       if (!open) inp.blur()
       fitChat()
-      log.scrollTop = log.scrollHeight
+      town.syncChatScroll()
     }
     close.onclick = () => town.expandChat(false)
     for (const event of ['scroll','resize']) window.visualViewport?.addEventListener(event,fitChat)
@@ -4538,7 +4614,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
         close.remove()
         home.after(chat)
       }
-      log.scrollTop = log.scrollHeight
+      town.syncChatScroll()
     })
     w.addEventListener('pointerdown', e => {
       if (!slotChat.classList.contains('open') || chat.contains(e.target)) return
@@ -4645,13 +4721,13 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const sig = net.chat.length + ':' + (last ? last.t : 0) + ':' + town.hudLog.length + ':' + (hl ? hl.t : 0)
     if (sig === town.chatSig) return
     town.chatSig = sig
-    const el = w.querySelector('#orpgChatLog'), stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 8
+    const el = w.querySelector('#orpgChatLog')
     const rows = [
       ...net.chat.map((m) => ({ t: m.t, h: m.sys ? `<span style="color:var(--tone-sys)">【天道】${esc(m.text)}</span>` : m.to ? `<span style="color:var(--tone-info)">[密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</span>` : `<b style="color:var(--tone-gold-2)">${esc(m.from)}</b>：${esc(m.text)}` })),
       ...town.hudLog.map((l) => ({ t: l.t, h: `<span style="color:${ORPG_TONE[l.tone] || ORPG_TONE.normal}">${esc(l.text)}</span>` })),
     ].sort((a, b) => a.t - b.t).slice(-60)
     el.innerHTML = rows.map((r) => `<li>${r.h}</li>`).join('')
-    if (stick || (!townPhone() && matchMedia('(max-width:760px)').matches)) el.scrollTop = el.scrollHeight
+    town.scrollChat()
   }
 
   function townMount() {
@@ -4713,6 +4789,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     } else {
       wr.style.cssText = ''; host.appendChild(wr); tg.textContent = '放大全螢幕'
     }
+    if (ORPG) town.syncChatScroll()
     if (!isOnline() || !town.map) { town.wrap.querySelector('#townPrompt').innerHTML = '<p class="muted">需要登入連線後才能進入主城。</p>'; town.near = undefined }   // 連上後下一格畫面會換成正常提示
     townResize()
     syncPhoneUi()
@@ -4730,7 +4807,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     } else { side.style.display = 'none'; main.style.flexDirection = 'row'; infoSecHome() }
     if (!town.raf) { town.lastT = performance.now(); town.raf = requestAnimationFrame(townFrame) }
   }
-  function townUnmount() { infoSecHome(); if (town.wrap && town.wrap.parentNode) town.wrap.parentNode.removeChild(town.wrap); syncPhoneUi(); if (town.raf) { cancelAnimationFrame(town.raf); town.raf = 0 }; town.keys = {}; town.pad = {} }
+  function townUnmount() { hdLeave(); infoSecHome(); if (town.wrap && town.wrap.parentNode) town.wrap.parentNode.removeChild(town.wrap); syncPhoneUi(); if (town.raf) { cancelAnimationFrame(town.raf); town.raf = 0 }; town.keys = {}; town.pad = {} }
   function townResize() {
     const cv = town.cv; if (!cv) return
     let w, h
@@ -4793,14 +4870,14 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (state.nav !== 'town' || !town.cv) {
       town.resetStick?.()
       hd.list?.remove()
-      hdHide()
+      hdLeave()
       town.raf = 0
       return
     }
     town.raf = requestAnimationFrame(townFrame)
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
     const m = town.map
-    if (!m || !isOnline()) { if (town.casting || town.pending) roReset(); return hdHide() }
+    if (!m || !isOnline()) { if (town.casting || town.pending) roReset(); return hdLeave() }
     // 移動（客戶端預測，伺服器會再驗證）
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
@@ -6501,7 +6578,10 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
       }
       $('characterDetails').innerHTML = html
     } else $('infoBody').innerHTML = html
-    for (const [id, v] of Object.entries(keep)) { const el = $(id); if (el) el.value = v }
+    for (const [id, v] of Object.entries(keep)) {
+      const el = $(id)
+      if (el && (el.tagName !== 'SELECT' || Array.from(el.options).some(opt => opt.value === v))) el.value = v
+    }
     if (focusId && $(focusId)) $(focusId).focus()
     if (state.nav === 'town') townMount(); else townUnmount()
     if (infoView() === 'world') { updateChat(); updateOnline() }
@@ -7645,7 +7725,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     addLog(`你出價 ${r.amount} 靈石（加價 ${Number(rate) * 100}%）。`, 'gold')
     render()
   }
+  let listingPending = false
   async function netList() {
+    if (listingPending) return
     const itemId = $('listItemSelect') && $('listItemSelect').value
     const price = Math.max(0, Math.floor(Number($('listPrice') && $('listPrice').value) || 0))
     if (!itemId || (state.inventory[itemId] || 0) <= 0) { addLog('沒有可上架的物品。', 'danger'); return }
@@ -7654,10 +7736,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     if (price <= 0) { addLog('請輸入有效的每件起標價格。', 'danger'); return }
     if (qty > (state.inventory[itemId] || 0)) { addLog('物品數量不足，無法上架這麼多。', 'danger'); return }
     const total = price * qty // 伺服器的起標價為整組總價
-    const r = await api('auction/list', { item: itemId, price: total, qty })   // 伺服器驗證並扣除背包
-    if (!r.ok) addLog(r.error, 'danger')
-    else { applyServerState(r.state); addLog(`將「${ITEMS[itemId].name}」× ${qty} 送上全服拍賣，每件 ${price} 靈石，起標總價 ${total} 靈石。`, 'gold') }
-    render(); renderInfo()
+    listingPending = true
+    try {
+      const r = await api('auction/list', { item: itemId, price: total, qty })   // 伺服器驗證並扣除背包
+      if (!r.ok) addLog(r.error, 'danger')
+      else { applyServerState(r.state); addLog(`將「${ITEMS[itemId].name}」× ${qty} 送上全服拍賣，每件 ${price} 靈石，起標總價 ${total} 靈石。`, 'gold') }
+      render(); renderInfo()
+    } finally {
+      listingPending = false
+    }
   }
 
   /* ---------- 每秒：畫面預測＋定期同步 ---------- */
@@ -7756,7 +7843,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
   $('infoBody').addEventListener('change', (e) => {   // 【洞府】記住選擇的種子、幼崽、開爐份數
     if (e.target.id === 'caveSeed') state.caveSeed = e.target.value
     if (e.target.id === 'caveCub') state.caveCub = e.target.value
-    if (e.target.id === 'caveN') { state.caveN = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(e.target.value) || 1))); renderInfo() }
+    if (e.target.id === 'caveN') { state.caveN = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(e.target.value) || 1))); e.target.value = state.caveN; renderInfo() }
   })
   $('infoBody').addEventListener('input', (e) => { if (e.target.id === 'listPrice' || e.target.id === 'listQty') updateListSuggest(false) })
   $('infoBody').addEventListener('click', async (e) => {
