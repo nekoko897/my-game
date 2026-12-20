@@ -55,6 +55,7 @@
         const literal = (s) => esc(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         const pattern = icon && new RegExp(literal(icon) + '(?=\\s*「?\\s*' + literal(name || m.item) + ')')
         text = pattern && pattern.test(text) ? text.replace(pattern, () => art) : art + ' ' + text
+        if (ITEMS[m.item].quality) text = text.replace(esc(name), () => gearName(m.item))
       }
       return `<p class="xs" style="white-space:pre-wrap">${text}</p>`
     }).join('')
@@ -98,7 +99,7 @@
   const exchangeCurrency = (amount) => act('exchange', { amount })
   const equipItem = (id) => act('equip', { id })
   const unequipSlot = (slot) => act('unequip', { slot })
-  const forgeItem = (id) => act('forge', { id })
+  const forgeItem = (id, aura) => act('forge', { id, aura })
 
   /* ---------- 靈寵 ---------- */
   const feedPet = (uid, item) => act('feed', { uid, item })

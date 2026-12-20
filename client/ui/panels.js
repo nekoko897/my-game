@@ -45,7 +45,7 @@
   const lifePercent = value => Math.round(value * 10000) / 100
   const gatherChances = new Map()
   function lifeBonus(kind, lv) {
-    const recipe = R.CAVE_RECIPES[kind]?.[0]
+    const recipe = R.CAVE_RECIPES[kind]?.find(r => !r.refine)
     if (recipe) {
       // 排除洞府加成與配方成功率上限，只比較職業差異。
       const base = { ...recipe, rate: 0 }
@@ -128,14 +128,17 @@
       if (open) {
         const rows = recipes || Object.values(R.LIFE_NODES).filter(n => n.kind === kind)
         const s = { tools: R.cleanTools(state.tools) }
-        detail = rows.map(r => {
+        const row = r => {
           const need = recipes ? r.job || 1 : r.lv
           const where = recipes ? '' : `第 ${r.ring} 圈・${REALMS[r.ring - 1]}期 `
           const tool = recipes ? null : R.toolFor(s, r.id)
           const usage = recipes ? '' : tool ? `使用${ITEMS[tool].name}` : `缺可用的 ${r.ring} 階以上${kind === 'herb' ? '藥鋤' : '礦鎬'}，請放入或修理`
           return `<div class="lifeRow ${lv < need ? 'locked' : ''}"><span class="lifeItem">${itemArt(r.item)} ${ITEMS[r.item].name}</span><span>${where}需${job.name} ${need} 級${usage ? `<br>${usage}` : ''}</span></div>`
-        }).join('')
-        if (!recipes) detail = renderToolBag(kind, s) + detail
+        }
+        detail = recipes ? recipeGroups(kind).map(([label, list]) => {
+          const key = kind + label
+          return '<details data-recipe-group="' + esc(key) + '"' + (craftUI.expanded.has(key) ? ' open' : '') + '><summary>' + esc(label) + '（' + list.length + '）</summary>' + list.map(row).join('') + '</details>'
+        }).join('') : renderToolBag(kind, s) + rows.map(row).join('')
         if (recipes) detail = `<p>${state.cave ? '到洞府煉製' : '請找主城洞府管事購置洞府'}</p>` + detail
       }
       return `<section class="card lifeCard"><button type="button" data-life="${kind}" aria-expanded="${open}">
@@ -145,13 +148,21 @@
     }).join('')
   }
 
-  function renderInfo() {
+  function renderInfo(forceCraft = false) {
     storyUI.visit()
     const view = infoView()
+    // 避免定時刷新關閉原生選單或打斷份數輸入。
+    const body = $('infoBody')
+    if (forceCraft !== true && body.dataset.activeView === view && body.contains(document.activeElement) &&
+        document.activeElement.matches('[data-batch],[data-craft-aura],#caveSeed,#caveCub')) {
+      tickTimers()
+      return
+    }
+    body.dataset.activeView = view
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
-    for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'caveN', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
+    for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const focusId = document.activeElement && document.activeElement.id
     let html = ''
     switch (view) {
@@ -222,7 +233,7 @@
       const el = $(id)
       if (el && (el.tagName !== 'SELECT' || Array.from(el.options).some(opt => opt.value === v))) el.value = v
     }
-    if (focusId && $(focusId)) $(focusId).focus()
+    if (focusId && $(focusId)) $(focusId).focus({ preventScroll: true })
     if (state.nav === 'town') townMount(); else townUnmount()
     if (infoView() === 'world') { updateChat(); updateOnline() }
     if (infoView() === 'auction') updateListSuggest(!keep.listPrice && !!$('listItemSelect') && !!$('listItemSelect').value)
@@ -284,7 +295,7 @@
   const RARITY_RANK = { '史詩': 0, '稀有': 1, '精良': 2, '普通': 3 }
   const bagTabOf = (id) => { const t = (ITEMS[id] || {}).type; const tab = BAG_TABS.find((x) => x.types && x.types.includes(t)); return tab ? tab.id : 'other' }
   const bagSorted = () => Object.entries(state.inventory).filter(([id, q]) => q > 0 && ITEMS[id])
-    .sort(([a], [b]) => (RARITY_RANK[ITEMS[a].rarity] ?? 9) - (RARITY_RANK[ITEMS[b].rarity] ?? 9) || String(ITEMS[a].name).localeCompare(String(ITEMS[b].name), 'zh-Hant'))
+    .sort(([a], [b]) => (RARITY_RANK[ITEMS[a].rarity] ?? 9) - (RARITY_RANK[ITEMS[b].rarity] ?? 9) || ITEMS[baseItem(a)].name.localeCompare(ITEMS[baseItem(b)].name, 'zh-Hant') || baseItem(a).localeCompare(baseItem(b)) || (ITEMS[b].quality || 0) - (ITEMS[a].quality || 0))
   function bagTabsHtml(all) {
     const cur = state.bagTab || 'all'
     const cnt = {}; all.forEach(([id]) => { const t = bagTabOf(id); cnt[t] = (cnt[t] || 0) + 1 })
@@ -313,7 +324,7 @@
       if (!def) return `<li class="card" style="list-style:none;margin-bottom:6px"><span class="xs muted">${sd.icon} ${sd.label}：空</span></li>`
       return `
       <li class="card" style="list-style:none;margin-bottom:6px">
-        <div class="row" style="align-items:baseline"><span class="bold">${itemArt(id)} ${def.name}</span><span class="xs" style="color:${rarityColor(def.rarity)}">${sd.label} · ${def.rarity} · 已穿戴</span></div>
+        <div class="row" style="align-items:baseline"><span class="bold">${itemArt(id)} ${gearName(id)}</span><span class="xs" style="color:${rarityColor(def.rarity)}">${sd.label} · ${def.rarity} · 已穿戴</span></div>
         <p class="xs muted" style="margin-top:4px">${def.desc}</p>
         <p class="xs" style="margin-top:2px;color:var(--accent)">${def.equip.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}</p>
         <div class="actions" style="justify-content:flex-start;margin-top:6px"><button type="button" class="small-btn" ${attr}="${slot}">卸下</button></div>
@@ -330,7 +341,7 @@
           <div class="item-icon">${itemArt(id)}</div>
           <div class="col" style="flex:1;min-width:0">
             <div class="row" style="align-items:baseline">
-              <span class="bold">${def.name}</span>
+              <span class="bold">${gearName(id)}</span>
               <span class="xs num muted">× ${qty}</span>
             </div>
             <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.equip ? ` · ${EQUIP_SLOTS[def.equip.slot].icon}${EQUIP_SLOTS[def.equip.slot].label}` : ''}</span>
@@ -367,7 +378,7 @@
           <div class="item-icon">${itemArt(id)}</div>
           <div class="col" style="flex:1;min-width:0">
             <div class="row" style="align-items:baseline">
-              <span class="bold">${def.name}</span>
+              <span class="bold">${gearName(id)}</span>
               <span class="xs num muted">× ${qty}</span>
             </div>
             <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.equip ? ` · ${EQUIP_SLOTS[def.equip.slot].icon}${EQUIP_SLOTS[def.equip.slot].label}` : ''}</span>
@@ -422,7 +433,7 @@
           <div class="cluster">
             <div class="item-icon">${itemArt(id)}</div>
             <div class="col">
-              <span class="bold">${def.name} <span class="xs muted">× ${state.inventory[id]}</span></span>
+              <span class="bold">${gearName(id)} <span class="xs muted">× ${state.inventory[id]}</span></span>
               ${itemInfo(id)}
             </div>
           </div>
@@ -559,7 +570,7 @@
       const def = ITEMS[id]
       return `
         <li class="card">
-          <div class="cluster"><div class="item-icon">${itemArt(id)}</div><span class="bold">${def.name}</span></div>
+          <div class="cluster"><div class="item-icon">${itemArt(id)}</div><span class="bold">${gearName(id)}</span></div>
           <div style="margin-top:6px">${itemInfo(id)}</div>
           <div class="row" style="margin-top:8px;align-items:center">
             <span class="xs muted">價格　<span class="bold num" style="color:var(--accent)">${buyPrice(id)}</span> ${def.currency === 'jade' ? '仙玉' : '靈石'}</span>
@@ -574,7 +585,7 @@
         <li class="card row">
           <div class="cluster">
             <div class="item-icon">${itemArt(id)}</div>
-            <span class="bold">${def.name} <span class="xs muted">× ${qty}</span></span>
+            <span class="bold">${gearName(id)} <span class="xs muted">× ${qty}</span></span>
           </div>
           <button type="button" class="small-btn" data-sell-item="${id}">出售（${sellPrice(id)} 靈石）</button>
         </li>`
@@ -680,12 +691,12 @@
 
   function renderSectShop(s) {
     const cards = s.shop.map(({ item, cost }) => {
-      const def = ITEMS[item], have = state.inventory[item] || 0
+      const def = ITEMS[item]
       return `
         <li class="item-card">
           <div class="item-icon">${itemArt(item)}</div>
           <div class="col" style="flex:1;min-width:0">
-            <div class="row" style="align-items:baseline"><span class="bold">${def.name}</span><span class="xs muted">持有 ${have}</span></div>
+            <div class="row" style="align-items:baseline"><span class="bold">${gearName(item)}</span><span class="xs muted">${craftStock(item)}</span></div>
             <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.sect ? ' · 本宗專屬' : ''}</span>
             ${itemInfo(item)}
             <div class="actions" style="justify-content:flex-start;margin-top:6px">
