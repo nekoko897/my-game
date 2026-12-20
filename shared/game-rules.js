@@ -187,7 +187,7 @@
     moltenGold: { name: '熔金石', icon: '🌋', type: 'material', rarity: '史詩', sell: 80, desc: '蘊有地火，可熔煉隕礦' },
     nineLeafZhi: { name: '九葉仙芝', icon: '🍄', type: 'material', rarity: '史詩', sell: 95, desc: '九葉俱全，乃凝元丹的主藥' },
     starOre: { name: '星隕礦', icon: '☄️', type: 'material', rarity: '史詩', sell: 100, desc: '墜自天外，可提煉星辰鐵' },
-    qi: { name: '回氣丹', icon: '💊', type: 'pill', rarity: '普通', sell: 4, buy: 40, currency: 'stones', effect: { type: 'restoreMp', value: 40 }, desc: '以靈草煉成的基礎丹藥，服後靈力緩緩回流' },
+    qi: { name: '回氣丹', icon: '💊', type: 'pill', rarity: '普通', sell: 15, buy: 40, currency: 'stones', effect: { type: 'restoreMp', value: 40 }, desc: '以靈草煉成的基礎丹藥，服後靈力緩緩回流' },
     foundation: { name: '培元丹', icon: '🧪', type: 'pill', rarity: '精良', sell: 60, buy: 150, currency: 'stones', effect: { type: 'addXpPercent', value: 0.20 }, desc: '固本培元的丹藥，助修士穩固根基' },
     spiritGrass: { name: '靈草', icon: '🌿', type: 'material', rarity: '普通', sell: 8, desc: '生長於靈氣濃郁之地的草藥，煉丹常用材料' },
     beastHide: { name: '靈獸皮', icon: '🦴', type: 'material', rarity: '普通', sell: 12, desc: '堅韌的靈獸毛皮，可用於製作法袍' },
@@ -205,19 +205,19 @@
     divineFeed: { name: '神級寵物飼料', icon: '🍑', type: 'feed', rarity: '史詩', sell: 400, effect: { type: 'feedPet', value: 3000 }, desc: '神獸亦為之垂涎的珍饈，討伐世界王機率掉落' },
 
     // ── 丹藥・符籙 ──
-    hpPill: { name: '療傷丹', icon: '🩹', type: 'pill', rarity: '普通', sell: 6, buy: 35, currency: 'stones', effect: { type: 'restoreHp', value: 80 }, desc: '行走江湖必備的療傷良藥' },
-    bigQi: { name: '聚靈丹', icon: '🔵', type: 'pill', rarity: '精良', sell: 20, buy: 90, currency: 'stones', effect: { type: 'restoreMp', value: 120 }, desc: '聚攏天地靈氣的丹藥，服後靈力充盈' },
+    hpPill: { name: '療傷丹', icon: '🩹', type: 'pill', rarity: '普通', sell: 12, buy: 35, currency: 'stones', effect: { type: 'restoreHp', value: 80 }, desc: '行走江湖必備的療傷良藥' },
+    bigQi: { name: '聚靈丹', icon: '🔵', type: 'pill', rarity: '精良', sell: 30, buy: 90, currency: 'stones', effect: { type: 'restoreMp', value: 120 }, desc: '聚攏天地靈氣的丹藥，服後靈力充盈' },
     huichun: { name: '回春丹', icon: '🌸', type: 'pill', rarity: '精良', sell: 60, buy: 160, currency: 'stones', effect: { type: 'restoreAll' }, desc: '枯木逢春之效，傷勢與耗損一併消除' },
     bigHpPill: { name: '九轉還魂丹', icon: '💖', type: 'pill', rarity: '稀有', sell: 150, effect: { type: 'restoreHp', value: 9999 }, desc: '起死回生的至寶丹藥' },
     xisui: { name: '洗髓丹', icon: '💠', type: 'pill', rarity: '稀有', sell: 200, effect: { type: 'addXpPercent', value: 0.5 }, desc: '洗經伐髓，煥發修為' },
     ningyuan: { name: '凝元丹', icon: '🔮', type: 'pill', rarity: '史詩', sell: 500, effect: { type: 'addXpPercent', value: 1.0 }, desc: '凝聚元氣的珍稀丹藥' },
     pojing: { name: '破境丹', icon: '🌀', type: 'pill', rarity: '稀有', sell: 180, effect: { type: 'breakBonus', value: 0.15 }, desc: '輔助衝擊瓶頸的丹藥' },
-    dujie: { name: '渡劫靈符', icon: '🧧', type: 'talisman', rarity: '史詩', sell: 375, effect: { type: 'breakBonus', value: 0.3 }, desc: '以雷符護持，助渡難關的靈符' },
+    dujie: { name: '渡劫靈符', icon: '🧧', type: 'talisman', rarity: '史詩', sell: 600, effect: { type: 'breakBonus', value: 0.3 }, desc: '以雷符護持，助渡難關的靈符' },
     kuangbao: { name: '狂暴丹', icon: '😤', type: 'pill', rarity: '精良', sell: 50, effect: { type: 'buff', stat: 'atk', value: 0.3, sec: 120 }, desc: '激發血氣的猛藥，服後戰意高昂' },
-    jinzhong: { name: '金鐘符', icon: '🔔', type: 'talisman', rarity: '精良', sell: 25, effect: { type: 'buff', stat: 'def', value: 0.3, sec: 120 }, desc: '符成金鐘罩體，抵禦外傷' },
+    jinzhong: { name: '金鐘符', icon: '🔔', type: 'talisman', rarity: '精良', sell: 50, effect: { type: 'buff', stat: 'def', value: 0.3, sec: 120 }, desc: '符成金鐘罩體，抵禦外傷' },
     wudaoTea: { name: '悟道茶', icon: '🍵', type: 'pill', rarity: '稀有', sell: 120, effect: { type: 'buff', stat: 'cultivate', value: 0.5, sec: 300 }, desc: '悟道古樹所產茶葉，飲之神思清明' },
     lingzhi: { name: '千年靈芝', icon: '🍄', type: 'pill', rarity: '稀有', sell: 260, effect: [{ type: 'restoreAll' }, { type: 'addXpPercent', value: 0.2 }], desc: '千年靈芝，補益氣血與修為' },
-    beastPill: { name: '獸元丹', icon: '🟤', type: 'feed', rarity: '精良', sell: 21, effect: { type: 'feedPet', value: 150 }, desc: '以妖獸內丹煉成，靈寵視若珍饈' },
+    beastPill: { name: '獸元丹', icon: '🟤', type: 'feed', rarity: '精良', sell: 40, effect: { type: 'feedPet', value: 150 }, desc: '以妖獸內丹煉成，靈寵視若珍饈' },
     // ── 增加角色能力的丹藥（永久提升「角色」分頁的四項屬性，每項最多靠丹藥提升 STAT_CAP 點） ──
     //   effect { type: 'stat', stat: 'root'|'insight'|'soul'|'luck', value }  → 永久 +value 點；陣列可一次提升多項
     zhuanggu: { name: '壯骨丹', icon: '💪', type: 'pill', rarity: '精良', sell: 50, buy: 4, currency: 'jade', effect: { type: 'stat', stat: 'root', value: 1 }, desc: '強筋健骨的丹藥，藥力化入根基，永久有效' },
@@ -575,11 +575,11 @@
     cubLizard: { name: '赤炎蜥幼崽', icon: '🦎', type: 'cub', rarity: '稀有', sell: 450, buy: 1500, currency: 'stones', desc: '需靈氣洞天以上；吞妖丹吐赤炭，偶爾吐出離火晶' },
     cubTurtle: { name: '墨鱗玄龜苗', icon: '🐢', type: 'cub', rarity: '稀有', sell: 900, buy: 3000, currency: 'stones', desc: '需洞天福地以上；以雪蓮為食，產出硃砂、靈砂，偶有墨珠' },
     // 洞府符案煉製的新符籙（背包「使用」即生效）
-    liehuoFu: { name: '烈火符', icon: '🔥', type: 'talisman', rarity: '精良', sell: 15, effect: { type: 'buff', stat: 'atk', value: 0.25, sec: 120 }, desc: '符成烈焰附身，出手更添三分火勁' },
-    yushouFu: { name: '御獸符', icon: '🐾', type: 'talisman', rarity: '精良', sell: 47, effect: { type: 'buff', stat: 'petAtk', value: 0.4, sec: 300 }, desc: '貼於靈寵額前，令其戰意大振' },
-    julingFu: { name: '聚靈符', icon: '🌀', type: 'talisman', rarity: '稀有', sell: 95, effect: { type: 'buff', stat: 'cultivate', value: 0.3, sec: 600 }, desc: '聚攏四方靈氣，斬妖所得修為更多' },
+    liehuoFu: { name: '烈火符', icon: '🔥', type: 'talisman', rarity: '精良', sell: 45, effect: { type: 'buff', stat: 'atk', value: 0.25, sec: 120 }, desc: '符成烈焰附身，出手更添三分火勁' },
+    yushouFu: { name: '御獸符', icon: '🐾', type: 'talisman', rarity: '精良', sell: 60, effect: { type: 'buff', stat: 'petAtk', value: 0.4, sec: 300 }, desc: '貼於靈寵額前，令其戰意大振' },
+    julingFu: { name: '聚靈符', icon: '🌀', type: 'talisman', rarity: '稀有', sell: 110, effect: { type: 'buff', stat: 'cultivate', value: 0.3, sec: 600 }, desc: '聚攏四方靈氣，斬妖所得修為更多' },
     xiangmoFu: { name: '降魔符', icon: '⚔️', type: 'talisman', rarity: '稀有', sell: 140, effect: { type: 'buff', stat: 'atk', value: 0.45, sec: 300 }, desc: '降妖伏魔的古符，殺伐之氣沖天' },
-    tianleiFu: { name: '天雷護身符', icon: '🌩️', type: 'talisman', rarity: '史詩', sell: 335, effect: { type: 'buff', stat: 'def', value: 0.5, sec: 300 }, desc: '引天雷化作護罩，萬邪不侵' },
+    tianleiFu: { name: '天雷護身符', icon: '🌩️', type: 'talisman', rarity: '史詩', sell: 380, effect: { type: 'buff', stat: 'def', value: 0.5, sec: 300 }, desc: '引天雷化作護罩，萬邪不侵' },
   })
   // 洞府管事的商品
   const CAVE_SHOP = ['seedGrass', 'seedZhuguo', 'seedFireLotus', 'seedSnowLotus', 'seedTea', 'seedLingzhi', 'cubChicken', 'cubSheep', 'cubSilkworm', 'cubLizard', 'cubTurtle', 'talismanPaper', 'cinnabar']
@@ -639,7 +639,7 @@
   const auraIds = [null, 'auraFine', 'auraRare', 'auraPeak']
   for (const { r, name } of GATHER.rarity) {
     ITEMS[auraIds[r]] = { name: name + '靈髓', icon: '💎', type: 'material', rarity: [null, '精良', '稀有', '史詩'][r],
-      sell: [0, 2, 6, 15][r], desc: '靈韻凝成的髓珠，日後可用來煉製上品裝備' }
+      sell: [0, 2, 6, 15][r], desc: '靈韻凝成的髓珠，煉製裝備時加入，可提高品質' }
   }
   function rollRarity(rnd = Math.random) {
     let x = rnd()
@@ -779,11 +779,10 @@
     const wood = treeOf(ring), skin = corpseOf(ring)
     const material = { type: 'material', rarity: ITEMS[herb].rarity, sell: ITEMS[herb].sell }
     ITEMS[wood] = { ...material, name, icon: '🪵', desc: '伐木取得，可精煉木板。' }
-    ITEMS[skin] = { ...material, name: skins[i], icon: '🐾', desc: '剝皮取得，可精煉皮革。' }
+    ITEMS[skin] = { ...material, sell: [5, 13, 23, 22, 35, 49, 63][i], name: skins[i], icon: '🐾', desc: '剝皮取得，可精煉皮革。' }
     LIFE_NODES[wood] = { ...LIFE_NODES[herb], id: wood, item: wood, kind: 'wood', name }
-    // 完整獸皮的取得率依各圈擊殺收益調整，破損時仍有熟練度。
     LIFE_NODES[skin] = { ...LIFE_NODES[herb], id: skin, item: skin, kind: 'skin', name: '妖獸遺骸',
-      corpse: true, charges: 1, slow: 1, intact: [.66, .65, .26, .31, .59, .65, .66][i] }
+      corpse: true, charges: 1, slow: 1 }
   })
   function gatherCheck(s, typeId) {
     if (!Object.prototype.hasOwnProperty.call(LIFE_NODES, typeId)) fail('沒有這個採集點。')
@@ -807,12 +806,12 @@
     const [min, max] = node.qty
     let qty = min + Math.floor(rnd() * (max - min + 1))
     if (rnd() < Math.min(0.18, (lv - 1) * 0.02) + fateBonus(s, node.kind + 'B')) qty++
-    const items = node.corpse && rnd() >= node.intact ? [] : [{ item: node.item, qty }]
+    const items = [{ item: node.item, qty }]
     if (rarity) items.push({ item: auraIds[rarity], qty: Math.ceil(node.ring / 2) })
     for (const drop of node.rare) if (rnd() < drop.p) items.push({ item: drop.item, qty: 1 })
     for (const d of items) addItem(s, d.item, d.qty)
     const xp = lv === LIFE_MAX ? 0 : Math.max(1, Math.floor(node.xp * (1 + rarity * 0.5) / (1 + (lv - node.lv) * 0.5)))
-    log(out, (items.length ? '採集獲得' + lootText(items) : '獸皮破損') + '，' + LIFE[node.kind].name + '熟練度 +' + xp + '。', 'success')
+    log(out, '採集獲得' + lootText(items) + '，' + LIFE[node.kind].name + '熟練度 +' + xp + '。', 'success')
     lifeAdd(s, node.kind, xp, out)
     if (!dur) log(out, ITEMS[tool].name + '已損壞，請修理。', 'danger')
     return { items, xp, tool, dur }
