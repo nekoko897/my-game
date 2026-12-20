@@ -1,0 +1,27 @@
+﻿<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>問道長生｜精煉品與新裝備</title>
+<style>
+body{margin:4vw auto;padding:0 16px;max-width:1150px;color:#ffebbf;background:repeating-linear-gradient(2deg,#ffffff03 0 2px,transparent 3px 9px),linear-gradient(110deg,#341b13,#704128,#402014);font-family:serif}
+h1{font-size:24px;letter-spacing:2px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(152px,1fr));gap:9px}
+figure{margin:0;text-align:center;background:#2b130d66;border:1px solid #cea06166;border-radius:6px;padding:6px 0 12px}
+i{display:inline-block;vertical-align:middle;width:var(--s);height:var(--s);background:url(art/life-gear.png) calc(var(--x)*var(--s)) calc(var(--y)*var(--s))/700% 400% no-repeat}
+small{color:#deb37e;margin-right:7px}
+</style>
+<h1>問道長生 · 精煉品與新裝備</h1>
+<p>左圖 96px　右圖 34px</p>
+<main></main>
+<script>
+const names='玄鐵錠 靈砂錠 寒鐵錠 雷紋錠 熔金錠 星隕錠 靈草液 朱果液 火蓮液 雪蓮液 雷草液 陽參液 仙芝液 碧鋒劍 玄水甲 青玉冠 踏雲靴 朱砂護符 寒魄劍 冰蠶寶衣 霜月冠 凌波履 雪魄玉墜 熔日神劍 金烏戰甲 曜陽冠 逐日靴 日曜靈墜'.split(' ')
+names.forEach((name,index)=>{
+ const card=document.createElement('figure')
+ card.style.setProperty('--x',-(index%7))
+ card.style.setProperty('--y',-Math.floor(index/7))
+ card.innerHTML='<i style="--s:96px"></i><i style="--s:34px"></i><figcaption><small>'+String(index+1).padStart(2,'0')+'</small>'+name+'</figcaption>'
+ document.querySelector('main').append(card)
+})
+</script>
+</html>
