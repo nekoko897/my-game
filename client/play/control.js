@@ -17,6 +17,14 @@
     let n = gatherNodes.find(o => o.i === node.i)
     if (!n) gatherNodes.push(n = {})
     Object.assign(n, node, { resource: R.LIFE_NODES[node.t], ready: now, expire: now + node.ttl })
+    // 與伺服器同步，每張地圖只保留編號最大的八具獸屍。
+    const corpses = gatherNodes.filter(o => o.corpse)
+    if (corpses.length > 8) {
+      const oldest = corpses.reduce((a, b) => Number(a.i) < Number(b.i) ? a : b)
+      const gathering = gatherJob?.node === oldest
+      corpseRemove(oldest)
+      if (gathering) roTip('獸屍已消散')
+    }
     gatherArtLoad()
   }
 
