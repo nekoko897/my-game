@@ -1,4 +1,60 @@
 // 地圖、建築、人物、妖獸繪製
+  // 圖集與索引都可用才切圖，缺少素材時保留道具圖示。
+  let gatherArt = null
+  async function gatherArtLoad() {
+    if (gatherArt) return
+    const art = gatherArt = { image: new Image() }
+    try {
+      // 圖集每列八格，第二列最後一格留空。
+      const ids = [
+        'spiritGrass', 'pigIron', 'forgeCoal', 'zhuguo', 'blackIron', 'fireLotus', 'spiritSand', 'snowLotus',
+        'coldIronOre', 'thunderGrass', 'thunderCopper', 'sunGinseng', 'moltenGold', 'nineLeafZhi', 'starOre'
+      ]
+      art.image.src = '/hd2d/art/life-nodes.png'
+      await art.image.decode()
+      art.ids = ids
+    } catch { /* 舊版素材包可能沒有採集圖集 */ }
+  }
+
+  function gatherDraw(ctx, n) {
+    const x = n.x * TS, y = n.y * TS, h = TS * 1.3
+    const i = gatherArt?.ids?.indexOf(n.t) ?? -1
+    ctx.save()
+    if (i >= 0) {
+      ctx.drawImage(gatherArt.image, i % 8 * 128, Math.floor(i / 8) * 128, 128, 128, x - h / 2, y - h, h, h)
+    } else {
+      ctx.font = TS + 'px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'bottom'
+      ctx.fillStyle = '#fff'
+      ctx.fillText(R.ITEMS[n.resource.item].icon || R.LIFE[n.resource.kind].icon, x, y)
+    }
+    if (town.hover?.node === n || Math.hypot(town.me.x - n.x, town.me.y - n.y) <= 3) {
+      const need = gatherNeed(n)
+      if (need) ctx.filter = 'grayscale(1)'
+      tagDraw(ctx, tagImage(n.resource.name + (need ? '・' + need : ''), 'wood'), x, y - h - 10)
+    }
+    ctx.restore()
+  }
+
+  function gatherDots(ctx, map, project, radius) {
+    if (map !== gatherMap || !gatherNodes.length) return
+    const now = performance.now()
+    ctx.save()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = '#17212a'
+    for (const n of gatherNodes) {
+      if (n.ready > now) continue
+      const [x, y] = project(n.x, n.y)
+      ctx.fillStyle = gatherNeed(n) ? '#999' : n.resource.kind === 'herb' ? '#60ed82' : '#ffa039'
+      ctx.beginPath()
+      ctx.arc(x, y, radius, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   function townAxis(pos, size, span, pad) {
     return size <= span ? (size - span) / 2 : Math.max(0, Math.min(size - span + pad, pos - span / 2))
   }
@@ -65,6 +121,10 @@
     }
     if (!hasTownArt) for (let y = y0; y <= Math.min(m.h - 1, y1 + 1); y++) for (let x = x0; x <= x1; x++) if (m.rows[y][x] === '#') { const tx = x, ty = y; acts.push({ y: ty + 0.9, f: () => townTree(ctx, tx, ty) }) }
     for (const pr of deco.props || []) if (pr.x * TS > cx - 64 && pr.x * TS < cx + W + 64 && pr.y * TS > cy - 64 && pr.y * TS < cy + H + 64) acts.push({ y: pr.y, f: () => townProp(ctx, pr) })
+    for (const n of gatherNodes) {
+      if (n.ready > npcTime || n.x < x0 - 1 || n.x > x1 + 2 || n.y < y0 || n.y > y1 + 3) continue
+      acts.push({ y: n.y, f: () => gatherDraw(ctx, n) })
+    }
     for (const [n, o] of Object.entries(town.players)) {
       const self = n === net.name
       const px = self ? me.x : o.x, py = self ? me.y : o.y
@@ -526,6 +586,7 @@
       ctx.fillStyle = '#ff674b'
       for (const mob of Object.values(town.mobs)) if (mob.st !== 2) ctx.fillRect(ox + mob.x*s - 1, oy + mob.y*s - 1, 3, 3)
     }
+    gatherDots(ctx, m, (x, y) => [ox + x * s, oy + y * s], 2.4)
     ctx.fillStyle = '#ffd27a'
     for (const n of m.npcs) {
       const mark = townStoryMark(n), x = ox + n.x * s, y = oy + n.y * s

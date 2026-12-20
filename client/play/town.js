@@ -50,6 +50,7 @@
       const scale = 35 / Math.max(60, d)
       knob.style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)'
       town.stick = d > 60 * .18 ? { x:x/d, y:y/d } : null
+      if (town.stick) gatherStop()
     }
     area.addEventListener('pointerdown', e => {
       e.preventDefault()

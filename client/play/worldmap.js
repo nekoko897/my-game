@@ -224,6 +224,7 @@
       ctx.drawImage(m._mini, ox, oy, m.w * k, m.h * k)
     }
     ctx.strokeStyle = 'rgba(231,195,90,.6)'; ctx.lineWidth = 2; ctx.strokeRect(ox, oy, m.w * k, m.h * k)
+    gatherDots(ctx, m, P, 3.4)
     // 妖獸、其他修士
     for (const o of Object.values(town.mobs)) if (o.st !== 2) { const [x, y] = P(o.x, o.y); ctx.fillStyle = '#ff5a4a'; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 7); ctx.fill() }
     for (const [n, o] of Object.entries(town.players)) if (n !== net.name) { const [x, y] = P(o.x, o.y); ctx.fillStyle = '#7fc8ff'; ctx.strokeStyle = '#0a1a2a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); ctx.stroke() }
