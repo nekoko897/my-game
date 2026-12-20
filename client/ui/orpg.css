@@ -570,6 +570,10 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 
 .wildLoaded .itemArt.wildArt::before { content:""; background:url(/hd2d/art/life-wild-items.png) var(--item-pos) / 700% 600% no-repeat }
 /* 職業名保留固定寬度，三個節點平分剩餘空間。 */
+#infoBody button:is([data-life-tab],[data-reset-fate],[data-up-fate]) { min-height:40px !important }
+@media (any-pointer:coarse) {
+  #infoBody button[data-sub] { min-height:40px !important }
+}
 #infoBody .lifeTabs button { flex:1 1 auto; padding:4px 6px }
 #infoBody .fateHead { display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap; margin:6px 0; font-size:13px }
 #infoBody .fateRow { display:grid; grid-template-columns:4em minmax(0,1fr); align-items:center; gap:6px; padding:7px; margin-bottom:6px; font-size:13px; line-height:1.6 }
