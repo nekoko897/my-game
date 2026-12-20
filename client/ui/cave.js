@@ -1,6 +1,6 @@
 
   // 只記住介面選擇，份數分成精煉與一般兩種。
-  const craftUI = { groups: {}, realms: {}, aura: {}, batch: { refine: 1, normal: 1 }, expanded: new Set() }
+  const craftUI = { groups: {}, sub: {}, realms: {}, aura: {}, batch: { refine: 1, normal: 1 }, expanded: new Set() }
   const craftRealm = key => craftUI.realms[key] ?? state.realm ?? 0
   function realmButtons(key) {
     return '<div class="craftControls">' + REALMS.map((name, i) =>
@@ -32,7 +32,7 @@
       const have = state.inventory[id] || 0
       return '<option value="' + id + '"' + (aura === id ? ' selected' : '') + (have < dose*n ? ' disabled' : '') + '>' + esc(ITEMS[id].name) + '（持有 ' + have + '）</option>'
     }).join('')
-    const odds = R.qualityOdds(state.life?.qi?.lv || 1, aura).map((p,i) => qualityMark(i, qualityLabels[i] + ' ' + (100*p).toFixed(1) + '%')).join(' ')
+    const odds = R.qualityOdds(state.life?.qi?.lv || 1, aura, R.fateLv(state, 'qiC')).map((p,i) => qualityMark(i, qualityLabels[i] + ' ' + (100*p).toFixed(1) + '%')).join(' ')
     const html = '<div class="craftControls">靈髓每件 ' + dose + ' 個<select aria-label="靈髓" id="aura-' + esc(key) + '" data-craft-aura="' + esc(key) + '"><option value="">不使用</option>' + options + '</select>' + (enough ? '' : '靈髓不足') + '</div><div class="craftOdds">成功後品質 ' + odds + '</div>'
     return { html, aura, dose, enough }
   }
@@ -47,7 +47,7 @@
   function refineLink(id, fac, missing) {
     const name = esc(ITEMS[id].name)
     if (!R.REFINE[id]) return name
-    const source = R.REFINE[id].kind === 'ingot' ? 'qi' : 'dan'
+    const source = R.REFINE[id].kind === 'dew' ? 'dan' : 'qi'
     const label = (missing ? '缺少' : '') + name
     return source === fac ? '<button class="small-btn" data-refine-link="' + esc(id) + '">' + label + '</button>'
       : label + (source === 'qi' ? '（煉器台煉製）' : '（丹房煉製）')
@@ -317,9 +317,9 @@
       const batch = r.refine ? 'refine' : 'normal'
       const n = craftUI.batch[batch]
       const choice = craftAura(r, 'cave-' + r.id, n)
-      const refineTime = count => R.fmtDur(R.caveMs(state, r, count) / 60000)
-      const duration = r.refine ? refineTime(n) : R.fmtDur(Math.ceil(R.caveMs(state, r, n) / 60000))
-      const rate = r.refine ? '每份 ' + refineTime(1) + '・固定成功・額外多得 ' + R.craftLevels(state, r) * 2 + '%'
+      const craftTime = count => R.fmtDur(R.caveMs(state, r, count) / 60000)
+      const duration = craftTime(n)
+      const rate = r.refine ? '每份 ' + craftTime(1) + '・成功率 ' + lifePercent(R.caveRate(state, r)) + '%・額外多得 ' + lifePercent(R.craftLevels(state, r) * .02 + (fac === 'qi' ? 0 : R.fateLv(state, fac + 'C') * R.FATE[fac + 'C'].per)) + '%'
         : '成功率 ' + lifePercent(R.caveRate(state, r)) + '%'
       const def = ITEMS[r.item], lock = c.lv < r.lv
       const okMats = Object.entries(r.mats).every(([m, k]) => (state.inventory[m] || 0) >= k * n), stones = (r.stones || 0) * n
@@ -347,7 +347,12 @@
     for (const [label, rows] of groups) {
       if (label !== selected) continue
       const gear = label === '裝備'
-      const visible = gear ? rows.filter(r => ITEMS[r.item].equip.req === craftRealm('cave')) : rows
+      const names = fac !== 'qi' ? null : label === '工具' ? { herb:'藥鋤', mine:'礦鎬', wood:'斧', skin:'剝皮刀' }
+        : label === '精煉' ? { ingot:'錠', plank:'木板', leather:'皮革' } : null
+      const sub = names && (craftUI.sub[label] || Object.keys(names)[0])
+      if (names) html += '<div class="craftControls lifeTabs">' + Object.entries(names).map(([key, name]) =>
+        '<button class="small-btn" data-sub-group="' + label + '" data-sub="' + key + '" aria-pressed="' + (key === sub) + '">' + name + '</button>').join('') + '</div>'
+      const visible = names ? rows.filter(r => (R.REFINE[r.item] || R.TOOLS[r.item]).kind === sub) : gear ? rows.filter(r => ITEMS[r.item].equip.req === craftRealm('cave')) : rows
       html += '<h3 class="panel-title craftHeading">' + label + '</h3>' + (gear ? realmButtons('cave') : '') +
         '<ul class="item-list">' + visible.map(card).join('') + '</ul>'
     }

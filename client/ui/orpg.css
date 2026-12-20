@@ -567,3 +567,19 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 }
 #infoBody .craftGroups { flex-wrap:nowrap; overflow-x:auto }
 #infoBody .craftGroups button { flex:1 0 auto; white-space:nowrap }
+
+.wildLoaded .itemArt.wildArt::before { content:""; background:url(/hd2d/art/life-wild-items.png) var(--item-pos) / 700% 600% no-repeat }
+/* 職業名保留固定寬度，三個節點平分剩餘空間。 */
+#infoBody .lifeTabs button { flex:1 1 auto; padding:4px 6px }
+#infoBody .fateHead { display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap; margin:6px 0; font-size:13px }
+#infoBody .fateRow { display:grid; grid-template-columns:4em minmax(0,1fr); align-items:center; gap:6px; padding:7px; margin-bottom:6px; font-size:13px; line-height:1.6 }
+.fateNodes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+#infoBody :is(.fateHead,.fateRow) button { min-height:40px; min-width:0; max-width:100%; font-size:13px; line-height:1.4; padding:4px; white-space:normal; overflow-wrap:anywhere; border-radius:9px }
+#infoBody .fateNodes button { position:relative; height:auto; padding-inline:1px }
+.fateNodes button + button::before { content:""; position:absolute; top:50%; right:100%; width:10px; border-top:2px solid var(--muted-fg) }
+#infoBody .fateLocked { filter:grayscale(1); color:var(--muted-fg) }
+#infoBody .fateReady { border:1px solid var(--accent); box-shadow:inset 0 0 5px var(--accent) }
+#infoBody button.lifeGold { background:#564018; color:#ffe08b; border:1px solid #edbe56 }
+#infoBody :is(.lifeTabs button[aria-pressed=true],.fateNodes button[aria-expanded=true]) { outline:2px solid var(--accent); outline-offset:1px }
+.fateDetail { grid-column:1/-1; padding:5px; overflow-wrap:anywhere }
+.fateDetail button { display:block; margin:5px 0 }
