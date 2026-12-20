@@ -16,12 +16,13 @@ const auctionUI = (() => {
   const slots = Object.keys(EQUIP_SLOTS)
   const cats = ['全部','裝備','工具','材料','丹藥','其他']
   const gathered = new Set(Object.values(R.LIFE_NODES).map(n => n.item))
-  const drops = new Set(R.LOCATIONS.flatMap(loc => loc.monsters.flatMap(m => m.loot.map(x => x.item))))
   function category(id) {
     const d = ITEMS[id]
+    // 材料不限定取得來源。
+    if (d.type === 'material') return '材料'
     if (d.equip) return '裝備'
     if (R.TOOLS[id]) return '工具'
-    if (R.REFINE[id] || gathered.has(id) || (d.type === 'material' && drops.has(id))) return '材料'
+    if (R.REFINE[id] || gathered.has(id)) return '材料'
     if (['pill','talisman'].includes(d.type)) return '丹藥'
     return '其他'
   }
@@ -132,7 +133,7 @@ const auctionUI = (() => {
         (!q || (ITEMS[a.item].quality||0)===q-1) && ITEMS[a.item].name.toLowerCase().includes(search))
       if (!selling()) rows.sort([(a,b)=>a.endsAt-b.endsAt,(a,b)=>unit(a)-unit(b),(a,b)=>unit(b)-unit(a),(a,b)=>b.endsAt-a.endsAt][get('sort').selectedIndex])
       html = rows.length ? (selling()?'':heading)+rows.map(row).join('') :
-        '<p>'+(all.length ? '沒有符合篩選的商品' : selling()?'背包裡沒有可上架的物品':'目前沒有商品，稍後再來看看。')+'</p>'
+        '<p>'+(all.length ? '沒有符合篩選的商品 '+btn('reset','清除篩選') : selling()?'背包裡沒有可上架的物品':'目前沒有商品，稍後再來看看。')+'</p>'
     }
     // 清單重排後還原鍵盤焦點與捲動距離。
     const focus = list.contains(document.activeElement) && document.activeElement.dataset.pick

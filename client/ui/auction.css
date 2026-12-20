@@ -99,12 +99,34 @@
   #auctionWindow .au-body .au-cats button { flex:1; width:auto; margin:0; padding:2px }
   #auctionWindow .au-main { min-height:0 }
   #auctionWindow .au-filters { padding:2px; flex-wrap:wrap }
+  #auctionWindow [data-cmd=filter] { min-width:56px }
   #auctionWindow .au-list .au-head { display:none }
   #auctionWindow .au-list .au-row { grid-template-columns:2fr 1fr 1.2fr 1.3fr; gap:2px; font-size:12px }
   #auctionWindow .au-detail { display:none; position:absolute; inset:0 0 0 auto; width:min(100%,400px); z-index:2; box-shadow:-8px 0 22px #45220744; padding:6px 12px }
   #auctionWindow.picked .au-detail { display:flex; animation:auctionSlide .18s ease-out }
   #auctionWindow .au-detail [data-cmd=back] { display:block; position:sticky; top:0; z-index:1 }
   @keyframes auctionSlide { from { transform:translateX(100%) } }
+}
+/* 橫向共用標題列，交易訊息有內容時才佔用第二排。 */
+@media(max-height:520px) and (min-width:600px) {
+  #auctionWindow[open] {
+    display:grid; grid-template-columns:auto repeat(3,auto) 1fr 40px;
+    grid-template-rows:40px auto minmax(0,1fr); column-gap:4px
+  }
+  #auctionWindow :is(.au-top,.au-tabs) { display:contents }
+  #auctionWindow .au-top::before {
+    content:""; grid-area:1/1/2/-1; background:#50270f; z-index:-1
+  }
+  #auctionWindow .au-top strong {
+    grid-area:1/1; align-self:center; color:#ffdea0; font-size:16px; margin:0 8px
+  }
+  #auctionWindow .au-money { grid-area:1/5; place-self:center end; color:#ffdea0 }
+  #auctionWindow [data-cmd=close] { grid-area:1/6 }
+  #auctionWindow [data-cmd=tab0] { grid-area:1/2 }
+  #auctionWindow [data-cmd=tab1] { grid-area:1/3 }
+  #auctionWindow [data-cmd=tab2] { grid-area:1/4 }
+  #auctionWindow .au-msg { grid-area:2/1/3/-1 }
+  #auctionWindow .au-body { grid-area:3/1/4/-1 }
 }
 @media(max-width:530px) {
   #auctionWindow .au-filters :is(button,select) { padding:2px }
