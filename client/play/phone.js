@@ -1,5 +1,6 @@
 // 手機戰鬥鈕、快捷列操作
   function phoneFightBlocked() {
+    if (townStoryOpen()) return true
     return state.hp <= 0 || state.townPanel || wm.open || town.hotEdit ||
       document.querySelector('#orpgCoreWin:not([hidden]),#bag-modal:not(.hidden),#help-modal:not([hidden]),#lookWin,dialog[open],[role=alertdialog]:not([hidden])')
   }
@@ -263,6 +264,7 @@
   }
 
   function townBasicAttack() {   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
+    if (townStoryOpen()) return
     if (!inFieldMap() || town.casting) return
     if (townPhone() && town.pending) return
     const o = roMob() && roMob().st !== 2 ? roMob() : fieldTarget(8)

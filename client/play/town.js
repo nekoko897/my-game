@@ -625,6 +625,7 @@
       p.y = selfLabel.y - 17
     }
     tagDraw(ctx, image, p.x, p.y - 11)
+    if (npc) townStoryDraw(ctx, actor, p.x, p.y - 11 - image.h / 2)
     if (!npc) townBubble(ctx, name, actor.x, actor.y, actor.lk, p)
     if (actor === me) return { x: p.x, y: p.y, w, tag:{ x:p.x, y:p.y - 11, w:image.w, h:image.h } }
   }
