@@ -1,38 +1,76 @@
 // 主迴圈、鍵盤滑鼠、移動、鎖定、詠唱、快捷列
-  // 重連即使回到同一張地圖，也會換掉地圖物件。每次只載入一次。
+  const gatherHeight = 1.7
   let gatherMap = null, gatherNodes = [], gatherJob = null
+  let gatherTimer, gatherRetry, gatherFailures = 0, gatherUp = false
+  let gatherLoading = null, gatherPending = false, gatherUnsupported = false
+
   function gatherMapSync(map) {
-    if (map === gatherMap) return
-    gatherStop()
-    gatherMap = map
-    gatherNodes = []
-    if (!map) return
-    gatherRefresh(map)
-  }
-  let gatherTimer
-  function gatherRefresh(map) {
+    const reconnect = net.up && !gatherUp
+    gatherUp = net.up
+    if (map === gatherMap && !reconnect) return
+    if (map !== gatherMap) {
+      gatherStop()
+      gatherMap = map
+      gatherNodes = []
+    }
     clearTimeout(gatherTimer)
-    api('nodes', {}).then(r => {
-      if (!r?.ok || map !== gatherMap || map !== town.map || r.m !== town.curMap || !Array.isArray(r.nodes)) return
+    clearTimeout(gatherRetry)
+    gatherFailures = 0
+    gatherLoading?.abort()
+    if (map) gatherRefresh(map)
+  }
+
+  async function gatherRefresh(map) {
+    if (!map || map !== gatherMap || map !== town.map || gatherUnsupported) return
+    if (gatherLoading) { gatherPending = true; return }
+    clearTimeout(gatherTimer)
+    clearTimeout(gatherRetry)
+    const controller = gatherLoading = new AbortController()
+    try {
+      // 共用的 api 會捨棄狀態碼，這裡需區分舊版伺服器與暫時斷線。
+      const response = await fetch('/api/nodes', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: net.token }), signal: controller.signal
+      })
+      if (response.status === 404) { gatherUnsupported = true; return }
+      const r = response.ok && await response.json()
+      if (controller.signal.aborted || map !== gatherMap || map !== town.map || gatherPending) return
+      if (!r?.ok || r.m !== town.curMap || !Array.isArray(r.nodes)) throw new Error('採集點資料不完整')
+      gatherFailures = 0
       const now = performance.now()
       // 重生時重新取得靈韻與次數，保留正在操作的點位物件。
       const old = new Map(gatherNodes.map(n => [n.i, n]))
       gatherNodes = r.nodes.map(n => {
         const prev = old.get(n.i)
-        if (prev && gatherJob?.node === prev) return prev
+        const resetAt = n.reset > 0 ? now + n.reset : 0
         return Object.assign(prev || {}, n, { left: n.left ?? 1, max: n.max ?? 1, r: n.r ?? 0,
-          ready: now + (n.wait || 0), resource: R.LIFE_NODES[n.t] })
+          resetAt, ready: now + (n.wait || 0), resource: R.LIFE_NODES[n.t] })
       }).filter(n => n.resource)
       gatherSchedule(map)
       if (gatherNodes.length) gatherArtLoad()
-    })
+    } catch {
+      if (!controller.signal.aborted && map === gatherMap && map === town.map) {
+        const delay = [2000, 5000, 10000][gatherFailures++] ?? 15000
+        gatherRetry = setTimeout(() => gatherRefresh(map), delay)
+      }
+    } finally {
+      gatherLoading = null
+      if (gatherPending) {
+        gatherPending = false
+        gatherRefresh(gatherMap)
+      }
+    }
   }
 
   function gatherSchedule(map) {
+    if (gatherUnsupported || gatherFailures || map !== gatherMap) return
     clearTimeout(gatherTimer)
     const now = performance.now()
     let next = Infinity
-    for (const n of gatherNodes) if (n.ready > now) next = Math.min(next, n.ready)
+    for (const n of gatherNodes) {
+      if (n.ready > now) next = Math.min(next, n.ready)
+      if (n.resetAt) next = Math.min(next, n.resetAt)
+    }
     if (next < Infinity) gatherTimer = setTimeout(() => {
       if (map === gatherMap) gatherRefresh(map)
     }, next - now + 50)
@@ -64,11 +102,12 @@
     for (const [name, o] of Object.entries(town.players)) {
       if (name !== net.name && Math.abs(p.x - o.x) < .7 && p.y > o.y - 1.5 && p.y < o.y + .3) return null
     }
-    let hit = null, radius = touch ? Math.max(.72, 44 / (TS * town.cam.zoom)) : .72
+    let hit = null, radius = gatherHeight / 2 + .07
+    if (touch) radius = Math.max(radius, 44 / (TS * town.cam.zoom))
     const now = performance.now()
     for (const n of gatherNodes) {
-      const d = Math.hypot(p.x - n.x, p.y - n.y + .6)
-      if (d <= radius && (n.ready <= now || d < .65)) { radius = d; hit = { node: n } }
+      const d = Math.hypot(p.x - n.x, p.y - n.y + gatherHeight / 2)
+      if (d <= radius && (n.ready <= now || d < gatherHeight / 2)) { radius = d; hit = { node: n } }
     }
     return hit
   }
@@ -131,6 +170,21 @@
     const payload = { i: g.node.i, m: g.m, step }
     if (step === 'start') Object.assign(payload, { x, y, f })
     const r = await api('gather', payload)
+    // 移動只取消演出，伺服器已結算的收益仍須同步。
+    if (step === 'finish' && r.ok) {
+      showResult(r)
+      if (g.map === gatherMap && g.map === town.map && g.m === town.curMap) {
+        const n = g.node, now = performance.now()
+        n.left = r.left ?? 0
+        n.max = r.max ?? n.max
+        n.r = r.r ?? n.r
+        n.ready = now + (r.wait ?? (n.left ? 0 : R.GATHER.respawnMs))
+        if (r.reset != null) n.resetAt = r.reset > 0 ? now + r.reset : 0
+        // 結算前送出的查詢可能仍帶有舊次數。
+        if (gatherLoading) gatherPending = true
+        gatherSchedule(g.map)
+      }
+    }
     if (!gatherCurrent(g)) return
     const now = performance.now()
     if (!r.ok && r.wait && !r.left) { g.node.ready = now + r.wait; gatherSchedule(g.map) }
@@ -149,17 +203,8 @@
       return
     }
     const n = g.node
-    n.left = r.left ?? 0
-    n.max = r.max ?? n.max
-    n.r = r.r ?? n.r
-    if (!n.left) {
-      n.ready = now + (r.wait || R.GATHER.respawnMs)
-      gatherSchedule(g.map)
-    }
     g.busy = g.finishing = false
     g.ms = 0
-    showResult(r)
-    if (r.tool && r.dur != null) state.tools[n.resource.kind][r.tool] = r.dur
     let delay = 0
     for (const { item, qty } of r.items) {
       townFloat(x, y, R.ITEMS[item].name + ' ×' + qty, '#afffa6', delay)
@@ -812,11 +857,11 @@
       ctx.stroke()
       ctx.setLineDash([])
     }
-    const bar = (x, y, f, label) => {
-      const point = hdPoint(x, y, 3)
+    const bar = (x, y, f, label, below = false) => {
+      const point = hdPoint(x, y, below ? 0 : 3)
       const w = 54
       const px = point.x - w / 2
-      const py = point.y - (hd.active ? 32 : 58)
+      const py = point.y + (below ? 26 : hd.active ? -32 : -58)
       ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(px - 1, py - 1, w + 2, 7)
       ctx.fillStyle = '#7fd3ff'; ctx.fillRect(px, py, w * Math.min(1, f), 5)
       if (label) {
@@ -835,7 +880,7 @@
     }
     if (gatherJob?.busy) {
       const g = gatherJob
-      bar(me.x, me.y, g.ms ? Math.min(1, Math.max(0, (now - g.start) / g.ms)) : 0, g.label + '中')
+      bar(me.x, me.y, g.ms ? Math.min(1, Math.max(0, (now - g.start) / g.ms)) : 0, g.label + '中', true)
     }
     if (town.casting) {
       const c = town.casting
