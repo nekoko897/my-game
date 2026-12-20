@@ -38,6 +38,21 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
     &.held i { transition:none }
   }
   & #phFight { right:var(--sr); bottom:var(--sb); width:var(--fight-w); height:var(--fight-h) }
+  & :is(.phWheel,.phCancel):not([hidden]) {
+    position:fixed; z-index:6; pointer-events:none; box-sizing:border-box;
+    border:2px solid #fff2cedd; border-radius:50%; background:#48271066;
+    box-shadow:0 0 0 2px #40210c99; display:grid; place-content:center;
+  }
+  & .phWheel {
+    left:0; top:0; width:96px; height:96px;
+    & i { width:28px; height:28px; border-radius:50%; border:2px solid #57300e; background:#ffcb59df }
+  }
+  & .phCancel {
+    right:calc(var(--sr) + 208px); bottom:calc(var(--sb) + 181px);
+    width:60px; height:60px; color:#fff2ce; text-align:center; font:bold 13px sans-serif;
+    & strong { font-size:20px }
+    &.over:not([hidden]) { background:#bc2424ed; border-color:#ff9587 }
+  }
 
   &:has(#townSide[style*="block"],#orpgCoreWin:not([hidden]),#wmWin:not([hidden]))::after {
     content:""; position:absolute; inset:0; z-index:7; pointer-events:auto;

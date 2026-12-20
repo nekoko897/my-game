@@ -3,6 +3,53 @@
     return state.hp <= 0 || state.townPanel || wm.open || town.hotEdit ||
       document.querySelector('#orpgCoreWin:not([hidden]),#bag-modal:not(.hidden),#help-modal:not([hidden]),#lookWin,dialog[open],[role=alertdialog]:not([hidden])')
   }
+  function phoneAimPoint(me, d, blocked) {
+    const length = Math.hypot(d.dx, d.dy) || 1
+    for (let r = d.ratio * (d.skill.range - .6); r > 0; r -= .1) {
+      const x = me.x + r * d.dx / length, y = me.y + r * d.dy / length
+      if (!blocked(x,y)) return { x,y }
+    }
+    return blocked(me.x,me.y) ? null : { x:me.x, y:me.y }
+  }
+  function phoneAimTarget(me, mobs, d, locked) {
+    let best = null, score = Infinity
+    for (const m of Object.values(mobs)) {
+      const x = m.x - me.x, y = m.y - me.y, dist = Math.hypot(x,y)
+      if (m.st === 2 || dist > 12) continue
+      if (!d.aimed && m.i === locked) return m
+      const angle = d.aimed ? Math.atan2(Math.abs(d.dx*y - d.dy*x), d.dx*x + d.dy*y) : 0
+      if (angle > 35*Math.PI/180) continue
+      const value = angle + dist / 24
+      if (value < score) { best = m; score = value }
+    }
+    return best
+  }
+  function phoneDragValid(d) {
+    return townPhone() && inFieldMap() && town.curMap === d.map && !phoneFightBlocked() &&
+      !document.hidden && d.button.skill === d.skill && !d.button.hidden
+  }
+  function phoneSkillReady(s, slot) {
+    let error
+    if (phoneFightBlocked()) error = '目前無法施展功法'
+    else if (roHotbar()[slot] !== s.id || !usableSkills().includes(s)) error = '這一格的功法目前無法使用'
+    else if (town.casting) error = '詠唱中'
+    else if (state.cooldowns[s.id] > 0) error = '「' + s.name + '」冷卻中'
+    else if (state.mp < s.cost) error = '靈力不足'
+    if (error) roTip(error)
+    return !error
+  }
+  function phoneReleaseSkill(d) {
+    const {skill,slot,aimed} = d
+    if (!phoneSkillReady(skill,slot)) return
+    if (!aimed && !skill.aoe) return roUseSlot(slot)
+    const ground = aimed && skill.aoe
+    const p = ground ? phoneAimPoint(town.me,d,townBlocked) : phoneAimTarget(town.me,town.mobs,d,town.target)
+    if (!p) return roTip(ground ? '那裡無法施放' : aimed ? '這個方向沒有妖獸' : '附近沒有妖獸')
+    if (town.nav) town.nav.auto = false
+    town.goalNpc = town.path = town.aim = null
+    town.target = skill.aoe ? null : p.i
+    town.pending = skill.aoe ? { skill, ground:true, x:p.x, y:p.y } : { skill }
+  }
   function bindPhoneFight(w) {
     const fight = w.querySelector('#phFight'), editor = w.querySelector('#phEditor')
     const attack = fight.querySelector('#phAttack'), page = fight.querySelector('#phPage')
@@ -24,6 +71,7 @@
         b.hidden = i >= bar.length
         const s = skills.find(skill => skill.id === bar[i])
         if (b.dataset.phoneSlot !== String(i) || b.skill !== s) {
+          if (town.skillDrag?.button === b) town.cancelSkillDrag()
           b.dataset.phoneSlot = i
           b.skill = s
           b.classList.toggle('empty', !s)
@@ -37,6 +85,52 @@
       updateTimers(fight,bar)
     }
     const owners = new Map()
+    const wheel = document.createElement('div'), cancel = document.createElement('div')
+    wheel.className = 'phWheel'
+    wheel.innerHTML = '<i></i>'
+    cancel.className = 'phCancel'
+    cancel.innerHTML = '<strong>✕</strong>取消'
+    wheel.hidden = cancel.hidden = true
+    w.append(wheel,cancel)
+    town.cancelSkillDrag = () => {
+      const d = town.skillDrag
+      if (!d) return
+      town.skillDrag = null
+      owners.delete(d.button)
+      wheel.hidden = cancel.hidden = true
+      cancel.classList.remove('over')
+    }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) town.cancelSkillDrag() })
+    function startDrag(button,e) {
+      const skill = button.skill, slot = Number(button.dataset.phoneSlot)
+      if (!phoneSkillReady(skill,slot)) return
+      const rect = button.getBoundingClientRect()
+      wheel.style.transform = 'translate(' + (rect.left + rect.width/2 - 48) + 'px,' + (rect.top + rect.height/2 - 48) + 'px)'
+      wheel.firstChild.style.transform = 'translate(0,0)'
+      wheel.hidden = cancel.hidden = false
+      const c = cancel.getBoundingClientRect()
+      town.skillDrag = { skill, slot, button, pointerId:e.pointerId, map:town.curMap,
+        x:e.clientX, y:e.clientY, cx:c.left+c.width/2, cy:c.top+c.height/2,
+        dx:0, dy:0, ratio:0, aimed:false, cancel:false }
+    }
+    function moveDrag(d,e) {
+      const dx = e.clientX-d.x, dy = e.clientY-d.y, dist = Math.hypot(dx,dy)
+      if (dist > 10) d.aimed = true
+      // 依拖曳射線到螢幕邊界的距離調整滿格行程。
+      const edgeX = dx ? (dx > 0 ? innerWidth-d.x : d.x)*dist/Math.abs(dx) : Infinity
+      const edgeY = dy ? (dy > 0 ? innerHeight-d.y : d.y)*dist/Math.abs(dy) : Infinity
+      d.ratio = Math.min(1, dist/Math.max(20,Math.min(48,edgeX,edgeY)))
+      if (dist) { d.dx = dx; d.dy = dy }
+      const scale = Math.min(1,48/(dist || 1))
+      wheel.firstChild.style.transform = 'translate(' + dx*scale + 'px,' + dy*scale + 'px)'
+      const over = Math.hypot(e.clientX-d.cx,e.clientY-d.cy) <= 30
+      if (over !== d.cancel) cancel.classList.toggle('over',over)
+      d.cancel = over
+    }
+    window.addEventListener('pointermove', e => {
+      const d = town.skillDrag
+      if (d && d.pointerId === e.pointerId) moveDrag(d,e)
+    },true)
     let attackStart
     town.stopPhoneAttack = (keep = false) => {
       if (!owners.delete(attack) || !town.pad.atk) return
@@ -52,6 +146,7 @@
     }
     editor.oncancel = e => { e.preventDefault(); finishEdit() }
     window.addEventListener('phoneui', () => {
+      town.cancelSkillDrag()
       town.stopPhoneAttack()
       town.pad.atk = false
       owners.clear()
@@ -68,6 +163,7 @@
         return townBasicAttack()
       }
       if (b === page) {
+        town.cancelSkillDrag()
         offset = offset ? 0 : 6
         page.textContent = offset ? '7-9' : '1-6'
       } else if (!b.skill) {
@@ -76,6 +172,8 @@
         editor.innerHTML = '<h3 style="margin:0 0 10px">快捷列設定</h3>' + roHotbarHtml(inFieldMap())
         editor.showModal()
         editor.querySelectorAll('select')[Number(b.dataset.phoneSlot) || 0].focus()
+      } else if (b.skill.range > 0 && inFieldMap()) {
+        if (!town.skillDrag) phoneReleaseSkill({skill:b.skill,slot:Number(b.dataset.phoneSlot),aimed:false})
       } else if (town.aim?.id === b.skill.id) {
         town.aim = null
         roTip('已取消指定地點')
@@ -87,16 +185,23 @@
       const b = e.target.closest(controls)
       if (!townPhone() || !b || e.button !== 0) return
       e.preventDefault()
-      if (owners.has(b)) return
+      if (owners.has(b) || (town.skillDrag && b.skill)) return
       owners.set(b,e.pointerId)
       b.setPointerCapture(e.pointerId)
+      if (b.skill?.range > 0 && inFieldMap()) return startDrag(b,e)
       trigger(b,true)
     }, true)
     for (const type of ['pointerup','pointercancel','lostpointercapture']) {
       window.addEventListener(type, e => {
         for (const [b,id] of owners) {
           if (id !== e.pointerId || (type === 'lostpointercapture' && b !== e.target)) continue
-          if (b === attack) town.stopPhoneAttack(type === 'pointerup' && performance.now() - attackStart < 300)
+          const d = town.skillDrag
+          if (d && d.button === b) {
+            const release = type === 'pointerup' && phoneDragValid(d)
+            if (release) moveDrag(d,e)
+            town.cancelSkillDrag()
+            if (release && !d.cancel) phoneReleaseSkill(d)
+          } else if (b === attack) town.stopPhoneAttack(type === 'pointerup' && performance.now() - attackStart < 300)
           else owners.delete(b)
         }
       }, true)

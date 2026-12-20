@@ -137,6 +137,7 @@
 
   function townFrame(t) {
     if (state.nav !== 'town' || !town.cv) {
+      town.cancelSkillDrag?.()
       town.resetStick?.()
       hd.list?.remove()
       hdLeave()
@@ -146,7 +147,8 @@
     town.raf = requestAnimationFrame(townFrame)
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
     const m = town.map
-    if (!m || !isOnline()) { if (town.casting || town.pending) roReset(); return hdLeave() }
+    if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
+    if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
     // 移動（客戶端預測，伺服器會再驗證）
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
@@ -538,7 +540,48 @@
       ctx.strokeStyle = `rgba(255,236,160,${1 - a})`; ctx.lineWidth = 2
       ctx.beginPath(); ctx.ellipse(mk.x * TS, mk.y * TS, 10 + a * 8, 5 + a * 4, 0, 0, 7); ctx.stroke()
     }
-    const s = town.aim || (town.pending && town.pending.ground && town.pending.skill)
+    const d = town.skillDrag
+    if (d) {
+      ctx.save()
+      ctx.translate(me.x * TS, me.y * TS)
+      ctx.strokeStyle = d.cancel ? '#ff5757' : '#ffe69c'
+      ctx.fillStyle = d.cancel ? '#ff303044' : '#ffcf5033'
+      ctx.lineWidth = 2
+      function circle(x,y,r,fill) {
+        ctx.beginPath()
+        ctx.arc(x*TS,y*TS,r*TS,0,2*Math.PI)
+        if (fill) ctx.fill()
+        ctx.stroke()
+      }
+      ctx.globalAlpha = .7
+      ctx.setLineDash([7,5])
+      circle(0,0,d.skill.range,false)
+      ctx.setLineDash([])
+      if (d.skill.aoe) {
+        const p = d.aimed ? phoneAimPoint(me,d,townBlocked) : phoneAimTarget(me,town.mobs,d,town.target)
+        if (p) {
+          const x = p.x-me.x, y = p.y-me.y
+          ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(x*TS,y*TS); ctx.stroke()
+          ctx.globalAlpha = 1
+          circle(x,y,d.skill.aoe,true)
+        }
+      } else if (d.aimed) {
+        const a = Math.atan2(d.dy,d.dx), half = 35*Math.PI/180
+        ctx.beginPath(); ctx.moveTo(0,0)
+        ctx.arc(0,0,d.skill.range*TS,a-half,a+half)
+        ctx.closePath(); ctx.fill(); ctx.stroke()
+        const m = phoneAimTarget(me,town.mobs,d)
+        if (m) {
+          ctx.globalAlpha = 1
+          ctx.lineWidth = 4
+          ctx.shadowColor = ctx.strokeStyle
+          ctx.shadowBlur = 8
+          circle(m.x-me.x,m.y-me.y,.6,true)
+        }
+      }
+      ctx.restore()
+    }
+    const s = !d && (town.aim || (town.pending && town.pending.ground && town.pending.skill))
     if (s && s.aoe) {
       const p = town.aim ? town.mouse : town.pending
       if (p) {
