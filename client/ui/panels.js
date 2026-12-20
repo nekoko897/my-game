@@ -156,7 +156,11 @@
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
     for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
-    const focusId = document.activeElement && document.activeElement.id
+    const active = document.activeElement
+    const focusId = active?.id
+    // 份數可能由多張卡共用，洞府用配方編號，工坊用煉製按鈕的物品編號定位。
+    const card = body.contains(active) && active.matches('[data-batch],[data-craft-aura]') ? active.closest('li') : null
+    const forge = card?.querySelector('[data-forge]')?.dataset.forge
     let html = ''
     switch (view) {
       case 'character':
@@ -226,7 +230,11 @@
       const el = $(id)
       if (el && (el.tagName !== 'SELECT' || Array.from(el.options).some(opt => opt.value === v))) el.value = v
     }
-    if (focusId && $(focusId)) $(focusId).focus({ preventScroll: true })
+    if (card) {
+      const next = card.id ? $(card.id) : Array.from(body.querySelectorAll('[data-forge]'))
+        .find(btn => btn.dataset.forge === forge)?.closest('li')
+      next?.querySelector(active.matches('[data-batch]') ? '[data-batch]' : '[data-craft-aura]')?.focus({ preventScroll: true })
+    } else if (focusId) $(focusId)?.focus({ preventScroll: true })
     if (state.nav === 'town') townMount(); else townUnmount()
     if (infoView() === 'world') { updateChat(); updateOnline() }
     if (infoView() === 'auction') updateListSuggest(!keep.listPrice && !!$('listItemSelect') && !!$('listItemSelect').value)

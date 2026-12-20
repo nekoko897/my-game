@@ -309,7 +309,7 @@
   }
   function caveFac(fac) {
     const c = state.cave, F = CAVE_FACS[fac], job = c.jobs[fac], here = inCave()
-    const descs = { dan: '以靈田作物、獸欄產物與妖獸材料煉製丹藥。', qi: '精煉煉器材料，或煉製通用裝備（不需宗門）。失敗只會損失那一份的材料。', fu: '以符紙、硃砂畫符，煉成可在戰鬥中使用的符籙。' }
+    const descs = { dan: '以靈田作物、獸欄產物與妖獸材料煉製丹藥。', qi: '精煉煉器材料，或煉製通用裝備（不需宗門）。精煉必定成功；其他配方失敗會損失該份的材料、靈髓與靈石。', fu: '以符紙、硃砂畫符，煉成可在戰鬥中使用的符籙。' }
     let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span> <span class="lifeLevel">${lifeProgress(fac)}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
     html += '<div id="furnaceStatus">' + furnaceStatus(fac) + '</div>'
     html += '</div>'
@@ -449,20 +449,20 @@
     ctx.restore()
   }
   // 倒數歸零時重畫洞府面板（作物熟了、爐火好了）
-  setInterval(() => {
+  function updateCaveTimers(fromPush = false) {
     caveSecTick()
     const els = document.querySelectorAll('[data-cave-until]')
-    if (!els.length) return
     let done = false
     els.forEach((el) => { const left = Number(el.dataset.caveUntil) - serverNow(); if (left <= 0) done = true; else el.textContent = fmtCd(left) })
-    if (!done || infoView() !== 'cave') return
-    // 只有定時更新要保留輸入焦點；爐火完成時仍可直接收取。
+    if (!fromPush && (!done || infoView() !== 'cave')) return
+    // 推播或定時更新時保留輸入焦點，爐火完成時仍可直接收取。
     const active = document.activeElement
-    if ($('infoBody').contains(active) && active.matches('[data-batch],[data-craft-aura],#caveSeed,#caveCub')) {
+    if (fromPush || ($('infoBody').contains(active) && active.matches('[data-batch],[data-craft-aura],#caveSeed,#caveCub'))) {
       const status = $('furnaceStatus')
       if (status) status.innerHTML = furnaceStatus(state.caveTab)
       return
     }
     renderInfo()
-  }, 1000)
+  }
+  setInterval(updateCaveTimers, 1000)
 
