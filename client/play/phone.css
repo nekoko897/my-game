@@ -1,0 +1,201 @@
+/* 手機橫向版樣式 */
+#townWrap .phoneSlot { display:none; pointer-events:none }
+html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; overscroll-behavior:none }
+#townWrap.orpg.phoneUi {
+  width:100dvw; height:100dvh; border:0;
+  & #townCol > canvas { border:0 !important; border-radius:0 !important }
+  & .phoneSlot { display:block; position:absolute; z-index:3 }
+  & .phoneSlot :is(button,input,select,textarea,a,[role=button],[data-control]) { pointer-events:auto }
+  & #phTL { left:var(--sl); top:var(--st) }
+  & #phTR { right:var(--sr); top:var(--st); width:var(--map-size); height:var(--map-size) }
+  & #phMenu { right:var(--sr); top:calc(var(--st) + var(--map-size) + var(--edge)) }
+  & #phTask {
+    top:calc(var(--st) + 61px); left:var(--sl); width:150px; background:var(--glass); border-radius:9px;
+    &:empty { display:none }
+    & button { display:block; width:100%; height:26px; padding:0 5px; border:none; background:none; color:#fff4d7; font:bold 12px sans-serif }
+    & > button { color:#ffd379 }
+    & section { overflow:auto; max-height:78px; pointer-events:auto }
+    & section, & section * { touch-action:pan-y }
+    & section button { display:flex; align-items:center; justify-content:space-between; white-space:nowrap; color:white }
+    & section button.ready { color:#ffd357 }
+    & span { overflow:hidden; text-overflow:ellipsis }
+    &.fold, &.fold button { width:34px; height:34px }
+    @media(max-height:380px) { & section { max-height:52px } }
+    @media(max-height:285px) { display:none }
+  }
+  & #phStick { left:var(--sl); bottom:var(--sb); width:var(--stick-size); height:var(--stick-size) }
+  & #phStick {
+    pointer-events:auto; touch-action:none; border-radius:50%; clip-path:circle(50%); user-select:none;
+    display:grid; place-items:center;
+    &::before, & i {
+      grid-area:1/1; pointer-events:none; box-sizing:border-box; border-radius:50%;
+      width:120px; height:120px; border:1px solid #f6ce79aa; background:#31190880;
+      box-shadow:inset 0 0 14px #18090055,0 2px 6px #0003;
+    }
+    &::before { content:"" }
+    & i { width:50px; height:50px; background:#643819cc; border-color:#ffe09d; transition:transform .12s ease-out }
+    &.held { filter:brightness(1.25) }
+    &.held i { transition:none }
+  }
+  & #phFight { right:var(--sr); bottom:var(--sb); width:var(--fight-w); height:var(--fight-h) }
+
+  &:has(#townSide[style*="block"],#orpgCoreWin:not([hidden]),#wmWin:not([hidden]))::after {
+    content:""; position:absolute; inset:0; z-index:7; pointer-events:auto;
+  }
+  & :is(#townSide,#orpgCoreWin,#wmWin) {
+    inset:var(--st) var(--sr) var(--sb) auto; z-index:8;
+    width:min(520px,100% - var(--sl) - var(--sr)); max-height:none; height:auto;
+    overscroll-behavior:contain;
+  }
+  & #wmWin { z-index:9; overflow:auto }
+  & :is(#townSideClose,[data-core-close],[data-wm=close]) { min-height:36px !important; min-width:36px; flex:none }
+  --map-size:96px;
+  --fight-w:200px; --fight-h:192px;
+  @media (max-height:365px) {
+    --map-size:72px;
+    & #phFight { transform:scale(.875); transform-origin:right bottom }
+  }
+  --glass:rgba(40,24,12,.68);
+  --rim:1px solid #edc779;
+  & #orpgStatus, & #townBar > div:first-child { display:none !important }
+  & #phTL {
+    display:flex; align-items:center; gap:5px; width:192px; height:54px; padding:4px;
+    background:rgba(40,24,12,.45); border:var(--rim); border-radius:28px 10px 10px 28px;
+    color:#fff5cf; text-shadow:0 1px 2px black; font: bold 12px/16px sans-serif;
+  }
+  & #phFace { width:44px; height:44px; flex:none; border-radius:50%; overflow:hidden; padding:0; background:#edc779; border:var(--rim) }
+  & #phFace canvas { display:block; width:180%; height:180%; margin-left:-40%; max-width:none; image-rendering:pixelated }
+  & #phStats { flex:1; min-width:0; display:grid; gap:2px; grid-template-columns:100% }
+  & #phStats header { display:flex; gap:3px; justify-content:space-between; white-space:nowrap }
+  & #phName { overflow:hidden; text-overflow:ellipsis }
+  & #phRealm { font-size:11px; color:#ffdf91 }
+  & #phStats div { background:#291606aa; border-radius:5px; overflow:hidden; text-align:center; font: bold 10px/10px sans-serif; color:white }
+  & #phStats .meter { background:linear-gradient(90deg,var(--fill) var(--pct,0%),#291606aa 0) }
+  & #phXp { display:block; height:3px; background:#ffc853 }
+  & #phMap { display:block; width:100%; height:100%; border:var(--rim); border-radius:50%; overflow:hidden; padding:0; background:#261a12; opacity:.9 }
+  & #phMap canvas { display:block; width:100%; height:100% }
+  & #phMap span { position:absolute; bottom:0; left:8%; width:84%; font:11px/17px sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#ffedbb; background:#291606dd; border-radius:9px }
+  & #phMenu {
+    display:grid; grid-template-columns:repeat(2,40px); gap:4px; z-index:6;
+    & #orpgMenu, & #displayControls { display:contents }
+    & kbd { display:none }
+    & button {
+      display:flex; align-items:center; justify-content:center; flex-direction:column; width:40px; height:40px;
+      min-width:0; padding:0; border:var(--rim); border-radius:50%; background:var(--glass); color:#fff1ce; font:10px/12px sans-serif;
+    }
+    & button[hidden] { display:none }
+    & #phToggle { grid-area:1 / -2; font-size:19px; position:relative }
+    & [data-orpg=bag] { grid-area:1 / -3 }
+    & #orpgMenu i { width:22px }
+    & button[aria-pressed=true] { box-shadow:inset 0 0 0 2px #ffad40 }
+    &:has(#orpgMenu [aria-pressed=true]) #phToggle::after { content:""; position:absolute; right:1px; top:1px; background:#f44; width:8px; height:8px; border-radius:50% }
+    &:not(.open) button:not(#phToggle,[data-orpg=bag]) { display:none }
+    &.open { grid-template-columns:repeat(8,40px); background:#26170999; border-radius:20px; pointer-events:auto }
+    &.open:has([data-gm-only]:not([style*="display: none"])) { grid-template-columns:repeat(9,40px) }
+    & #btnFullscreen, & #townDisplay { font-size:0; line-height:0 }
+    & #btnFullscreen::before, & #townDisplay::before { font:16px/19px sans-serif }
+    & #btnFullscreen::before { content:"⛶" }
+    & #townDisplay::before { content:"▣" }
+    & #btnFullscreen::after, & #townDisplay::after { font:10px/12px sans-serif; content:"畫面" }
+    & #btnFullscreen::after { content:"全螢幕" }
+  }
+  & .displayList { left:auto !important; right:var(--sr); top:var(--st) !important; margin:0; transform:none !important; max-height:calc(100% - var(--st) - var(--sb)); overflow:auto; z-index:6 !important }
+  & #navBar {
+    inset:var(--st) calc(var(--sr) + 102px) auto calc(var(--sl) + 198px);
+    width:fit-content; max-width:calc(100% - var(--sl) - var(--sr) - 300px); margin:auto; transform:none;
+    padding:2px 6px; gap:3px; flex-wrap:nowrap; white-space:nowrap; background:var(--glass); border:var(--rim); color:#fff3cb; font-size:11px;
+    & button { flex:none; font-size:11px; padding:2px 5px; min-height:28px }
+  }
+  & #townPrompt {
+    transform:none; min-height:0 !important; text-align:center; white-space:normal;
+    & > :is(button,span) { max-width:100%; background:var(--glass); border:var(--rim); color:#fff3cb; font:11px/15px sans-serif; padding:3px 5px; min-height:0; white-space:normal }
+    & > button { min-height:40px }
+  }
+  --mid-l:calc(var(--sl) + var(--stick-size) + 6px);
+  --mid-r:calc(var(--sr) + var(--fight-w) + 6px);
+  & #townBar { display:none !important }
+  & :is(#phTL,#phTR,#phMenu,#phTask,#phStick,#phFight,#phChat,#townPrompt,#navBar) {
+    &, & * { touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none }
+  }
+  & :is(.displayList,#orpgChatLog) { touch-action:pan-y }
+  --chat-height:58px;
+  @media(max-height:380px) { --chat-height:52px }
+  & #phChat, & #townPrompt {
+    inset:auto var(--mid-r) var(--sb) var(--mid-l); width:auto; max-width:320px; margin:auto !important;
+  }
+  & #phChat {
+    height:var(--chat-height); pointer-events:auto;
+    & #orpgChat {
+      inset:auto 0 0; width:100%; height:100%; box-sizing:border-box; margin:0; padding:2px 5px;
+      background:rgba(40,24,12,.45); border:none; box-shadow:none; border-radius:8px;
+      color:white; text-shadow:0 1px 3px black,0 0 2px black; font:12px/18px sans-serif;
+      --tone-text:white; --tone-gold-2:#ffe191; --tone-sys:#ffb477; --tone-info:#9ae6ff;
+      --tone-success:#adffac; --tone-danger-2:#ffaeae; --tone-gold:#ffdc78;
+    }
+    & #orpgChatLog, & #orpgChatLog * { touch-action:pan-y }
+    & #orpgChatLog { flex:1; min-height:0 }
+    &:not(.open) {
+      & #orpgChatForm, & li:nth-last-child(n+4) { display:none }
+      @media(max-height:380px) { & li:nth-last-child(3) { display:none } }
+      & #orpgChatLog { overflow:hidden; padding-right:19px; flex:none; height:auto; margin:auto 0 }
+      & li { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+      &::after { content:'▴'; position:absolute; right:6px; top:25%; color:#ffe298; z-index:3 }
+    }
+    &.open {
+      z-index:8;
+      & #orpgChat { bottom:var(--lift,0px); height:min(60vh,230px,var(--visible,100vh)); background:#28180ce8 }
+      & #orpgChatForm :is(input,button) { min-height:36px; box-sizing:border-box; padding:3px 6px; color:#49250e; text-shadow:none; white-space:nowrap }
+      & #orpgChatInput { font-size:16px; user-select:text; -webkit-user-select:text; touch-action:auto }
+    }
+  }
+  &:has(#phChat.open) #townPrompt { visibility:hidden }
+  & #townPrompt { bottom:calc(var(--sb) + var(--chat-height) + 6px); transition:opacity .45s }
+  & #townPrompt.fade { opacity:0 }
+  & #phTip { top:calc(var(--st) + 49px); left:50%; transform:translateX(-50%); padding:5px 9px; border-radius:10px; background:#28180cd9; color:#ffe194; font:bold 13px sans-serif; max-width:min(42%,100% - 2 * (var(--sl) + 200px)); overflow-wrap:anywhere }
+  & #phTip:empty { display:none }
+
+
+  & #phFight {
+    & button {
+      position:absolute; transform:translate(50%,50%); box-sizing:border-box; width:48px; height:48px;
+      min-width:0; min-height:0; padding:0; border:var(--rim); border-radius:50%; background:#311b10cf;
+      color:#ffebbc; font:bold 18px sans-serif; box-shadow:0 2px 5px #16090088; overflow:hidden;
+    }
+    & #phAttack { width:76px; height:76px; right:40px; bottom:40px; border-width:2px }
+    & :is(#phPage,#phSettings) { width:34px; height:34px; font-size:12px; right:27px; bottom:173px }
+    & #phSettings { right:174px; bottom:153px; font-size:21px }
+    & .empty { opacity:.62; border-style:dashed }
+    & .skillFace { display:block; height:100% }
+    & .skillArt { border-radius:50% }
+    & .dim .skillArt { filter:grayscale(1) brightness(.6) }
+    & small { position:absolute; bottom:1px; right:7px; padding:0 3px; border-radius:6px; background:#120c09dc; color:#aaf1ff; font:bold 11px sans-serif }
+    & em:not(:empty) { position:absolute; inset:0; display:grid; place-items:center; color:white; font:900 24px sans-serif; text-shadow:0 1px 3px black; background:linear-gradient(#080917cc var(--remaining),#08091788 var(--remaining)) }
+    & .chant { outline:3px solid #ffc449 }
+    & .aiming { outline:3px solid #fffbc0; box-shadow:0 0 12px 5px #ffac13 }
+    & button:active { filter:brightness(1.35) }
+  }
+  & #phEditor[open] { position:absolute; inset:var(--st) var(--sr) var(--sb) var(--sl); margin:auto; box-sizing:border-box; width:min(510px,var(--safe-width)); max-height:var(--safe-height); overflow:auto; padding:20px; background:#ffe6ba; color:#522408; border:2px solid #713410; border-image:url(/hd2d/art/ui-hud.png) 36 fill / 19px; border-radius:14px; text-align:center }
+  & #phEditor :is(select,button) { min-height:42px; font-size:16px }
+  & #phEditor select { background:#fff1cb; color:#522408; border:1px solid #a55318; border-radius:7px; padding:4px; color-scheme:light }
+  & #phEditor label b { position:static; min-width:16px; color:#713410 }
+  & #phEditor button { background:#ffcf69; color:#462007; border-image:url(/hd2d/art/ui-btn-gold.png) 24 fill / 12px }
+  & #phEditor button { touch-action:none; user-select:none; -webkit-touch-callout:none }
+}
+dialog.wood {
+  inset:var(--safe-padding); max-width:var(--safe-width); max-height:min(90dvh,var(--safe-height));
+}
+body:has(#townWrap.phoneUi) {
+  --popup-inset:max(8px,var(--safe-t)) max(8px,var(--safe-r)) max(8px,var(--safe-b)) max(8px,var(--safe-l));
+  & :is(#help-modal,#lookWin,[role=alertdialog]) { padding:var(--popup-inset) !important }
+  & :is(#help-modal,[role=alertdialog]) > .panel, & #lookWin .look-card {
+    width:min(520px,100%) !important; height:100%; max-height:100% !important; overflow:auto;
+  }
+  & :is(#bag-modal:not(.hidden),dialog.wood[open]) {
+    inset:var(--popup-inset) !important; margin:auto; z-index:70 !important;
+    width:min(520px,100dvw - max(8px,var(--safe-l)) - max(8px,var(--safe-r))) !important;
+    height:calc(100dvh - max(8px,var(--safe-t)) - max(8px,var(--safe-b)));
+    max-width:none; max-height:none !important; overflow:auto;
+  }
+  &:has(#bag-modal:not(.hidden)) #townWrap::after { content:""; position:absolute; inset:0; z-index:10 }
+  & :is(#help-modal,#bag-modal,#lookWin .look-foot,[role=alertdialog],dialog.wood) button { min-height:36px; min-width:36px }
+}

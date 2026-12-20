@@ -1,0 +1,723 @@
+// 功法招式動畫引擎 SkillFX
+/* =========================================================
+ * 【招式動畫】SkillFX：劍修角色 + 普攻 + 所有功法的施展動畫
+ * - 普攻：御劍飛出、斬擊、收劍
+ * - 攻伐功法：依功法的屬性字（火／水／雷…）自動配對動畫，傷害倍率越高、品階越高越華麗
+ * - 回復／靈力／增益功法：在施法者身上播放對應效果
+ * - 野外畫在主城 Canvas 上；魔蛟、回合制戰鬥畫在整頁覆蓋層上
+ * 想讓某個功法換別的動畫：SkillFX.OVERRIDE['功法id'] = 'thunder'（可用的型態見 KINDS）
+ * ========================================================= */
+/* =========================================================
+ * 【人物造型】造型字串 'm00000' = 性別 髮型 髮色 膚色 衣色 服裝（伺服器 shared/game-rules.js 的 cleanLook 檢查範圍）
+ * 底圖 img/characters/look-m.png、look-f.png（town/looks.py 產生）：欄 = 服裝、列 = 髮型，每格是 192×192 的完整角色圖 用固定標記色畫頭髮、皮膚、道袍，這裡依選擇換色後快取成畫布。
+ * 要加顏色：在下面陣列加一筆，並把 game-rules.js 的 LOOK_OPTS 對應數量加一。
+ * ========================================================= */
+const Looks = (() => {
+  const GENDER = [{ id: 'm', name: '男' }, { id: 'f', name: '女' }]
+  const STYLE = { m: ['束髻', '披髮額帶', '道冠玉簪', '佛修光頭'], f: ['垂雲髻', '高馬尾', '雙丫髻', '齊瀏海短髮'] }
+  const HAIR = [
+    { name: '墨黑', c: ['#2b2433', '#4e4260', '#231d2a'] }, { name: '棕褐', c: ['#6e462d', '#966946', '#553420'] },
+    { name: '銀白', c: ['#c8cdd7', '#f0f2f8', '#a0a5b4'] }, { name: '赤紅', c: ['#a0282d', '#d25050', '#781920'] },
+    { name: '靛藍', c: ['#283c82', '#506ebe', '#1c2a5f'] }, { name: '金黃', c: ['#c89632', '#f0c864', '#a07323'] },
+  ]
+  const OUTFIT = ['道袍', '鎧甲', '長袍', '勁裝', '仙衣']
+  const SKIN = [{ name: '自然', c: ['#f2c19c', '#d39a78'] }, { name: '白皙', c: ['#fcdec8', '#e6b9a0'] }, { name: '小麥', c: ['#d6a073', '#b47d55'] }]
+  const ROBE = [
+    { name: '雪白', c: ['#ecf1f5', '#a8b8ca', '#3b6fb6', '#284a80'] }, { name: '青碧', c: ['#8cd2be', '#5aa091', '#c8a03c', '#967328'] },
+    { name: '緋紅', c: ['#d24646', '#a02d32', '#f0c85a', '#be9632'] }, { name: '玄黑', c: ['#3c3c48', '#282832', '#b43c3c', '#822828'] },
+    { name: '紫霞', c: ['#a078d2', '#7355a0', '#f0dcfa', '#beaad2'] }, { name: '鵝黃', c: ['#f0d782', '#c8aa5a', '#5a8c5a', '#3c643c'] },
+  ]
+  // 底圖裡的標記色 → [類別, 第幾個顏色]
+  const MARK = { '43,36,51': ['h', 0], '78,66,96': ['h', 1], '35,29,42': ['h', 2], '242,193,156': ['k', 0], '211,154,120': ['k', 1],
+    '236,241,245': ['r', 0], '168,184,202': ['r', 1], '59,111,182': ['r', 2], '40,74,128': ['r', 3] }
+  const DEFAULT = 'm00000'
+  const RX = /^([mf])(\d)(\d)(\d)(\d)(\d?)(1?)$/
+  const parse = (lk) => { const m = RX.exec(lk || '') || RX.exec(DEFAULT); return { g: m[1], s: +m[2], h: +m[3], k: +m[4], r: +m[5], o: +(m[6] || 0), n: +m[7] } }
+  const str = (o) => `${o.g}${o.s}${o.h}${o.k}${o.r}${o.o}${o.n === 1 ? '1' : ''}`
+  const bases = {}, heroes = {}, cache = {}
+  const heroName = g => g === 'f' ? '師妹' : '雲逸'
+  const customCell = { w: 32, h: 48 }, heroCell = { w: 48, h: 72 }
+  const cell = sh => sh && sh.width === 288 ? heroCell : customCell
+  function loadSheet(file) {
+    const im = new Image()
+    im.onload = () => document.dispatchEvent(new Event('lookLoaded'))
+    im.src = 'img/characters/' + file + '.png'
+    return im
+  }
+  const base = g => bases[g] || (bases[g] = loadSheet('look-' + g))
+  const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
+  function sheet(lk) {
+    lk = lk || DEFAULT
+    if (lk.length === 7 && RX.test(lk)) {
+      const g = lk[0], hero = heroes[g] || (heroes[g] = loadSheet('hero-' + g))
+      if (hero.complete && hero.naturalWidth === 288 && hero.naturalHeight === 288) return hero
+      lk = lk.slice(0, 6)   // 載入中或失敗時只快取自訂造型
+    }
+    if (cache[lk]) return cache[lk]
+    const o = parse(lk), im = base(o.g)
+    if (!im.complete || !im.naturalWidth) return null
+    const cv = document.createElement('canvas'); cv.width = 192; cv.height = 192
+    const g = cv.getContext('2d'); g.drawImage(im, o.o * 192, o.s * 192, 192, 192, 0, 0, 192, 192)
+    const d = g.getImageData(0, 0, cv.width, cv.height), a = d.data
+    const pal = { h: (HAIR[o.h] || HAIR[0]).c.map(hex), k: (SKIN[o.k] || SKIN[0]).c.map(hex), r: (ROBE[o.r] || ROBE[0]).c.map(hex) }
+    for (let i = 0; i < a.length; i += 4) {
+      if (!a[i + 3]) continue
+      const mk = MARK[a[i] + ',' + a[i + 1] + ',' + a[i + 2]]; if (!mk) continue
+      const c = pal[mk[0]][mk[1]]; a[i] = c[0]; a[i + 1] = c[1]; a[i + 2] = c[2]
+    }
+    g.putImageData(d, 0, 0)
+    return (cache[lk] = cv)
+  }
+  base('m'); base('f')   // 先載入底圖
+  return { GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, heroName }
+})()
+
+const SkillFX = (() => {
+  const sheet = new Image(), sword = new Image()
+  sheet.src = 'img/characters/jianxiu.png'          // 32×48 一格；列：下左右上；欄：走路 0-3、待機 4-5
+  sword.src = 'img/characters/jianxiu_sword.png'    // 10×22，劍尖朝下
+  const ready = (im) => im.complete && im.naturalWidth > 0
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const now = () => performance.now()
+  const rnd = (a, b) => a + Math.random() * (b - a)
+  const clamp01 = (t) => Math.max(0, Math.min(1, t))
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3)
+  const easeIn = (t) => t * t * t
+  const lerp = (a, b, t) => a + (b - a) * t
+  const seg = (t, a, b) => clamp01((t - a) / (b - a))   // 把整段進度 t 切出 a~b 的子進度
+
+  /* ---------- 屬性 → 動畫型態與配色 [亮, 主, 暗] ---------- */
+  const KINDS = {
+    sword:   ['#ffffff', '#9fe8ff', '#3b8fd8'],
+    fire:    ['#fff3b0', '#ffb347', '#e8412c'],
+    water:   ['#e6fbff', '#6fd3f5', '#1f7fc4'],
+    ice:     ['#ffffff', '#c6f3ff', '#5ab8e8'],
+    thunder: ['#ffffff', '#fff27a', '#a98bff'],
+    wood:    ['#f0ffd0', '#8fe36a', '#2f8f3a'],
+    earth:   ['#f3e2b8', '#c99a5b', '#7a5530'],
+    blade:   ['#ffffff', '#ffe08a', '#c9962e'],
+    wind:    ['#ffffff', '#c8f7e8', '#5cc8a8'],
+    light:   ['#ffffff', '#fff6c8', '#ffd24a'],
+    dark:    ['#f0d0ff', '#a05ae0', '#3b1d5c'],
+    poison:  ['#eaffc0', '#9be04a', '#4f7a1f'],
+    blood:   ['#ffd0d0', '#ff5a5a', '#8a1020'],
+    orb:     ['#ffffff', '#9fe8ff', '#4f8fd8'],
+  }
+  const images = {}, balls = 'fire water ice wood wind dark poison blood orb'.split(' ')
+  const names = [...Object.keys(KINDS).map(k => k + '-hit'), ...balls.map(k => k + '-ball'),
+    'heal-self', 'mp', 'shield', 'buff-atk', 'buff', 'hurt', 'digits-l', 'digits-s']
+  function preload() {
+    if (images.hurt) return
+    for (const name of names) {
+      const im = images[name] = new Image()
+      im.decoding = 'async'
+      im.src = 'img/characters/fx/' + name + '.png'
+    }
+  }
+  const loaded = name => images[name] && ready(images[name])
+  const assetsReady = () => names.every(loaded)
+  function size(layer, st, skill, opt) {
+    const base = st.tier === 2 || st.power >= 2.2 || skill?.aoe ? 1.5 : 1
+    return Math.max(layer === 'screen' ? 1.5 : 0.75, Math.min(2, Math.round((opt.art ?? opt.scale ?? base) * 4) / 4))
+  }
+  function sprite(ctx, name, frame, x, y, z, flip = false, anchor = 64) {
+    const h = name === 'thunder-hit' ? 192 : 128
+    ctx.save()
+    ctx.translate(Math.round(x), Math.round(y))
+    if (flip) ctx.scale(-1, 1)
+    ctx.drawImage(images[name], frame * 128, 0, 128, h, -64 * z, -anchor * z, 128 * z, h * z)
+    ctx.restore()
+  }
+  const CHAR_KIND = {
+    '火': 'fire', '炎': 'fire', '焰': 'fire', '烈': 'fire', '陽': 'light',
+    '水': 'water', '浪': 'water', '潮': 'water', '雨': 'water',
+    '冰': 'ice', '寒': 'ice', '霜': 'ice', '雪': 'ice',
+    '雷': 'thunder', '電': 'thunder', '霆': 'thunder',
+    '木': 'wood', '藤': 'wood', '葉': 'wood', '春': 'wood', '藥': 'wood', '花': 'wood',
+    '土': 'earth', '石': 'earth', '山': 'earth', '岩': 'earth', '地': 'earth',
+    '金': 'blade', '劍': 'sword', '刃': 'blade', '刀': 'blade',
+    '風': 'wind', '嵐': 'wind',
+    '光': 'light', '聖': 'light', '佛': 'light', '天': 'light', '日': 'light',
+    '暗': 'dark', '魔': 'dark', '陰': 'dark', '冥': 'dark', '魂': 'dark', '幽': 'dark', '鬼': 'dark', '煞': 'dark',
+    '毒': 'poison', '蠱': 'poison',
+    '血': 'blood',
+  }
+  const OVERRIDE = { jgQuan: 'earth', jgZhang: 'earth', ysBen: 'earth', ymLun: 'dark', ysHou: 'wind' }
+  function styleOf(skill) {
+    if (!skill) return { kind: 'sword', c: KINDS.sword, power: 1, tier: 0 }
+    let kind = OVERRIDE[skill.id]
+    if (!kind) for (const ch of String(skill.element || '') + String(skill.name || '')) if (CHAR_KIND[ch]) { kind = CHAR_KIND[ch]; break }
+    kind = KINDS[kind] ? kind : 'orb'
+    const dmg = (skill.effects || []).find((e) => e.t === 'dmg')
+    return { kind, c: KINDS[kind], power: dmg ? Math.max(1, Math.min(3, dmg.mult || 1)) : 1, tier: skill.grade === 'advanced' ? 2 : skill.grade === 'sect' ? 1 : 0 }
+  }
+
+  /* ---------- 座標：{x,y}、函式、CSS 選擇器、{sel,dx,dy} 都可以 ---------- */
+  function P(p) {
+    if (!p) return null
+    if (typeof p === 'function') return p()
+    if (typeof p === 'string') p = { sel: p }
+    if (p.sel) {
+      const el = document.querySelector(p.sel); if (!el) return null
+      const r = el.getBoundingClientRect(); if (!r.width && !r.height) return null
+      return { h: r.height, x: r.left + r.width / 2 + (p.dx || 0), y: r.top + r.height / 2 + (p.dy || 0) }
+    }
+    return p
+  }
+
+  /* ---------- 效果佇列：world＝主城 Canvas（世界座標 px），screen＝整頁覆蓋層（螢幕 px） ---------- */
+  const layers = { world: [], screen: [] }
+  let shakeUntil = 0, shakeAmp = 0
+  function add(layer, dur, draw, delay = 0) {
+    const e = { t0: now() + delay, dur, draw }
+    layers[layer].push(e)
+    if (layer === 'screen') startOverlay()
+    return e
+  }
+  function shake(amp, ms) { if (reduce) return; shakeAmp = Math.max(shakeAmp, amp); shakeUntil = Math.max(shakeUntil, now() + ms) }
+  function shakeOffset() {
+    const t = now(); if (t > shakeUntil) { shakeAmp = 0; return { x: 0, y: 0 } }
+    return { x: Math.round(rnd(-shakeAmp, shakeAmp)), y: Math.round(rnd(-shakeAmp, shakeAmp)) }
+  }
+  function run(ctx, list) {
+    const t = now()
+    for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i], k = (t - e.t0) / e.dur
+      if (k < 0) continue
+      if (k >= 1) { list.splice(i, 1); continue }
+      ctx.save(); ctx.imageSmoothingEnabled = false
+      try { e.draw(ctx, k, t - e.t0) } catch (err) { list.splice(i, 1) }
+      ctx.restore()
+    }
+  }
+  // 數字獨立成層，讓較晚加入的招式也不會蓋住數字
+  const numbers = { world: [], screen: [] }
+  const smallWidths = [18, 16, 17, 17, 18, 17, 18, 17, 17, 18, 17, 17, 8]
+  const largeWidths = [28, 24, 27, 27, 28, 27, 28, 27, 27, 27, 27, 27, 8]
+  function number(layer, at, value, row, delay = 0, suffix = '', target) {
+    if (!Number.isFinite(value) || value < 0 || (row < 3 && !Number.isSafeInteger(value))) return
+    const p = P(at)
+    if (!p) return
+    const list = numbers[layer], t0 = now() + delay
+    const text = (row === 2 ? '-' : row >= 3 ? '+' : '') + Number(value.toFixed(2))
+    const small = row === 2, widths = small ? smallWidths : largeWidths
+    const sheetName = small ? 'digits-s' : 'digits-l', cw = small ? 20 : 30, h = small ? 24 : 36
+    const chars = Array.from(text, ch => '0123456789+-.'.indexOf(ch))
+    const width = chars.reduce((w, i) => w + widths[i] - 2, 2)
+    const color = ['#ffffff', '#ffb347', '#de99ff', '#94ff98', '#89daff'][row]
+    const step = small ? 18 : 26, span = width + (suffix ? 40 : 0)
+    // 各層記錄最近佔用的數字，時間相同時以加入順序判斷。
+    const occupied = Array(small ? 3 : 5).fill(-1)
+    for (let j = 0; j < list.length; j++) {
+      const n = list[j]
+      if (n.row !== row || Math.abs(t0 - n.t0) > 500) continue
+      const same = target != null && target === n.target
+      const near = Math.abs(n.x - p.x) < (span + n.span) / 2 + 4
+      if (!same && !near) continue
+      for (let i = 0; i < occupied.length; i++) {
+        const overlap = near && Math.abs(p.y - i * step - n.baseY) < step
+        if (!overlap && !(same && i === n.lane)) continue
+        if (occupied[i] < 0 || n.t0 >= list[occupied[i]].t0) occupied[i] = j
+      }
+    }
+    let lane = occupied.indexOf(-1)
+    if (lane < 0) {
+      const oldest = occupied.reduce((a, b) => list[a].t0 === list[b].t0 ? Math.min(a, b) : list[a].t0 < list[b].t0 ? a : b)
+      lane = occupied.indexOf(oldest)
+    }
+    const useDigits = loaded(sheetName), offset = lane * step
+    list.push({ t0, dur: 950, lane, row, target, x: p.x, baseY: p.y - offset, span, draw(ctx, k) {
+      if (layer === 'world' && window.town?.view3d.active) {
+        const point = typeof at === 'function' ? P(at) : hdPoint(p.x / 32, (p.y + 6) / 32, 1)
+        if (point) ctx.translate(point.x - p.x, point.y - p.y)
+      }
+      const ms = k * 950, fade = seg(ms, 650, 950)
+      const z = reduce ? 1 : 1.5 - 0.5 * easeOut(clamp01(ms / 120))
+      const rise = reduce ? 0 : 22 * easeOut(clamp01(ms / 180)) - 5 * easeOut(seg(ms, 180, 330)) + fade * 20
+      const y = Math.round(p.y - 28 - offset - rise)
+      ctx.globalAlpha = (reduce ? clamp01(ms / 100) : 1) * (1 - fade)
+      ctx.font = '900 18px sans-serif'
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 5
+      ctx.strokeStyle = row === 4 ? '#102961' : '#24172e'
+      ctx.fillStyle = color
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      if (!useDigits) {
+        ctx.strokeText(text + suffix, p.x, y)
+        ctx.fillText(text + suffix, p.x, y)
+        return
+      }
+      let x = p.x - (width * z + (suffix ? 40 : 0)) / 2
+      for (let j = 0; j < chars.length; j++) {
+        const i = chars[j], w = widths[i]
+        if (i === 12) {
+          ctx.save()
+          ctx.beginPath()
+          ctx.arc(Math.round(x + 4 * z), Math.round(y + 12 * z), 2 * z, 0, Math.PI * 2)
+          ctx.lineWidth = 4 * z
+          ctx.strokeStyle = '#fff'
+          ctx.stroke()
+          ctx.lineWidth = 2 * z
+          ctx.strokeStyle = '#102961'
+          ctx.stroke()
+          ctx.fill()
+          ctx.restore()
+        } else {
+          const left = i === 1 ? (small ? 2 : 3) : 1
+          ctx.drawImage(images[sheetName], i * cw + left, row * h, w, h,
+            Math.round(x), Math.round(y - h / 2 * z) + (j % 2) * 3, Math.round(w * z), Math.round(h * z))
+        }
+        x += (w - 2) * z
+      }
+      if (suffix) {
+        ctx.strokeText(suffix, Math.round(x + 23), y)
+        ctx.fillText(suffix, Math.round(x + 23), y)
+      }
+    } })
+    if (layer === 'screen') startOverlay()
+    return offset
+  }
+  const drawWorld = ctx => { run(ctx, layers.world); run(ctx, numbers.world) }
+
+  // 覆蓋層（魔蛟、回合制戰鬥用）：有效果時才建立並跑動畫迴圈
+  let ov = null, ovRaf = 0
+  function startOverlay() {
+    if (!ov) {
+      ov = document.createElement('canvas')
+      ov.setAttribute('aria-hidden', 'true')
+      ov.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:80'
+      document.body.appendChild(ov)
+    }
+    if (!ovRaf) ovRaf = requestAnimationFrame(ovFrame)
+  }
+  function ovFrame() {
+    const dpr = window.devicePixelRatio || 1, w = window.innerWidth, h = window.innerHeight
+    if (ov.width !== Math.round(w * dpr) || ov.height !== Math.round(h * dpr)) { ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr) }
+    const ctx = ov.getContext('2d')
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h); ctx.imageSmoothingEnabled = false
+    run(ctx, layers.screen)
+    run(ctx, numbers.screen)
+    ovRaf = layers.screen.length || numbers.screen.length ? requestAnimationFrame(ovFrame) : 0
+    if (!ovRaf) ctx.clearRect(0, 0, w, h)
+  }
+
+  /* ---------- 繪圖小工具 ---------- */
+  function glow(ctx, x, y, r, color, a = 1) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1
+  }
+  function ring(ctx, x, y, r, color, w, a, sy = 0.5) {
+    ctx.globalAlpha = a; ctx.strokeStyle = color; ctx.lineWidth = w
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * sy, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1
+  }
+  function drawSword(ctx, x, y, ang, s = 1, a = 1) {   // ang：劍尖指向的角度
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(ang - Math.PI / 2); ctx.scale(s, s)
+    if (ready(sword)) ctx.drawImage(sword, -5, -11)
+    else { ctx.fillStyle = '#d0ecff'; ctx.fillRect(-1.5, -10, 3, 20); ctx.fillStyle = '#e8c050'; ctx.fillRect(-4, -4, 8, 2) }
+    ctx.restore()
+  }
+  const parts = (n, f) => Array.from({ length: n }, (_, i) => f(i))
+  function slashX(ctx, x, y, r, c, a) {   // 交叉斬痕
+    ctx.globalAlpha = a; ctx.lineCap = 'round'
+    for (const [d, w, col] of [[1, 5, c[2]], [1, 2.5, c[0]]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w * d
+      ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+  function burst(ctx, x, y, k, list, c, sizeMul = 1) {  // 往外噴的粒子
+    for (const p of list) {
+      const d = easeOut(k) * p.d, px = x + Math.cos(p.a) * d, py = y + Math.sin(p.a) * d * 0.7 + (p.g || 0) * k * k * 30
+      ctx.globalAlpha = 1 - k; ctx.fillStyle = p.c || c[1]
+      const s = Math.max(1, p.s * sizeMul * (1 - k * 0.6)); ctx.fillRect(px - s / 2, py - s / 2, s, s)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /* ---------- 攻擊招式：from 施法者、to 目標 ---------- */
+  // 回傳命中時間（毫秒），讓傷害數字在動畫打到時才跳出來
+  function strike(layer, skill, from, to, opt = {}) {
+    const st = styleOf(skill), z = (opt.scale || (layer === 'screen' ? 1.7 : 1)) * (1 + (st.power - 1) * 0.3 + st.tier * 0.15)
+    const owner = opt.owner
+    const big = st.tier >= 2 || st.power >= 2.2
+    const T = { sword: 520, thunder: 560, earth: 640, light: 600, blade: 760 }[st.kind] || 620
+    const hitAt = { sword: 0.42, thunder: 0.28, earth: 0.35, light: 0.3, blade: 0.55 }[st.kind] || 0.5
+    const c = st.c
+    const sparks = parts(10 + st.tier * 6, () => ({ a: rnd(0, Math.PI * 2), d: rnd(12, 30) * z, s: rnd(2, 4), g: rnd(0, 1), c: Math.random() < 0.5 ? c[0] : c[1] }))
+    const trail = []
+    if (owner && (st.kind === 'sword')) busy[owner] = now() + T
+    const impactFx = () => { if (big) shake(layer === 'world' ? 3 : 5, 200) }
+    let impacted = false
+    // 飛行與收劍維持原時鐘，命中圖另留七格播放時間
+    const hit = Math.round(T * hitAt), duration = Math.max(T, hit + 420)
+    const art = st.kind + '-hit', ball = st.kind + '-ball', scale = size(layer, st, skill, opt)
+    const useHit = loaded(art), useBall = loaded(ball)
+    add(layer, duration, (ctx, progress, ms) => {
+      const k = ms / T
+      const a = P(from)
+      const b = layer === "world" && window.town?.view3d.active && typeof to !== "function" ? hdPoint(to.x / 32, (to.y + 6) / 32, 1) : P(to)
+      if (!a || !b) return
+      const ang = Math.atan2(b.y - a.y, b.x - a.x)
+      if (ms >= hit && !impacted) { impacted = true; impactFx() }
+      const kt = seg(k, 0, hitAt), ki = seg(k, hitAt, 1)
+      if (useHit) {
+        const frame = 1 + Math.floor((ms - hit) / 60)
+        const mirror = b.x < a.x && (st.kind === 'sword' || st.kind === 'blood')
+        if (frame >= 0 && frame < 8) sprite(ctx, art, frame, b.x, b.y, scale, mirror, st.kind === 'thunder' ? 152 : 64)
+        if (st.kind !== 'sword' && (!balls.includes(st.kind) || ms >= hit)) return
+      }
+      if (ms >= T) return
+      switch (st.kind) {
+        case 'sword': {   // 御劍：飛出 → 斬擊 → 收劍
+          let x, y
+          if (k < hitAt) { const e = easeOut(kt); x = lerp(a.x, b.x, e); y = lerp(a.y, b.y, e) - Math.sin(e * Math.PI) * 10 * z }
+          else { const e = easeIn(seg(k, hitAt + 0.15, 1)); x = lerp(b.x, a.x, e); y = lerp(b.y, a.y, e) - Math.sin(e * Math.PI) * 14 * z }
+          trail.push({ x, y }); if (trail.length > 7) trail.shift()
+          ctx.lineCap = 'round'
+          for (let i = 1; i < trail.length; i++) { ctx.globalAlpha = i / trail.length * 0.7; ctx.strokeStyle = c[1]; ctx.lineWidth = 3 * z * i / trail.length; ctx.beginPath(); ctx.moveTo(trail[i - 1].x, trail[i - 1].y); ctx.lineTo(trail[i].x, trail[i].y); ctx.stroke() }
+          ctx.globalAlpha = 1
+          glow(ctx, x, y, 10 * z, 'rgba(127,216,255,.55)')
+          drawSword(ctx, x, y, k < hitAt ? ang : ang + Math.PI, z * (layer === 'screen' ? 1 : 1))
+          if (!useHit && k >= hitAt && ki < 0.45) {
+            const e = ki / 0.45
+            ctx.globalAlpha = 1 - e; ctx.strokeStyle = c[0]; ctx.lineWidth = 3 * z
+            ctx.beginPath(); ctx.arc(b.x, b.y, 14 * z, ang - 1.2 + e * 0.6, ang + 0.6 + e * 0.6); ctx.stroke()
+            burst(ctx, b.x, b.y, e, sparks.slice(0, 8), c, z)
+          }
+          break
+        }
+        case 'thunder': {   // 天雷：從天而降
+          const top = { x: b.x + rnd(-6, 6), y: b.y - 150 * z }
+          if (k < hitAt + 0.25) {   // 雷光由上往下劈，命中後閃爍
+            const reach = easeOut(seg(k, 0, hitAt)), n = 7
+            const pts = [{ x: top.x, y: top.y }]
+            for (let i = 1; i <= n; i++) { const e = i / n; if (e > reach) break; pts.push({ x: lerp(top.x, b.x, e) + (i === n ? 0 : rnd(-12, 12) * z), y: lerp(top.y, b.y, e) }) }
+            if (reach < 1) pts.push({ x: lerp(top.x, b.x, reach), y: lerp(top.y, b.y, reach) })
+            ctx.globalAlpha = k >= hitAt && Math.floor(k * 40) % 2 ? 0.5 : 1
+            ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+            for (const [w, col] of [[7 * z, c[2]], [3 * z, c[1]], [1.5 * z, c[0]]]) {
+              ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath()
+              pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke()
+            }
+            ctx.globalAlpha = 1
+          }
+          if (k >= hitAt) {
+            glow(ctx, b.x, b.y, 40 * z * (1 - ki), 'rgba(255,255,200,.9)', 1 - ki)
+            ring(ctx, b.x, b.y + 6, 30 * z * easeOut(ki), c[2], 3, 1 - ki)
+            burst(ctx, b.x, b.y, ki, sparks, c, z)
+          }
+          break
+        }
+        case 'earth': {   // 地刺：從目標腳下竄出
+          const n = 3 + st.tier * 2
+          for (let i = 0; i < n; i++) {
+            const ox = (i - (n - 1) / 2) * 9 * z, h = 26 * z * (1 - Math.abs(i - (n - 1) / 2) / n) + 8 * z
+            const rise = easeOut(seg(k, i * 0.04, hitAt + 0.1)), fall = seg(k, 0.75, 1)
+            const hh = h * rise * (1 - fall)
+            ctx.fillStyle = c[2]; ctx.beginPath(); ctx.moveTo(b.x + ox - 6 * z, b.y + 10); ctx.lineTo(b.x + ox, b.y + 10 - hh); ctx.lineTo(b.x + ox + 6 * z, b.y + 10); ctx.fill()
+            ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(b.x + ox - 2 * z, b.y + 10); ctx.lineTo(b.x + ox, b.y + 10 - hh); ctx.lineTo(b.x + ox + 3 * z, b.y + 10); ctx.fill()
+          }
+          if (k >= hitAt) burst(ctx, b.x, b.y + 8, ki, sparks, ['#ffffff', '#d8c8a0', '#8a7050'], z)
+          ring(ctx, b.x, b.y + 10, 24 * z * easeOut(k), c[1], 2, 0.6 * (1 - k))
+          break
+        }
+        case 'light': {   // 光束
+          const w = 10 * z * Math.sin(Math.min(1, k * 1.6) * Math.PI)
+          ctx.lineCap = 'round'
+          for (const [ww, col, al] of [[w * 2.2, c[2], 0.35], [w, c[1], 0.8], [w * 0.4, c[0], 1]]) { ctx.globalAlpha = al; ctx.strokeStyle = col; ctx.lineWidth = Math.max(0.5, ww); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke() }
+          ctx.globalAlpha = 1
+          glow(ctx, a.x, a.y, 14 * z * (1 - k), 'rgba(255,240,180,.8)')
+          if (k >= hitAt) { glow(ctx, b.x, b.y, 34 * z * (1 - ki), 'rgba(255,250,210,.95)'); burst(ctx, b.x, b.y, ki, sparks, c, z) }
+          break
+        }
+        case 'blade': {   // 萬劍歸宗：數把金劍從天而落
+          const n = 3 + st.tier * 2
+          for (let i = 0; i < n; i++) {
+            const s0 = i * (hitAt / n) * 0.8, kk = seg(k, s0, s0 + hitAt * 0.5)
+            if (kk <= 0) continue
+            const ox = Math.sin(i * 2.3) * 16 * z, tx = b.x + ox, ty = b.y + Math.cos(i * 1.7) * 6
+            if (kk < 1) drawSword(ctx, tx, lerp(ty - 120 * z, ty, easeIn(kk)), Math.PI / 2, z, 1)
+            else { const e = seg(k, s0 + hitAt * 0.5, s0 + hitAt * 0.5 + 0.25); if (e < 1) { drawSword(ctx, tx, ty, Math.PI / 2, z, 1 - e); ring(ctx, tx, ty + 6, 12 * z * e, c[0], 2, 1 - e) } }
+          }
+          if (k >= hitAt) { slashX(ctx, b.x, b.y, 14 * z, c, 1 - ki); burst(ctx, b.x, b.y, ki, sparks, c, z) }
+          break
+        }
+        default: {   // 飛行彈：火球、水箭、冰錐、藤葉、風刃、暗球、毒霧、血珠、靈氣彈
+          if (k < hitAt) {
+            const e = st.kind === 'wind' ? kt : easeIn(kt * 0.6 + 0.4 * kt)
+            const x = lerp(a.x, b.x, e), y = lerp(a.y, b.y, e) - Math.sin(e * Math.PI) * (st.kind === 'fire' ? 18 : 6) * z
+            trail.push({ x, y }); if (trail.length > 10) trail.shift()
+            if (useBall) {
+              ctx.fillStyle = c[1]
+              for (let i = 0; i < trail.length; i += 2) {
+                ctx.beginPath()
+                ctx.arc(trail[i].x, trail[i].y, (1 + i / 4) * scale, 0, Math.PI * 2)
+                ctx.fill()
+              }
+              ctx.translate(x, y)
+              ctx.rotate(Math.atan2(b.y - y, b.x - x))
+              if (b.x < a.x) ctx.scale(1, -1)
+              ctx.drawImage(images[ball], Math.floor(ms / 70) % 4 * 64, 0, 64, 48, -32 * scale, -24 * scale, 64 * scale, 48 * scale)
+            } else projectile(ctx, st, x, y, ang, z, k, trail)
+          } else impact(ctx, st, b.x, b.y, ki, z, sparks, ang)
+        }
+      }
+    })
+    return Math.round(T * hitAt)
+  }
+
+  function projectile(ctx, st, x, y, ang, z, k, trail) {
+    const c = st.c
+    for (let i = 0; i < trail.length; i++) {   // 拖尾
+      const p = trail[i], f = (i + 1) / trail.length
+      ctx.globalAlpha = f * 0.5; ctx.fillStyle = st.kind === 'fire' ? (i % 2 ? c[2] : c[1]) : c[1]
+      const s = (st.kind === 'fire' ? 6 : 3) * z * f; ctx.beginPath(); ctx.arc(p.x + (st.kind === 'fire' ? rnd(-2, 2) : 0), p.y, s, 0, Math.PI * 2); ctx.fill()
+    }
+    ctx.globalAlpha = 1
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang)
+    switch (st.kind) {
+      case 'fire':
+        glow(ctx, 0, 0, 18 * z, 'rgba(255,150,60,.8)')
+        ctx.fillStyle = c[2]; ctx.beginPath(); ctx.arc(0, 0, 8 * z, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = c[1]; ctx.beginPath(); ctx.arc(1, 0, 5.5 * z, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = c[0]; ctx.beginPath(); ctx.arc(2, 0, 3 * z, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'water': case 'ice':
+        glow(ctx, 0, 0, 14 * z, st.kind === 'ice' ? 'rgba(200,245,255,.7)' : 'rgba(110,210,245,.7)')
+        ctx.fillStyle = c[2]; ctx.beginPath(); ctx.moveTo(12 * z, 0); ctx.lineTo(-10 * z, -4 * z); ctx.lineTo(-6 * z, 0); ctx.lineTo(-10 * z, 4 * z); ctx.fill()
+        ctx.fillStyle = c[0]; ctx.beginPath(); ctx.moveTo(10 * z, 0); ctx.lineTo(-4 * z, -1.5 * z); ctx.lineTo(-4 * z, 1.5 * z); ctx.fill()
+        break
+      case 'wood':
+        for (let i = 0; i < 3; i++) {
+          const r = k * 30 + i * 2.1
+          ctx.save(); ctx.translate(Math.cos(r) * 6 * z, Math.sin(r) * 6 * z); ctx.rotate(r)
+          ctx.fillStyle = i % 2 ? c[1] : c[2]; ctx.beginPath(); ctx.ellipse(0, 0, 5 * z, 2.2 * z, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+        }
+        glow(ctx, 0, 0, 10 * z, 'rgba(160,240,120,.6)')
+        break
+      case 'wind':
+        for (let i = 0; i < 3; i++) {
+          ctx.globalAlpha = 1 - i * 0.28; ctx.strokeStyle = i ? c[1] : c[0]; ctx.lineWidth = 2.5 * z
+          ctx.beginPath(); ctx.arc(-i * 7 * z, 0, 10 * z, -1.1, 1.1); ctx.stroke()
+        }
+        break
+      default: {   // dark / poison / blood / orb
+        const wob = 1 + Math.sin(k * 60) * 0.12
+        glow(ctx, 0, 0, 16 * z, st.kind === 'dark' ? 'rgba(160,90,224,.7)' : st.kind === 'poison' ? 'rgba(155,224,74,.6)' : st.kind === 'blood' ? 'rgba(255,90,90,.6)' : 'rgba(150,220,255,.7)')
+        ctx.fillStyle = c[2]; ctx.beginPath(); ctx.arc(0, 0, 7 * z * wob, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = c[1]; ctx.beginPath(); ctx.arc(-1, -1, 4.5 * z, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = c[0]; ctx.fillRect(-2 * z, -3 * z, 2 * z, 2 * z)
+      }
+    }
+    ctx.restore()
+  }
+
+  function impact(ctx, st, x, y, k, z, sparks, ang) {
+    const c = st.c
+    switch (st.kind) {
+      case 'fire':
+        glow(ctx, x, y, 36 * z * (0.6 + k * 0.6), 'rgba(255,170,60,.9)', 1 - k)
+        ring(ctx, x, y + 6, 30 * z * easeOut(k), c[2], 4, 1 - k)
+        burst(ctx, x, y, k, sparks.map((p) => ({ ...p, g: -p.g })), c, z * 1.2)
+        break
+      case 'water':
+        ring(ctx, x, y + 6, 28 * z * easeOut(k), c[1], 3, 1 - k)
+        ring(ctx, x, y + 6, 16 * z * easeOut(k), c[0], 2, 1 - k)
+        burst(ctx, x, y - 4, k, sparks.map((p) => ({ ...p, g: 1.5 })), c, z)
+        break
+      case 'ice':
+        ctx.lineCap = 'round'
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4 + 0.3, r = 22 * z * easeOut(k)
+          ctx.globalAlpha = 1 - k; ctx.strokeStyle = i % 2 ? c[0] : c[1]; ctx.lineWidth = 3 * z * (1 - k * 0.5)
+          ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r * 0.3, y + Math.sin(a) * r * 0.3); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8); ctx.stroke()
+        }
+        ring(ctx, x, y + 6, 26 * z * easeOut(k), c[2], 2, 1 - k)
+        glow(ctx, x, y, 20 * z, 'rgba(220,250,255,.8)', 1 - k)
+        break
+      case 'wood':
+        for (const p of sparks) {
+          const d = easeOut(k) * p.d, px = x + Math.cos(p.a) * d, py = y + Math.sin(p.a) * d * 0.7 + k * k * 18
+          ctx.save(); ctx.globalAlpha = 1 - k; ctx.translate(px, py); ctx.rotate(p.a + k * 6)
+          ctx.fillStyle = p.c === c[0] ? c[1] : c[2]; ctx.beginPath(); ctx.ellipse(0, 0, 4 * z, 1.8 * z, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+        }
+        break
+      case 'wind':
+        ctx.lineCap = 'round'
+        for (let i = 0; i < 3; i++) {
+          const e = seg(k, i * 0.12, 0.6 + i * 0.12), r = 16 * z
+          if (e <= 0 || e >= 1) continue
+          ctx.globalAlpha = 1 - e; ctx.strokeStyle = c[i % 2 ? 1 : 0]; ctx.lineWidth = 3 * z
+          ctx.beginPath(); ctx.moveTo(x - r + i * 4, y - r * (1 - 2 * e)); ctx.lineTo(x + r - i * 4, y + r * (1 - 2 * e) * 0.5); ctx.stroke()
+        }
+        break
+      case 'dark': case 'poison': case 'blood': {
+        const r = k < 0.35 ? 26 * z * (1 - k / 0.35) : 30 * z * easeOut(seg(k, 0.35, 1))   // 先內縮再炸開
+        ring(ctx, x, y, r, c[1], 3, 1 - k * 0.8, 0.8)
+        for (const p of sparks.slice(0, 8)) {   // 煙霧
+          const e = seg(k, 0.35, 1), d = e * p.d
+          ctx.globalAlpha = (1 - e) * 0.55; ctx.fillStyle = c[2]
+          ctx.beginPath(); ctx.arc(x + Math.cos(p.a) * d, y + Math.sin(p.a) * d * 0.6 - e * 10, (4 + e * 8) * z, 0, Math.PI * 2); ctx.fill()
+        }
+        glow(ctx, x, y, 18 * z, st.kind === 'blood' ? 'rgba(255,60,60,.8)' : st.kind === 'poison' ? 'rgba(160,230,80,.7)' : 'rgba(170,100,240,.8)', 1 - k)
+        break
+      }
+      default:
+        glow(ctx, x, y, 28 * z * (0.5 + k), 'rgba(180,235,255,.9)', 1 - k)
+        ring(ctx, x, y + 4, 24 * z * easeOut(k), c[1], 3, 1 - k)
+        burst(ctx, x, y, k, sparks, c, z)
+    }
+  }
+
+  /* ---------- 自身施展：回復、靈力、增益 ---------- */
+  function selfCast(layer, skill, at, opt = {}) {
+    const effects = skill.effects || []
+    const scale = size(layer, styleOf(skill), skill, opt)
+    const list = effects.length ? effects.filter(e => e.t !== 'dmg') : [{ t: 'buff' }]
+    list.forEach((e, i) => {
+      const name = ({ heal: 'heal-self', mp: 'mp', def: 'shield', atk: 'buff-atk' })[e.stat || e.t] || 'buff'
+      if (!loaded(name)) {
+        const fallback = { ...skill, effects: [e] }
+        legacyCast(layer, fallback, at, opt, i * 150)
+        return
+      }
+      add(layer, 720, (ctx, k) => {
+        const p = P(at)
+        if (p) sprite(ctx, name, Math.floor(k * 8), p.x, p.foot ?? p.y + (p.h ? p.h / 2 : 14 * scale), scale, false, 118)
+      }, i * 150)
+    })
+  }
+  function legacyCast(layer, skill, at, opt, delay) {
+    const enqueue = (ms, draw) => add(layer, ms, draw, delay)
+    const z = opt.scale || (layer === 'screen' ? 1.6 : 1), st = styleOf(skill)
+    const ef = (skill.effects || [])
+    const has = (t) => ef.some((e) => e.t === t)
+    const buff = ef.find((e) => e.t !== 'dmg' && e.t !== 'heal' && e.t !== 'mp')
+    const pts = parts(14, (i) => ({ a: i / 14 * Math.PI * 2 + rnd(-0.2, 0.2), r: rnd(14, 24), s: rnd(0.6, 1.2), d: rnd(0, 0.3) }))
+    if (has('heal')) enqueue(1100, (ctx, k) => {   // 回復：綠光上升的「十」字
+      const p = P(at); if (!p) return
+      ring(ctx, p.x, p.y + 14 * z, 22 * z * easeOut(k), '#8fe36a', 3, 1 - k)
+      glow(ctx, p.x, p.y, 26 * z, 'rgba(140,240,140,.55)', 1 - k)
+      ctx.fillStyle = '#c8ffb0'
+      for (const q of pts.slice(0, 8)) {
+        const e = seg(k, q.d, q.d + 0.7); if (e <= 0 || e >= 1) continue
+        const x = p.x + Math.cos(q.a) * q.r * z * 0.8, y = p.y + 12 * z - e * 36 * z, s = 2 * z * q.s
+        ctx.globalAlpha = 1 - e; ctx.fillRect(x - s * 1.5, y - s / 2, s * 3, s); ctx.fillRect(x - s / 2, y - s * 1.5, s, s * 3)
+      }
+    })
+    if (has('mp')) enqueue(1000, (ctx, k) => {   // 回靈：藍色靈氣向內收攏
+      const p = P(at); if (!p) return
+      for (const q of pts) {
+        const e = easeIn(seg(k, q.d, q.d + 0.7)); if (e >= 1) continue
+        const a = q.a + e * 2.5, r = q.r * 1.6 * z * (1 - e)
+        ctx.globalAlpha = 0.9 * (1 - e * 0.3); ctx.fillStyle = e > 0.5 ? '#e6fbff' : '#6fd3f5'
+        ctx.fillRect(p.x + Math.cos(a) * r - 1.5, p.y + Math.sin(a) * r * 0.8 - 1.5, 3 * q.s * z, 3 * q.s * z)
+      }
+      glow(ctx, p.x, p.y, 22 * z * k, 'rgba(110,210,245,.6)', 1 - k)
+    })
+    if (buff) {
+      const stat = buff.stat || buff.t
+      if (stat === 'def') enqueue(1300, (ctx, k) => {   // 減傷：金色護體罩
+        const p = P(at); if (!p) return
+        const r = 22 * z * (k < 0.2 ? easeOut(k / 0.2) : 1), a = k < 0.7 ? 0.9 : 0.9 * (1 - seg(k, 0.7, 1))
+        ctx.globalAlpha = a * 0.25; ctx.fillStyle = '#ffe08a'
+        hex(ctx, p.x, p.y, r); ctx.fill()
+        ctx.globalAlpha = a; ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2.5; hex(ctx, p.x, p.y, r); ctx.stroke()
+        ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 1; hex(ctx, p.x, p.y, r * 0.75 + Math.sin(k * 20) * 1.5); ctx.stroke()
+      })
+      else enqueue(1200, (ctx, k) => {   // 攻擊／修煉／靈寵等增益：腳下陣圖 + 上升氣柱
+        const p = P(at); if (!p) return
+        const col = stat === 'atk' ? ['#ffe0a0', '#ff8a3c', '#c0301c'] : stat === 'cultivate' ? ['#ffffff', '#b8f0d8', '#4fb8a0'] : st.c
+        const fy = p.y + 14 * z
+        ctx.save(); ctx.translate(p.x, fy); ctx.scale(1, 0.45); ctx.rotate(k * 3)
+        ctx.globalAlpha = 1 - k; ctx.strokeStyle = col[1]; ctx.lineWidth = 2
+        ctx.beginPath(); ctx.arc(0, 0, 20 * z, 0, Math.PI * 2); ctx.stroke()
+        ctx.beginPath(); for (let i = 0; i < 9; i++) { const a = i * Math.PI * 0.8; ctx.lineTo(Math.cos(a) * 18 * z, Math.sin(a) * 18 * z) } ctx.stroke()
+        ctx.restore()
+        for (const q of pts.slice(0, 10)) {
+          const e = seg(k, q.d, q.d + 0.6); if (e <= 0 || e >= 1) continue
+          const x = p.x + Math.cos(q.a) * 14 * z
+          ctx.globalAlpha = (1 - e) * 0.9; ctx.fillStyle = e < 0.4 ? col[0] : col[1]
+          ctx.fillRect(x - 1, fy - e * 40 * z, 2 * z, 7 * z)
+        }
+        glow(ctx, p.x, p.y, 24 * z, col[1] === '#ff8a3c' ? 'rgba(255,140,60,.45)' : 'rgba(180,240,210,.45)', 1 - k)
+      })
+    }
+    if (!has('heal') && !has('mp') && !buff && !has('dmg')) enqueue(900, (ctx, k) => { const p = P(at); if (p) glow(ctx, p.x, p.y, 26 * z, 'rgba(180,235,255,.7)', 1 - k) })
+  }
+  function hex(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 1.1) } ctx.closePath() }
+
+  /* ---------- 功法名稱浮字、受擊 ---------- */
+  function callout(layer, at, text, color = '#ffe28a') {
+    add(layer, 1100, (ctx, k) => {
+      const p = P(at); if (!p) return
+      const s = layer === 'screen' ? 22 : 15, y = p.y - 26 - easeOut(k) * 16
+      ctx.globalAlpha = k < 0.15 ? k / 0.15 : 1 - seg(k, 0.65, 1)
+      ctx.font = `900 ${s}px "Noto Serif TC", serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(30,15,5,.85)'; ctx.strokeText(`「${text}」`, p.x, y)
+      ctx.fillStyle = color; ctx.fillText(`「${text}」`, p.x, y)
+    })
+  }
+  function hurt(layer, at) {
+    const z = layer === 'screen' ? 1.6 : 1
+    if (loaded('hurt')) return add(layer, 480, (ctx, k) => {
+      const p = P(at)
+      if (p) sprite(ctx, 'hurt', Math.floor(k * 8), p.x, p.chest ?? p.y, layer === 'screen' ? 1.5 : 1)
+    })
+    add(layer, 380, (ctx, k) => {
+      const p = P(at); if (!p) return
+      glow(ctx, p.x, p.y, 22 * z, 'rgba(255,60,40,.7)', 1 - k)
+      slashX(ctx, p.x, p.y, 8 * z * (0.6 + k * 0.4), ['#ffffff', '#ff8a7a', '#c0301c'], 1 - k)
+    })
+  }
+
+  /* ---------- 劍修角色（取代原本的方塊人；圖沒載到時回傳 false 改用舊畫法） ---------- */
+  const ROW = { d: 0, l: 1, r: 2, u: 3 }
+  // 飛劍相對腳底中心的位置 [x, y, 畫在身體後面]
+  const SWORD_AT = { d: [13, -23, false], u: [-23, -23, false], r: [-22, -25, true], l: [12, -25, true] }
+  const actors = {}, busy = {}
+  function drawActor(ctx, px, py, f, name, lk, actor) {
+    const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
+    if (!sh) return false
+    ctx.save(); ctx.imageSmoothingEnabled = false
+    const t = now(), dir = ROW[f] != null ? f : 'd'
+    const ax = actor ? actor.x * 32 : px
+    const ay = actor ? actor.y * 32 : py
+    let s = actors[name]
+    if (!s) s = actors[name] = { x: ax, y: ay, mv: 0 }
+    if (Math.hypot(ax - s.x, ay - s.y) > 0.25) s.mv = t
+    s.x = ax
+    s.y = ay
+    const moving = t - s.mv < 140
+    const col = moving ? Math.floor(t / 125) % 4 : 4 + (Math.floor(t / 500) % 2)
+    const { w, h } = Looks.cell(sh)
+    const scale = w / Looks.cell(null).w
+    if (actor) {
+      const zoom = actor.height * 24 / h
+      ctx.scale(zoom, zoom)
+    }
+    if (!actor) {
+      ctx.fillStyle = 'rgba(0,0,0,.3)'
+      ctx.beginPath()
+      ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    const [sx, sy, behind] = SWORD_AT[dir]
+    const showSword = !(busy[name] > t)
+    const drawIdleSword = () => {
+      if (!showSword || !ready(sword)) return
+      const x = Math.round(px + (sx + 5) * scale - 5), y = Math.round(py + sy * scale + Math.sin(t / 330) * 2)
+      glow(ctx, x + 5, y + 14, 9, 'rgba(127,216,255,.35)')
+      ctx.drawImage(sword, x, y)
+    }
+    if (behind) drawIdleSword()
+    ctx.drawImage(sh, col * w, ROW[dir] * h, w, h, Math.round(px - w / 2), Math.round(py + 9 - h), w, h)
+    if (!behind) drawIdleSword()
+    ctx.restore()
+    return true
+  }
+
+  return { preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+})()
