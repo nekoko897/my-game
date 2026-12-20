@@ -37,6 +37,7 @@ let db = { players: {}, nextId: 1, auctions: [] }
 
 // 封裝一個用來跟 Supabase 溝通的標準 HTTPS 請求函式
 function supabaseRequest(method, endpoint, data = null) {
+  let timer
   return new Promise((resolve, reject) => {
     const bodyStr = data ? JSON.stringify(data) : ''
     const options = {
@@ -54,6 +55,7 @@ function supabaseRequest(method, endpoint, data = null) {
     }
 
     const req = https.request(options, (res) => {
+      res.on('error', reject)
       // 收完全部位元組再一次轉文字：整份存檔很大、會分很多段收到，逐段轉文字時切在中文字中間就會變成「�」
       // （這就是道號偶爾變成「貓���者」的原因：伺服器每次重啟讀雲端時隨機弄壞，之後又存回雲端）
       const parts = []
@@ -70,9 +72,14 @@ function supabaseRequest(method, endpoint, data = null) {
     })
 
     req.on('error', (e) => { reject(e) })
+    // 限制整次寫入時間，包含等待連線和讀取回應。
+    if (method === 'PATCH') timer = setTimeout(() => {
+      req.destroy()
+      reject(new Error('雲端存檔逾時'))
+    }, 20000)
     if (bodyStr) req.write(bodyStr)
     req.end()
-  })
+  }).finally(() => clearTimeout(timer))
 }
 
 // 從 Supabase 雲端載入資料
@@ -104,29 +111,46 @@ async function loadFromCloud() {
 // 寫入資料到 Supabase 雲端
 let dirty = false
 const persist = () => { dirty = true }
-async function persistToCloud() {
+let writing = null
+function persistToCloud() {
   if (!cloudReady) return   // 還沒成功讀過雲端，就不准寫，避免空資料覆蓋
-  if (!dirty) return
+  if (writing || !dirty) return writing
+  // 只清除本次快照的標記，寫入期間的新變更留給下一輪。
   dirty = false
+  writing = writeSnapshot().finally(() => { writing = null })
+  return writing
+}
+async function writeSnapshot() {
   try {
     const result = await supabaseRequest('PATCH', '/rest/v1/game_store?id=eq.main_db', { data: db })
     if (result.status < 200 || result.status >= 300) {
       console.error('雲端存檔失敗，HTTP 狀態碼：', result.status, result.data)
       dirty = true // 失敗時保留變更，下次重試
+      return false
     }
+    return true
   } catch (e) {
     console.error('雲端存檔發生例外錯誤：', e.message)
     dirty = true
+    return false
   }
 }
-setInterval(persistToCloud, 5000)
+const saveInterval = setInterval(persistToCloud, 5000)
 // 【第一階段】Render 重新部署／重啟時送的是 SIGTERM（本機按 Ctrl+C 是 SIGINT），兩種都要先存檔再關
 let shuttingDown = false
 async function shutdown(sig) {
   if (shuttingDown) return
   shuttingDown = true
   console.log(`收到 ${sig}，存檔後關閉…`)
-  if (cloudReady) { dirty = true; await persistToCloud() }
+  clearInterval(saveInterval)
+  if (writing) await writing
+  if (cloudReady) {
+    dirty = true
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 500))
+      if (await persistToCloud()) break
+    }
+  }
   process.exit(0)
 }
 process.on('SIGINT', () => shutdown('SIGINT'))
@@ -692,9 +716,15 @@ function loadTower() {
  * BOSS 血量依同層人數增加（每多一人 +TOWER.TEAM_HP，預設 60%）；每位玩家進場起算 TOWER.TIME_LIMIT 秒（預設 600），時間到沒打倒就送回主城。
  * 所有判定都在伺服器，前端只負責畫：bcast（開始施法＋預警範圍）、bfx（技能生效）、bmax（BOSS 目前血量上限＋剩餘時間）。 */
 const towerEnterAt = new Map()   // 道號 -> { m: 樓層地圖 id, t: 進場時間 }
+// 只在離層時清除本人的參戰紀錄，同層移動與斷線不處理。
+function leaveTower(key, mapId) {
+  if (!MAPS[mapId]?.tower) return
+  for (const boss of fields[mapId]?.mons || []) delete boss.dmg[key]
+}
 function towerTimeout(key) {   // 時間到：送回主城（不扣修為，進度保留）
   towerEnterAt.delete(key)
   const me = positions.get(key); if (!me) return
+  leaveTower(key, me.m)
   me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true
   const s = getSave(key); s.v = (s.v || 0) + 1; dirty = true
   sendTo(key, 'defeat', { dmg: 0, logs: [[`試煉時間已到（${Math.round((TOWER.TIME_LIMIT || 600) / 60)} 分鐘），你被傳送回主城。整理裝備再來挑戰吧！`, 'danger']], state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
@@ -892,6 +922,7 @@ function monHit(key, def, raw) {
   if (!r.dead) return sendTo(key, 'hit', { name: def.name, icon: def.icon, dmg: r.dmg, hp: s.hp, v: s.v, logs: out })
   R.fieldDefeat(s, out); s.v++
   const me = positions.get(key)
+  if (me) leaveTower(key, me.m)
   if (me) { me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
   sendTo(key, 'defeat', { dmg: r.dmg, logs: out, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
@@ -1257,6 +1288,7 @@ async function handle(req, res) {
       const back = me.m === 'cave' && id === 'town'   // 從洞府回城：出現在洞府管事旁
       s.v = (s.v || 0) + 1; dirty = true
       const changedMap = me.m !== id
+      if (changedMap) leaveTower(key, me.m)
       me.m = id; me.x = back ? CAVE_EXIT.x : map.spawn.x; me.y = back ? CAVE_EXIT.y : map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
@@ -1273,6 +1305,7 @@ async function handle(req, res) {
       s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
       casting.delete(key)
       const changedMap = me.m !== map.id
+      if (changedMap) leaveTower(key, me.m)
       me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
@@ -1285,6 +1318,7 @@ async function handle(req, res) {
       if (limited(key, 'enter', 600)) return json(res, 429, { error: '操作太頻繁' })
       s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
       casting.delete(key)
+      leaveTower(key, me.m)
       me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; me.t = Date.now(); me.f = 'u'; posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(MAPS.cave), x: me.x, y: me.y, state: R.publicSave(s) })
     }
