@@ -1,0 +1,137 @@
+// 送出動作、伺服器狀態套用、傳書視窗
+  /* 氣血／靈力自然回復速度倍率（1 = 原速，數字越小越慢）。丹藥因此更有價值。 */
+  const regenAcc = { hp: 0, mp: 0 }
+
+  /* =========================================================
+   * 與伺服器同步（第二、三階段：伺服器權威）
+   * 所有會改變數值的操作都送到伺服器，由伺服器依 shared/game-rules.js 計算後回傳最新狀態，前端只負責顯示。
+   *   - 一般操作：act(類型, 參數) → POST /api/act
+   *   - 野外攻擊：/api/attack；魔蛟：/api/boss/attack；拍賣、切磋：各自的 API
+   * 前端的 tick() 只做「畫面預測」（回血、冷卻倒數、閉關），每 3 秒向伺服器同步一次，以伺服器數值為準。
+   * 在主控台改 state 只會改到畫面，下一次同步就會被伺服器的數值蓋回來。
+   * ========================================================= */
+  function applyServerState(sv) {
+    if (!sv) return
+    if (state.v != null && sv.v != null && sv.v < state.v) return   // 比目前舊的回應（網路先後順序），忽略
+    Object.assign(state, sv)   // 伺服器狀態不含介面欄位（目前分頁等），不會被蓋掉
+  }
+  function showResult(r, opt = {}) {
+    if (!r) return r
+    if (r.state) applyServerState(r.state)
+    for (const [t, tone] of r.logs || []) addLog(t, tone)
+    if (r.ok === false && r.error) addLog(r.error, 'danger')
+    render()
+    if (opt.info !== false && infoView() !== 'town') renderInfo()
+    if (bagOpen()) renderBagPanel(true)
+    return r
+  }
+  async function act(type, p = {}, opt) {
+    if (!isOnline()) { addLog('需要登入連線。', 'danger'); return null }
+    const r = await api('act', { type, p })
+    if (r && !r.state && (type === 'sync' || r.error === '操作太快')) return r   // 點太快被伺服器擋下：安靜略過，不洗版
+    return showResult(r, opt)
+  }
+  const mailPopup = { el: null, ids: [], messages: [] }
+  function mailBuild() {
+    if (mailPopup.el) return mailPopup.el
+    const el = document.createElement('div')
+    el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mailTitle')
+    el.style.cssText = 'position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:16px;background:var(--modal-overlay);backdrop-filter:blur(3px)'
+    el.innerHTML = '<div class="panel" style="width:min(480px,92vw);padding:24px"><h2 id="mailTitle" class="panel-title">天道傳書</h2><div id="mailMessages" class="stack" style="max-height:55vh;overflow:auto;margin:16px 0"></div><div style="text-align:center"><button type="button" class="btn btn-gold" id="mailAccept">收下</button></div></div>'
+    document.body.appendChild(el)
+    const close = () => { el.style.display = 'none'; const ids = mailPopup.ids.splice(0); mailPopup.messages.length = 0; if (ids.length) { api('mail/ack', { ids }); render(); if (['bag', 'market', 'auction', 'pets'].includes(infoView())) renderInfo() } }
+    el.querySelector('#mailAccept').addEventListener('click', close)
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.style.display === 'flex') { e.preventDefault(); e.stopPropagation(); close() } })
+    mailPopup.el = el
+    return el
+  }
+  function mailPaint() {
+    const el = mailBuild()
+    el.querySelector('#mailMessages').innerHTML = mailPopup.messages.map((m) => {
+      let text = esc(m.text || '收到一封傳書。')
+      if (m.kind === 'item' && Object.hasOwn(ITEMS, m.item)) {
+        const { icon, name } = ITEMS[m.item]
+        const art = itemArt(m.item)
+        const literal = (s) => esc(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const pattern = icon && new RegExp(literal(icon) + '(?=\\s*「?\\s*' + literal(name || m.item) + ')')
+        text = pattern && pattern.test(text) ? text.replace(pattern, () => art) : art + ' ' + text
+      }
+      return `<p class="xs" style="white-space:pre-wrap">${text}</p>`
+    }).join('')
+    el.style.display = 'flex'
+    setTimeout(() => el.querySelector('#mailAccept').focus(), 0)
+  }
+  function applyMail(list) {   // 傳書已由伺服器入帳，這裡只顯示訊息並標記已讀
+    const ids = []
+    for (const m of list || []) {
+      if (net.seenMail.has(m.id)) continue
+      net.seenMail.add(m.id); ids.push(m.id)
+      addLog(m.text || '收到一封傳書。', m.kind === 'stones' && m.amount < 0 ? 'danger' : 'gold')
+    }
+    if (ids.length) { mailPopup.ids.push(...ids); mailPopup.messages.push(...(list || []).filter((m) => ids.includes(m.id))); mailPaint() }
+  }
+
+  /* ---------- 修煉 ---------- */
+  const cultivate = () => act('cultivate', {}, { info: false })
+  const breakthrough = () => act('breakthrough', {}, { info: false })
+  const toggleSeclusion = () => act('seclude', {}, { info: false })
+
+  /* ---------- 功法 ---------- */
+  function castSkill(skill) {
+    if (!skill || !usableSkills().includes(skill)) return
+    if ((state.cooldowns[skill.id] || 0) > 0 || state.mp < skill.cost) return
+    if ((skill.req || 0) > state.realm) { addLog(`「${skill.name}」需達到${REALMS[skill.req]}期方能施展。`, 'danger'); return }
+    const isDmg = skill.effects.some((e) => e.t === 'dmg')
+    const bossMode = !state.battle && infoView() === 'boss' && net.boss && net.boss.alive
+    const fieldMode = !state.battle && state.nav === 'town' && inFieldMap()
+    if (isDmg && bossMode) return attackBoss(skill)
+    if (isDmg && fieldMode) return roUseSkill(skill)   // 【RO 操作】選目標／選位置、詠唱
+    if (isDmg && !state.battle) { addLog(`「${skill.name}」是攻伐功法，需在秘境戰鬥、野外，或在「魔蛟」分頁對世界王施展。`, 'danger'); return }
+    const before = { hp: state.hp, mp: state.mp, v: state.v }
+    return act('cast', { skill: skill.id }).then((r) => { if (r && r.ok !== false && !r.error) fxSkillCast(skill, r, before); return r })   // 【招式動畫】
+  }
+
+  /* ---------- 背包、交易所 ---------- */
+  const useItem = (id) => act('use', { id })
+  const sellItem = (id) => act('sell', { id })
+  const buyItem = (id) => act('buy', { id })
+  const exchangeCurrency = (amount) => act('exchange', { amount })
+  const equipItem = (id) => act('equip', { id })
+  const unequipSlot = (slot) => act('unequip', { slot })
+  const forgeItem = (id) => act('forge', { id })
+
+  /* ---------- 靈寵 ---------- */
+  const feedPet = (uid, item) => act('feed', { uid, item })
+  const toggleActivePet = (uid) => act('petActive', { uid })
+  async function releasePet(uid) {
+    const p = state.pets.find((x) => x.uid === uid)
+    if (!p || !await panelConfirm(`確定要放生「${petTpl(p).name}」（${realmText(p.realm, p.layer)}）嗎？放生後無法找回。`)) return
+    return act('petRelease', { uid })
+  }
+
+  /* ---------- 宗門 ---------- */
+  async function joinSect(id) {
+    const s = SECTS.find((x) => x.id === id), old = currentSect()
+    if (!s || state.sect === id) return
+    if (old && !await panelConfirm(`改投「${s.name}」將離開「${old.name}」，目前 ${state.contribution} 點貢獻會歸零、進行中的任務作廢。確定嗎？`)) return
+    const r = await act('sectJoin', { id })
+    if (r && r.ok) { state.sectTab = 'mine'; renderInfo() }
+  }
+  async function leaveSect() {
+    const s = currentSect()
+    if (!s || !await panelConfirm(`確定要離開「${s.name}」嗎？目前 ${state.contribution} 點貢獻會歸零、進行中的任務作廢。`)) return
+    return act('sectLeave')
+  }
+  const acceptQuest = (qid) => act('questAccept', { qid })
+  const abandonQuest = (qid) => act('questAbandon', { qid })
+  const completeQuest = (qid) => act('questComplete', { qid })
+  const buySectItem = (item) => act('sectBuy', { item })
+  const buySectSkill = (id) => act('sectSkill', { id })
+
+  /* ---------- 秘境（門票、回合制戰鬥）---------- */
+  const enterLocation = (id) => act('enterLoc', { id })
+  const backToLocations = () => act('leaveLoc')
+  const startBattle = (monster) => act('battleStart', { mon: monster.id })
+  const attackMonster = () => { const hp0 = state.hp; return act('battleAttack').then((r) => { if (r && r.ok !== false && !r.error) fxBattleHit(hp0, r); return r }) }   // 【招式動畫】
+  const fleeBattle = () => act('battleFlee')
+

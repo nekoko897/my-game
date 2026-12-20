@@ -1,0 +1,385 @@
+// 煉器工坊與洞府面板
+  /* ---------- 宗門煉器工坊 ---------- */
+  function renderForgeCard(r, sectOnly) {
+    const def = ITEMS[r.item], fee = r.fee || 0
+    const mats = Object.entries(r.mats).map(([m, n]) => {
+      const have = state.inventory[m] || 0
+      return `<span class="xs num ${have < n ? 'itemShort' : ''}" style="color:${have >= n ? 'var(--accent)' : 'var(--muted-fg)'}">${itemArt(m)} ${ITEMS[m].name} ${have}/${n}</span>`
+    }).join('　')
+    const ok = Object.entries(r.mats).every(([m, n]) => (state.inventory[m] || 0) >= n) && state.stones >= r.stones && state.contribution >= fee
+    const worn = Object.values(state.equipped).includes(r.item) ? '（已穿戴）' : ''
+    return `
+      <li class="item-card">
+        <div class="item-icon">${itemArt(r.item)}</div>
+        <div class="col" style="flex:1;min-width:0">
+          <div class="row" style="align-items:baseline"><span class="bold">${def.name}${worn}</span><span class="xs muted">持有 ${state.inventory[r.item] || 0}</span></div>
+          <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${sectOnly ? ' · 本宗專屬' : ''}</span>
+          <p class="xs muted" style="margin-top:2px;line-height:1.6">${def.desc}</p>
+          <p class="xs" style="margin-top:2px;line-height:1.6;color:var(--accent)">${equipText(r.item)}</p>
+          <p style="margin-top:4px;line-height:1.8">${mats}</p>
+          <p class="xs" style="margin-top:2px;color:${state.stones >= r.stones ? 'var(--accent)' : 'var(--muted-fg)'}">失敗率 <span style="color:${forgeFailRate(r) >= 0.35 ? 'var(--destructive)' : 'var(--muted-fg)'}">${Math.round(forgeFailRate(r) * 100)}%</span>　靈石 ${r.stones.toLocaleString()}${fee ? `　<span style="color:${state.contribution >= fee ? 'var(--accent)' : 'var(--muted-fg)'}">貢獻 ${fee}</span>` : ''}</p>
+          <div class="actions" style="justify-content:flex-start;margin-top:6px">
+            <button type="button" class="small-btn" data-forge="${r.item}" ${ok ? '' : 'disabled'}>煉製</button>
+          </div>
+        </div>
+      </li>`
+  }
+  function renderSectForge(s) {
+    const f = SECT_FORGE[s.id]
+    const own = f ? f.recipes.map((r) => renderForgeCard(r, true)).join('') : ''
+    const gen = FORGE_RECIPES.map((r) => renderForgeCard(r, false)).join('')
+    return `
+      <div class="card" style="margin-bottom:12px">
+        <span class="bold" style="font-size:15px">🔨 ${f ? f.name : '煉器工坊'}</span>
+        <p class="xs muted" style="margin-top:6px;line-height:1.7">${f ? f.desc : ''}材料可從秘境妖獸身上取得；品階越高失敗率越高，失敗會損失靈石與一半材料。裝備煉成後到背包「裝備」，不同部位可同時穿戴。</p>
+        <p class="xs" style="margin-top:6px">靈石：<span class="bold num" style="color:var(--accent)">${state.stones.toLocaleString()}</span>　貢獻：<span class="bold num" style="color:var(--accent)">${state.contribution.toLocaleString()}</span></p>
+      </div>
+      ${own ? `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">本宗專屬</h3><ul class="item-list">${own}</ul>` : ''}
+      <h3 class="panel-title" style="font-size:12px;margin:18px 0 8px">通用煉器</h3>
+      <ul class="item-list">${gen}</ul>`
+  }
+
+  /* =========================================================
+   * 【洞府】個人洞府：主城「洞府管事」購置後可隨時傳送回來（只有自己看得到自己）
+   * 閉關、靈田、獸欄、丹房、煉器台、符案。規則與數值都在 shared/game-rules.js（CAVE_*），
+   * 這裡只負責畫面與送出操作；設施要人在洞府裡才能用（伺服器會再檢查）。
+   * ========================================================= */
+  const { CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES } = R
+  const CAVE_TABS = [
+    { id: 'home', label: '總覽', icon: '🏯' }, { id: 'sec', label: '閉關', icon: '🧘' }, { id: 'farm', label: '靈田', icon: '🌾' }, { id: 'ranch', label: '獸欄', icon: '🐔' },
+    { id: 'dan', label: '丹房', icon: '⚗️' }, { id: 'qi', label: '煉器', icon: '🔨' }, { id: 'fu', label: '符案', icon: '📜' }, { id: 'shop', label: '商店', icon: '🛒' },
+  ]
+  const inCave = () => town.curMap === 'cave'
+  const inFieldMap = () => town.curMap !== 'town' && town.curMap !== 'cave'   // 野外、試煉塔（可以打怪的地方）
+  // 閉關中：用共用規則把存檔推算到現在（只是顯示；伺服器在下一個動作時正式結算）
+  function caveEst() {
+    if (!state.cave || !state.cave.sec) return state
+    const s = JSON.parse(JSON.stringify({ realm: state.realm, layer: state.layer, xp: state.xp, stones: state.stones, sect: state.sect, attrs: state.attrs, equipped: state.equipped, buffs: state.buffs, gm: state.gm, cave: state.cave }))
+    R.caveSettle(s, serverNow(), [])
+    return s
+  }
+  const caveLvFor = (key, i) => { for (let lv = 1; lv <= CAVE_MAX_LV; lv++) if (CAVE_LEVELS[lv][key] > i) return lv; return CAVE_MAX_LV }
+  const cropEnd = (p) => p.at + CAVE_CROPS[p.seed].min * 60000
+  const beastEnd = (p) => p.at + CAVE_BEASTS[p.cub].min * 60000
+  const caveTimer = (end) => `<span class="num" data-cave-until="${end}">${fmtCd(Math.max(0, end - serverNow()))}</span>`
+  const caveBar = (f) => `<div class="mini-track" style="margin-top:4px" aria-hidden="true"><div style="width:${Math.max(2, Math.min(100, f * 100))}%"></div></div>`
+  const caveMats = (mats, n = 1) => Object.entries(mats).map(([m, k]) => { const h = state.inventory[m] || 0, need = k * n; return `<span class="xs num ${h < need ? 'itemShort' : ''}" style="color:${h >= need ? 'var(--accent)' : 'var(--destructive)'}">${itemArt(m)} ${ITEMS[m].name} ${h}/${need}</span>` }).join('　')
+  const caveBtn = (label, type, p = {}, opt = {}) => `<button type="button" class="small-btn" data-cave-act="${type}" data-cave-p="${esc(JSON.stringify(p))}" ${opt.disabled ? 'disabled' : ''} ${opt.hi ? 'style="border-color:var(--accent);color:var(--accent)"' : ''}>${label}</button>`
+  const caveNote = (t) => `<p class="xs muted" style="margin-top:6px;line-height:1.7">${t}</p>`
+  const caveAway = () => (inCave() ? '' : caveNote('<span style="color:var(--tone-gold)">你不在洞府裡：</span>回到洞府才能操作（作物、靈獸、爐火不在時也照常進行）。'))
+  function caveBadge(id) {
+    const c = state.cave, now = serverNow()
+    if (!c) return ''
+    let n = 0
+    if (id === 'farm') n = c.plots.filter((p) => p && now >= cropEnd(p)).length
+    else if (id === 'ranch') n = c.pens.filter((p) => p && ((p.at && now >= beastEnd(p)) || !p.at)).length
+    else if (CAVE_FACS[id]) n = c.jobs[id] && now >= c.jobs[id].end ? 1 : 0
+    else if (id === 'sec') return c.sec ? ' <span style="color:var(--tone-gold)">●</span>' : ''
+    return n ? ` <span class="num" style="color:var(--tone-gold)">${n}</span>` : ''
+  }
+  function renderCave() {
+    const c = state.cave
+    if (!c) return renderCaveBuy()
+    const tab = CAVE_TABS.some((t) => t.id === state.caveTab) ? state.caveTab : 'home'
+    const L = CAVE_LEVELS[c.lv]
+    const head = `
+      <div class="card" style="margin-bottom:10px">
+        <div class="row" style="align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span class="bold" style="font-size:15px">🏯 ${L.name} <span class="xs muted">（${c.lv} / ${CAVE_MAX_LV} 級）</span></span>
+          ${inCave() ? '<button type="button" class="small-btn" data-cave-go="0">返回主城</button>' : '<button type="button" class="small-btn" data-cave-go="1" style="border-color:var(--accent);color:var(--accent)">傳送回洞府</button>'}
+        </div>
+        ${caveAway()}
+      </div>
+      <div class="actions" style="justify-content:flex-start;gap:6px;margin-bottom:10px;flex-wrap:wrap">${CAVE_TABS.map((t) => `<button type="button" class="small-btn" data-cave-tab="${t.id}" style="${t.id === tab ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${t.icon} ${t.label}${caveBadge(t.id)}</button>`).join('')}</div>`
+    const body = { home: caveHome, sec: caveSec, farm: caveFarm, ranch: caveRanch, dan: () => caveFac('dan'), qi: () => caveFac('qi'), fu: () => caveFac('fu'), shop: caveShopHtml }[tab]()
+    return head + body
+  }
+  function renderCaveBuy() {
+    return `
+      <div class="card">
+        <span class="bold" style="font-size:15px">🏯 購置個人洞府</span>
+        ${caveNote('洞府管事遞上一卷地契：「道友可有落腳之處？此地背倚青山、靈泉環繞，只屬於你一人。」')}
+        <ul class="xs" style="margin:8px 0 0 18px;line-height:1.9">
+          <li>🧘 閉關：消耗靈石換取修為，下線也會繼續（一次最長 ${CAVE_SEC_MAX_H} 小時）</li>
+          <li>🌾 靈田：種靈草、朱果、火蓮、雪蓮、悟道茶、千年靈芝，照真實時間生長</li>
+          <li>🐔 獸欄：飼養靈雞、雲紋羊、吐絲靈蠶、赤炎蜥、墨鱗玄龜，定時產出材料</li>
+          <li>⚗️ 丹房、🔨 煉器台、📜 符案：煉丹、煉器、制符，開爐後離開也會照常煉成</li>
+          <li>🏗️ 可逐級擴建到「${CAVE_LEVELS[CAVE_MAX_LV].name}」，開放更多靈田、獸欄並提升效率</li>
+        </ul>
+        <p class="xs" style="margin-top:8px">價格：<b class="num" style="color:var(--accent)">${CAVE_BUY.toLocaleString()}</b> 靈石（你有 ${state.stones.toLocaleString()}）</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:8px">${caveBtn('購置洞府', 'caveBuy', {}, { disabled: state.stones < CAVE_BUY, hi: true })}</div>
+      </div>`
+  }
+  function caveHome() {
+    const c = state.cave, L = CAVE_LEVELS[c.lv], next = CAVE_LEVELS[c.lv + 1], now = serverNow()
+    const line = (icon, name, text) => `<li class="row" style="gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px dashed color-mix(in oklch, var(--primary) 20%, transparent)"><span style="width:5.5em">${icon} ${name}</span><span class="xs" style="flex:1">${text}</span></li>`
+    const plotTxt = (() => { const used = c.plots.filter(Boolean).length, ready = c.plots.filter((p) => p && now >= cropEnd(p)).length; return `${used} / ${c.plots.length} 塊已種${ready ? `，<b style="color:var(--tone-gold)">${ready} 塊可收成</b>` : ''}` })()
+    const penTxt = (() => { const has = c.pens.filter(Boolean), ready = has.filter((p) => p.at && now >= beastEnd(p)).length, hungry = has.filter((p) => !p.at).length; return `${has.length} / ${c.pens.length} 座有靈獸${ready ? `，<b style="color:var(--tone-gold)">${ready} 座可收取</b>` : ''}${hungry ? `，${hungry} 隻等著餵食` : ''}` })()
+    const facTxt = (f) => { const j = c.jobs[f]; if (!j) return '爐火未起'; const r = R.caveRecipe(f, j.r); return `${ITEMS[r.item].name} × ${j.n} 份　${now >= j.end ? '<b style="color:var(--tone-gold)">已完成，可收取</b>' : `剩 ${caveTimer(j.end)}`}` }
+    const e = caveEst()
+    let html = `<div class="card"><ul style="list-style:none;padding:0;margin:0">
+      ${line('🧘', '閉關', c.sec ? `<b style="color:var(--tone-gold)">閉關中</b>，本次已得修為約 ${Math.round(((e.cave && e.cave.sec) || c.sec).gain)}` : `未閉關（每小時約 +${Math.round(R.caveSecRate(state))} 修為、−${R.caveSecCost(state)} 靈石）`)}
+      ${(e.cave && e.cave.bank) > 0 ? line('💠', '蘊藏修為', `相當於本層的 ${Math.round(e.cave.bank * 100)}%（突破後自動灌注）`) : ''}
+      ${line('🌾', '靈田', plotTxt)}
+      ${line('🐔', '獸欄', penTxt)}
+      ${Object.keys(CAVE_FACS).map((f) => line(CAVE_FACS[f].icon, CAVE_FACS[f].name, facTxt(f))).join('')}
+    </ul></div>`
+    html += `<div class="card" style="margin-top:10px">
+      <span class="bold">🏗️ 洞府等級</span>
+      <p class="xs" style="margin-top:6px;line-height:1.8">目前：靈田 ${L.plots} 塊、獸欄 ${L.pens} 座、閉關每小時得本層修為 ${Math.round(L.sec * 100)}%、煉製成功率 +${Math.round(L.craft * 100)}%、煉製時間 ×${L.speed}</p>`
+    if (next) {
+      const cost = next.cost, lackRealm = cost.realm && state.realm < cost.realm
+      const ok = !lackRealm && state.stones >= cost.stones && Object.entries(cost.mats || {}).every(([m, k]) => (state.inventory[m] || 0) >= k)
+      html += `<p class="xs" style="margin-top:8px;line-height:1.8">擴建為「<b>${next.name}</b>」：靈田 ${next.plots} 塊、獸欄 ${next.pens} 座、閉關 ${Math.round(next.sec * 100)}%／小時、成功率 +${Math.round(next.craft * 100)}%、時間 ×${next.speed}</p>
+        <p style="margin-top:4px;line-height:1.8"><span class="xs num" style="color:${state.stones >= cost.stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${state.stones.toLocaleString()}/${cost.stones.toLocaleString()}</span>　${caveMats(cost.mats || {})}${cost.realm ? `　<span class="xs" style="color:${lackRealm ? 'var(--destructive)' : 'var(--accent)'}">需${REALMS[cost.realm]}期以上</span>` : ''}</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:6px">${caveBtn('擴建洞府', 'caveUpgrade', {}, { disabled: !ok, hi: ok })}</div>`
+    } else html += caveNote('洞府已擴建到最高等級。')
+    return html + '</div>'
+  }
+  function caveSec() {
+    const c = state.cave, L = CAVE_LEVELS[c.lv], e = caveEst(), bank = (e.cave && e.cave.bank) || 0
+    let html = `<div class="card">
+      <span class="bold" style="font-size:15px">🧘 閉關石室</span>
+      ${caveNote(`盤坐蒲團、開啟聚靈陣：每小時得到本層所需修為的 ${Math.round(L.sec * 100)}%（再加悟性、宗門與裝備的「打怪修為」加成，不含丹藥、符籙的暫時增益），同時消耗靈石。下線也會繼續，一次最長 ${CAVE_SEC_MAX_H} 小時；本層修為滿了會先蘊藏起來（最多 ${CAVE_BANK_MAX} 層），突破後自動灌注。走出洞府就會出關。`)}
+      <p class="xs" style="margin-top:8px;line-height:1.8">每小時：修為 <b class="num" style="color:var(--accent)">+${Math.round(R.caveSecRate(state))}</b>　靈石 <b class="num">−${R.caveSecCost(state)}</b>　｜　蘊藏修為：相當於本層的 <b class="num" data-cave-sec="bank">${Math.round(bank * 100)}%</b></p>`
+    if (c.sec) {
+      html += `<p class="xs" style="margin-top:6px;line-height:1.8;color:var(--tone-gold)">閉關中：已 <span class="num" data-cave-sec="dur">…</span>，修為 +<span class="num" data-cave-sec="gain">…</span>，耗費 <span class="num" data-cave-sec="paid">…</span> 靈石；<span data-cave-sec="left">…</span></p>
+        <div class="actions" style="justify-content:flex-start;margin-top:8px">${caveBtn('出關', 'caveSeclude', { on: false }, { hi: true })}</div>`
+    } else {
+      const full = bank >= CAVE_BANK_MAX - 1e-6
+      html += `<div class="actions" style="justify-content:flex-start;margin-top:8px;gap:8px;align-items:center">${caveBtn('開始閉關', 'caveSeclude', { on: true }, { disabled: !inCave() || full, hi: inCave() && !full })}${full ? '<span class="xs muted">蘊藏的修為已滿，先去突破吧</span>' : ''}</div>`
+    }
+    return html + '</div>'
+  }
+  // 閉關面板的即時數字（每秒更新）
+  function caveSecTick() {
+    const els = document.querySelectorAll('[data-cave-sec]')
+    if (!els.length || !state.cave) return
+    const e = caveEst(), sec = e.cave && e.cave.sec, now = serverNow()
+    if (state.cave.sec && !sec) { if (Date.now() - (town.caveSyncAt || 0) > 8000) { town.caveSyncAt = Date.now(); act('sync', {}, { info: true }) } return }   // 推算到已自動出關：跟伺服器同步一次
+    els.forEach((el) => {
+      const k = el.dataset.caveSec
+      if (k === 'bank') el.textContent = Math.round(((e.cave && e.cave.bank) || 0) * 100) + '%'
+      if (!sec) return
+      if (k === 'dur') el.textContent = R.fmtDur((sec.t - sec.start) / 60000)
+      if (k === 'gain') el.textContent = Math.round(sec.gain)
+      if (k === 'paid') el.textContent = Math.round(sec.paid + sec.owe)
+      if (k === 'left') el.textContent = `最多再 ${R.fmtDur((sec.start + CAVE_SEC_MAX_H * 3600000 - now) / 60000)}`
+    })
+  }
+  function caveSelect(id, list, cur) {
+    if (!list.length) return '<span class="xs muted">（沒有）</span>'
+    return `<select id="${id}" style="max-width:14em">${list.map((x) => `<option value="${x}" ${x === cur ? 'selected' : ''}>${ITEMS[x].name} × ${state.inventory[x] || 0}</option>`).join('')}</select>`
+  }
+  function caveFarm() {
+    const c = state.cave, now = serverNow(), here = inCave()
+    const own = Object.keys(CAVE_CROPS).filter((id) => (state.inventory[id] || 0) > 0 && c.lv >= CAVE_CROPS[id].lv)
+    const sel = own.includes(state.caveSeed) ? state.caveSeed : own[0] || ''
+    const ready = c.plots.filter((p) => p && now >= cropEnd(p)).length, empty = c.plots.filter((p) => !p).length
+    let html = `<div class="card">
+      <span class="bold" style="font-size:15px">🌾 靈田</span>
+      ${caveNote('買種子（商店）→ 播種 → 等作物長成 → 收成。作物照真實時間生長，下線也會長。')}
+      <div class="actions" style="justify-content:flex-start;margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center">
+        種子：${caveSelect('caveSeed', own, sel)}
+        ${caveBtn(`播種到全部空地（${empty}）`, 'cavePlant', { seed: '@' }, { disabled: !here || !sel || !empty })}
+        ${caveBtn(`全部收成（${ready}）`, 'caveHarvest', {}, { disabled: !here || !ready, hi: here && ready })}
+      </div></div><ul class="item-list" style="margin-top:10px">`
+    for (let i = 0; i < CAVE_LEVELS[CAVE_MAX_LV].plots; i++) {
+      const p = c.plots[i]
+      let icon = '🟫', main, act = ''
+      if (i >= c.plots.length) { icon = '🔒'; main = `<span class="xs muted">擴建到「${CAVE_LEVELS[caveLvFor('plots', i)].name}」開放</span>` }
+      else if (!p) { main = '<span class="xs muted">空地</span>'; act = caveBtn('播種', 'cavePlant', { seed: '@', i }, { disabled: !here || !sel }) }
+      else {
+        const cr = CAVE_CROPS[p.seed], def = ITEMS[cr.crop], end = cropEnd(p)
+        icon = now >= end ? itemArt(cr.crop) : '🌱'
+        if (now >= end) { main = `<b>${def.name}</b> <span class="xs" style="color:var(--tone-gold)">已成熟，可收成 ${cr.qty[0]}–${cr.qty[1]} 個</span>`; act = caveBtn('收成', 'caveHarvest', { i }, { disabled: !here, hi: here }) }
+        else { main = `<b>${def.name}</b> <span class="xs muted">生長中，還要 ${caveTimer(end)}</span>${caveBar((now - p.at) / (end - p.at))}`; act = caveBtn('剷除', 'caveClear', { i }, { disabled: !here }) }
+      }
+      html += `<li class="item-card"><div class="item-icon">${icon}</div><div class="col" style="flex:1;min-width:0"><span class="xs muted">第 ${i + 1} 塊靈田</span>${main}</div><div class="actions">${act}</div></li>`
+    }
+    html += '</ul><h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">作物一覽</h3><ul class="item-list">'
+    for (const [id, cr] of Object.entries(CAVE_CROPS)) {
+      const lock = c.lv < cr.lv
+      html += `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${itemArt(cr.crop)}</div><div class="col" style="flex:1;min-width:0"><span><b>${ITEMS[cr.crop].name}</b> <span class="xs muted">← ${ITEMS[id].name}（持有 ${state.inventory[id] || 0}）</span></span><span class="xs muted">生長 ${R.fmtDur(cr.min)}・收成 ${cr.qty[0]}–${cr.qty[1]} 個${lock ? `・需「${CAVE_LEVELS[cr.lv].name}」` : ''}</span></div></li>`
+    }
+    return html + '</ul>'
+  }
+  function caveRanch() {
+    const c = state.cave, now = serverNow(), here = inCave()
+    const own = Object.keys(CAVE_BEASTS).filter((id) => (state.inventory[id] || 0) > 0 && c.lv >= CAVE_BEASTS[id].lv)
+    const sel = own.includes(state.caveCub) ? state.caveCub : own[0] || ''
+    const has = c.pens.filter(Boolean), ready = has.filter((p) => p.at && now >= beastEnd(p)).length, hungry = has.filter((p) => !p.at).length
+    let html = `<div class="card">
+      <span class="bold" style="font-size:15px">🐔 獸欄</span>
+      ${caveNote('買幼崽（商店）→ 放進獸欄 → 餵食 → 等牠產出 → 收取，收取後要再餵食才會繼續產出。')}
+      <div class="actions" style="justify-content:flex-start;margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center">
+        幼崽：${caveSelect('caveCub', own, sel)}
+        ${caveBtn('放進空獸欄', 'caveCub', { cub: '@' }, { disabled: !here || !sel || !c.pens.some((p) => !p) })}
+        ${caveBtn(`全部餵食（${hungry}）`, 'caveFeed', {}, { disabled: !here || !hungry })}
+        ${caveBtn(`全部收取（${ready}）`, 'caveCollect', {}, { disabled: !here || !ready, hi: here && ready })}
+      </div></div><ul class="item-list" style="margin-top:10px">`
+    for (let i = 0; i < CAVE_LEVELS[CAVE_MAX_LV].pens; i++) {
+      const p = c.pens[i]
+      let icon = '🪵', main, act = ''
+      if (i >= c.pens.length) { icon = '🔒'; main = `<span class="xs muted">擴建到「${CAVE_LEVELS[caveLvFor('pens', i)].name}」開放</span>` }
+      else if (!p) { main = '<span class="xs muted">空獸欄</span>'; act = caveBtn('放入', 'caveCub', { cub: '@', i }, { disabled: !here || !sel }) }
+      else {
+        const b = CAVE_BEASTS[p.cub]
+        icon = itemArt(p.cub)
+        const feed = Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')
+        if (!p.at) { main = `<b>${b.name}</b> <span class="xs" style="color:var(--tone-danger)">餓了，要餵 ${feed}</span>`; act = caveBtn('餵食', 'caveFeed', { i }, { disabled: !here || Object.entries(b.feed).some(([m, k]) => (state.inventory[m] || 0) < k), hi: here }) }
+        else if (now >= beastEnd(p)) { main = `<b>${b.name}</b> <span class="xs" style="color:var(--tone-gold)">產出好了，可以收取</span>`; act = caveBtn('收取', 'caveCollect', { i }, { disabled: !here, hi: here }) }
+        else main = `<b>${b.name}</b> <span class="xs muted">產出中，還要 ${caveTimer(beastEnd(p))}</span>${caveBar((now - p.at) / (beastEnd(p) - p.at))}`
+        act += caveBtn('放生', 'caveRelease', { i }, { disabled: !here })
+      }
+      html += `<li class="item-card"><div class="item-icon">${icon}</div><div class="col" style="flex:1;min-width:0"><span class="xs muted">第 ${i + 1} 座獸欄</span>${main}</div><div class="actions" style="gap:6px">${act}</div></li>`
+    }
+    html += '</ul><h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">靈獸一覽</h3><ul class="item-list">'
+    for (const [id, b] of Object.entries(CAVE_BEASTS)) {
+      const lock = c.lv < b.lv
+      const outs = b.out.map((o) => `${ITEMS[o.item].name} ${o.qty[0] === o.qty[1] ? o.qty[0] : o.qty[0] + '–' + o.qty[1]}${o.p != null ? `（${Math.round(o.p * 100)}%）` : ''}`).join('、')
+      html += `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${itemArt(id)}</div><div class="col" style="flex:1;min-width:0"><span><b>${b.name}</b> <span class="xs muted">← ${ITEMS[id].name}（持有 ${state.inventory[id] || 0}）</span></span><span class="xs muted">每 ${R.fmtDur(b.min)}產出：${outs}</span><span class="xs muted">飼料：${Object.entries(b.feed).map(([m, k]) => `${ITEMS[m].name} × ${k}`).join('、')}${lock ? `・需「${CAVE_LEVELS[b.lv].name}」` : ''}</span></div></li>`
+    }
+    return html + '</ul>'
+  }
+  function caveFac(fac) {
+    const c = state.cave, F = CAVE_FACS[fac], job = c.jobs[fac], here = inCave(), now = serverNow()
+    const n = Math.max(1, Math.min(CAVE_BATCH, Math.floor(Number(state.caveN) || 1)))
+    const descs = { dan: '以靈田作物、獸欄產物與妖獸材料煉製丹藥。', qi: '精煉煉器材料，或煉製通用裝備（不需宗門）。失敗只會損失那一份的材料。', fu: '以符紙、硃砂畫符，煉成可在戰鬥中使用的符籙。' }
+    let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
+    if (job) {
+      const r = R.caveRecipe(fac, job.r), def = ITEMS[r.item], done = now >= job.end
+      html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${itemArt(r.item)}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 <span class="xs muted">成功率 ${Math.round(R.caveRate(state, r) * 100)}%</span></span>
+        ${done ? '<span class="xs" style="color:var(--tone-gold)">已完成，可以出爐</span>' : `<span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span>${caveBar((now - job.at) / (job.end - job.at))}`}</div>
+        <div class="actions" style="gap:6px">${done ? caveBtn('出爐收取', 'caveClaim', { fac }, { disabled: !here, hi: here }) : caveBtn('熄爐', 'caveCancel', { fac }, { disabled: !here })}</div></div>`
+    } else html += `<p class="xs muted" style="margin-top:8px">爐火未起。</p>`
+    html += `<p class="xs" style="margin-top:8px">每次開爐份數：<input id="caveN" type="number" min="1" max="${CAVE_BATCH}" value="${n}" style="width:4.5em" />（最多 ${CAVE_BATCH} 份；材料、靈石、時間依份數加倍）</p></div>`
+    const card = (r) => {
+      const def = ITEMS[r.item], lock = c.lv < r.lv
+      const okMats = Object.entries(r.mats).every(([m, k]) => (state.inventory[m] || 0) >= k * n), stones = (r.stones || 0) * n
+      const can = here && !job && !lock && okMats && state.stones >= stones
+      const fx = def.equip ? equipText(r.item) : itemEffectText(r.item)
+      return `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${itemArt(r.item)}</div><div class="col" style="flex:1;min-width:0">
+        <div class="row" style="align-items:baseline"><span class="bold">${def.name}${r.qty > 1 ? ` × ${r.qty}` : ''}</span><span class="xs muted">持有 ${state.inventory[r.item] || 0}</span></div>
+        <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${fx ? `<span class="muted">・${fx}</span>` : ''}</span>
+        <p style="margin-top:4px;line-height:1.8">${caveMats(r.mats, n)}${stones ? `　<span class="xs num" style="color:${state.stones >= stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${stones.toLocaleString()}</span>` : ''}</p>
+        <p class="xs muted">${n} 份約 ${R.fmtDur(Math.ceil(R.caveMs(state, r, n) / 60000))}・成功率 ${Math.round(R.caveRate(state, r) * 100)}%${lock ? `・需「${CAVE_LEVELS[r.lv].name}」` : ''}</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:4px">${caveBtn(`開爐 × ${n}`, 'caveCraft', { fac, r: r.id }, { disabled: !can })}</div></div></li>`
+    }
+    const list = CAVE_RECIPES[fac]
+    if (fac === 'qi') {
+      const groups = [['材料精煉', list.filter((r) => !ITEMS[r.item].equip)], ...[0, 2, 4, 6].map((q) => [`裝備・${REALMS[q]}期可用`, list.filter((r) => ITEMS[r.item].equip && ITEMS[r.item].equip.req === q)])]
+      for (const [t, rs] of groups) if (rs.length) html += `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${t}</h3><ul class="item-list">${rs.map(card).join('')}</ul>`
+    } else html += `<ul class="item-list" style="margin-top:10px">${list.map(card).join('')}</ul>`
+    return html
+  }
+  function caveShopHtml() {
+    let html = `<div class="card"><span class="bold" style="font-size:15px">🛒 洞府管事的貨架</span>${caveNote('種子、靈獸幼崽與畫符材料。到哪裡都能買，買好再回洞府種植、飼養。')}<p class="xs" style="margin-top:6px">靈石：<b class="num" style="color:var(--accent)">${state.stones.toLocaleString()}</b></p></div><ul class="item-list" style="margin-top:10px">`
+    for (const id of CAVE_SHOP) {
+      const def = ITEMS[id], price = buyPrice(id)
+      const need = CAVE_CROPS[id] ? CAVE_CROPS[id].lv : CAVE_BEASTS[id] ? CAVE_BEASTS[id].lv : 1
+      html += `<li class="item-card"><div class="item-icon">${itemArt(id)}</div><div class="col" style="flex:1;min-width:0">
+        <div class="row" style="align-items:baseline"><span class="bold">${def.name}</span><span class="xs muted">持有 ${state.inventory[id] || 0}</span></div>
+        <span class="xs muted" style="line-height:1.6">${def.desc}${need > state.cave.lv ? `<span style="color:var(--tone-danger)">（你的洞府還不能用）</span>` : ''}</span>
+        <div class="actions" style="justify-content:flex-start;margin-top:4px;gap:6px">${[1, 5, 10].map((k) => caveBtn(`買 ${k}（${(price * k).toLocaleString()}）`, 'caveShop', { id, n: k }, { disabled: state.stones < price * k })).join('')}</div></div></li>`
+    }
+    return html + '</ul>'
+  }
+  async function caveGo() {
+    if (!isOnline()) return addLog('需要登入連線。', 'danger')
+    if (town.casting) return
+    const r = await api('cave', {})
+    if (!r || !r.ok) { addLog((r && r.error) || '無法傳送回洞府。', 'danger'); return }
+    applyServerState(r.state)
+    caveArrive(r.map, r.x, r.y)
+    addLog('掐訣遁回洞府，熟悉的靈氣撲面而來。', 'gold')
+    renderNav(); renderInfo()
+  }
+  function caveArrive(map, x, y) {
+    town.map = map; town.curMap = map.id; town.players = {}; town.mobs = {}; town.fx = []; town.inited = true
+    town.me.x = x; town.me.y = y; town.me.f = 'u'; town.lastSent = ''; town.barSig = ''; town.near = undefined; town.path = null; town.target = null
+    town.panelNpc = null
+    if (typeof roReset === 'function') roReset()
+    town.roMap = town.curMap
+    town.big = true; state.nav = 'town'
+  }
+  // 洞府地圖上的動態畫面：作物、靈獸、爐火、閉關光環、設施名牌
+  function caveDrawGround(ctx, m) {
+    const sp = m.deco && m.deco.cave, c = state.cave
+    if (!sp || !c) return
+    const now = serverNow(), t = (town.lastT || 0) / 1000
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    sp.plots.forEach((r, i) => {
+      const X = r.x * TS, Y = r.y * TS, Wd = r.w * TS, Ht = r.h * TS
+      if (i >= c.plots.length) { ctx.fillStyle = 'rgba(20,14,8,.55)'; ctx.fillRect(X, Y, Wd, Ht); ctx.font = '18px sans-serif'; ctx.fillText('🔒', X + Wd / 2, Y + Ht / 2); return }
+      const p = c.plots[i]; if (!p) return
+      const cr = CAVE_CROPS[p.seed]; if (!cr) return
+      const f = Math.min(1, (now - p.at) / (cr.min * 60000)), ripe = f >= 1
+      for (let ty = 0; ty < r.h; ty++) for (let tx = 0; tx < r.w; tx++) {
+        const cx = X + tx * TS + TS / 2, cy = Y + ty * TS + TS / 2 + 4, sway = Math.sin(t * 2 + tx + ty * 2) * 1.5
+        if (ripe) { drawItem(ctx, cr.crop, cx + sway, cy - 4, 22) }
+        else {
+          const h = 4 + f * 14
+          ctx.strokeStyle = '#3f8a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy + 6); ctx.quadraticCurveTo(cx + sway, cy + 6 - h / 2, cx + sway, cy + 6 - h); ctx.stroke()
+          ctx.fillStyle = f < 0.4 ? '#7ccf4f' : '#58b23a'
+          ctx.beginPath(); ctx.ellipse(cx + sway - 4, cy + 6 - h * 0.7, 2 + f * 3, 1.5 + f * 1.5, -0.5, 0, 7); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(cx + sway + 4, cy + 6 - h * 0.55, 2 + f * 3, 1.5 + f * 1.5, 0.5, 0, 7); ctx.fill()
+        }
+      }
+      if (ripe) { ctx.strokeStyle = `rgba(255,215,110,${0.55 + 0.4 * Math.sin(t * 4)})`; ctx.lineWidth = 3; ctx.strokeRect(X + 2, Y + 2, Wd - 4, Ht - 4); ctx.font = '16px sans-serif'; ctx.fillText('✨', X + Wd - 8, Y + 4 + Math.sin(t * 4) * 2) }
+    })
+    sp.pens.forEach((r, i) => {
+      const X = r.x * TS, Y = r.y * TS, Wd = r.w * TS, Ht = r.h * TS
+      if (i >= c.pens.length) { ctx.fillStyle = 'rgba(20,14,8,.5)'; ctx.fillRect(X, Y, Wd, Ht); ctx.font = '18px sans-serif'; ctx.fillText('🔒', X + Wd / 2, Y + Ht / 2); return }
+      const p = c.pens[i]; if (!p) return
+      const b = CAVE_BEASTS[p.cub]; if (!b) return
+      const walk = Math.sin(t * 0.6 + i) * (Wd / 2 - 22), bob = Math.abs(Math.sin(t * 3 + i)) * 3
+      const bx = X + Wd / 2 + walk, by = Y + Ht / 2 + 4 - bob
+      ctx.save(); ctx.translate(bx, by); if (Math.cos(t * 0.6 + i) > 0) ctx.scale(-1, 1); drawItem(ctx, p.cub, 0, 0, 26); ctx.restore()
+      const ready = p.at && now >= beastEnd(p)
+      const bubble = !p.at ? '🍽️' : ready ? '✨' : ''
+      if (bubble) { ctx.font = '15px sans-serif'; ctx.fillText(bubble, bx + 14, by - 20 + Math.sin(t * 4) * 2) }
+      if (p.at && !ready) { const f = (now - p.at) / (beastEnd(p) - p.at); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(X + 8, Y + Ht - 8, Wd - 16, 4); ctx.fillStyle = '#8fd46a'; ctx.fillRect(X + 8, Y + Ht - 8, (Wd - 16) * f, 4) }
+      if (ready) { ctx.strokeStyle = `rgba(255,215,110,${0.5 + 0.4 * Math.sin(t * 4)})`; ctx.lineWidth = 2; ctx.strokeRect(X + 2, Y + 2, Wd - 4, Ht - 4) }
+    })
+    ctx.restore()
+  }
+  function caveDrawTop(ctx, m) {
+    const sp = m.deco && m.deco.cave, c = state.cave
+    if (!sp) return
+    const now = serverNow(), t = (town.lastT || 0) / 1000
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    if (c) for (const f of Object.keys(CAVE_FACS)) {
+      const j = c.jobs[f], q = sp.fac[f]; if (!j || !q) continue
+      const x = q.x * TS, y = q.y * TS
+      if (now >= j.end) { ctx.font = '18px sans-serif'; ctx.fillText('✨', x + 18, y - 26 + Math.sin(t * 4) * 3) }
+      else for (let k = 0; k < 4; k++) {   // 爐煙
+        const u = ((t * 0.5 + k / 4) % 1), r = 4 + u * 10
+        ctx.fillStyle = `rgba(235,235,240,${0.45 * (1 - u)})`; ctx.beginPath(); ctx.arc(x + Math.sin(u * 6 + k) * 6, y - 30 - u * 46, r, 0, 7); ctx.fill()
+      }
+    }
+    if (c && c.sec && sp.fac.sec) {   // 閉關：蒲團上的聚靈光環
+      const x = sp.fac.sec.x * TS, y = sp.fac.sec.y * TS
+      for (let k = 0; k < 3; k++) {
+        const u = ((t * 0.4 + k / 3) % 1)
+        ctx.strokeStyle = `rgba(255,220,130,${0.7 * (1 - u)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 6, 10 + u * 40, (10 + u * 40) * 0.45, 0, 0, 7); ctx.stroke()
+      }
+      for (let k = 0; k < 6; k++) { const a = t * 1.3 + k * 1.05, rr = 26 + Math.sin(t * 2 + k) * 6; ctx.fillStyle = 'rgba(190,240,255,.85)'; ctx.fillRect(x + Math.cos(a) * rr - 1.5, y - 14 + Math.sin(a) * rr * 0.5 - 1.5, 3, 3) }
+    }
+    for (const n of m.npcs) {   // 設施名牌
+      if (!n.obj) continue
+      const x = n.x * TS, y = n.y * TS - 46, near = town.near === n
+      tagDraw(ctx, tagImage(n.name, near ? 'gold' : 'wood', 12, 14, 18, true), x, y + 1)
+    }
+    ctx.restore()
+  }
+  // 倒數歸零時重畫洞府面板（作物熟了、爐火好了）
+  setInterval(() => {
+    caveSecTick()
+    const els = document.querySelectorAll('[data-cave-until]')
+    if (!els.length) return
+    let done = false
+    els.forEach((el) => { const left = Number(el.dataset.caveUntil) - serverNow(); if (left <= 0) done = true; else el.textContent = fmtCd(left) })
+    if (done && infoView() === 'cave') renderInfo()
+  }, 1000)
+

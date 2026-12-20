@@ -1,0 +1,134 @@
+// 登入、人物造型視窗、日誌
+  // 開始畫面 → 登入畫面
+  function showLogin() {
+    $('start-screen').classList.add('hidden')
+    $('login-screen').classList.remove('hidden')
+    $('loginName').focus()
+  }
+  $('loginBack').addEventListener('click', () => { $('login-screen').classList.add('hidden'); $('start-screen').classList.remove('hidden') })
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const err = $('loginErr'), btn = $('loginBtn')
+    err.textContent = ''
+    if (location.protocol === 'file:') { err.textContent = '連線模式需先執行 node server.js，並開啟 http://localhost:3000'; return }
+    btn.disabled = true; btn.textContent = '連線中…'
+    const r = await api('login', { name: $('loginName').value, password: $('loginPw').value })
+    btn.disabled = false; btn.textContent = '連線登入'
+    if (r.error || !r.token) { err.textContent = r.error || '登入失敗'; return }
+    net.token = r.token; net.name = r.name
+    state.isGM = !!r.gm
+    applyServerState(r.save)
+    $('login-screen').classList.add('hidden')
+    enterOnline(r)
+  })
+  function enterOnline(r) {
+    $('game-screen').classList.remove('hidden')
+    setTimeout(SkillFX.preload, 0)
+    addLog(r.created ? `道友「${net.name}」初入修仙界，願你早登大道。` : `歡迎回來，${net.name}。`, 'gold')
+    if (ORPG) { state.nav = 'town'; state.townPanel = null; town.big = true }   // 【ORPG 介面】登入後直接進主城全螢幕
+    renderNav(); renderInfo(); render(); setNet(false)
+    connectStream()
+    applyMail(r.mail)
+    if (!state.look) setTimeout(() => lookOpen(!!r.created), 400)   // 【人物造型】新帳號、還沒創建造型的舊帳號
+  }
+
+  /* =========================================================
+   * 【人物造型】創建畫面：新帳號登入後一定要先創建；舊帳號（還沒造型）登入時也會出現，可「稍後再說」
+   * 造型一人只能創建一次（伺服器 ACTIONS.setLook 檢查）。底圖與配色在最前面的 Looks。
+   * ========================================================= */
+  const LOOK_DIRS = ['d', 'l', 'u', 'r'], LOOK_ROW = { d: 0, l: 1, r: 2, u: 3 }
+  const lookUI = { o: null, dir: 0, spinAt: 0, raf: 0 }
+  function lookOpen(isNew) {
+    if ($('lookWin') || state.look) return
+    lookUI.o = Looks.parse(Looks.DEFAULT); lookUI.isNew = !!isNew; lookUI.dir = 0; lookUI.spinAt = performance.now()
+    const w = document.createElement('div'); w.id = 'lookWin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'lookTitle')
+    w.innerHTML = `<div class="look-card">
+      <h2 id="lookTitle">${isNew ? '塑造你的樣貌' : '創建人物造型'}</h2>
+      <p class="xs muted">${isNew ? `道友「${esc(net.name)}」初入修仙界，先決定你的樣貌吧。` : '修仙界開放了人物造型：每位道友可以創建一次自己的樣貌。'}</p>
+      <div class="look-main">
+        <div class="look-pv"><canvas id="lookCv" width="200" height="250" aria-label="造型預覽"></canvas>
+          <div class="actions" style="justify-content:center;gap:8px"><button type="button" class="small-btn" data-lk-rot="-1" aria-label="向左轉">⟲ 轉身</button><button type="button" class="small-btn" data-lk-rot="1" aria-label="向右轉">轉身 ⟳</button></div></div>
+        <div class="look-opts" id="lookOpts"></div>
+      </div>
+      <div class="actions look-foot"><button type="button" class="small-btn" id="lookRand">🎲 隨機</button>${isNew ? '' : '<button type="button" class="small-btn" id="lookLater">稍後再說</button>'}<button type="button" class="btn btn-primary" id="lookOk">確定造型</button></div>
+      <p class="xs muted" style="text-align:center;margin-top:6px">自訂造型創建後不能再修改，但可隨時在角色頁切換自訂與新造型。</p></div>`
+    document.body.appendChild(w)
+    w.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lk]')
+      if (b) { const [k, v] = b.dataset.lk.split(':'); lookUI.o[k] = k === 'g' ? v : +v; if (k === 'g') lookUI.o.s = 0; return lookOpts() }
+      const r = e.target.closest('[data-lk-rot]')
+      if (r) { lookUI.dir = (lookUI.dir + Number(r.dataset.lkRot) + 4) % 4; lookUI.spinAt = performance.now() + 6000 }
+    })
+    $('lookRand').addEventListener('click', () => {
+      const rnd = (n) => Math.floor(Math.random() * n)
+      lookUI.o = { n: 0, g: rnd(2) ? 'f' : 'm', s: rnd(Looks.STYLE.m.length), h: rnd(Looks.HAIR.length), k: rnd(Looks.SKIN.length), r: rnd(Looks.ROBE.length), o: rnd(Looks.OUTFIT.length) }
+      lookOpts()
+    })
+    if ($('lookLater')) $('lookLater').addEventListener('click', () => { lookClose(); addLog('之後再次登入時，還可以創建人物造型。') })
+    $('lookOk').addEventListener('click', async () => {
+      const btn = $('lookOk'); btn.disabled = true
+      const r = await act('setLook', { look: Looks.str(lookUI.o) })
+      btn.disabled = false
+      if (r && r.ok) lookClose()
+    })
+    lookOpts()
+    lookUI.raf = requestAnimationFrame(lookFrame)
+    setTimeout(() => $('lookOk') && $('lookOk').focus(), 50)
+  }
+  function lookClose() { const w = $('lookWin'); if (w) w.remove(); cancelAnimationFrame(lookUI.raf); lookUI.raf = 0 }
+  function lookOpts() {
+    const o = lookUI.o, el = $('lookOpts'); if (!el) return
+    const chip = (k, v, label, on) => `<button type="button" class="look-chip" data-lk="${k}:${v}" aria-pressed="${on}">${label}</button>`
+    const sw = (k, i, it) => `<button type="button" class="look-sw" data-lk="${k}:${i}" aria-pressed="${o[k] === i}" title="${it.name}" aria-label="${it.name}"><span style="background:${it.c[0]}"></span><small>${it.name}</small></button>`
+    $('lookRand').disabled = !!o.n
+    el.innerHTML = `
+      <div class="look-row"><b>造型</b><div>${chip('n', 0, '自訂', !o.n)}${chip('n', 1, Looks.heroName(o.g), !!o.n)}</div></div>
+      <div class="look-row"><b>性別</b><div>${Looks.GENDER.map((g) => chip('g', g.id, g.name, o.g === g.id)).join('')}</div></div>`
+    if (o.n) {
+      el.innerHTML += '<p class="xs muted">固定造型，之後可在角色頁換回自訂造型。</p>'
+      return
+    }
+    el.innerHTML += `
+      <div class="look-row"><b>髮型</b><div>${Looks.STYLE[o.g].map((n, i) => chip('s', i, n, o.s === i)).join('')}</div></div>
+      <div class="look-row"><b>髮色</b><div>${o.g === 'm' && o.s === 3 ? '<span class="xs muted">光頭沒有頭髮</span>' : Looks.HAIR.map((it, i) => sw('h', i, it)).join('')}</div></div>
+      <div class="look-row"><b>膚色</b><div>${Looks.SKIN.map((it, i) => sw('k', i, it)).join('')}</div></div>
+      <div class="look-row"><b>服裝</b><div>${Looks.OUTFIT.map((n, i) => chip('o', i, n, o.o === i)).join('')}</div></div>
+      <div class="look-row"><b>衣色</b><div>${Looks.ROBE.map((it, i) => sw('r', i, it)).join('')}</div></div>
+      <p class="xs" style="margin-top:8px;color:var(--accent)">${o.g === 'f' ? '女' : '男'}・${Looks.STYLE[o.g][o.s]}・${o.g === 'm' && o.s === 3 ? '' : Looks.HAIR[o.h].name + '髮・'}${Looks.SKIN[o.k].name}・${Looks.ROBE[o.r].name}${Looks.OUTFIT[o.o]}</p>`
+  }
+  function lookFrame(t) {
+    const cv = $('lookCv'); if (!cv) return
+    lookUI.raf = requestAnimationFrame(lookFrame)
+    if (t > lookUI.spinAt + 2600) { lookUI.dir = (lookUI.dir + 1) % 4; lookUI.spinAt = t }   // 沒在操作時自己慢慢轉一圈
+    const g = cv.getContext('2d'), W = cv.width, H = cv.height
+    g.clearRect(0, 0, W, H)
+    const grd = g.createRadialGradient(W / 2, H - 34, 4, W / 2, H - 34, 80)
+    grd.addColorStop(0, 'rgba(231,195,90,.35)'); grd.addColorStop(1, 'rgba(231,195,90,0)')
+    g.fillStyle = grd; g.fillRect(0, 0, W, H)
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(W / 2, H - 30, 46, 12, 0, 0, 7); g.fill()
+    const sh = Looks.sheet(Looks.str(lookUI.o)); if (!sh) return
+    const col = Math.floor(t / 160) % 4, row = LOOK_ROW[LOOK_DIRS[lookUI.dir]]
+    g.imageSmoothingEnabled = false
+    const { w, h } = Looks.cell(sh), zoom = Math.floor(Math.min(W / w, (H - 20) / h))
+    g.drawImage(sh, col * w, row * h, w, h, (W - w * zoom) / 2, H - 20 - h * zoom, w * zoom, h * zoom)
+  }
+
+  function addLog(text, tone = 'normal') {
+    if (typeof orpgLog === 'function') orpgLog(text, tone)   // 【ORPG 介面】也顯示在左下角
+    const li = document.createElement('li')
+    li.className = 'tone-' + tone
+    li.textContent = text
+    const log = $('log')
+    log.prepend(li)
+    while (log.children.length > 40) log.lastChild.remove()
+  }
+
+  function setBar(id, valId, value, max) {
+    const bar = $(id)
+    bar.firstElementChild.style.width = Math.max(0, Math.min(100, (value / max) * 100)) + '%'
+    bar.setAttribute('aria-valuemax', max)
+    bar.setAttribute('aria-valuenow', Math.round(value))
+    $(valId).textContent = `${Math.round(value)}/${max}`
+  }
+
+
