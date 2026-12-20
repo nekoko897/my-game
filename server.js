@@ -894,15 +894,43 @@ function nodesOf(map) {
   return nodes
 }
 
-// 重生時間依帳號保存，與登入連線、目前位置分開。
+// 啟動密鑰只供伺服器重算未採集點，輪次依帳號保留。
+const nodeSecret = crypto.randomBytes(32)
+const nodeRounds = new WeakMap()
 const respawns = new Map()
-function nodeWait(key, m, i, t) {
-  return Math.max(0, (respawns.get(key)?.get(m + ':' + i) || 0) - t)
+function nodeState(key, m, i, t) {
+  const id = m + ':' + i
+  const active = respawns.get(key)?.get(id)
+  if (active && active.end > t) {
+    const { left, max, r, end } = active
+    return { left, max, r, wait: left ? 0 : end - t }
+  }
+  const round = nodeRounds.get(db.players[key])?.get(id) || 0
+  const hash = crypto.createHmac('sha256', nodeSecret).update(JSON.stringify([key, m, i, round])).digest()
+  const { chargesMin, chargesMax } = R.GATHER
+  const max = chargesMin + Math.floor(hash.readUInt32BE(0) / 2 ** 32 * (chargesMax - chargesMin + 1))
+  const r = R.rollRarity(() => hash.readUInt32BE(4) / 2 ** 32)
+  return { left: max, max, r, wait: 0 }
+}
+
+function consumeNode(key, m, i, t, { left, max, r }) {
+  const id = m + ':' + i
+  // 首次採集即記下下一輪，清理過期資料時不再推進輪次。
+  if (left === max) {
+    const player = db.players[key]
+    if (!nodeRounds.has(player)) nodeRounds.set(player, new Map())
+    const rounds = nodeRounds.get(player)
+    rounds.set(id, (rounds.get(id) || 0) + 1)
+  }
+  if (!respawns.has(key)) respawns.set(key, new Map())
+  left--
+  respawns.get(key).set(id, { left, max, r, end: t + R.GATHER.respawnMs })
+  return { left, max, r, wait: left ? 0 : R.GATHER.respawnMs }
 }
 setInterval(() => {
   const t = now()
   for (const [key, waits] of respawns) {
-    for (const [id, end] of waits) if (end <= t) waits.delete(id)
+    for (const [id, { end }] of waits) if (end <= t) waits.delete(id)
     if (!waits.size) respawns.delete(key)
   }
 }, 60000)
@@ -926,7 +954,7 @@ function gather(key, me, b) {
     if (t > g.end + 4000 || Math.hypot(me.x - g.x, me.y - g.y) > CAST_MOVE_SLACK) return stopped
     if (t < g.end - 120) return fail('採集時間尚未到。')
   }
-  const wait = nodeWait(key, m, i, t)
+  const point = nodeState(key, m, i, t), { wait } = point
   if (wait) return { ...fail('採集點尚未重生。'), wait }
   if (Math.hypot(me.x - node.x, me.y - node.y) > R.GATHER.range + 0.8) return fail('離採集點太遠。')
   const s = getSave(key), c = casting.get(key)
@@ -935,14 +963,14 @@ function gather(key, me, b) {
   try { R.gatherCheck(s, node.t) } catch (e) { if (e.game) return fail(e.message); throw e }
   if (start) {
     casting.delete(key)
-    me.gather = { i, m, token: b.token, end: t + R.GATHER.ms, x: me.x, y: me.y }
-    return { ok: true, ms: R.GATHER.ms }
+    const ms = R.gatherMs(s, node.t)
+    me.gather = { i, m, token: b.token, end: t + ms, x: me.x, y: me.y }
+    return { ok: true, ms }
   }
-  const logs = [], reward = R.gatherReward(s, node.t, logs)
-  if (!respawns.has(key)) respawns.set(key, new Map())
-  respawns.get(key).set(m + ':' + i, t + R.GATHER.respawnMs)
+  const logs = [], reward = R.gatherReward(s, node.t, logs, point.r)
+  const remaining = consumeNode(key, m, i, t, point)
   s.v++; dirty = true
-  return { ok: true, ...reward, i, wait: R.GATHER.respawnMs, logs, state: R.publicSave(s) }
+  return { ok: true, ...reward, i, ...remaining, logs, state: R.publicSave(s) }
 }
 
 const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, lk: (db.players[k].save && db.players[k].save.look) || undefined }))   // lk：人物造型
@@ -1361,7 +1389,7 @@ async function handle(req, res) {
     }
     if (p === '/api/nodes') {
       const { m } = ensurePos(key), t = now()
-      const nodes = nodesOf(MAPS[m]).map(n => ({ ...n, wait: nodeWait(key, m, n.i, t) }))
+      const nodes = nodesOf(MAPS[m]).map(n => ({ ...n, ...nodeState(key, m, n.i, t) }))
       return json(res, 200, { ok: true, m, nodes })
     }
     if (p === '/api/gather') return json(res, 200, gather(key, ensurePos(key), b))
