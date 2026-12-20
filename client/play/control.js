@@ -510,7 +510,11 @@
     if (best !== town.near) {
       town.near = best
       const el = town.wrap.querySelector('#townPrompt')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.resource ? '採集「' + esc(best.resource.name) + '」' : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
+      // 手機只顯示兩字動作，避免資源名稱超出按鈕。
+      const resource = best?.resource
+      const action = resource && esc(R.LIFE[resource.kind].name)
+      const gatherLabel = resource && (townPhone() ? action : action + '「' + esc(resource.name) + '」')
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
     }
     if (townPhone()) {
       const prompt = town.wrap.querySelector('#townPrompt')
