@@ -40,8 +40,20 @@
 #storyDialog button:disabled { opacity:.6 }
 #storyDialog button:focus-visible, #storyBar button:focus-visible { outline:3px solid #994709; outline-offset:1px }
 #townWrap.orpg #storyBar {
-  position:absolute; top:calc(100% + 6px); left:100px; width:max-content; max-width:min(260px,100vw - 180px);
-  padding:6px; display:flex; align-items:center; font-size:14px; pointer-events:auto;
+  /* Absolute positioning starts inside the status panel's 2px border. */
+  position:absolute; top:calc(100% + 2px); left:0; margin-left:-2px;
+  width:calc(100% + 4px); max-width:calc(100% + 4px);
+  padding:3px; display:flex; align-items:center; font-size:14px; line-height:1.3; pointer-events:auto;
+  &:has(> button:only-child) { width:max-content }
+  & > button:first-child {
+    display:flex; align-items:center; justify-content:center; gap:8px; flex:none; white-space:nowrap;
+  }
+  & > button:first-child::after {
+    content:""; width:10px; height:10px; border:solid currentColor; border-width:3px 3px 0 0;
+    transform:translateY(3px) rotate(-45deg);
+  }
+  & > button[aria-expanded="false"]::after { transform:translateY(-3px) rotate(135deg) }
+  & .storyRow { flex:1 }
 }
 #townWrap.orpg #storyBar button {
   min-width:44px; min-height:44px; background:none; border:none; color:inherit; cursor:pointer;
@@ -63,6 +75,5 @@
   & b { color:#ffd379 }
 }
 @media(max-width:520px) {
-  #townWrap.orpg #storyBar { left:78px; max-width:calc(100vw - 166px) }
   #storyDialog { padding:16px }
 }
