@@ -1441,6 +1441,12 @@
   }
   const N = (c) => c.charCodeAt(0) - 97
   // 第一階段以前的存檔把靈寵、任務、功法、屬性、裝備編碼在 inventory 的 zq 開頭欄位裡，這裡解開成正式欄位
+  // 退宗與讀取舊存檔時保留已接取的主線，重新入宗即可再次達成。
+  function resetJoinSectProgress(s) {
+    const st = s.story
+    if (st.on && STORY[st.i].goal.type === 'joinSect') st.n = 0
+  }
+
   function migrate(raw) {
     const s = Object.assign(newSave(), raw || {})
     const st = s.story && typeof s.story === 'object' && !Array.isArray(s.story) ? s.story : {}
@@ -1477,7 +1483,7 @@
     for (const [slot, id] of Object.entries(s.equipped)) if (!ITEMS[id] || !ITEMS[id].equip || ITEMS[id].equip.slot !== slot) delete s.equipped[slot]
     s.pets = s.pets.filter((p) => p && PET_TEMPLATES.some((t) => t.id === p.tpl)).slice(0, MAX_PETS)
     if (!s.pets.some((p) => p.uid === s.activePet)) s.activePet = null
-    if (!sectOf(s)) { s.sect = ''; s.contribution = 0; s.quests = {} }
+    if (!sectOf(s)) { s.sect = ''; s.contribution = 0; s.quests = {}; resetJoinSectProgress(s) }
     for (const qid of Object.keys(s.quests)) { const q = findQuest(s, qid); if (!q || q.type !== 'kill') delete s.quests[qid] }
     s.realm = Math.min(REALMS.length - 1, Math.max(0, Math.floor(Number(s.realm) || 0)))
     s.layer = Math.min(MAX_LAYER, Math.max(1, Math.floor(Number(s.layer) || 1)))
@@ -1652,7 +1658,9 @@
     },
     storyClaim(s, p, out) {
       const st = s.story, q = STORY[st.i]
-      if (!q || q.id !== p.id || !st.on || st.n < q.goal.qty) fail('目前無法回報此主線任務。')
+      if (!q || q.id !== p.id || !st.on) fail('目前無法回報此主線任務。')
+      if (q.reward.contribution && !sectOf(s)) fail('請先加入宗門，再回來回報。')
+      if (st.n < q.goal.qty) fail('目前無法回報此主線任務。')
       const r = q.reward, parts = []
       if (r.xp) {
         const gain = Math.min(r.xp, Math.max(0, required(s) - s.xp))
@@ -1660,7 +1668,7 @@
         parts.push('修為 +' + gain + (gain < r.xp ? '（修為已滿，請先突破）' : ''))
       }
       if (r.stones) { s.stones += r.stones; parts.push('靈石 +' + r.stones) }
-      if (r.contribution && s.sect) { s.contribution += r.contribution; parts.push('宗門貢獻 +' + r.contribution) }
+      if (r.contribution) { s.contribution += r.contribution; parts.push('宗門貢獻 +' + r.contribution) }
       for (const [id, qty] of Object.entries(r.items || {})) {
         addItem(s, id, qty)
         parts.push(ITEMS[id].name + ' ×' + qty)
@@ -1872,6 +1880,7 @@
     sectLeave(s, p, out) {
       const x = sectOf(s); if (!x) fail('你目前是散修。')
       s.sect = ''; s.contribution = 0; s.quests = {}; s.questCd = {}
+      resetJoinSectProgress(s)
       log(out, `你離開了「${x.name}」，重歸散修，宗門貢獻歸零，宗門功法暫時封存。`, 'danger')
     },
 
