@@ -26,6 +26,42 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+<script>
+  (function () {
+    const rules = new URL('./shared/game-rules.js', document.baseURI)
+    const client = new URL('./client/', document.baseURI)
+    let failed = false
+
+    function showFailure() {
+      const dialog = document.createElement('dialog')
+      dialog.setAttribute('role', 'alertdialog')
+      dialog.setAttribute('aria-labelledby', 'load-error-title')
+      dialog.style.cssText = 'position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(420px,92vw);max-height:90vh;overflow:auto;padding:22px;border:2px solid #efcb89;border-radius:14px;background:#302219;color:white;text-align:center;z-index:2147483647'
+      dialog.innerHTML = `
+        <h2 id="load-error-title" style="margin:0 0 16px;font:bold 20px/1.5 sans-serif;color:white">遊戲載入不完整，請檢查網路後重新整理</h2>
+        <button type="button" style="min-height:48px;padding:10px 24px;border:0;border-radius:8px;background:#ffda91;color:#302219;font:bold 18px/1.4 sans-serif;cursor:pointer">重新整理</button>`
+      dialog.querySelector('button').onclick = () => location.reload()
+      dialog.addEventListener('cancel', e => e.preventDefault())
+      document.body.append(dialog)
+      if (dialog.showModal) dialog.showModal()
+      else dialog.setAttribute('open', '')
+    }
+
+    window.addEventListener('error', e => {
+      const el = e.target
+      if (failed) return
+      const src = el.tagName === 'SCRIPT' ? el.src :
+        el.tagName === 'LINK' && el.relList.contains('stylesheet') ? el.href : null
+      if (!src) return
+      const url = new URL(src, document.baseURI)
+      if (url.origin !== location.origin ||
+          (url.pathname !== rules.pathname && !url.pathname.startsWith(client.pathname))) return
+      failed = true
+      if (document.body) showFailure()
+      else document.addEventListener('DOMContentLoaded', showFailure, { once: true })
+    }, true)
+  })()
+</script>
 <link rel="stylesheet" href="./client/ui/base.css">
 <link rel="stylesheet" href="./client/ui/orpg.css">
 <link rel="stylesheet" href="./client/play/phone.css">
@@ -33,6 +69,20 @@
 <body>
 <button id="btnFullscreen" type="button" aria-label="全螢幕" title="全螢幕">全螢幕</button>
 <script>
+;(function () {
+  let requested = false
+  window.showLogin = () => {
+    requested = true
+    document.getElementById('btn-start').setAttribute('aria-busy', 'true')
+  }
+  const pendingLogin = window.showLogin
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!requested) return
+    document.getElementById('btn-start').removeAttribute('aria-busy')
+    if (window.showLogin !== pendingLogin && typeof window.showLogin === 'function') window.showLogin()
+  }, { once: true })
+})()
+
 const fullscreenButton = document.getElementById('btnFullscreen')
 const fullscreenRoot = document.documentElement
 const installedLaunch = navigator.standalone ||
