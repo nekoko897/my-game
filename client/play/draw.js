@@ -35,7 +35,7 @@
       c.fillRect(0, 0, 96, 96)
       gatherHalos[r] = cv
     }
-    const size = 60 + r * 10
+    const size = TS * gatherHeight * (1.45 + r * .24)
     ctx.save()
     ctx.globalAlpha = .28 + r * .15
     ctx.drawImage(gatherHalos[r], x - size / 2, y - size / 2, size, size)
@@ -64,20 +64,20 @@
   }
 
   function gatherDraw(ctx, n, time) {
-    const x = n.x * TS, y = n.y * TS, h = TS * 1.3
+    const x = n.x * TS, y = n.y * TS, h = TS * gatherHeight
     const i = gatherArt?.ids?.indexOf(n.t) ?? -1
     ctx.save()
     const active = gatherJob?.node === n
     const color = gatherColors[n.r]
     const motion = !townNpcMotion.matches
-    if (color && motion) gatherGlow(ctx, n.r, x, y - 17, time + n.i * 137)
+    if (color && motion) gatherGlow(ctx, n.r, x, y - h * .42, time + n.i * 137)
     const hit = motion && active && gatherJob.ms ? (time - gatherJob.start) % 600 - 210 : -1
     ctx.save()
     if (hit >= 0 && hit < 130) ctx.translate(2 * Math.sin(hit / 13) * (1 - hit / 130), 0)
     if (i >= 0) {
       ctx.drawImage(gatherArt.image, i % 8 * 128, Math.floor(i / 8) * 128, 128, 128, x - h / 2, y - h, h, h)
     } else {
-      ctx.font = TS + 'px sans-serif'
+      ctx.font = h + 'px sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'bottom'
       ctx.fillStyle = '#fff'
@@ -88,7 +88,7 @@
       const u = hit / 360
       ctx.fillStyle = gatherOre[n.t] || '#77dc60'
       ctx.globalAlpha = 1 - u
-      for (let j = 0; j < 4; j++) ctx.fillRect(x + (j - 1.5) * 16 * u, y - 12 - (45 + j % 2 * 24) * u + 70 * u * u, 3, 2)
+      for (let j = 0; j < 4; j++) ctx.fillRect(x + (j - 1.5) * 16 * u, y - h * .3 - (45 + j % 2 * 24) * u + 70 * u * u, 3, 2)
       ctx.globalAlpha = 1
     }
     const detail = active || town.hover?.node === n
