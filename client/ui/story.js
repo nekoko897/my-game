@@ -304,7 +304,7 @@
         bar.firstElementChild.focus()
       }
     }
-    const html = `<button aria-expanded="${!folded}" aria-label="切換主線任務">${folded ? '主線 ▾' : '▴'}</button>` + (folded ? '' : main)
+    const html = `<button aria-expanded="${!folded}" aria-label="切換主線任務">${folded ? '主線' : ''}</button>` + (folded ? '' : main)
     if (prev !== html || !bar.firstChild) { bar.innerHTML = html; prev = html }
   }
   return { mark, talk, row, navigate, visit, update }
