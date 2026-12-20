@@ -1,0 +1,293 @@
+// 常駐介面：狀態、選單、聊天、任務追蹤
+  /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
+   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、地圖 M、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
+   * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
+  const ORPG = true
+  const ORPG_MENU = [
+    { id: 'core', label: '突破', key: 'v', icon: ICON('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>') },
+    { id: 'character', label: '角色', key: 'c' }, { id: 'bag', label: '背包', key: 'i' }, { id: 'techniques', label: '功法', key: 'k' },
+    { id: 'pets', label: '靈寵', key: 'p' }, { id: 'sect', label: '宗門', key: 'g' }, { id: 'tower', label: '試煉塔', key: 't' },
+    { id: 'cave', label: '洞府', key: 'f' }, { id: 'map', label: '地圖', key: 'm', icon: ICON('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>') }, { id: 'world', label: '世界', key: 'o' }, { id: 'home', label: '回城', key: 'b', icon: ICON('<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>') }, { id: 'report', label: '回報', key: '' },
+    { id: 'help', label: '說明', key: 'h', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>') },
+    { id: 'gm', label: 'GM', key: '', gm: true },
+  ]
+  const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
+  const ORPG_HUD = `
+    <div class="phoneSlot" id="phTL">
+      <button type="button" id="phFace" aria-label="角色"></button>
+      <section id="phStats"><header><b id="phName"></b><span id="phRealm"></span></header>
+        <div class="meter" aria-label="氣血" style="--fill:#c03935"></div>
+        <div class="meter" aria-label="靈力" style="--fill:#217bc3"></div>
+        <div><i id="phXp"></i></div></section>
+    </div>
+    <div class="phoneSlot" id="phTR"><button type="button" id="phMap" aria-label="開啟區域地圖"><canvas width="192" height="192"></canvas><span></span></button></div>
+    <div class="phoneSlot" id="phMenu"><button type="button" id="phToggle" aria-label="展開選單" aria-expanded="false" aria-controls="orpgMenu displayControls">☰</button></div>
+    <div class="phoneSlot" id="phTask"></div>
+    <div class="phoneSlot" id="phStick"><i></i></div>
+    <div class="phoneSlot" id="phFight">
+      <button type="button" id="phAttack" aria-label="普攻"></button>
+      <button type="button" id="phPage" aria-label="切換快捷列">1-6</button>
+      <button type="button" id="phSettings" aria-label="快捷列設定">⚙</button>
+    </div>
+    <dialog id="phEditor" aria-label="快捷列設定"></dialog>
+    <div class="phoneSlot" id="phChat"></div><div class="phoneSlot" id="phTip" role="status"></div>
+    <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
+    <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
+    <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
+      <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
+    <div id="navBar" class="hud" hidden></div>
+    <div id="wmWin" hidden><div id="wmHead"><b style="color:var(--accent);margin-right:6px">🗺️ 地圖</b><button type="button" class="small-btn" data-wm-tab="world">世界</button><button type="button" class="small-btn" data-wm-tab="region">區域</button><span class="sp"></span><button type="button" class="small-btn" data-wm="me">📍 我的位置</button><button type="button" class="small-btn" data-wm="out" aria-label="縮小">－</button><button type="button" class="small-btn" data-wm="in" aria-label="放大">＋</button><button type="button" class="small-btn" data-wm="close">關閉 ✕（M）</button></div>
+      <div id="wmBody"><div id="wmCvBox"><canvas id="wmCv" aria-label="世界地圖"></canvas></div><div id="wmInfo"></div></div></div>
+    <div id="orpgCoreWin" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:var(--accent)">境界突破</b><button type="button" class="small-btn" data-core-close>關閉 ✕（Esc）</button></div></div>`
+  town.hudLog = []
+  function orpgLog(text, tone) {
+    try { town.hudLog.push({ t: Date.now(), text: String(text), tone: tone || 'normal' }); if (town.hudLog.length > 80) town.hudLog.shift() } catch (e) {}
+  }
+  function orpgBind(w) {
+    bindTownStick(w.querySelector('#phStick'))
+    bindPhoneFight(w)
+    const menu = w.querySelector('#orpgMenu')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}"><i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i><span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
+    hdMenu(w.querySelector('#townCol'))
+    const slot = w.querySelector('#phMenu'), toggle = w.querySelector('#phToggle')
+    const controls = w.querySelector('#displayControls'), portrait = w.querySelector('.portrait')
+    const face = w.querySelector('#phFace'), canvas = portrait.querySelector('canvas')
+    const map = w.querySelector('#phMap')
+    town.smallMap = map.querySelector('canvas').getContext('2d')
+    town.mapLabel = map.querySelector('span')
+    town.phoneMeters = w.querySelectorAll('#phStats .meter')
+    face.onclick = () => orpgOpen('character')
+    map.onclick = () => wmToggle(true, 'region')
+    for (const b of menu.children) b.setAttribute('aria-label', b.querySelector('span').textContent)
+    hd.button.setAttribute('aria-label', '畫面')
+    function expand(open) {
+      slot.classList.toggle('open', open)
+      toggle.setAttribute('aria-expanded', String(open))
+      toggle.setAttribute('aria-label', open ? '收合選單' : '展開選單')
+      toggle.textContent = open ? '×' : '☰'
+    }
+    toggle.onclick = () => expand(!slot.classList.contains('open'))
+    slot.addEventListener('click', e => { if (e.target !== toggle) expand(false) })
+    document.addEventListener('pointerdown', e => {
+      if (slot.classList.contains('open') && !slot.contains(e.target)) {
+        expand(false)
+        if (e.target === town.cv) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }
+    }, true)
+    window.addEventListener('phoneui', ({ detail }) => {
+      expand(false)
+      town.resetStick?.()
+      hd.list?.remove()
+      town.miniRect = null
+      if (detail) {
+        face.append(canvas)
+        slot.append(menu, controls)
+      } else {
+        portrait.append(canvas)
+        w.querySelector('#phChatHome').before(menu)
+        w.querySelector('#townCol').append(controls)
+      }
+      town.hudAt = town.barAt = -Infinity
+    })
+    menu.addEventListener('click', (e) => { const b = e.target.closest('[data-orpg]'); if (b) orpgOpen(b.dataset.orpg) })
+    w.querySelector('[data-core-close]').addEventListener('click', () => orpgToggleCore(false))
+    const form = w.querySelector('#orpgChatForm'), inp = w.querySelector('#orpgChatInput')
+    form.addEventListener('submit', (e) => { e.preventDefault(); const v = inp.value; inp.value = ''; if (!townPhone()) inp.blur(); if (v.trim()) sendChat(v) })
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (e.isComposing) return; inp.value = ''; inp.blur() } })
+    const chat = w.querySelector('#orpgChat'), slotChat = w.querySelector('#phChat')
+    const log = w.querySelector('#orpgChatLog'), tasks = w.querySelector('#phTask')
+    const home = document.createElement('span'), close = document.createElement('button')
+    home.hidden = true
+    home.id = 'phChatHome'
+    chat.before(home)
+    close.type = 'button'
+    close.textContent = '收合'
+    let followChat = true, scrollUntil = 0, draggingLog = false
+    function chatInput() {
+      if (log.clientHeight) scrollUntil = performance.now() + 250
+    }
+    log.addEventListener('wheel', chatInput, { passive:true })
+    log.addEventListener('touchmove', chatInput, { passive:true })
+    log.addEventListener('keydown', e => {
+      if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key)) chatInput()
+    })
+    log.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button === 0 && e.target === log) {
+        draggingLog = true
+        chatInput()
+      }
+    })
+    function releaseLog() {
+      if (draggingLog) chatInput()
+      draggingLog = false
+    }
+    window.addEventListener('pointerup', releaseLog, true)
+    window.addEventListener('pointercancel', releaseLog, true)
+    window.addEventListener('blur', releaseLog)
+    log.addEventListener('scroll', () => {
+      if (!log.clientHeight || (!draggingLog && performance.now() >= scrollUntil)) return
+      followChat = log.scrollHeight - log.clientHeight - log.scrollTop <= 8
+      chatInput()
+    })
+    log.addEventListener('scrollend', () => { scrollUntil = 0 })
+    function scrollChat() {
+      if (followChat && log.clientHeight) log.scrollTop = log.scrollHeight
+    }
+    // Moving or resizing the log can reset scrollTop without player input.
+    town.syncChatScroll = () => {
+      draggingLog = false
+      scrollUntil = 0
+      requestAnimationFrame(scrollChat)
+    }
+    window.addEventListener('resize', town.syncChatScroll)
+    if (window.ResizeObserver) new ResizeObserver(town.syncChatScroll).observe(log)
+    town.scrollChat = scrollChat
+    function fitChat() {
+      if (!slotChat.classList.contains('open')) return
+      const v = window.visualViewport
+      const height = v?.height || innerHeight
+      const bottom = slotChat.getBoundingClientRect().bottom
+      const lift = Math.max(0, bottom - (v?.offsetTop || 0) - height + 4)
+      chat.style.setProperty('--lift', lift + 'px')
+      chat.style.setProperty('--visible', (bottom - lift - (v?.offsetTop || 0) - 6) + 'px')
+    }
+    town.expandChat = open => {
+      slotChat.classList.toggle('open', open)
+      if (!open) inp.blur()
+      fitChat()
+      town.syncChatScroll()
+    }
+    close.onclick = () => town.expandChat(false)
+    for (const event of ['scroll','resize']) window.visualViewport?.addEventListener(event,fitChat)
+    window.addEventListener('resize', fitChat)
+    window.addEventListener('phoneui', ({detail}) => {
+      town.near = undefined
+      town.promptMap = null
+      w.querySelector('#townPrompt').classList.remove('fade')
+      if (detail) {
+        slotChat.append(chat)
+        form.append(close)
+      } else {
+        town.expandChat(false)
+        close.remove()
+        home.after(chat)
+      }
+      town.syncChatScroll()
+    })
+    w.addEventListener('pointerdown', e => {
+      if (!slotChat.classList.contains('open') || chat.contains(e.target)) return
+      town.expandChat(false)
+      if (!e.target.closest('button,input,select,a,#phStick,#townSide,#wmWin,#orpgCoreWin')) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        slotChat.setPointerCapture(e.pointerId)
+      }
+    }, true)
+    let folded = false, taskSig
+    try { folded = localStorage.getItem('phTaskFold') === '1' } catch {}
+    town.updateTasks = () => {
+      const list = (currentSect()?.quests || []).filter(q => q.id in state.quests)
+      const compact = folded || innerHeight < 330
+      const rows = list.map(q => {
+        const kill = q.type === 'kill'
+        const n = (kill ? state.quests[q.id] : state.inventory[q.item]) || 0
+        const label = kill ? '擊殺' + (monsterById(q.monster)?.m.name || q.monster) : '上交' + ITEMS[q.item].name
+        const ready = n >= q.qty
+        return `<button type="button" class="${ready ? 'ready' : ''}"><span>${esc(label)}</span>${ready ? '可回報' : esc(String(n) + '/' + q.qty)}</button>`
+      }).join('')
+      const html = !list.length ? '' : compact ? `<button aria-label="展開任務">📜${list.length}</button>` :
+        `<button>任務 ▴</button><section>${rows}</section>`
+      if (taskSig === html) return
+      taskSig = html
+      const scroll = tasks.querySelector('section')?.scrollTop || 0
+      tasks.classList.toggle('fold',compact)
+      tasks.innerHTML = html
+      if (scroll && tasks.lastElementChild) tasks.lastElementChild.scrollTop = scroll
+    }
+    tasks.onclick = e => {
+      if (e.target === tasks.firstElementChild && innerHeight >= 330) {
+        folded = !folded
+        try { localStorage.setItem('phTaskFold', folded ? '1' : '0') } catch {}
+        town.updateTasks()
+      } else {
+        state.sectTab = 'quests'
+        if (state.townPanel === 'sect') renderInfo()
+        else orpgOpen('sect')
+      }
+    }
+  }
+  const orpgCoreOpen = () => { const c = $('orpgCoreWin'); return !!c && !c.hidden }
+  function orpgToggleCore(force) {
+    resetTownTouches()
+    const win = $('orpgCoreWin'); if (!win) return
+    const open = force == null ? win.hidden : force
+    if (open && $('core').parentNode !== win) win.appendChild($('core'))   // 把原本的修為圓盤（運功、突破、閉關）搬進視窗
+    win.hidden = !open
+  }
+  function orpgOpen(id) {
+    resetTownTouches()
+    if (id === 'core') return orpgToggleCore()
+    if (id === 'map') return wmToggle()   // 【世界地圖】
+    if (id === 'help') return $('btnHelp').click()
+    if (id === 'home') { if (town.curMap === 'town') return roTip('你已在主城'); if (town.casting) return; return fieldLeave() }   // 【野外世界】回城
+    if (id === 'gm' && !state.isGM) return
+    if (state.townPanel === id) return closeTownPanel()
+    state.townPanel = id; town.panelNpc = null; renderInfo()
+  }
+  const ORPG_TONE = { danger: 'var(--tone-danger-2)', gold: 'var(--tone-gold)', success: 'var(--tone-success)', normal: 'var(--tone-text)' }
+  function orpgHud(t) {
+    if (t - (town.hudAt || 0) < 250 || !town.wrap) return
+    town.hudAt = t
+    const w = town.wrap, req = required()
+    const face = w.querySelector('#orpgStatus canvas,#phFace canvas'), sheet = Looks.sheet(state.look)
+    if (sheet && face.sourceSheet !== sheet) {
+      const { w: width, h } = Looks.cell(sheet), size = Math.min(width, h * .65)
+      const ctx = face.getContext('2d')
+      ctx.imageSmoothingEnabled = false
+      ctx.clearRect(0, 0, 96, 96)
+      ctx.drawImage(sheet, 4.5 * width - size / 2, h * .04, size, size, 0, 0, 96, 96)
+      // 只讀取現有圖像的透明邊距，透過 CSS 對齊髮頂。
+      let top = 0
+      try {
+        const pixels = ctx.getImageData(0, 0, 96, 96).data
+        const first = pixels.findIndex((a, i) => i % 4 === 3 && a > 32)
+        if (first >= 0) top = Math.floor(first / 384)
+      } catch { /* 跨來源圖像保留完整上緣 */ }
+      face.style.marginTop = (7 - top * 180 / 96) + '%'
+      face.sourceSheet = sheet
+    }
+    w.querySelector('#orpgName').replaceChildren(...[pname(), $('sectBadge').textContent].map(textContent => Object.assign(document.createElement('span'), { textContent })))
+    w.querySelector('#orpgRealm').textContent = $('realmLine').textContent
+    const secOn = state.cave && state.cave.sec, xpv = secOn ? caveEst().xp : state.xp   // 【洞府】閉關中：修為條即時推算
+    w.querySelector('#orpgXp').style.width = Math.min(100, xpv / req * 100) + '%'
+    if (townPhone()) {
+      town.updateTasks()
+      w.querySelector('#phName').textContent = pname()
+      w.querySelector('#phRealm').textContent = REALMS[state.realm] + NUM[state.layer - 1] + '層'
+      w.querySelector('#phXp').style.width = w.querySelector('#orpgXp').style.width
+    }
+    w.querySelector('#orpgXpTxt').textContent = `修為 ${Math.floor(xpv)} / ${req}${xpv >= req ? '　可突破！' : ''}${secOn ? '　（閉關中）' : ''}`
+    w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
+    for (const b of w.querySelectorAll('[data-orpg]')) {
+      const id = b.dataset.orpg
+      b.setAttribute('aria-pressed', id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
+      if (b.hasAttribute('data-gm-only')) b.style.display = state.isGM ? '' : 'none'
+    }
+    townInsets('layout', w)
+    // 聊天＋日誌合併成一個視窗
+    const last = net.chat[net.chat.length - 1], hl = town.hudLog[town.hudLog.length - 1]
+    const sig = net.chat.length + ':' + (last ? last.t : 0) + ':' + town.hudLog.length + ':' + (hl ? hl.t : 0)
+    if (sig === town.chatSig) return
+    town.chatSig = sig
+    const el = w.querySelector('#orpgChatLog')
+    const rows = [
+      ...net.chat.map((m) => ({ t: m.t, h: m.sys ? `<span style="color:var(--tone-sys)">【天道】${esc(m.text)}</span>` : m.to ? `<span style="color:var(--tone-info)">[密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</span>` : `<b style="color:var(--tone-gold-2)">${esc(m.from)}</b>：${esc(m.text)}` })),
+      ...town.hudLog.map((l) => ({ t: l.t, h: `<span style="color:${ORPG_TONE[l.tone] || ORPG_TONE.normal}">${esc(l.text)}</span>` })),
+    ].sort((a, b) => a.t - b.t).slice(-60)
+    el.innerHTML = rows.map((r) => `<li>${r.h}</li>`).join('')
+    town.scrollChat()
+  }
+

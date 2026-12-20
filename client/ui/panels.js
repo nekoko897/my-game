@@ -1,0 +1,708 @@
+// 各功能面板：角色、功法、背包、靈寵、交易所、宗門
+  function renderNav() {
+    $('nav').innerHTML = NAV.filter((n) => !n.gm || state.isGM).map((n) => `
+      <li><button type="button" data-nav="${n.id}" title="${(NAV_HELP[n.id] || '').replace(/"/g, '&quot;')}" ${n.id === state.nav ? 'aria-current="page"' : ''}>${n.icon}${n.label}</button></li>`).join('')
+  }
+
+  // 目前右側面板顯示哪一頁：主城全螢幕時，跟 NPC 交談會在地圖旁開啟對應面板（state.townPanel）
+  function infoView() { return (state.nav === 'town' && state.townPanel) || state.nav }
+  let switchingLook = false
+  function drawLookPreview() {
+    const cv = $('characterLookCv')
+    if (!cv) return
+    const sh = Looks.sheet(state.look)
+    if (!sh) return
+    const { w, h } = Looks.cell(sh), ctx = cv.getContext('2d')
+    ctx.imageSmoothingEnabled = false
+    ctx.clearRect(0, 0, cv.width, cv.height)
+    ctx.drawImage(sh, 4 * w, 0, w, h, (cv.width - w) / 2, cv.height - h, w, h)
+  }
+  document.addEventListener('lookLoaded', drawLookPreview)
+
+  function renderCharacterLook() {
+    const lk = state.look || '', o = Looks.parse(lk), hero = Looks.heroName(o.g)
+    const label = !lk ? '創建人物造型' : o.n ? '換回自訂造型' : `換上『${hero}』造型`
+    return `<section id="characterLook" style="margin-bottom:12px"><b>人物造型</b>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${lk ? '<canvas id="characterLookCv" width="48" height="72"></canvas>' : ''}
+        <div style="max-width:100%">
+          ${lk ? `<div>${o.n ? hero : '自訂造型'}</div>` : ''}
+          <button type="button" class="small-btn" id="changeLook" style="max-width:100%;white-space:normal" ${switchingLook ? 'disabled' : ''}>${label}</button>
+        </div>
+      </div></section><div id="characterDetails"></div>`
+  }
+  function renderInfo() {
+    const view = infoView()
+    $('info-title').textContent = NAV.find((n) => n.id === view).label
+    // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
+    const keep = {}
+    for (const id of ['listPrice', 'listQty', 'listItemSelect', 'exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'caveN', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
+    const focusId = document.activeElement && document.activeElement.id
+    let html = ''
+    switch (view) {
+      case 'character':
+        html = '<dl>' + ATTRIBUTES.map((a) => `
+          <div class="attr">
+            <div class="attr-head"><dt>${a.label}</dt><dd>${a.value + statPts(a.stat)}${statPts(a.stat) ? ` <span class="xs" style="color:var(--accent)">(+${statPts(a.stat)})</span>` : ''}</dd></div>
+            <div class="mini-track" aria-hidden="true"><div style="width:${Math.min(100, a.value + statPts(a.stat))}%"></div></div>
+            <p class="xs muted">${a.hint}${statPts(a.stat) ? `　丹藥加成：${STAT_META[a.stat].fx(statPts(a.stat))}` : ''}（丹藥已提升 ${statPts(a.stat)} / ${STAT_CAP}）</p>
+          </div>`).join('') + '</dl>' + renderStatus() + renderChangePw()
+        break
+      case 'town':
+        html = '<div id="townHost"></div>'
+        break
+      case 'techniques':
+        html = renderTechniques()
+        break
+      case 'bag':
+        html = renderBag()
+        break
+      case 'pets':
+        html = renderPets()
+        break
+      case 'realm':
+        html = renderRealm()
+        break
+      case 'market':
+        html = renderMarket()
+        break
+      case 'auction':
+        html = renderAuction()
+        break
+      case 'world':
+        html = renderWorld()
+        break
+      case 'tower':   // 【試煉塔】
+        html = renderTower()
+        break
+      case 'cave':   // 【洞府】
+        html = renderCave()
+        break
+      case 'boss':
+        html = renderBoss()
+        break
+      case 'sect':
+        html = renderSect()
+        break
+      case 'report':
+        html = renderReport()
+        break
+      case 'gm':
+        html = renderGM()
+        break
+    }
+    if (view === 'character') {
+      // 同一造型只更新屬性，保留畫布與按鈕焦點
+      if (!$('characterLook') || $('characterLook').dataset.look !== (state.look || '')) {
+        $('infoBody').innerHTML = renderCharacterLook()
+        $('characterLook').dataset.look = state.look || ''
+        drawLookPreview()
+      }
+      $('characterDetails').innerHTML = html
+    } else $('infoBody').innerHTML = html
+    for (const [id, v] of Object.entries(keep)) {
+      const el = $(id)
+      if (el && (el.tagName !== 'SELECT' || Array.from(el.options).some(opt => opt.value === v))) el.value = v
+    }
+    if (focusId && $(focusId)) $(focusId).focus()
+    if (state.nav === 'town') townMount(); else townUnmount()
+    if (infoView() === 'world') { updateChat(); updateOnline() }
+    if (infoView() === 'auction') updateListSuggest(!keep.listPrice && !!$('listItemSelect') && !!$('listItemSelect').value)
+    tickTimers()
+  }
+
+  function skillCard(s, extra = '') {
+    const g = SKILL_GRADES[s.grade]
+    const battleOnly = s.effects.some((e) => e.t === 'dmg')
+    const drag = ORPG && usableSkills().includes(s)   // 【RO 操作】已會的功法可以拖到快捷列
+    return `
+      <li class="tech" ${drag && !townPhone() ? `draggable="true" data-skill-drag="${s.id}" title="拖到下方快捷列的格子" style="cursor:grab"` : ''}>
+        <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
+        <div class="col" style="flex:1;min-width:0">
+          <div class="row" style="align-items:baseline"><span class="bold">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
+          <span class="xs muted" style="line-height:1.6">${s.description}</span>
+          <span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>
+          <span class="xs muted">消耗 ${s.cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
+          ${drag ? `<span class="xs" style="color:var(--tone-gold-2)">${townPhone() ? '在快捷列設定中選用' : '⇩ 拖到下方快捷列'}${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
+          ${s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
+          ${extra}
+        </div>
+      </li>`
+  }
+  function renderTechniques() {
+    const sect = currentSect()
+    const title = (t) => `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${t}</h3>`
+    const basics = SKILLS.filter((s) => s.grade === 'basic')
+    let html = title('基礎功法') + '<ul class="stack">' + basics.map((s) => skillCard(s)).join('') + '</ul>'
+    if (!sect) {
+      html += title('宗門功法') + '<p class="xs muted" style="line-height:1.7">你目前是散修，只會基礎功法。拜入宗門即可習得宗門專屬功法，並能以貢獻在宗門寶庫兌換高階功法。</p>'
+      return html
+    }
+    const own = SKILLS.filter((s) => s.sect === sect.id)
+    html += title(`${sect.name} · 宗門功法`) + '<ul class="stack">' + own.filter((s) => s.grade === 'sect').map((s) => skillCard(s)).join('') + '</ul>'
+    html += title(`${sect.name} · 高階功法`) + '<ul class="stack">' + own.filter((s) => s.grade === 'advanced').map((s) => skillCard(s,
+      state.learned[s.id]
+        ? '<span class="xs" style="color:var(--primary);margin-top:2px">已習得</span>'
+        : `<span class="xs" style="color:var(--destructive);margin-top:2px">尚未習得 · 於宗門寶庫以 ${s.shopCost} 貢獻兌換</span>`)).join('') + '</ul>'
+    const sealed = SKILLS.filter((s) => s.grade === 'advanced' && state.learned[s.id] && s.sect !== sect.id)
+    if (sealed.length) html += title('封存中的高階功法') + `<p class="xs muted" style="line-height:1.7">${sealed.map((s) => `${s.name}（${(SECTS.find((x) => x.id === s.sect) || {}).name}）`).join('、')}：只有回到原宗門才能施展。</p>`
+    return html
+  }
+
+  /* ---------- 背包分類 ----------
+   * 依 ITEMS 的 type 分組；新增道具 type 時若沒列在這裡，會自動歸入「其他」。
+   * 每個分類內依稀有度（高→低）再依名稱排序。 */
+  const BAG_TABS = [
+    { id: 'all', label: '全部' },
+    { id: 'pill', label: '丹藥符籙', types: ['pill', 'talisman'] },
+    { id: 'equip', label: '裝備', types: ['equip'] },
+    { id: 'material', label: '材料', types: ['material'] },
+    { id: 'treasure', label: '天材地寶', types: ['treasure'] },
+    { id: 'pet', label: '靈寵', types: ['egg', 'feed'] },
+    { id: 'cave', label: '洞府', types: ['seed', 'cub'] },
+    { id: 'other', label: '其他' },
+  ]
+  const RARITY_RANK = { '史詩': 0, '稀有': 1, '精良': 2, '普通': 3 }
+  const bagTabOf = (id) => { const t = (ITEMS[id] || {}).type; const tab = BAG_TABS.find((x) => x.types && x.types.includes(t)); return tab ? tab.id : 'other' }
+  const bagSorted = () => Object.entries(state.inventory).filter(([id, q]) => q > 0 && ITEMS[id])
+    .sort(([a], [b]) => (RARITY_RANK[ITEMS[a].rarity] ?? 9) - (RARITY_RANK[ITEMS[b].rarity] ?? 9) || String(ITEMS[a].name).localeCompare(String(ITEMS[b].name), 'zh-Hant'))
+  function bagTabsHtml(all) {
+    const cur = state.bagTab || 'all'
+    const cnt = {}; all.forEach(([id]) => { const t = bagTabOf(id); cnt[t] = (cnt[t] || 0) + 1 })
+    return `<div class="actions" style="justify-content:flex-start;gap:6px;margin-bottom:10px;flex-wrap:wrap">${BAG_TABS.filter((t) => t.id === 'all' || cnt[t.id] || t.id === cur).map((t) =>
+      `<button type="button" class="small-btn" data-bag-tab="${t.id}" style="${cur === t.id ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${t.label}<span class="num muted"> ${t.id === 'all' ? all.length : cnt[t.id] || 0}</span></button>`).join('')}</div>`
+  }
+  const bagFiltered = (all) => {
+    const cur = state.bagTab || 'all'
+    let r = cur === 'all' ? all : all.filter(([id]) => bagTabOf(id) === cur)
+    if (cur === 'equip' && state.bagSlot && state.bagSlot !== 'all') r = r.filter(([id]) => ITEMS[id].equip && ITEMS[id].equip.slot === state.bagSlot)
+    return r
+  }
+  // 「裝備」分類下再依部位細分（兵器／護甲／頭冠／靴履／佩飾）
+  function bagSlotTabsHtml(all) {
+    if ((state.bagTab || 'all') !== 'equip') return ''
+    const eq = all.filter(([id]) => bagTabOf(id) === 'equip'), cur = state.bagSlot || 'all'
+    const cnt = (sl) => eq.filter(([id]) => ITEMS[id].equip && ITEMS[id].equip.slot === sl).length
+    return `<div class="actions" style="justify-content:flex-start;gap:6px;margin:-4px 0 10px;flex-wrap:wrap">${[['all', '全部部位', eq.length], ...Object.entries(EQUIP_SLOTS).map(([k, v]) => [k, `${v.icon}${v.label}`, cnt(k)])].map(([k, label, n]) =>
+      `<button type="button" class="small-btn" data-bag-slot="${k}" style="${cur === k ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${label}<span class="num muted"> ${n}</span></button>`).join('')}</div>`
+  }
+
+  // 已穿戴裝備卡片（每個部位一張，附「卸下」鍵）；attr 為卸下按鈕的 data 屬性名（資訊頁與背包視窗各自綁事件）
+  function wornCards(attr) {
+    return Object.entries(EQUIP_SLOTS).map(([slot, sd]) => {
+      const id = state.equipped[slot], def = id && ITEMS[id]
+      if (!def) return `<li class="card" style="list-style:none;margin-bottom:6px"><span class="xs muted">${sd.icon} ${sd.label}：空</span></li>`
+      return `
+      <li class="card" style="list-style:none;margin-bottom:6px">
+        <div class="row" style="align-items:baseline"><span class="bold">${itemArt(id)} ${def.name}</span><span class="xs" style="color:${rarityColor(def.rarity)}">${sd.label} · ${def.rarity} · 已穿戴</span></div>
+        <p class="xs muted" style="margin-top:4px">${def.desc}</p>
+        <p class="xs" style="margin-top:2px;color:var(--accent)">${def.equip.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:6px"><button type="button" class="small-btn" ${attr}="${slot}">卸下</button></div>
+      </li>`
+    }).join('')
+  }
+  function renderBag() {
+    const equipped = wornCards('data-unequip')
+    const allEntries = bagSorted(), entries = bagFiltered(allEntries)
+    const items = entries.length ? entries.map(([id, qty]) => {
+      const def = ITEMS[id]
+      return `
+        <li class="item-card">
+          <div class="item-icon">${itemArt(id)}</div>
+          <div class="col" style="flex:1;min-width:0">
+            <div class="row" style="align-items:baseline">
+              <span class="bold">${def.name}</span>
+              <span class="xs num muted">× ${qty}</span>
+            </div>
+            <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.equip ? ` · ${EQUIP_SLOTS[def.equip.slot].icon}${EQUIP_SLOTS[def.equip.slot].label}` : ''}</span>
+            ${itemInfo(id)}
+            <div class="actions" style="justify-content:flex-start;margin-top:6px;gap:8px">
+              ${def.effect ? `<button type="button" class="small-btn" data-use-item="${id}">使用</button>` : ''}
+              ${def.equip ? `<button type="button" class="small-btn" data-equip-item="${id}">穿戴</button>` : ''}
+              <button type="button" class="small-btn" data-sell-item="${id}">出售（${sellPrice(id)} 靈石）</button>
+            </div>
+          </div>
+        </li>`
+    }).join('') : `<li class="xs muted">${allEntries.length ? '此分類沒有物品。' : '行囊空空，去秘境歷練拾取些物件吧。'}</li>`
+    return `
+      <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">已穿戴裝備</h3>
+      <ul class="worn-grid">${equipped}</ul>
+      <h3 class="panel-title" style="font-size:12px;margin:18px 0 8px">物品欄</h3>
+      ${bagTabsHtml(allEntries)}${bagSlotTabsHtml(allEntries)}
+      <ul class="item-list">${items}</ul>`
+  }
+
+  /* ---------- 背包視窗（左側） ---------- */
+  let bagHtmlCache = ''
+  const bagOpen = () => !$('bag-modal').classList.contains('hidden')
+  function renderBagPanel(force) {
+    const body = $('bagModalBody')
+    const allEntries = bagSorted(), entries = bagFiltered(allEntries)
+    const curTab = state.bagTab || 'all'
+    const worn = (curTab === 'all' || curTab === 'equip') ? `<h3 class="panel-title" style="font-size:12px;margin:0 0 8px">已穿戴裝備</h3><ul class="worn-grid" style="margin-bottom:12px">${wornCards('data-modal-unequip')}</ul>` : ''
+    const html = (allEntries.length ? bagTabsHtml(allEntries) + bagSlotTabsHtml(allEntries) : '') + worn + (entries.length ? entries.map(([id, qty]) => {
+      const def = ITEMS[id]
+      return `
+        <div class="item-card" style="margin-bottom: 10px;">
+          <div class="item-icon">${itemArt(id)}</div>
+          <div class="col" style="flex:1;min-width:0">
+            <div class="row" style="align-items:baseline">
+              <span class="bold">${def.name}</span>
+              <span class="xs num muted">× ${qty}</span>
+            </div>
+            <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.equip ? ` · ${EQUIP_SLOTS[def.equip.slot].icon}${EQUIP_SLOTS[def.equip.slot].label}` : ''}</span>
+            ${itemInfo(id)}
+            <div class="actions" style="justify-content:flex-start;margin-top:6px;gap:8px">
+              ${def.effect ? `<button type="button" class="small-btn" data-modal-use="${id}">使用</button>` : ''}
+              ${def.equip ? `<button type="button" class="small-btn" data-modal-equip="${id}">穿戴</button>` : ''}
+              <button type="button" class="small-btn" data-modal-sell="${id}">出售（${sellPrice(id)} 靈石）</button>
+            </div>
+          </div>
+        </div>`
+    }).join('') : `<p class="xs muted">${allEntries.length ? '此分類沒有物品。' : '行囊空空，去秘境歷練拾取些物件吧。'}</p>`)
+    if (force || html !== bagHtmlCache) { const st = body.scrollTop; body.innerHTML = html; body.scrollTop = st; bagHtmlCache = html }
+  }
+  // 桌面（≥1200px）：把左欄加寬，背包視窗貼在導覽列右側，中間的修為圓盤只是被擠窄、不會被蓋住
+  // 窄螢幕：背包改成貼在畫面底部的面板，高度只佔修為區塊下方的空間，修為與進度條仍看得到
+  function placeBagPanel() {
+    const m = $('bag-modal'), grid = document.querySelector('.grid'), main = grid.querySelector('main'), nav = document.querySelector('.nav')
+    grid.classList.remove('bag-open'); grid.style.gridTemplateColumns = ''
+    let docked = false
+    if (window.innerWidth >= 1200) {
+      const w = Math.max(280, Math.min(360, main.getBoundingClientRect().width - 340 - 12))
+      grid.style.gridTemplateColumns = `${200 + 12 + w}px 1fr 300px`
+      grid.classList.add('bag-open')
+      const r = nav.getBoundingClientRect()
+      Object.assign(m.style, { width: w + 'px', left: (r.right + 12) + 'px', right: 'auto', top: r.top + 'px', bottom: 'auto', maxHeight: Math.max(200, window.innerHeight - r.top - 12) + 'px' })
+      // 保險：若版面沒有真的把修為區塊讓開（例如被其他樣式覆蓋），就退回底部面板
+      docked = m.getBoundingClientRect().right <= $('core').getBoundingClientRect().left + 4
+      if (!docked) { grid.classList.remove('bag-open'); grid.style.gridTemplateColumns = '' }
+    }
+    if (!docked) {
+      // 高度只用「修為區塊」下方剩餘的空間，確保圓盤、進度與運功按鈕不被蓋住（空間太小時至少留 160px）
+      const room = window.innerHeight - $('core').getBoundingClientRect().bottom - 16
+      Object.assign(m.style, { width: 'auto', left: '8px', right: '8px', top: 'auto', bottom: '8px', maxHeight: Math.max(160, Math.min(room, window.innerHeight * 0.5)) + 'px' })
+    }
+  }
+  function openBagModal() { resetTownTouches(); $('bag-modal').classList.remove('hidden'); placeBagPanel(); renderBagPanel(true) }
+  function closeBagPanel() {
+    $('bag-modal').classList.add('hidden'); bagHtmlCache = ''
+    const grid = document.querySelector('.grid'); grid.classList.remove('bag-open'); grid.style.gridTemplateColumns = ''
+  }
+  const toggleBagPanel = () => (bagOpen() ? closeBagPanel() : openBagModal())
+
+  function renderPets() {
+    const byEffect = (type) => Object.keys(ITEMS).filter((id) => ITEMS[id].effect && ITEMS[id].effect.type === type)
+    const feeds = byEffect('feedPet')
+    const eggCards = byEffect('hatch').filter((id) => (state.inventory[id] || 0) > 0).map((id) => {
+      const def = ITEMS[id]
+      return `
+        <li class="card row">
+          <div class="cluster">
+            <div class="item-icon">${itemArt(id)}</div>
+            <div class="col">
+              <span class="bold">${def.name} <span class="xs muted">× ${state.inventory[id]}</span></span>
+              ${itemInfo(id)}
+            </div>
+          </div>
+          <button type="button" class="small-btn" data-hatch="${id}">孵化</button>
+        </li>`
+    }).join('') || '<li class="xs muted" style="line-height:1.7">沒有靈獸蛋。普通靈獸蛋可在交易所購得；高級靈獸蛋掉落於秘境妖獸；神獸蛋唯有討伐世界王魔蛟方有機緣。</li>'
+
+    const petCards = state.pets.map((p) => {
+      const t = petTpl(p), g = PET_GRADES[p.grade] || PET_GRADES.common
+      const active = p.uid === state.activePet, maxed = petMaxed(p)
+      const req = petRequired(p), pct = maxed ? 100 : Math.min(100, (p.xp / req) * 100)
+      const feedBtns = feeds.map((f) => {
+        const q = state.inventory[f] || 0
+        return `<button type="button" class="small-btn" data-pet-feed="${p.uid}" data-feed="${f}" ${q <= 0 || maxed ? 'disabled' : ''} title="${ITEMS[f].name}：${itemEffectText(f)}">${itemArt(f)} ${ITEMS[f].name.replace('寵物', '')} ${q}</button>`
+      }).join('')
+      return `
+        <li class="card" style="${active ? 'border-color:color-mix(in oklch, var(--accent) 60%, transparent);background:color-mix(in oklch, var(--accent) 6%, transparent)' : ''}">
+          <div class="row" style="align-items:flex-start">
+            <div class="cluster">
+              <div class="monster-icon" style="width:44px;height:44px;font-size:24px;border-color:${g.color}">${t.icon}</div>
+              <div class="col">
+                <span class="bold">${t.name} <span class="xs" style="color:${g.color}">${g.label}</span></span>
+                <span class="xs muted">${realmText(p.realm, p.layer)} · 攻擊 ${petAtk(p)}</span>
+              </div>
+            </div>
+            <span class="xs" style="color:${active ? 'var(--accent)' : 'var(--muted-fg)'};white-space:nowrap">${active ? '出戰中' : '休息中'}</span>
+          </div>
+          <p class="xs muted" style="margin-top:6px">${t.desc}</p>
+          <div class="row xs" style="margin-top:8px">
+            <span class="muted">資質上限：<span style="color:${g.color}">${REALMS[p.cap]}期</span></span>
+            <span class="num muted">${maxed ? '已圓滿' : `修為 ${Math.floor(p.xp)} / ${req}`}</span>
+          </div>
+          <div class="mini-track" style="margin-top:4px" aria-hidden="true"><div style="width:${pct}%;${maxed ? 'background:var(--accent)' : ''}"></div></div>
+          <div class="actions" style="justify-content:flex-start;gap:6px;margin-top:10px">
+            <button type="button" class="small-btn" data-pet-active="${p.uid}">${active ? '休息' : '出戰'}</button>
+            ${feedBtns}
+            <button type="button" class="small-btn" data-pet-release="${p.uid}" style="border-color:color-mix(in oklch, var(--destructive) 50%, transparent);color:var(--destructive)">放生</button>
+          </div>
+        </li>`
+    }).join('') || '<li class="xs muted">尚無靈寵，孵化一顆靈獸蛋吧。</li>'
+
+    return `
+      <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">靈獸蛋</h3>
+      <ul class="stack" style="margin-bottom:18px">${eggCards}</ul>
+      <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">我的靈寵（${state.pets.length}/${MAX_PETS}）</h3>
+      <ul class="stack">${petCards}</ul>
+      <p class="xs muted" style="margin-top:12px;line-height:1.7">出戰靈寵會在秘境與世界王戰鬥中協同攻擊，戰勝妖獸時與你一同獲得修為。靈寵修為圓滿會自動晉級，最高可修煉至資質上限的第九層。靈寵出戰時的戰力不會超過你自己的境界，戰鬥獲得的靈寵修為與你一樣受等級減速（餵食不受影響）。</p>`
+  }
+
+  function renderWorldGuide() {   // 【野外世界】秘境引路人：介紹七圈野外
+    const here = town.map && town.map.world
+    return `
+      <p class="xs" style="line-height:1.8;margin-bottom:10px">「道友，秘境已與野外連成一片。出主城<b>東、南、西、北</b>四個傳點就是<b>第一圈</b>。第 N 圈有 8×N 張地圖，每張地圖<b>上下左右</b>都有傳點，同一圈可以繞一整圈，也能往<b>外圈</b>（更強）或<b>內圈</b>走。越往外妖獸越強，修為與掉落也越好；境界不足也能闖，但小心性命。」</p>
+      ${here ? `<p class="xs" style="color:var(--accent);margin-bottom:8px">你現在在第 ${here.ring} 圈（${REALMS[here.realm]}期區域），座標 ${here.gx >= 0 ? '東' : '西'} ${Math.abs(here.gx)}・${here.gy >= 0 ? '南' : '北'} ${Math.abs(here.gy)}。</p>` : ''}
+      <ul class="stack" style="gap:6px">${REALMS.map((r, i) => `
+        <li class="card row" style="padding:8px 10px;${i === state.realm ? 'border-color:var(--accent)' : ''}">
+          <span class="bold">第 ${i + 1} 圈</span><span>${r}期區域・${8 * (i + 1)} 張</span>
+          <span class="xs ${i > state.realm ? '' : 'muted'}" style="${i > state.realm ? 'color:var(--destructive)' : ''}">${i < state.realm ? '輕鬆' : i === state.realm ? '適合你' : '危險'}</span>
+        </li>`).join('')}</ul>
+      <p class="xs muted" style="line-height:1.7;margin-top:10px">原本的十處秘境（落霞谷、迷霧沼澤、萬妖山脈……）都還在，分布在對應境界的那一圈，進出不再需要門票。迷路了可以按右側「回城」（B）。</p>`
+  }
+  function renderRealm() {
+    if (state.battle) return renderBattle()
+    return renderWorldGuide()   // 【野外世界】秘境已併入野外，不再賣門票（以下舊門票畫面保留但不再使用）
+    if (state.selectedLocation) {
+      const loc = LOCATIONS.find((l) => l.id === state.selectedLocation)
+      const monsters = loc.monsters.map((m) => `
+        <li class="card row">
+          <div class="cluster">
+            <div class="monster-icon">${m.icon}</div>
+            <div class="col">
+              <span class="bold">${m.name}</span>
+              <span class="xs muted">氣血 ${m.hp} · 攻擊 ${m.atkMin}-${m.atkMax} · 修為 +${m.exp}</span>
+            </div>
+          </div>
+          <button type="button" class="small-btn" data-monster="${m.id}">挑戰</button>
+        </li>`).join('')
+      return `
+        <button type="button" class="small-btn" data-back-location style="margin-bottom:12px">← 返回秘境列表</button>
+        <p class="xs muted" style="margin-bottom:4px">${loc.desc}</p>
+        <p class="xs" style="margin-bottom:10px;color:var(--accent)">🎫 已持門票，離開秘境後再次進入需重新購票。</p>
+        <button type="button" class="btn btn-gold" data-field-enter="${loc.id}" style="width:100%;margin-bottom:12px">⚔ 進入野外（即時戰鬥）</button>
+        <p class="xs muted" style="margin-bottom:8px">或選擇下方妖獸進行回合制挑戰：</p>
+        <ul class="stack">${monsters}</ul>`
+    }
+    const cards = LOCATIONS.map((loc) => {
+      const open = state.realm >= loc.reqRealm
+      return `
+        <li class="card location-card ${open ? '' : 'locked'}" ${open ? `data-location="${loc.id}"` : ''}>
+          <div class="row" style="align-items:flex-start">
+            <div class="col">
+              <span class="bold">${loc.icon} ${loc.name}</span>
+              <span class="xs muted" style="margin-top:4px">${loc.desc}</span>
+            </div>
+            <span class="xs" style="color:${open ? (state.stones >= ticketCost(loc) ? 'var(--primary)' : 'var(--destructive)') : 'var(--muted-fg)'};white-space:nowrap">${open ? (ticketCost(loc) ? `🎫 門票 ${ticketCost(loc).toLocaleString()} 靈石` : '免費入內') : `${REALMS[loc.reqRealm]}期可入`}</span>
+          </div>
+        </li>`
+    }).join('')
+    return `<p class="xs muted" style="line-height:1.7;margin-bottom:10px">進入秘境需先以靈石購買門票；離開秘境後再次進入須重新購票。</p><ul class="stack">${cards}</ul>`
+  }
+
+  function renderBattle() {
+    const b = state.battle
+    const hpPct = Math.max(0, Math.min(100, (state.hp / maxHp()) * 100))
+    const mPct = Math.max(0, Math.min(100, (b.monsterHp / b.monster.hp) * 100))
+    return `
+      <div class="battle">
+        <div class="battle-row">
+          <div class="combatant">
+            <div class="avatar" style="width:64px;height:64px"><img src="./img/cultivator.png" alt="" onerror="this.outerHTML='&lt;div class=&quot;avatar-fallback&quot;&gt;仙&lt;/div&gt;'" /></div>
+            <span class="bold xs">${esc(pname())}</span>
+            <div class="track" style="width:110px"><div class="fill" style="background:var(--destructive);width:${hpPct}%"></div></div>
+            <span class="xs muted num">${state.hp}/${maxHp()}</span>
+          </div>
+          <span class="xs muted serif">VS</span>
+          <div class="combatant">
+            <div class="monster-icon" style="width:64px;height:64px;font-size:32px">${b.monster.icon}</div>
+            <span class="bold xs">${b.monster.name}</span>
+            <div class="track" style="width:110px"><div class="fill" style="background:var(--primary);width:${mPct}%"></div></div>
+            <span class="xs muted num">${b.monsterHp}/${b.monster.hp}</span>
+          </div>
+        </div>
+        ${activePet() ? `<p class="xs muted" style="text-align:center">出戰靈寵：${petTpl(activePet()).icon} ${petTpl(activePet()).name}（${realmText(activePet().realm, activePet().layer)} · 攻擊 ${petAtk(activePet())}）</p>` : ''}
+        <div class="actions" style="margin-top:14px">
+          <button type="button" class="btn btn-gold" data-attack>攻擊</button>
+          <button type="button" class="btn btn-ghost" data-flee>逃跑</button>
+        </div>
+        <ol class="battle-log xs muted">${b.log.map((l) => `<li>${l}</li>`).join('')}</ol>
+      </div>`
+  }
+
+  function renderMarket() {
+    const buy = SHOP_ITEMS.map((id) => {
+      const def = ITEMS[id]
+      return `
+        <li class="card">
+          <div class="cluster"><div class="item-icon">${itemArt(id)}</div><span class="bold">${def.name}</span></div>
+          <div style="margin-top:6px">${itemInfo(id)}</div>
+          <div class="row" style="margin-top:8px;align-items:center">
+            <span class="xs muted">價格　<span class="bold num" style="color:var(--accent)">${buyPrice(id)}</span> ${def.currency === 'jade' ? '仙玉' : '靈石'}</span>
+            <button type="button" class="small-btn" data-buy-item="${id}">購買</button>
+          </div>
+        </li>`
+    }).join('')
+    const entries = Object.entries(state.inventory).filter(([, q]) => q > 0)
+    const sell = entries.length ? entries.map(([id, qty]) => {
+      const def = ITEMS[id]
+      return `
+        <li class="card row">
+          <div class="cluster">
+            <div class="item-icon">${itemArt(id)}</div>
+            <span class="bold">${def.name} <span class="xs muted">× ${qty}</span></span>
+          </div>
+          <button type="button" class="small-btn" data-sell-item="${id}">出售（${sellPrice(id)} 靈石）</button>
+        </li>`
+    }).join('') : '<li class="xs muted">無可出售物品</li>'
+    return `
+      <div class="card" style="margin-bottom:18px">
+        <h3 class="xs muted" style="letter-spacing:.2em;margin-bottom:10px">靈石兌仙玉（500 : 1）</h3>
+        <div class="row" style="gap:8px">
+          <input id="exchangeAmount" class="exchange-input" type="number" min="0" step="500" placeholder="靈石數量" />
+          <button type="button" class="small-btn" data-exchange>兌換</button>
+        </div>
+      </div>
+      <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">仙品鋪</h3>
+      <ul class="stack" style="margin-bottom:18px">${buy}</ul>
+      <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">出售物品</h3>
+      <ul class="stack">${sell}</ul>`
+  }
+
+  function renderAuction() {
+    return renderNetAuction()
+  }
+
+  /* ---------- 宗門畫面 ---------- */
+  const bonusText = (s) => s.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')
+  const alignTag = (s) => `<span class="xs" style="color:${SECT_ALIGNS[s.align].color};border:1px solid currentColor;border-radius:3px;padding:0 4px;margin-left:6px">${SECT_ALIGNS[s.align].label}</span>`
+  const rewardText = (r) => [`貢獻 ${r.contribution}`, r.stones ? `靈石 ${r.stones}` : '', r.xp ? `修為 ${Math.round(r.xp * 100)}%` : ''].filter(Boolean).join('、')
+  const monsterById = (id) => { for (const l of LOCATIONS) { const m = l.monsters.find((x) => x.id === id); if (m) return { m, loc: l } } return null }
+
+  function renderSect() {
+    const sect = currentSect()
+    const tab = sect ? state.sectTab : 'list'
+    const tabs = sect ? `
+      <div class="actions" style="justify-content:flex-start;gap:6px;margin-bottom:14px">
+        ${[['mine', '本宗'], ['quests', '任務'], ['shop', '寶庫'], ['forge', '工坊'], ['list', '宗門列表']].map(([k, label]) =>
+          `<button type="button" class="small-btn" data-sect-tab="${k}" style="${tab === k ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${label}</button>`).join('')}
+      </div>` : ''
+    let body = ''
+    if (tab === 'mine') body = renderSectMine(sect)
+    else if (tab === 'quests') body = renderSectQuests(sect)
+    else if (tab === 'shop') body = renderSectShop(sect)
+    else if (tab === 'forge') body = renderSectForge(sect)
+    else body = renderSectList()
+    return tabs + body
+  }
+
+  function renderSectMine(s) {
+    const info = [['陣營', SECT_ALIGNS[s.align].label], ['掌門', s.master], ['貢獻', state.contribution.toLocaleString()], ['進行中任務', `${Object.keys(state.quests).length} / ${MAX_ACTIVE_QUESTS}`]]
+    return `
+      <div class="card" style="margin-bottom:12px">
+        <span class="bold" style="font-size:16px">${s.name}</span>${alignTag(s)}
+        <p class="xs muted" style="margin-top:6px;line-height:1.7">${s.desc}</p>
+        <h3 class="xs" style="margin-top:10px;color:var(--accent);letter-spacing:.2em">宗門特色</h3>
+        <ul style="margin-top:4px">${s.bonuses.map((b) => `<li class="xs" style="color:var(--primary)">✦ ${BONUS_TYPES[b.type](b.value)}</li>`).join('')}</ul>
+      </div>
+      <dl class="sect-grid" style="margin-bottom:12px">${info.map(([k, v]) => `<div class="card"><dt class="xs muted">${k}</dt><dd class="bold">${v}</dd></div>`).join('')}</dl>
+      <div class="card" style="margin-bottom:12px">
+        <h3 class="xs" style="color:var(--accent);letter-spacing:.2em">宗門功法</h3>
+        <ul style="margin-top:4px">${SKILLS.filter((k) => k.sect === s.id && k.grade === 'sect').map((k) => `<li class="xs" style="color:var(--primary)">✦ ${k.name}　<span class="muted">${skillEffectText(k)}</span></li>`).join('')}</ul>
+      </div>
+      <p class="xs muted" style="line-height:1.7;margin-bottom:10px">完成「任務」獲得貢獻，可在「寶庫」兌換本宗專屬天材地寶與高階功法，並在「工坊」煉製裝備。離開宗門貢獻將歸零，宗門功法會封存。</p>
+      <button type="button" class="small-btn" data-sect-leave style="border-color:color-mix(in oklch, var(--destructive) 50%, transparent);color:var(--destructive)">離開宗門</button>`
+  }
+
+  function renderSectQuests(s) {
+    const active = Object.keys(state.quests).length
+    const cards = s.quests.map((q) => {
+      let need, status
+      const cdLeft = questCdLeft(q.id)
+      if (cdLeft > 0) {
+        need = q.type === 'kill' ? `擊殺 ${(monsterById(q.monster) || { m: { icon: '', name: q.monster } }).m.name} × ${q.qty}` : `上交 ${itemArt(q.item)} ${ITEMS[q.item].name} × ${q.qty}`
+        status = `<span class="xs num" style="color:var(--muted-fg)">冷卻中 <span data-cd-until="${state.questCd[q.id]}">${fmtCd(cdLeft)}</span></span>`
+      } else if (q.type === 'kill') {
+        const info = monsterById(q.monster)
+        const mName = info ? `${info.m.icon} ${info.m.name}` : q.monster
+        const where = info ? `（${info.loc.name}，${REALMS[info.loc.reqRealm]}期可入）` : ''
+        const accepted = q.id in state.quests
+        const prog = state.quests[q.id] || 0
+        need = `擊殺 ${mName} × ${q.qty}${where}`
+        status = !accepted
+          ? `<button type="button" class="small-btn" data-quest-accept="${q.id}" ${active >= MAX_ACTIVE_QUESTS ? 'disabled title="擊殺任務最多同時接 ' + MAX_ACTIVE_QUESTS + ' 個"' : ''}>接取</button>`
+          : `<span class="xs num" style="color:${prog >= q.qty ? 'var(--accent)' : 'var(--muted-fg)'}">${prog} / ${q.qty}</span>
+             ${prog >= q.qty ? `<button type="button" class="small-btn" data-quest-done="${q.id}">交付</button>` : ''}
+             <button type="button" class="small-btn" data-quest-abandon="${q.id}">放棄</button>`
+      } else {
+        const def = ITEMS[q.item], have = state.inventory[q.item] || 0
+        need = `上交 ${itemArt(q.item)} ${def.name} × ${q.qty}`
+        status = `<span class="xs num" style="color:${have >= q.qty ? 'var(--accent)' : 'var(--muted-fg)'}">持有 ${have} / ${q.qty}</span>
+                  <button type="button" class="small-btn" data-quest-done="${q.id}" ${have >= q.qty ? '' : 'disabled'}>上交</button>`
+      }
+      return `
+        <li class="card">
+          <div class="row" style="align-items:baseline"><span class="bold">${q.name}</span><span class="xs muted">${q.type === 'kill' ? '討伐' : '上交'} · 冷卻 ${q.cd || 0} 分</span></div>
+          <p class="xs muted" style="margin-top:4px">${q.desc}</p>
+          <p class="xs" style="margin-top:6px">${need}</p>
+          <p class="xs" style="margin-top:2px;color:var(--accent)">獎勵：${rewardText(q.reward)}</p>
+          <div class="actions" style="justify-content:flex-start;align-items:center;gap:8px;margin-top:8px">${status}</div>
+        </li>`
+    }).join('')
+    return `
+      <p class="xs muted" style="margin-bottom:10px">貢獻：<span class="bold num" style="color:var(--accent)">${state.contribution.toLocaleString()}</span>　任務可重複完成，但每個任務完成後都有冷卻時間；討伐任務需先接取（同時最多 ${MAX_ACTIVE_QUESTS} 個）。</p>
+      <ul class="stack">${cards}</ul>`
+  }
+
+  function renderSectShop(s) {
+    const cards = s.shop.map(({ item, cost }) => {
+      const def = ITEMS[item], have = state.inventory[item] || 0
+      return `
+        <li class="item-card">
+          <div class="item-icon">${itemArt(item)}</div>
+          <div class="col" style="flex:1;min-width:0">
+            <div class="row" style="align-items:baseline"><span class="bold">${def.name}</span><span class="xs muted">持有 ${have}</span></div>
+            <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.sect ? ' · 本宗專屬' : ''}</span>
+            ${itemInfo(item)}
+            <div class="actions" style="justify-content:flex-start;margin-top:6px">
+              <button type="button" class="small-btn" data-sect-buy="${item}" ${state.contribution >= cost ? '' : 'disabled'}>兌換（${cost} 貢獻）</button>
+            </div>
+          </div>
+        </li>`
+    }).join('')
+    const skillCards = SKILLS.filter((k) => k.grade === 'advanced' && k.sect === s.id).map((k) => {
+      const learned = !!state.learned[k.id]
+      return skillCard(k, `
+        <div class="actions" style="justify-content:flex-start;margin-top:6px">
+          ${learned ? '<span class="xs" style="color:var(--primary)">已習得</span>' : `<button type="button" class="small-btn" data-sect-skill="${k.id}" ${state.contribution >= k.shopCost ? '' : 'disabled'}>兌換（${k.shopCost} 貢獻）</button>`}
+        </div>`)
+    }).join('')
+    return `
+      <p class="xs muted" style="margin-bottom:10px">貢獻：<span class="bold num" style="color:var(--accent)">${state.contribution.toLocaleString()}</span></p>
+      <ul class="item-list">${cards}</ul>
+      <h3 class="panel-title" style="font-size:12px;margin:18px 0 8px">高階功法</h3>
+      <p class="xs muted" style="line-height:1.7;margin-bottom:10px">兌換後永久習得，但只有身在「${s.name}」門下才能施展；改投他派會封存，重回本宗即可再用。</p>
+      <ul class="stack">${skillCards}</ul>`
+  }
+
+  function renderSectList() {
+    const groups = Object.entries(SECT_ALIGNS).map(([key, a]) => {
+      const list = SECTS.filter((s) => s.align === key).map((s) => {
+        const mine = state.sect === s.id
+        return `
+          <li class="card sect-card ${mine ? 'selected' : ''}">
+            <div class="row" style="align-items:flex-start">
+              <div class="col" style="min-width:0">
+                <span class="bold">${s.name}</span>
+                <span class="xs muted" style="margin-top:4px;line-height:1.6">${s.desc}</span>
+                <span class="xs" style="color:var(--accent);margin-top:4px">${bonusText(s)}</span>
+              </div>
+              ${mine ? '<span class="xs" style="color:var(--primary);white-space:nowrap">目前宗門</span>' : `<button type="button" class="small-btn" data-sect="${s.id}">${state.sect ? '改投' : '拜入'}</button>`}
+            </div>
+          </li>`
+      }).join('')
+      return `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px;color:${a.color}">${a.label}</h3><ul class="stack">${list}</ul>`
+    }).join('')
+    return `${state.sect ? '' : '<p class="xs muted" style="line-height:1.7">你目前是散修。拜入宗門即可獲得宗門特色狀態，並能承接宗門任務、以貢獻兌換天材地寶。</p>'}${groups}`
+  }
+
+  function refreshSect() { render(); if (infoView() === 'sect') renderInfo() }
+
+  // 角色分頁：目前宗門特色與增益狀態
+  // 已穿戴裝備的加成總覽
+  function gearSummary() {
+    const types = Object.keys(BONUS_TYPES).filter((t) => gearBonus(t) > 0)
+    return types.length ? types.map((t) => BONUS_TYPES[t](gearBonus(t))).join('、') : '尚未穿戴裝備'
+  }
+  function renderStatus() {
+    const s = currentSect()
+    const buffs = Object.entries(state.buffs).map(([k, b]) => `${BUFF_LABELS[k] || k} +${Math.round(b.value * 100)}%（剩 ${b.left} 息）`)
+    if (state.breakBonus) buffs.push(`下一次突破機率 +${Math.round(state.breakBonus * 100)}%`)
+    return `
+      <div class="card" style="margin-top:16px">
+        <h3 class="xs" style="color:var(--accent);letter-spacing:.2em">宗門特色</h3>
+        <p class="xs" style="margin-top:4px;line-height:1.7">${s ? `${s.name}：${bonusText(s)}` : '散修，無宗門加成'}</p>
+        <h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">裝備加成</h3>
+        <p class="xs" style="margin-top:4px;line-height:1.7">${gearSummary()}</p>
+        <h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">增益狀態</h3>
+        <p class="xs muted" style="margin-top:4px;line-height:1.7">${buffs.join('<br>') || '無'}</p>
+      </div>`
+  }
+
+  const srvNow = () => Date.now() + ((typeof net !== 'undefined' && net && net.offset) || 0)
+  const questCdLeft = (qid) => Math.max(0, ((state.questCd || {})[qid] || 0) - srvNow())   // 毫秒
+  const fmtCd = (ms) => { const t = Math.ceil(ms / 1000), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60; return h ? `${h}時${String(m).padStart(2, '0')}分` : `${m}:${String(sec).padStart(2, '0')}` }
+  const findQuest = (qid) => { const s = currentSect(); return s ? s.quests.find((q) => q.id === qid) : null }
+  // 擊殺妖獸時推進討伐任務
+
+  function renderSkills() {
+    $('skills').innerHTML = usableSkills().map((s, i) => {
+      const cd = state.cooldowns[s.id] || 0
+      const locked = (s.req || 0) > state.realm
+      const disabled = cd > 0 || state.mp < s.cost || locked
+      const g = SKILL_GRADES[s.grade]
+      return `
+        <li><button type="button" class="skill" data-skill="${i}" ${disabled ? 'disabled' : ''} title="${s.name}：${skillEffectText(s)}"
+            aria-label="${s.name}，消耗 ${s.cost} 靈力${cd > 0 ? `，冷卻 ${cd} 秒` : ''}${locked ? `，需${REALMS[s.req]}期` : ''}">
+          <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
+          <span class="skill-text"><span class="bold">${s.name}</span><span class="xs muted">${locked ? `需${REALMS[s.req]}期` : `${s.cost} 靈力`} · <kbd>${i + 1}</kbd></span></span>
+          ${cd > 0 ? `<span class="cd" aria-hidden="true">${cd}</span>` : ''}
+        </button></li>`
+    }).join('')
+  }
+
+  function render() {
+    const req = required()
+    const ready = state.xp >= req
+    const progress = Math.min(1, state.xp / req)
+
+    const sect = currentSect()
+    $('sectBadge').textContent = sect ? `${sect.name} · 門下弟子` : '散修'
+    $('playerName').textContent = pname()
+    $('realmLine').textContent = `${REALMS[state.realm]}期 · 第${NUM[state.layer - 1]}層`
+    setBar('hpBar', 'hpVal', state.hp, maxHp())
+    setBar('mpBar', 'mpVal', state.mp, maxMp())
+    $('stones').textContent = state.stones.toLocaleString()
+    $('jade').textContent = state.jade.toLocaleString()
+
+    const core = $('core')
+    core.classList.toggle('ready', ready)
+    core.classList.toggle('secluded', state.secluded)
+    const ring = $('ring')
+    ring.setAttribute('stroke-dasharray', CIRC)
+    ring.setAttribute('stroke-dashoffset', CIRC * (1 - progress))
+    ring.setAttribute('stroke', ready ? 'var(--accent)' : 'var(--primary)')
+    $('coreRealm').textContent = REALMS[state.realm]
+    $('coreLayer').textContent = `第${NUM[state.layer - 1]}層`
+    $('coreXp').textContent = `修為 ${Math.floor(state.xp)} / ${req}`
+    $('chance').textContent = Math.round(chance() * 100) + '%'
+
+    $('btnCultivate').disabled = state.mp < cultCost() || ready
+    $('btnBreak').disabled = !ready
+    const sec = $('btnSeclude')
+    sec.textContent = state.secluded ? '出關' : '閉關'
+    sec.setAttribute('aria-pressed', state.secluded)
+    const buffs = Object.entries(state.buffs).map(([k, b]) => `${BUFF_LABELS[k] || k}+${Math.round(b.value * 100)}%(${b.left})`)
+    if (state.breakBonus) buffs.push(`突破+${Math.round(state.breakBonus * 100)}%`)
+    $('coreHint').textContent = (ready ? '修為已圓滿，可以衝擊瓶頸！' : '擊殺妖獸、服用丹藥、擊敗 BOSS 累積修為；修為圓滿方可突破') + (buffs.length ? ` ｜ 增益：${buffs.join('、')}` : '')
+
+    renderSkills()
+    if (bagOpen()) renderBagPanel()
+    // 拍賣場／戰鬥中的畫面需要每秒即時更新，其餘分頁（背包、交易所…）的刷新由各自的操作函式自行呼叫 renderInfo()
+    if (infoView() === 'realm' && state.battle) renderInfo()
+  }
+
+
+
+
+
+
+
+
+
+  // 妖獸反擊；玩家倒下回傳 true（已處理敗北）
+  // mult：傷害倍率（普通攻擊 = 1）；skill：以功法出手時帶入
+

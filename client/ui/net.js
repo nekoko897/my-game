@@ -1,0 +1,170 @@
+// 連線層：API、即時推送、聊天、斷線提示
+  function refreshAfterItem() {
+    render()
+    if (['bag', 'market', 'auction', 'pets', 'sect', 'character'].includes(infoView())) renderInfo()
+  }
+
+
+
+  /* =========================================================
+   * 連線層（ORPG）：登入、SSE 即時推送、聊天、PvP、共享拍賣、世界 Boss
+   * 連線模式：登入後 net.token 才有值
+   * ========================================================= */
+  const net = { token: null, name: null, es: null, up: false, online: [], auctions: [], boss: null, chat: [], offset: 0, seenMail: new Set(), tickN: 0 }
+  const isOnline = () => !!net.token
+  const pname = () => net.name || '雲逸'
+  const serverNow = () => Date.now() + net.offset
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+  async function api(path, payload) {
+    try {
+      const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ token: net.token }, payload)) })
+      const j = await r.json().catch(() => ({}))
+      if (dc.since && !dc.fatal && net.up) hideDisconnect()   // 只有請求曾失敗、串流沒斷：請求成功即視為恢復
+      if (!r.ok) return { ok: false, error: j.error || '請求失敗' }
+      return j
+    } catch (e) { if (net.token) showDisconnect(false); return { ok: false, error: '無法連線到伺服器' } }
+  }
+  // 存檔：伺服器若判定不合理會拒收（第一階段的存檔檢查），並傳回伺服器上的版本，這裡直接套用還原
+
+  function setNet(up) {
+    net.up = up
+    const b = $('netBadge'); if (!b) return
+    b.textContent = up ? `在線 · ${net.online.length} 人` : '連線中…'
+    b.style.color = up ? 'var(--primary)' : 'var(--destructive)'
+  }
+
+
+
+  /* ========== 斷線提醒視窗 ==========
+   * 串流中斷時，瀏覽器會自動重連；超過 DC_GRACE 毫秒仍未恢復就彈出視窗，恢復連線後自動關閉。
+   * 連線被伺服器判定失效（readyState = CLOSED，例如伺服器重啟）時立即彈出，只能重新整理。 */
+  const DC_GRACE = 4000
+  const dc = { el: null, timer: 0, fatal: false, since: 0, tm: 0 }
+  function dcBuild() {
+    if (dc.el) return dc.el
+    const el = document.createElement('div')
+    el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'dcTitle')
+    el.style.cssText = 'position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:16px;background:var(--modal-overlay);backdrop-filter:blur(3px)'
+    el.innerHTML = `
+      <div class="panel" style="width:min(380px,92vw);padding:24px;text-align:center">
+        <div style="font-size:34px;line-height:1" aria-hidden="true">📡</div>
+        <h2 id="dcTitle" class="panel-title" style="margin:10px 0 8px;font-size:16px">與天道的連線中斷</h2>
+        <p id="dcMsg" class="xs" style="line-height:1.8;margin-bottom:6px"></p>
+        <p id="dcTime" class="xs muted" style="margin-bottom:16px"></p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn btn-gold" id="dcReload">重新整理頁面</button>
+          <button type="button" class="small-btn" id="dcClose">稍後再說</button>
+        </div>
+      </div>`
+    document.body.appendChild(el)
+    el.querySelector('#dcReload').addEventListener('click', () => location.reload())
+    el.querySelector('#dcClose').addEventListener('click', () => { el.style.display = 'none' })
+    dc.el = el
+    return el
+  }
+  function dcPaint() {
+    const el = dcBuild()
+    el.querySelector('#dcMsg').innerHTML = dc.fatal
+      ? '連線已被伺服器終止（可能是伺服器重啟或登入已失效）。<br>請重新整理頁面並重新登入。'
+      : '正在嘗試自動重新連線……<br>連線期間你的角色無法同步，野外妖獸仍可能攻擊你。恢復後會回到主城。'
+    el.querySelector('#dcTime').textContent = dc.since ? `已中斷 ${Math.max(1, Math.round((Date.now() - dc.since) / 1000))} 秒` : ''
+    el.querySelector('#dcClose').style.display = dc.fatal ? 'none' : ''
+  }
+  function showDisconnect(fatal) {
+    if (town.casting) roTip('無法連線到伺服器')
+    if (town.casting || town.pending) roReset()
+    if (!net.token) return
+    if (!dc.since) dc.since = Date.now()
+    if (fatal) { dc.fatal = true; hdDispose() }
+    const open = () => { dc.timer = 0; dcPaint(); dcBuild().style.display = 'flex'; if (!dc.tm) dc.tm = setInterval(dcPaint, 1000) }
+    if (dc.fatal) { if (dc.timer) { clearTimeout(dc.timer); dc.timer = 0 } open(); return }
+    if (!dc.timer && dc.el?.style.display !== 'flex') dc.timer = setTimeout(open, DC_GRACE)
+  }
+  function hideDisconnect() {
+    if (dc.timer) { clearTimeout(dc.timer); dc.timer = 0 }
+    if (dc.tm) { clearInterval(dc.tm); dc.tm = 0 }
+    const was = dc.el && dc.el.style.display === 'flex'
+    dc.since = 0; dc.fatal = false
+    if (dc.el) dc.el.style.display = 'none'
+    if (was) addLog('已重新連上伺服器。', 'success')
+  }
+  window.addEventListener('offline', () => showDisconnect(false))
+  window.addEventListener('online', () => { if (dc.el && dc.el.style.display === 'flex' && !dc.fatal) dcPaint() })
+
+  function connectStream() {
+    const es = new EventSource('/api/stream?token=' + net.token)
+    net.es = es
+    const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
+    on('hello', (d) => { hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; setNet(true); refreshNet('all') })
+    on('pos', (d) => townSetPlayers(d))
+    on('mon', (d) => townSetMobs(d))
+    on('hit', (d) => fieldHit(d))
+    on('kill', (d) => fieldKill(d))
+    on('defeat', (d) => fieldDefeat(d))
+    on('tower', (d) => towerUpdate(d))   // 【試煉塔】
+    on('bcast', (d) => towerBossCast(d))   // 【試煉塔 BOSS】開始施法
+    on('bfx', (d) => towerBossFx(d))       // 【試煉塔 BOSS】技能生效
+    on('bmax', (d) => towerBossMax(d))     // 【試煉塔 BOSS】血量上限與剩餘時間
+    on('cast', (d) => roOtherCast(d))      // 【RO 操作】其他玩家的詠唱條
+    on('presence', (d) => { net.online = d; setNet(true); refreshNet('presence') })
+    on('chat', (m) => { net.chat.push(m); if (net.chat.length > 80) net.chat.shift(); refreshNet('chat') })
+    on('auctions', (d) => { net.auctions = d; refreshNet('auctions') })
+    on('boss', (d) => { net.boss = d; refreshNet('boss') })
+    on('mail', (d) => { if (d.state) applyServerState(d.state); applyMail(d.mail) })
+    es.onerror = () => {
+      setNet(false)
+      if (es.readyState === EventSource.CLOSED) { addLog('與伺服器的連線已中斷，請重新整理頁面並重新登入。', 'danger'); showDisconnect(true) }
+      else showDisconnect(false)   // 瀏覽器會自動重連；超過寬限時間仍未恢復才彈窗
+    }
+  }
+
+  function refreshNet(kind) {
+    if (kind === 'chat') { if (infoView() === 'world') updateChat(); return }
+    if (kind === 'presence') { if (infoView() === 'world') updateOnline(); return }
+    if (kind === 'auctions') { if (infoView() === 'auction') renderInfo(); return }
+    if (kind === 'boss') { if (infoView() === 'boss') renderInfo(); return }
+    renderInfo()
+  }
+
+  function updateChat() {
+    const el = $('chatLog'); if (!el) return
+    el.innerHTML = net.chat.map((m) => {
+      const t = new Date(m.t).toTimeString().slice(0, 5)
+      if (m.sys) return `<li style="color:var(--accent)">${t} 【天道】${esc(m.text)}</li>`
+      if (m.to) return `<li style="color:var(--primary)">${t} [密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</li>`
+      return `<li>${t} <span class="bold" style="font-size:12px">${esc(m.from)}</span>：${esc(m.text)}</li>`
+    }).join('')
+    el.scrollTop = el.scrollHeight
+  }
+  function updateOnline() {
+    const el = $('onlineList'); if (!el) return
+    $('onlineCount').textContent = `（${net.online.length}）`
+    el.innerHTML = net.online.map((p) => {
+      const me = p.name.toLowerCase() === (net.name || '').toLowerCase()
+      const sect = (SECTS.find((s) => s.id === p.sect) || {}).name || ''
+      return `<li class="row xs"><span><span class="bold" style="font-size:13px">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button><button type="button" class="small-btn" data-pvp="${esc(p.name)}">切磋</button></span>`}</li>`
+    }).join('')
+  }
+  function renderWorld() {
+    return `
+      <div class="card" style="margin-bottom:12px">
+        <h3 class="xs muted" style="letter-spacing:.2em;margin-bottom:8px">線上修士<span id="onlineCount"></span></h3>
+        <ul class="stack" id="onlineList" style="gap:8px;max-height:150px;overflow-y:auto"></ul>
+      </div>
+      <ol class="battle-log xs" id="chatLog" style="max-height:230px;margin-top:0" aria-live="polite"></ol>
+      <form id="chatForm" class="row" style="gap:8px;margin-top:10px">
+        <input id="chatInput" class="exchange-input" maxlength="100" placeholder="世界頻道發言，或 /w 道號 內容" autocomplete="off" aria-label="聊天訊息" />
+        <button type="submit" class="small-btn">發送</button>
+      </form>
+      <p class="xs muted" style="margin-top:8px;line-height:1.7">聊天內容（含私訊）會被記錄，管理員可能檢視；不當言論或騷擾可能被禁言。</p>`
+  }
+  async function sendChat(raw) {
+    let text = raw.trim(), to
+    if (!text) return
+    const m = text.match(/^\/w\s+(\S+)\s+([\s\S]+)/)
+    if (m) { to = m[1]; text = m[2] }
+    const r = await api('chat', { text, to })
+    if (!r.ok) addLog(r.error, 'danger')
+  }
+
