@@ -493,7 +493,12 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 .lifeCard b { font-size:14px; color:var(--accent) }
 .lifeTrack { display:block; height:6px; background:#54270633; border-radius:5px; overflow:hidden; margin:5px 0 }
 .lifeTrack span { display:block; height:100%; background:linear-gradient(#e9b950,#a65a19) }
-.lifeRow { display:flex; flex-wrap:wrap; justify-content:space-between; padding:7px 0; border-top:1px solid var(--border) }
+.lifeRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:4px 0; border-top:1px solid var(--border) }
+.lifeItem { display:flex; align-items:center; gap:6px; min-height:34px }
+.lifeItem .itemArt { width:34px }
+.lifeItem .itemArt::before { font-size:30px }
+.lifeItem > div { flex:1 }
+.extraTools summary { cursor:pointer; padding:6px 0; border-top:1px solid var(--border) }
 .lifeRow.locked { color:#756e66; filter:grayscale(1) }
 #infoBody :is([data-cave-tab],[data-cave-act],[data-cave-go]) { min-height:40px; font-size:13px }
 #infoBody:has(#caveN) .xs { font-size:12px }

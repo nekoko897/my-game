@@ -79,23 +79,42 @@
   function bagToolAction(id) {
     const tool = R.TOOLS[id]
     if (!tool) return ''
-    return id in R.cleanTools(state.tools)[tool.kind] ? '工具袋已有此款' : toolButton(id, '放入工具袋')
+    const left = R.cleanTools(state.tools)[tool.kind][id]
+    if (left === 0) return toolButton(id, '更換')
+    return left != null ? '工具袋已有此款' : toolButton(id, '放入工具袋')
   }
 
+  // 分別記住各採集技能的展開狀態，面板重繪後仍可接續查看。
+  const expandedTools = new Set()
+  document.addEventListener('toggle', e => {
+    const kind = e.target.dataset?.extraTools
+    if (!kind || !e.target.isConnected) return
+    if (e.target.open) expandedTools.add(kind)
+    else expandedTools.delete(kind)
+  }, true)
+
   function renderToolBag(kind, s) {
-    const rows = Object.values(R.TOOLS).filter(t => t.kind === kind).map(({ id, tier, dur }) => {
+    const visible = [], extra = []
+    for (const { id, tier, dur } of Object.values(R.TOOLS)) {
+      if (R.TOOLS[id].kind !== kind) continue
       const left = s.tools[kind][id], owned = left != null
       const low = owned && left < dur * 0.2
       const source = tier === 1 ? '交易所購買' : '洞府煉器台製作'
       const action = owned
         ? left < dur ? toolButton(id, `修理（${R.toolRepairCost(s, id)} 靈石）`, true) : ''
         : state.inventory[id] > 0 ? toolButton(id, '放入') : ''
-      return `<div class="lifeRow toolRow"><div class="${owned ? '' : 'missing'}">
-        ${itemArt(id)} ${tier} 階・${ITEMS[id].name}
+      const replace = left === 0 && state.inventory[id] > 0 ? toolButton(id, '更換') : ''
+      // 一階與背包可直接放入的工具保持可見。
+      const group = tier > 1 && !owned && !action ? extra : visible
+      group.push(`<div class="lifeRow toolRow"><div class="lifeItem ${owned ? '' : 'missing'}">
+        ${itemArt(id)}<div>${tier} 階・${ITEMS[id].name}
         <div class="${low ? 'toolLow' : ''}">耐久 ${owned ? left : '—'}／${dur} ${owned ? left === 0 ? '已損壞' : '' : source}
         <span class="lifeTrack"><span style="width:${(left || 0) * 100 / dur}%"></span></span></div>
-      </div>${action}</div>`
-    }).join('')
+      </div></div>${replace}${action}</div>`)
+    }
+    if (extra.length) visible.push(`<details class="extraTools" data-extra-tools="${kind}" ${expandedTools.has(kind) ? 'open' : ''}>
+      <summary>其餘 ${extra.length} 階工具</summary>${extra.join('')}</details>`)
+    const rows = visible.join('')
     return `<h3 class="panel-title">工具袋</h3>${rows}<p>優良、稀有、極品靈韻採集點會額外給予對應品質的靈髓。</p>`
   }
 
@@ -114,7 +133,7 @@
           const where = recipes ? '' : `第 ${r.ring} 圈・${REALMS[r.ring - 1]}期 `
           const tool = recipes ? null : R.toolFor(s, r.id)
           const usage = recipes ? '' : tool ? `使用${ITEMS[tool].name}` : `缺可用的 ${r.ring} 階以上${kind === 'herb' ? '藥鋤' : '礦鎬'}，請放入或修理`
-          return `<div class="lifeRow ${lv < need ? 'locked' : ''}"><span>${itemArt(r.item)} ${ITEMS[r.item].name}</span><span>${where}需${job.name} ${need} 級${usage ? `<br>${usage}` : ''}</span></div>`
+          return `<div class="lifeRow ${lv < need ? 'locked' : ''}"><span class="lifeItem">${itemArt(r.item)} ${ITEMS[r.item].name}</span><span>${where}需${job.name} ${need} 級${usage ? `<br>${usage}` : ''}</span></div>`
         }).join('')
         if (!recipes) detail = renderToolBag(kind, s) + detail
         if (recipes) detail = `<p>${state.cave ? '到洞府煉製' : '請找主城洞府管事購置洞府'}</p>` + detail
