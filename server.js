@@ -320,7 +320,7 @@ setInterval(() => {
 
 /* ---------- 全服拍賣 NPC 隨機上架 ----------
  * 每隔 1～5 分鐘（隨機）會有一位 NPC 上架一件物品；物品越高級，被選中的機率越低。
- * 物品清單來自 shared/game-rules.js 的 ITEMS（交易所販售的 SHOP_ITEMS 除外），之後新增道具會自動納入。
+ * NPC 物品池排除交易所販售品與品質變體，凡品裝備仍可隨機上架。
  * 調整頻率改 NPC_LIST_MIN／NPC_LIST_MAX（秒）；調整稀有度機率改 NPC_RARITY_WEIGHT。 */
 const NPC_NAMES = ['天機子', '素衣仙子', '赤霄道人', '青鸞上仙']
 const NPC_LIST_MIN = 60, NPC_LIST_MAX = 300
@@ -330,7 +330,7 @@ const NPC_MAX_LISTINGS = 6                                                      
 let NPC_POOL = []
 function loadNpcPool() {
   NPC_POOL = Object.entries(R.ITEMS)
-    .filter(([id, d]) => !R.SHOP_ITEMS.includes(id) && NPC_RARITY_WEIGHT[d.rarity] && d.sell > 0)
+    .filter(([id, d]) => !d.quality && !R.SHOP_ITEMS.includes(id) && NPC_RARITY_WEIGHT[d.rarity] && d.sell > 0)
     .map(([id, d]) => ({ id, name: d.name || id, icon: d.icon || '', rarity: d.rarity, sell: d.sell, w: NPC_RARITY_WEIGHT[d.rarity] }))
   // 以「稀有度」為單位分配機率（普通約 60%、史詩約 3%…），同稀有度內平均分配，不受該稀有度道具種類多寡影響
   const cnt = {}; NPC_POOL.forEach((x) => { cnt[x.rarity] = (cnt[x.rarity] || 0) + 1 })
