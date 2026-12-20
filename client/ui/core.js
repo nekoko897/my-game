@@ -179,7 +179,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const lifeSheet = new Image()
   lifeSheet.onload = () => document.documentElement.classList.add('lifeLoaded')
   lifeSheet.src = '/hd2d/art/life-items.png'
+  // 工具與靈髓共用獨立圖集，載入完成前保留道具表情。
+  const toolCells = ['hoeA','hoeB','hoeC','hoeD','hoeE','hoeF','hoeG',
+    'pickA','pickB','pickC','pickD','pickE','pickF','pickG','auraFine','auraRare','auraPeak']
+  const toolSheet = new Image()
+  toolSheet.onload = () => document.documentElement.classList.add('toolsLoaded')
+  toolSheet.src = '/hd2d/art/life-tools.png'
   function itemArt(id) {
+    const i = toolCells.indexOf(id)
+    if (i >= 0) return `<span class="itemArt toolArt" aria-hidden="true" style="--item-pos:${i % 7 * 100 / 6}% ${Math.floor(i / 7) * 50}%" data-fallback="${esc(ITEMS[id].icon)}"></span>`
     const cell = lifeCells.indexOf(id)
     if (cell >= 0) return `<span class="itemArt lifeArt" aria-hidden="true" style="--item-pos:${cell * 100 / 6}% 0%" data-fallback="${esc(ITEMS[id].icon)}"></span>`
     const n = itemCells[id], mapped = Number.isInteger(n)
@@ -187,6 +195,9 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     return '<span class="itemArt' + (mapped ? ' mapped' : '') + '" aria-hidden="true" style="' + pos + '" data-fallback="' + esc(ITEMS[id]?.icon || '') + '"></span>'
   }
   function drawItem(ctx, id, x, y, size) {
+    const i = toolCells.indexOf(id)
+    if (i >= 0 && toolSheet.complete && toolSheet.naturalWidth)
+      return ctx.drawImage(toolSheet, i % 7 * 96, Math.floor(i / 7) * 96, 96, 96, x - size / 2, y - size / 2, size, size)
     const cell = lifeCells.indexOf(id)
     if (cell >= 0 && lifeSheet.complete && lifeSheet.naturalWidth)
       return ctx.drawImage(lifeSheet, cell * 96, 0, 96, 96, x - size / 2, y - size / 2, size, size)
@@ -230,6 +241,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     let t
     if (def.effect) t = `效果：${itemEffectText(id)}`
     else if (def.equip) t = `裝備：${equipText(id)}`
+    else if (def.type === 'tool') t = `從背包放入工具袋後，自動用於第 ${R.TOOLS[id].tier} 圈及以下的${R.LIFE[R.TOOLS[id].kind].name}。每次消耗 1 耐久，可在生活面板修理。同款限放一把。`
     else if (def.type === 'seed') t = `種子：到洞府靈田播種，約 ${R.fmtDur(CAVE_CROPS[id].min)}後收成${ITEMS[CAVE_CROPS[id].crop].name}`
     else if (def.type === 'cub') t = `靈獸幼崽：放進洞府獸欄飼養（${CAVE_BEASTS[id].name}）`
     else {

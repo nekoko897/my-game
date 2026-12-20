@@ -486,7 +486,7 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 .lifeLoaded .itemArt.lifeArt::before { content:""; background:url(/hd2d/art/life-items.png) var(--item-pos) / 700% 100% no-repeat }
 #infoBody .lifeLevel, #infoBody .lifeCard { font-size:13px; line-height:1.6 }
 #infoBody .lifeCard { margin-bottom:7px; padding:6px 10px }
-#infoBody .lifeCard button {
+#infoBody .lifeCard > button {
   width:100%; min-height:54px; padding:4px 0; border:0; background:transparent;
   text-align:left; color:inherit; font:inherit; cursor:pointer;
 }
@@ -516,3 +516,14 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
   & #orpgMenu button, & #btnFullscreen::after, & #townDisplay::after { font-size:12px }
   & #orpgMenu svg { width:22px; height:22px }
 }
+
+.toolsLoaded .itemArt.toolArt::before { content:""; background:url(/hd2d/art/life-tools.png) var(--item-pos) / 700% 300% no-repeat }
+.toolRow { align-items:center; gap:6px }
+.toolRow > div { flex:1 1 145px }
+.toolRow .missing { color:#756e66; filter:grayscale(1) }
+.toolLow { color:#a22516; font-weight:bold }
+.toolLow .lifeTrack span { background:#b32b19 }
+:is(#infoBody,#bagModalBody) :is(.toolRow,li:has(.toolArt),.card:has(.toolArt)) :is(button,.xs),
+:is(#infoBody,#bagModalBody) button[data-bag-tab="tool"] { font-size:12px; }
+:is(#infoBody,#bagModalBody) button:is([data-tool-action],[data-bag-tab="tool"]),
+:is(#infoBody,#bagModalBody) li:has(.toolArt) button { min-height:40px }

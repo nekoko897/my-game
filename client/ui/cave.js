@@ -259,7 +259,7 @@
       const okMats = Object.entries(r.mats).every(([m, k]) => (state.inventory[m] || 0) >= k * n), stones = (r.stones || 0) * n
       const jobLock = r.job > (state.life?.[fac]?.lv || 1)
       const can = here && !jobLock && !job && !lock && okMats && state.stones >= stones
-      const fx = def.equip ? equipText(r.item) : itemEffectText(r.item)
+      const fx = def.type === 'tool' ? `需煉器 ${r.job || 1} 級` : def.equip ? equipText(r.item) : itemEffectText(r.item)
       return `<li class="item-card" style="${lock ? 'opacity:.55' : ''}"><div class="item-icon">${itemArt(r.item)}</div><div class="col" style="flex:1;min-width:0">
         <div class="row" style="align-items:baseline"><span class="bold">${def.name}${r.qty > 1 ? ` × ${r.qty}` : ''}</span><span class="xs muted">持有 ${state.inventory[r.item] || 0}</span></div>
         <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${fx ? `<span class="muted">・${fx}</span>` : ''}</span>
@@ -269,7 +269,11 @@
     }
     const list = CAVE_RECIPES[fac]
     if (fac === 'qi') {
-      const groups = [['材料精煉', list.filter((r) => !ITEMS[r.item].equip)], ...[0, 2, 4, 6].map((q) => [`裝備・${REALMS[q]}期可用`, list.filter((r) => ITEMS[r.item].equip && ITEMS[r.item].equip.req === q)])]
+      const tools = list.filter(r => R.TOOLS[r.item]).sort((a, b) => {
+        const x = R.TOOLS[a.item], y = R.TOOLS[b.item]
+        return x.kind === y.kind ? x.tier - y.tier : x.kind === 'herb' ? -1 : 1
+      })
+      const groups = [['材料精煉', list.filter(r => !ITEMS[r.item].equip && !R.TOOLS[r.item])], ['採集工具', tools], ...[0, 2, 4, 6].map((q) => [`裝備・${REALMS[q]}期可用`, list.filter((r) => ITEMS[r.item].equip && ITEMS[r.item].equip.req === q)])]
       for (const [t, rs] of groups) if (rs.length) html += `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${t}</h3><ul class="item-list">${rs.map(card).join('')}</ul>`
     } else html += `<ul class="item-list" style="margin-top:10px">${list.map(card).join('')}</ul>`
     return html
