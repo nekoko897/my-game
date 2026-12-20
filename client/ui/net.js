@@ -100,6 +100,7 @@
     on('pos', (d) => townSetPlayers(d))
     on('mon', (d) => townSetMobs(d))
     on('hit', (d) => fieldHit(d))
+    on('corpse', d => { if (typeof corpseAdd === 'function') corpseAdd(d) })
     on('kill', (d) => fieldKill(d))
     on('defeat', (d) => fieldDefeat(d))
     on('tower', (d) => towerUpdate(d))   // 【試煉塔】
