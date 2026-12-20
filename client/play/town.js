@@ -69,6 +69,7 @@
     reset()
   }
   function resetTownTouches() {
+    town.cancelSkillDrag?.()
     town.stopPhoneAttack?.()
     town.resetStick?.()
     finishTownPinch()
@@ -85,6 +86,7 @@
     townPinch.changed = true
   }
   function townPointerDown(e) {
+    if (town.skillDrag) { e.preventDefault(); return }
     if (e.pointerType !== 'touch') return roClick(e)
     e.preventDefault()
     town.cv.setPointerCapture(e.pointerId)
@@ -134,6 +136,7 @@
   } catch {}
   const coarsePointer = matchMedia('(pointer: coarse)')
   const landscape = matchMedia('(orientation: landscape)')
+  town.skillDrag = null
   function townPhone() { return phoneUi }
   const townSafe = { t:0, l:0, r:0, b:0 }
   function cacheTownSafe() {
