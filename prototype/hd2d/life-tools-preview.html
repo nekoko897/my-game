@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>採集工具與靈髓</title>
+<style>
+body{background:#151923;color:#f9edcf;font:15px system-ui;margin:32px auto;width:min(96%,840px)}
+h2{color:#eac585;border-bottom:1px solid #504737;padding-bottom:8px}
+section{display:grid;grid-template-columns:repeat(7,minmax(102px,1fr));overflow:auto;gap:6px}
+figure{margin:0;text-align:center;background:#252b38;border-radius:8px;padding:8px 0}
+i{display:block;margin:0 auto 5px;background-image:url(art/life-tools.png)}
+</style>
+<h1>採集工具與靈髓</h1>
+<script>
+const tiers = ['粗鐵','玄鐵','靈砂','寒鐵','雷紋','熔金','星隕']
+const names = [...['藥鋤','礦鎬'].flatMap(tool => tiers.map(t => t+tool)),
+               '優良靈髓','稀有靈髓','極品靈髓']
+for (const size of [96,40]) {
+  const title = document.createElement('h2')
+  title.textContent = size+' px'
+  const grid = document.createElement('section')
+  document.body.append(title,grid)
+  names.forEach((name,index) => {
+    const cell = document.createElement('figure')
+    const icon = document.createElement('i')
+    icon.style.width = icon.style.height = size+'px'
+    icon.style.backgroundSize = 7*size+'px '+3*size+'px'
+    icon.style.backgroundPosition = -(index%7)*size+'px '+(-Math.floor(index/7)*size)+'px'
+    const caption = document.createElement('figcaption')
+    caption.textContent = name
+    cell.append(icon,caption)
+    grid.append(cell)
+  })
+}
+</script>
+</html>
