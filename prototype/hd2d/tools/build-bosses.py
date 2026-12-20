@@ -9,6 +9,16 @@ BOSSES = {
     "ghostking": dict(height=212, lift=6, palette=True,
                       centers=(125, 131, 133, 124, 107, 120, 129, 115,
                                123, 151, 139, 123)),
+    "lavageneral": dict(height=212, lift=0, palette=True,
+                        centers=(97,100,101,98, 98,105,106,102, 99,108,135,102)),
+    "demonlord": dict(height=210, lift=8, palette=True,
+                      lifts=(6,9,12,8, 10,13,16,13, 6,9,8,6),
+                      centers=(92,97,99,94, 85,88,92,89, 92,106,155,94)),
+    "icespirit": dict(height=212, lift=12, palette=True,
+                      lifts=(8,13,19,13, 12,15,18,15, 9,14,12,9),
+                      centers=(95,94,95,96, 89,86,88,87, 88,99,166,94)),
+    "treespirit": dict(height=212, lift=0, palette=True,
+                       centers=(105,106,111,104, 109,105,116,105, 102,114,146,104)),
 }
 
 
@@ -62,16 +72,16 @@ def extract(source, i):
 def build(name, cfg):
     source = Image.open(ART / "concept" / "bosses" / "src" / (name+".png")).convert("RGBA")
     frames = [extract(source, i) for i in range(12)]
-    foot = 236 - cfg["lift"]
+    feet = [236 - h for h in cfg.get("lifts", [cfg["lift"]] * 12)]
     centers = cfg.get("centers", [f.width/2 for f in frames])
     scale = cfg["height"] / median(f.height for f in frames[:4])
     sheet = Image.new("RGBA", (1280, 768))
-    for f, c in zip(frames, centers):
+    for f, c, foot in zip(frames, centers, feet):
         scale = min(scale, (foot-4)/f.height, 155/c, 155/(f.width-c))
     for i, f in enumerate(frames):
         tile = f.resize((round(f.width*scale), round(f.height*scale)), Image.Resampling.LANCZOS)
         sheet.paste(tile, (320*(i%4)+160-round(centers[i]*scale),
-                           256*(i//4)+foot-tile.height))
+                           256*(i//4)+feet[i]-tile.height))
     path = ART / f"boss-{name}.png"
     result = compress(sheet) if cfg["palette"] else sheet
     result.save(path, optimize=True)
@@ -79,7 +89,7 @@ def build(name, cfg):
     for i in range(12):
         x, y = i%4*320, i//4*256
         box = alpha.crop((x,y,x+320,y+256)).getbbox()
-        if not box or min(box[:2]) < 4 or box[2] > 316 or box[3] != foot:
+        if not box or min(box[:2]) < 4 or box[2] > 316 or box[3] != feet[i]:
             raise ValueError(f"第 {i+1} 格外框異常 {box}")
         print(f"{name} 第 {i+1:2} 格 外框 {box} 腳底 {box[3]}")
     print(path.name, path.stat().st_size, "位元組")
