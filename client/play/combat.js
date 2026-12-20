@@ -116,7 +116,7 @@
     for (const [i, h] of hits.entries()) {
       const delay = hitMs + i * 40
       const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
-      const offset = SkillFX.number('world', { x: h.mx * TS, y: h.my * TS + mobImpact(mob) }, h.dmg, skill ? 1 : 0, delay, '', h.mi)
+      const offset = SkillFX.number('world', { x: h.mx * TS, y: h.my * TS + (mob?.bossArt ? -mob.bossArt.height : mobImpact(mob)) }, h.dmg, skill ? 1 : 0, delay, '', h.mi)
       if (h.hp === 0 && offset != null && map === town.map) {
         const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
         fieldKill.rewardFx(map, name, performance.now() + delay + 450)
@@ -256,15 +256,30 @@
   /* ---------- 【試煉塔 BOSS】像素 BOSS、技能預警圈、技能動畫 BOSS_V2 ----------
    * 伺服器事件：bcast＝BOSS 開始施法（在地上畫紅色預警範圍、BOSS 蓄力發紅光、頭上浮出招式名）
    *             bfx  ＝技能生效（播放技能特效；傷害由伺服器另外以 hit 事件送來）
-   * BOSS 圖：img/tower/bosses.png（每格 48×48，每列一隻、4 幀），畫面上放大 2 倍。 */
+   * 動作圖依樓層載入，舊圖共用作為備援。高度、陰影半徑與點擊半寬均為世界像素。 */
+  const tbArt = [
+    { id: 'ghostking', scale: .62, height: 137, shadow: 39, radius: 54 },
+    { id: 'lavageneral', scale: .64, height: 132, shadow: 45, radius: 59 },
+    { id: 'demonlord', scale: .70, height: 132, shadow: 44, radius: 60 },
+    { id: 'icespirit', scale: .65, height: 135, shadow: 38, radius: 54 },
+    { id: 'treespirit', scale: .62, height: 134, shadow: 49, radius: 63 },
+    { id: 'tigerking', scale: .64, height: 134, shadow: 47, radius: 62 },
+    { id: 'seadragon', scale: .62, height: 138, shadow: 41, radius: 55 },
+    { id: 'heavengeneral', scale: .62, height: 134, shadow: 44, radius: 57 },
+    { id: 'thunderroc', scale: .63, height: 141, shadow: 42, radius: 59 }
+  ]
   const towerBossImg = new Image()
   towerBossImg.src = './img/tower/bosses.png'
   const tb = { st: {}, warns: [], waves: [], last: null, tint: null, left: null, leftAt: 0, leftMap: null }
   const tbSkill = (fx, mult) => ({ id: 'tb', name: '', element: fx || '', effects: [{ t: 'dmg', mult: mult || 2 }], grade: 'advanced' })
   const tbPx = (p) => ({ x: p.x * TS, y: p.y * TS })
   function tbState(i) {
+    if (tb.group !== town.mobs) {
+      tb.group = town.mobs
+      tb.st = {}; tb.last = null
+    }
     let s = tb.st[i]
-    if (!s || s.map !== town.curMap) s = tb.st[i] = { map: town.curMap, x: null, y: null, mv: 0, flip: false, hp: null, hurt: 0, wind: 0, guard: 0, max: 0 }
+    if (!s) s = tb.st[i] = { x: null, y: null, mv: -Infinity, flip: true, hp: null, hurt: -Infinity, wind: 0, guard: 0, max: 0 }
     return s
   }
   function towerBossMax(d) {   // 伺服器每秒同步：BOSS 目前的血量上限（依人數）與剩餘時間
@@ -279,48 +294,141 @@
     const kind = left > 60 ? 'wood' : Math.floor(performance.now() / 400) % 2 ? 'flash' : 'target'
     tagDraw(ctx, tagImage(txt, kind, 15, 24, 26, true), W / 2, townPhone() ? Math.max(8,townSafe.t) + 54 : 19)
   }
-  function tbBossTop(i) { const o = town.mobs[i]; return o ? { x: o.x * TS, y: o.y * TS - 46 } : tb.last ? { x: tb.last.x * TS, y: tb.last.y * TS - 46 } : { x: 0, y: 0 } }
+  function tbBossTop(i) {
+    const o = town.mobs[i] || tb.last
+    const art = o && o.bossArt
+    return o ? { x: o.x * TS, y: o.y * TS - (art ? art.height : 46) } : { x: 0, y: 0 }
+  }
+  function tbFacePlayer(o, s, now) {
+    if (now < s.turnAt) return
+    let nearest = town.me, dist = Math.hypot(nearest.x - o.x, nearest.y - o.y)
+    for (const name in town.players) {
+      if (name === net.name) continue
+      const p = town.players[name], d = Math.hypot(p.x - o.x, p.y - o.y)
+      if (d < dist) { nearest = p; dist = d }
+    }
+    const dx = nearest.x - o.x
+    if (Math.abs(dx) > .25 && s.flip !== (dx < 0)) {
+      s.flip = dx < 0
+      s.turnAt = now + 500
+    }
+  }
+  function tbPose(s, now, moving, wind) {
+    // 出招優先於下一次蓄力，每次生效都重新計時。
+    const elapsed = now - s.fxAt
+    if (elapsed < 400) {
+      s.row = 2
+      s.frame = elapsed < 250 ? 2 : 3
+    } else if (wind) {
+      s.row = 2
+      s.frame = now < (s.windStart + s.wind) / 2 ? 0 : 1
+    } else {
+      s.row = moving ? 1 : 0
+      s.frame = Math.floor(now * (moving ? 7 : 5) / 1000) % 4
+    }
+  }
   function towerBossDraw(ctx, o, ty, isTarget) {
-    if (!(towerBossImg.complete && towerBossImg.naturalWidth > 0)) return false
-    const now = performance.now(), s = tbState(o.i)
+    const now = performance.now(), s = tbState(o.i), config = tbArt[ty.sprite || 0]
+    if (config && tb.config !== config) {
+      tb.config = config
+      tb.img = new Image()
+      tb.img.src = '/hd2d/art/boss-' + config.id + '.png'
+    }
+    const art = o.bossArt = config && tb.img.complete && tb.img.naturalWidth === 1280 && tb.img.naturalHeight === 768 ? config : null
+    if (!art && !(towerBossImg.complete && towerBossImg.naturalWidth)) return false
     if (s.x != null && Math.hypot(o.x - s.x, o.y - s.y) > 0.004) { s.mv = now; if (Math.abs(o.x - s.x) > 0.002) s.flip = o.x < s.x }
     if (s.hp != null && o.hp < s.hp) s.hurt = now
-    s.x = o.x; s.y = o.y; s.hp = o.hp; tb.last = { x: o.x, y: o.y }
+    if (art && s.hp != null && o.hp > s.hp) SkillFX.number('world', tbBossTop(o.i), o.hp - s.hp, 3)
+    s.x = o.x; s.y = o.y; s.hp = o.hp; tb.last = o
     const px = o.x * TS, py = o.y * TS, moving = now - s.mv < 160, wind = s.wind > now, hurt = now - s.hurt < 140
     const maxHp = s.max || ty.hp, rage = o.hp <= maxHp * 0.2
-    const fr = Math.floor(now / 240) % 4
-    const bob = moving ? -Math.abs(Math.sin(now / 110)) * 4 : 0, tilt = moving ? Math.sin(now / 110) * 0.06 : 0
-    const sc = wind ? 1 + 0.07 * Math.sin(now / 60) : 1
+    if (art && !moving) tbFacePlayer(o, s, now)
+    if (art) tbPose(s, now, moving, wind)
+    else { s.frame = Math.floor(now / 240) % 4; s.row = ty.sprite || 0 }
+    o.bossPose = s
+    const bob = !art && moving ? -Math.abs(Math.sin(now / 110)) * 4 : 0
+    const tilt = !art && moving ? Math.sin(now / 110) * .06 : 0
+    const sc = wind ? 1 + (art ? .025 : .07) * Math.sin(now / 60) : 1
+    const h = art ? art.height : 96, radius = art ? art.shadow : 32
+    const mid = py + 8 - h / 2, glow = h * .67
     ctx.save()
-    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 32, 9, 0, 0, Math.PI * 2); ctx.fill()
-    if (isTarget) { ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py + 8, 38, 12, 0, 0, Math.PI * 2); ctx.stroke() }
-    if (rage) { const a = 0.25 + 0.15 * Math.sin(now / 120); const g = ctx.createRadialGradient(px, py - 40, 4, px, py - 40, 64); g.addColorStop(0, `rgba(255,40,40,${a})`); g.addColorStop(1, 'rgba(255,40,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py - 40, 64, 0, Math.PI * 2); ctx.fill() }
-    // 畫 BOSS（受擊時先在小畫布染紅，避免把背景一起染色）
-    let src = towerBossImg, sx = fr * 48, sy = (ty.sprite || 0) * 48
+    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(px, py + 8, radius, radius * .28, 0, 0, Math.PI * 2); ctx.fill()
+    if (isTarget) {
+      ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2
+      ctx.beginPath(); ctx.ellipse(px, py + 8, radius + 7, radius * .38, 0, 0, Math.PI * 2); ctx.stroke()
+    }
+    if (rage) {
+      const g = ctx.createRadialGradient(px, mid, 4, px, mid, glow)
+      g.addColorStop(0, 'rgba(255,40,40,' + (.29 + .1 * Math.sin(now / 120)) + ')')
+      g.addColorStop(1, 'rgba(255,40,40,0)')
+      ctx.fillStyle = g; ctx.fillRect(px - glow, mid - glow, glow * 2, glow * 2)
+    }
+    const w = art ? 320 : 48, fh = art ? 256 : 48
+    let src = art ? tb.img : towerBossImg, sx = s.frame * w, sy = s.row * fh
     if (hurt) {
-      const c = tb.tint || (tb.tint = document.createElement('canvas')); c.width = 48; c.height = 48
-      const g = c.getContext('2d'); g.clearRect(0, 0, 48, 48); g.drawImage(towerBossImg, sx, sy, 48, 48, 0, 0, 48, 48)
-      g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,60,60,.38)'; g.fillRect(0, 0, 48, 48); g.globalCompositeOperation = 'source-over'
-      src = c; sx = 0; sy = 0
+      if (!tb.tint) {
+        const c = document.createElement('canvas')
+        c.width = 320; c.height = 256
+        tb.tint = c.getContext('2d')
+      }
+      const g = tb.tint
+      g.clearRect(0, 0, w, fh); g.drawImage(src, sx, sy, w, fh, 0, 0, w, fh)
+      g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,60,60,.38)'
+      g.fillRect(0, 0, w, fh); g.globalCompositeOperation = 'source-over'
+      src = g.canvas; sx = 0; sy = 0
     }
-    ctx.translate(px + (hurt ? Math.sin(now / 18) * 2 : 0), py + 8 + bob); ctx.rotate(tilt); ctx.scale((s.flip ? -1 : 1) * sc, sc)
-    ctx.imageSmoothingEnabled = false
-    if (wind || rage) { ctx.shadowColor = '#ff4040'; ctx.shadowBlur = wind ? 18 : 10 }
-    ctx.drawImage(src, sx, sy, 48, 48, -48, -96, 96, 96)
+    ctx.translate(px + (hurt ? Math.sin(now / 18) * 2 : 0), py + 8 + bob)
+    if (tilt) ctx.rotate(tilt)
+    if (wind || rage) { ctx.shadowColor = 'rgba(255,55,55,.8)'; ctx.shadowBlur = wind ? 18 : 10 }
+    tbDrawCell(ctx, art, s.flip, src, sx, sy, sc)
     ctx.restore()
-    if (s.guard > now) {   // 護體：金色護罩
-      ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(now / 90); ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 3
-      ctx.beginPath(); ctx.ellipse(px, py - 38, 52, 58, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 0.12; ctx.fillStyle = '#ffe08a'; ctx.fill(); ctx.restore()
+    if (s.guard > now) {
+      ctx.save(); ctx.globalAlpha = .35 + .2 * Math.sin(now / 90); ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 3
+      ctx.beginPath(); ctx.ellipse(px, mid, h * .55, h * .6, 0, 0, Math.PI * 2); ctx.stroke()
+      ctx.globalAlpha = .1; ctx.fillStyle = '#ffe08a'; ctx.fill(); ctx.restore()
     }
-    // 名牌與血條
-    const w = 96, r = Math.max(0, Math.min(1, o.hp / maxHp))
-    townHealth(ctx, px, py - 104, w, 8, r, rage ? '#ff3030' : '#e0533d')
-    const label = ty.name + (rage ? '・狂暴' : '')
-    tagDraw(ctx, tagImage(label, isTarget || rage ? 'target' : 'wood', 13, 12, 18, true), px, py - 114)
+    const label = tagImage(ty.name + (rage ? '・狂暴' : ''), isTarget || rage ? 'target' : 'wood', 13, 12, 18, true)
+    const width = art ? 116 : 96, half = Math.max(label.w, width) / 2 + 3
+    const cam = town.cam, z = cam.zoom, right = cam.x + town.vw / z
+    const top = cam.y + (townPhone() ? Math.max(8, townSafe.t) + 72 : 37) / z + label.h / 2
+    let x = px, y = py - h - 18
+    // 上方空間不足時移至較寬的一側，避開倒數及臉部。
+    if (y < top) {
+      y = top
+      x += (px < (cam.x + right) / 2 ? 1 : -1) * (half + (art ? art.radius : 48) + 6)
+    }
+    x = Math.max(cam.x + half, Math.min(right - half, x))
+    townHealth(ctx, x, y + label.h / 2 + 2, width, 8, Math.max(0, Math.min(1, o.hp / maxHp)), rage ? '#ff3030' : '#e0533d')
+    tagDraw(ctx, label, x, y)
     return true
+  }
+  function tbDrawCell(ctx, art, flip, src, sx, sy, pulse) {
+    const scale = pulse * (art ? art.scale : 2)
+    ctx.scale((art ? !flip : flip) ? -scale : scale, scale)
+    ctx.imageSmoothingEnabled = !!art
+    if (art) ctx.drawImage(src, sx, sy, 320, 256, -160, -236, 320, 256)
+    else ctx.drawImage(src, sx, sy, 48, 48, -24, -48, 48, 48)
+  }
+  function tbFade(o) {
+    const s = o.bossPose
+    if (!s) return
+    const art = o.bossArt
+    tb.fallen = { group: town.mobs, o, art, src: art ? tb.img : towerBossImg, start: performance.now(),
+      sx: s.frame * (art ? 320 : 48), sy: s.row * (art ? 256 : 48), flip: s.flip }
+    delete tb.st[o.i]
   }
   function towerDrawWarn(ctx) {   // 地上的紅色預警範圍（畫在角色底下）
     const now = performance.now()
+    const f = tb.fallen
+    if (f) {
+      const alpha = 1 - (now - f.start) / 600
+      if (alpha <= 0 || f.group !== town.mobs) tb.fallen = null
+      else {
+        ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(f.o.x * TS, f.o.y * TS + 8)
+        tbDrawCell(ctx, f.art, f.flip, f.src, f.sx, f.sy, 1)
+        ctx.restore()
+      }
+    }
     tb.warns = tb.warns.filter((w) => now < w.end)
     for (const w of tb.warns) {
       const k = Math.max(0, Math.min(1, (now - w.start) / (w.end - w.start)))
@@ -356,9 +464,10 @@
   function towerBossCast(d) {   // BOSS 開始施法
     if (!town.map || d.m !== town.curMap) return
     const now = performance.now(), s = tbState(d.i)
+    s.windStart = now
     s.wind = now + d.dur
     if (d.at.length || d.line) tb.warns.push({ start: now, end: now + d.dur, at: d.at, line: d.line, rage: d.rage })
-    SkillFX.callout('world', () => { const p = tbBossTop(d.i); return { x: p.x, y: p.y - 70 } }, d.name, d.rage ? '#ff4a3a' : '#ff9a8a')
+    SkillFX.callout('world', () => { const p = tbBossTop(d.i); return { x: p.x, y: p.y - (town.mobs[d.i]?.bossArt ? 38 : 70) } }, d.name, d.rage ? '#ff4a3a' : '#ff9a8a')
     if (d.rage) { SkillFX.shake(4, 500); addLog(`⚠ BOSS 施展殘血技「${d.name}」！快離開紅圈！`, 'danger') }
   }
   function towerBossFx(d) {   // 技能生效
@@ -366,6 +475,8 @@
     const s = tbState(d.i), boss = () => tbBossTop(d.i), sk = tbSkill(d.fx, d.rage ? 3 : 2), sc = d.rage ? 2 : 1.6
     const pt = (a) => ({ x: a.x * TS, y: a.y * TS - 8 })
     const wc = TB_WAVE[d.fx] || '#c08aff', t0 = performance.now()
+    s.fxAt = t0
+    s.wind = 0
     for (const a of d.at || []) tb.waves.push({ x: a.x, y: a.y, r: a.r, c: wc, start: t0 + (d.kind === 'nova' ? 0 : 320), end: t0 + (d.kind === 'nova' ? 700 : 900) })
     switch (d.kind) {
       case 'bolt': case 'rain': d.at.forEach((a, j) => setTimeout(() => SkillFX.strike('world', sk, boss, pt(a), { scale: sc, art: d.kind === 'rain' || d.at.length > 1 ? 1 : sc }), j * 60)); break
@@ -378,7 +489,7 @@
     if (d.guard) { s.guard = performance.now() + d.guard * 1000; SkillFX.selfCast('world', { id: 'tb', name: '', element: '土', effects: [{ t: 'buff', stat: 'def', value: 0.5, sec: d.guard }], grade: 'advanced' }, () => { const p = boss(); return { x: p.x, y: p.y + 20 } }, { scale: 2.4 }) }
   }
   function towerBossDeath() {   // BOSS 倒下：爆散特效
-    if (!tb.last) return
+    if (!tb.last || tb.group !== town.mobs) return
     const p = { x: tb.last.x * TS, y: tb.last.y * TS - 40 }
     for (let j = 0; j < 10; j++) { const k = j / 10 * Math.PI * 2; SkillFX.strike('world', tbSkill('光', 3), p, { x: p.x + Math.cos(k) * 70, y: p.y + Math.sin(k) * 45 }, { scale: 1.6, art: 1 }) }
     SkillFX.shake(6, 400)

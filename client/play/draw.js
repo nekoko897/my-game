@@ -776,6 +776,7 @@
           o.flashAt = Math.max(performance.now(), o.flashAt || 0)
           fallenMobs.push(o)
         }
+        if (o.bossPose) tbFade(o)
         delete town.mobs[i]
         continue
       }
@@ -783,7 +784,10 @@
       if (!o) town.mobs[i] = { i, t, x, y, tx: x, ty: y, hp, st }
       else { o.t = t; o.tx = x; o.ty = y; o.hp = hp; o.st = st }
     }
-    for (const i of Object.keys(town.mobs)) if (!seen[i]) delete town.mobs[i]
+    for (const i of Object.keys(town.mobs)) if (!seen[i]) {
+      if (town.mobs[i].bossPose) tbFade(town.mobs[i])
+      delete town.mobs[i]
+    }
   }
   const mobType = (o) => (town.map && town.map.types && town.map.types[o.t]) || { name: '妖獸', icon: '👹', hp: 100 }
   function fieldTarget(range) {
