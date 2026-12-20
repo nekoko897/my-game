@@ -40,6 +40,7 @@
     return !error
   }
   function phoneReleaseSkill(d) {
+    gatherStop()
     const {skill,slot,aimed} = d
     if (!phoneSkillReady(skill,slot)) return
     if (!aimed && !skill.aoe) return roUseSlot(slot)
@@ -263,7 +264,8 @@
     updateTimers(el, bar)
   }
 
-  function townBasicAttack() {   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
+  function townBasicAttack() {
+    gatherStop()   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
     if (townStoryOpen()) return
     if (!inFieldMap() || town.casting) return
     if (townPhone() && town.pending) return

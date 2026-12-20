@@ -1,4 +1,130 @@
 // 主迴圈、鍵盤滑鼠、移動、鎖定、詠唱、快捷列
+  // 重連即使回到同一張地圖，也會換掉地圖物件。每次只載入一次。
+  let gatherMap = null, gatherNodes = [], gatherJob = null
+  function gatherMapSync(map) {
+    if (map === gatherMap) return
+    gatherStop()
+    gatherMap = map
+    gatherNodes = []
+    if (!map) return
+    api('nodes', {}).then(r => {
+      if (!r?.ok || map !== gatherMap || map !== town.map || r.m !== town.curMap || !Array.isArray(r.nodes)) return
+      const now = performance.now()
+      gatherNodes = r.nodes.map(n => ({ ...n, ready: now + n.wait, resource: R.LIFE_NODES[n.t] })).filter(n => n.resource)
+      if (gatherNodes.length) gatherArtLoad()
+    })
+  }
+
+  function gatherNeed({ resource: { kind, lv } }) {
+    return (state.life?.[kind]?.lv || 1) < lv ? '需' + R.LIFE[kind].name + ' ' + lv + ' 級' : ''
+  }
+
+  function gatherNear(t) {
+    if (!gatherNodes.length || gatherJob || town.casting || state.hp <= 0) return null
+    let best = null, range = R.GATHER.range
+    for (const n of gatherNodes) {
+      if (n.ready > t || gatherNeed(n)) continue
+      const d = Math.hypot(n.x - town.me.x, n.y - town.me.y)
+      if (d <= range) { range = d; best = n }
+    }
+    return best
+  }
+
+  function gatherHit(p, touch) {
+    if (!gatherNodes.length || gatherMap !== town.map) return null
+    for (const [name, o] of Object.entries(town.players)) {
+      if (name !== net.name && Math.abs(p.x - o.x) < .7 && p.y > o.y - 1.5 && p.y < o.y + .3) return null
+    }
+    let hit = null, radius = touch ? Math.max(.72, 44 / (TS * town.cam.zoom)) : .72
+    const now = performance.now()
+    for (const n of gatherNodes) {
+      const d = Math.hypot(p.x - n.x, p.y - n.y + .6)
+      if (d <= radius && (n.ready <= now || d < .65)) { radius = d; hit = { node: n } }
+    }
+    return hit
+  }
+
+  function gatherSelect(n) {
+    if (gatherMap !== town.map || town.casting || town.warping || townStoryOpen() || state.hp <= 0 || !gatherNodes.includes(n)) return
+    if (n.ready > performance.now()) return roTip('採集點尚未重生')
+    if (gatherNeed(n)) return roTip(gatherNeed(n))
+    if (gatherJob?.node === n) return
+    gatherStop()
+    if (town.nav) town.nav.auto = false
+    town.stopPhoneAttack?.()
+    town.keys.atk = town.pad.atk = false
+    town.target = town.pending = town.goalNpc = town.path = town.marker = town.aim = null
+    gatherJob = { node: n, map: town.map, m: town.curMap, label: R.LIFE[n.resource.kind].name }
+  }
+
+  function gatherStop() {
+    if (!gatherJob) return
+    const busy = gatherJob.busy
+    gatherJob = town.path = null
+    if (busy) roTip('採集中斷')
+  }
+
+  function gatherTick(dt, t) {
+    const g = gatherJob, n = g.node
+    if (state.hp <= 0 || town.casting || town.pending || town.target != null) { gatherStop(); return true }
+    if (!g.busy) {
+      if (!roApproach(n.x, n.y, R.GATHER.range, t)) {
+        if (town.path?.length) roWalk(dt)
+        else { gatherStop(); roTip('走不過去') }
+        return true
+      }
+      // 等前一筆移動校正完成，開始請求一併同步最後位置。
+      if (!town.sending) {
+        roFace(n.x, n.y)
+        g.busy = true
+        gatherRequest(g, 'start')
+      }
+    } else if (g.ms && !g.finishing && t >= g.start + g.ms) {
+      g.finishing = true
+      gatherRequest(g, 'finish')
+    }
+    return true
+  }
+
+  // 每次等待後檢查同一筆操作，避免舊回覆覆寫新地圖或新採集。
+  function gatherCurrent(g) {
+    if (gatherJob !== g) return false
+    if (town.map === g.map && town.curMap === g.m && isOnline() && state.hp > 0 && !townStoryOpen()) return true
+    gatherStop()
+    return false
+  }
+
+  async function gatherRequest(g, step, retry = false) {
+    const { x, y, f } = town.me
+    const payload = { i: g.node.i, m: g.m, step }
+    if (step === 'start') Object.assign(payload, { x, y, f })
+    const r = await api('gather', payload)
+    if (!gatherCurrent(g)) return
+    const now = performance.now()
+    if (r.wait) g.node.ready = now + r.wait
+    if (!r.ok) {
+      if (step === 'finish' && !retry && /尚未到|太早|操作太快/.test(r.error)) {
+        setTimeout(() => { if (gatherCurrent(g)) gatherRequest(g, step, true) }, 200)
+        return
+      }
+      gatherJob = null
+      return roTip(r.interrupted ? '採集中斷' : r.error || '採集失敗')
+    }
+    if (step === 'start') {
+      g.start = now
+      g.ms = r.ms
+      return
+    }
+    gatherJob = null
+    showResult(r)
+    let delay = 0
+    for (const { item, qty } of r.items) {
+      townFloat(x, y, R.ITEMS[item].name + ' ×' + qty, '#afffa6', delay)
+      delay += 300
+    }
+    townFloat(x, y, g.label + ' +' + r.xp, '#ffdf83', delay)
+  }
+
   function townMount() {
     const host = $('townHost'); if (!host && !town.big) return
     if (!INFO_SEC) { INFO_SEC = $('info-title').closest('section'); INFO_HOME = INFO_SEC.parentNode }
@@ -76,7 +202,7 @@
     } else { side.style.display = 'none'; main.style.flexDirection = 'row'; infoSecHome() }
     if (!town.raf) { town.lastT = performance.now(); town.raf = requestAnimationFrame(townFrame) }
   }
-  function townUnmount() { hdLeave(); infoSecHome(); if (town.wrap && town.wrap.parentNode) town.wrap.parentNode.removeChild(town.wrap); syncPhoneUi(); if (town.raf) { cancelAnimationFrame(town.raf); town.raf = 0 }; town.keys = {}; town.pad = {} }
+  function townUnmount() { gatherStop(); hdLeave(); infoSecHome(); if (town.wrap && town.wrap.parentNode) town.wrap.parentNode.removeChild(town.wrap); syncPhoneUi(); if (town.raf) { cancelAnimationFrame(town.raf); town.raf = 0 }; town.keys = {}; town.pad = {} }
   function townResize() {
     const cv = town.cv; if (!cv) return
     let w, h
@@ -119,13 +245,14 @@
       e.preventDefault()
       // 對話期間按住的方向鍵，放開再按才恢復移動。
       if (e.repeat) return
-      town.keys[map[k]] = true
+      gatherStop(); town.keys[map[k]] = true
       if (town.nav) town.nav.auto = false
     }
+    else if ((k === 'enter' || k === 'e') && town.near?.resource) { e.preventDefault(); if (!e.repeat) townInteract() }
     else if (k === 'enter' && ORPG) { e.preventDefault(); const i = $('orpgChatInput'); if (i) i.focus() }   // 【ORPG 介面】Enter 聊天
     else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) { e.preventDefault(); orpgOpen(ORPG_KEYS[k]) }
     else if (k === 'e' || k === 'enter') townInteract()
-    else if (k === ' ' || k === 'j') { town.keys.atk = true; e.preventDefault() }
+    else if (k === ' ' || k === 'j') { gatherStop(); town.keys.atk = true; e.preventDefault() }
     else if (/^[1-9]$/.test(k) && !useBattleHotkeys()) roUseSlot(Number(k) - 1)
   })
   window.addEventListener('keyup', (e) => {
@@ -140,6 +267,7 @@
     if (townStoryOpen()) return
     resetTownTouches()
     const n = town.near; if (!n) return
+    if (n.resource) return gatherSelect(n)
     if (n.panel === '__exit') return fieldLeave()
     if (n.panel === '__towerclear') return towerClearStone()   // 【試煉塔】
     if (!n.obj && !n.tab && typeof storyTalk === 'function' && storyTalk(n)) return
@@ -162,6 +290,7 @@
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
     const m = town.map
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
+    gatherMapSync(m && isOnline() && inFieldMap() && !m.tower ? m : null)
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
     // 移動（客戶端預測，伺服器會再驗證）
     const talking = townStoryOpen()
@@ -186,6 +315,7 @@
     }
     const manual = !!(dx || dy)
     if (manual) {
+      gatherStop()
       town.path = null; town.goalNpc = null
       if (!town.casting && !town.pending) town.target = null
     }
@@ -225,10 +355,11 @@
     // 最近的 NPC
     let best = null, bd = 1.8
     for (const n of m.npcs) { const d = Math.hypot(n.x - town.me.x, n.y - town.me.y); if (d < bd) { bd = d; best = n } }
+    if (!best && !town.warping) best = gatherNear(t)
     if (best !== town.near) {
       town.near = best
       const el = town.wrap.querySelector('#townPrompt')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${best.resource ? '採集「' + esc(best.resource.name) + '」' : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
     }
     if (townPhone()) {
       const prompt = town.wrap.querySelector('#townPrompt')
@@ -243,7 +374,7 @@
   }
 
   async function townSync(t) {
-    if (town.casting || town.sending || t - town.lastSend < 110) return
+    if (gatherJob?.busy || town.casting || town.sending || t - town.lastSend < 110) return
     const me = town.me, sig = me.x.toFixed(2) + ',' + me.y.toFixed(2)
     if (sig === town.lastSent) return
     const epoch = town.moveEpoch
@@ -266,7 +397,7 @@
   const RO_MELEE_REACH = 1.6    // 普攻要走到多近（伺服器判定 2 格）
   Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null, mouse: null, roMap: null, chaseAt: 0, stuck: 0 })
 
-  function roReset() { resetTownTouches(); town.moveEpoch = (town.moveEpoch || 0) + 1; Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
+  function roReset() { gatherStop(); resetTownTouches(); town.moveEpoch = (town.moveEpoch || 0) + 1; Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
   const roMob = () => (town.target != null ? town.mobs[town.target] : null)
   const roTip = (txt, color) => {
     if (!townPhone()) return townFloat(town.me.x, town.me.y - 1.2, txt, color || '#ddd')
@@ -292,7 +423,7 @@
       y: ((e.clientY - r.top - town.cv.clientTop) * town.vh / town.cv.clientHeight / z + cam.y) / TS }
   }
   // 點到了什麼：妖獸優先，其次 NPC
-  function roHit(p) {
+  function roHit(p, touch = false) {
     if (!p) return null
     if (hd.active && town.map.id === 'town' && p.npc != null) {
       const npc = town.map.npcs.find(n => n.id === p.npc)
@@ -322,7 +453,7 @@
           : dx < 0.7 && dy * TS >= 9 - art.height && dy < 0.5) return { npc: n }
       } else if (dx < 0.7 && dy > -1.4 && dy < 0.5) return { npc: n }
     }
-    return null
+    return gatherHit(p, touch)
   }
 
   // A* 尋路（8 方向，不切牆角），回傳路徑點（格中心）；找不到回傳 null
@@ -402,6 +533,7 @@
       if (!c.waiting && t - c.t0 >= c.ms) { town.casting = null; fieldAttack(c.skill, c.opt) }
       return true
     }
+    if (gatherJob) return gatherTick(dt, t)
     const pending = town.pending
     if (manual && !pending) return
     if (manual && pending.until == null) pending.until = t + 1500
@@ -436,6 +568,7 @@
 
   // 施展攻伐功法：有詠唱時間就先詠唱
   async function roCast(skill, opt) {
+    gatherStop()
     if ((state.cooldowns[skill.id] || 0) > 0) return roTip(`「${skill.name}」冷卻中`)
     if (state.mp < skill.cost) return roTip('靈力不足')
     if (!skill.cast) return fieldAttack(skill, opt)
@@ -484,6 +617,7 @@
     roUseSkill(s)
   }
   function roUseSkill(s) {
+    gatherStop()
     if (!s.range) return castSkill(s)   // 回復、增益：照舊直接施展
     if (!inFieldMap()) return roTip('攻伐功法只能在野外施展')
     if (town.casting) return
@@ -520,9 +654,11 @@
     if (mr && mx >= mr.x && mx <= mr.x + mr.w && my >= mr.y && my <= mr.y + mr.h) { e.preventDefault(); return wmToggle(true, 'region') }   // 【世界地圖】點小地圖開區域地圖
     if (town.nav) town.nav.auto = false   // 自己點了別的地方：停止自動前往
     e.preventDefault()
-    const p = roWorld(e), hit = roHit(p)
+    const p = roWorld(e), hit = roHit(p, e.pointerType === 'touch' || townPhone())
     if (!p) return
     if (town.casting) return
+    if (!town.aim && hit?.node) return gatherSelect(hit.node)
+    gatherStop()
     if (town.aim) {
       const s = town.aim; town.aim = null
       if (s.aoe) { if (townBlocked(p.x, p.y)) return roTip('那裡無法施放'); town.target = null; town.pending = { skill: s, ground: true, x: p.x, y: p.y }; return }
@@ -540,7 +676,7 @@
     if (!town.map) return
     town.pointer = { clientX:e.clientX, clientY:e.clientY }
     const p = roWorld(e), hit = roHit(p); town.mouse = p
-    town.cv.style.cursor = town.aim ? 'crosshair' : hit && hit.mob && inFieldMap() ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><path d=%22M3 3 L14 14 M14 14 L11 17 M14 14 L17 11 M15 15 L20 20%22 stroke=%22%23ffe08a%22 stroke-width=%223%22 stroke-linecap=%22round%22/><path d=%22M3 3 L14 14%22 stroke=%22%23222%22 stroke-width=%221%22/></svg>") 3 3, crosshair' : hit && hit.npc ? 'pointer' : 'default'
+    town.cv.style.cursor = town.aim ? 'crosshair' : hit && hit.mob && inFieldMap() ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><path d=%22M3 3 L14 14 M14 14 L11 17 M14 14 L17 11 M15 15 L20 20%22 stroke=%22%23ffe08a%22 stroke-width=%223%22 stroke-linecap=%22round%22/><path d=%22M3 3 L14 14%22 stroke=%22%23222%22 stroke-width=%221%22/></svg>") 3 3, crosshair' : hit && (hit.npc || hit.node) ? 'pointer' : 'default'
     town.hover = hit
   }
 
@@ -645,6 +781,10 @@
         ctx.fillText(label, point.x, py - 3)
         ctx.restore()
       }
+    }
+    if (gatherJob?.busy) {
+      const g = gatherJob
+      bar(me.x, me.y, g.ms ? Math.min(1, Math.max(0, (now - g.start) / g.ms)) : 0, g.label + '中')
     }
     if (town.casting) {
       const c = town.casting

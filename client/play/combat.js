@@ -13,6 +13,7 @@
     renderNav(); renderInfo()
   }
   async function roWarp(i) {   // 【野外世界】
+    gatherStop()
     town.warping = true; town.path = null
     const r = await api('warp', { i })
     if (!r || !r.ok) { if (r && r.error && !r.cd) roTip(r.error); setTimeout(() => { town.warping = false }, 800); return }
@@ -32,11 +33,13 @@
     town.me.x = x; town.me.y = y; town.lastSent = ''; town.barSig = ''; town.near = undefined
   }
   async function fieldLeave() {
+    gatherStop()
     const r = await api('enter', { map: 'town' })
     if (r.ok) { applyServerState(r.state); for (const [t, tone] of r.logs || []) addLog(t, tone); const fromCave = town.curMap === 'cave'; toTown(r.map, r.x, r.y); roReset(); addLog(fromCave ? '走出洞府，回到主城。' : '施展遁術，回到主城。') }
     render(); renderInfo()
   }
   function fieldHit(d) {   // 伺服器已扣好氣血，這裡只顯示
+    if (d.gatherStop || d.hp <= 0) gatherStop()
     mobAttack(d)
     if (d.v != null && d.v >= (state.v || 0)) { state.hp = d.hp; state.v = d.v }
     for (const [t, tone] of d.logs || []) addLog(t, tone)
@@ -87,7 +90,8 @@
     render()
     if (bagOpen()) renderBagPanel(true)
   }
-  async function fieldAttack(skill, opt = {}) {   // 【RO 操作】opt.target：妖獸編號；opt.x/opt.y：範圍功法的施放位置
+  async function fieldAttack(skill, opt = {}) {
+    gatherStop()   // 【RO 操作】opt.target：妖獸編號；opt.x/opt.y：範圍功法的施放位置
     town.atkAt = performance.now()
     const tg = opt.target != null ? town.mobs[opt.target] : null
     const aim = tg || (opt.x != null ? { x: opt.x, y: opt.y } : null)
