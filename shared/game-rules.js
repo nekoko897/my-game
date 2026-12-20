@@ -1597,7 +1597,24 @@
   const xpSlow = (s) => XP_SLOW_BASE * (1 + (s.realm * MAX_LAYER + s.layer - 1) * XP_SLOW_PER_LEVEL)
   const xpGain = (s, n) => Math.round(n / xpSlow(s) * 100) / 100
   const usableSkills = (s) => SKILLS.filter((k) => k.grade === 'basic' || (s.sect && k.sect === s.sect && (k.grade === 'sect' || (s.learned || {})[k.id])))
-  const sellPrice = (s, id) => Math.round(ITEMS[id].sell * (1 + sectBonus(s, 'sell')))
+  // 買入後可換裝、轉宗，統一按全宗門與各部位的最高折扣限制回售價。
+  const bestDiscountBySlot = new Map()
+  for (const { equip } of Object.values(ITEMS)) {
+    if (!equip) continue
+    const discount = equip.bonuses.reduce((sum, b) => sum + (b.type === 'discount' ? b.value : 0), 0)
+    bestDiscountBySlot.set(equip.slot, Math.max(bestDiscountBySlot.get(equip.slot) || 0, discount))
+  }
+  const MAX_DISCOUNT = Math.max(0, ...SECTS.map(({ id }) => sectBonus({ sect: id }, 'discount')))
+    + [...bestDiscountBySlot.values()].reduce((sum, value) => sum + value, 0)
+  const sellPrice = (s, id) => {
+    const { sell, buy, currency = 'stones' } = ITEMS[id]
+    const price = Math.round(sell * (1 + sectBonus(s, 'sell')))
+    if (!buy || currency !== 'stones') return price
+    const discounted = buy * (1 - MAX_DISCOUNT)
+    // 盡量保留原價，但必須比四捨五入後的最低買價少至少一靈石。
+    const cap = Math.max(sell, Math.floor(discounted * 0.95))
+    return Math.min(price, cap, Math.max(1, Math.round(discounted)) - 1)
+  }
   const buyPrice = (s, id) => Math.max(1, Math.round(ITEMS[id].buy * (1 - sectBonus(s, 'discount'))))
   const cultivateBonus = (s) => sectBonus(s, 'cultivate') + buffVal(s, 'cultivate') + statBonus(s, 'insight')
   const chance = (s) => {
