@@ -791,7 +791,8 @@
     if (!toolFor(s, typeId)) {
       const broken = Object.values(TOOLS).find(t => t.kind === node.kind && t.tier >= node.ring && s.tools[t.kind][t.id] === 0)
       if (broken) fail(ITEMS[broken.id].name + '已損壞，請先修理。')
-      fail('採集' + node.name + '需要' + ITEMS[toolId(node.kind, node.ring)].name + '或更高階工具。')
+      const hint = node.ring === 1 ? '（可在萬寶商盟購買）' : '（可在洞府煉器台煉製，或到拍賣場購買）'
+      fail('採集' + node.name + '需要' + ITEMS[toolId(node.kind, node.ring)].name + '或更高階工具。' + hint)
     }
     return node
   }
@@ -1891,9 +1892,19 @@
   }
   function fillGM(s) { if (s.gm) for (const id of Object.keys(ITEMS)) if (!ITEMS[id].quality) s.inventory[id] = 99999 }
   // 補算到 now：每過一整秒跑一次 tickSecond；太久沒動作最多補 OFFLINE_TICK_CAP 息
+  function autoTools(s, out) {
+    for (const { id, kind, dur } of Object.values(TOOLS)) {
+      const bag = s.tools[kind]
+      if (have(s, id) < 1 || (id in bag && bag[id] !== 0)) continue
+      consumeItem(s, id)
+      bag[id] = dur
+      log(out, ITEMS[id].name + '已自動放入工具袋。', 'success')
+    }
+  }
+
   function advance(s, now, out) {
     caveSettle(s, now, out)   // 【洞府】閉關照真實時間結算（離線也算）
-    if (!s.t) { s.t = now; fillGM(s); return }
+    if (!s.t) s.t = now
     let n = Math.floor((now - s.t) / 1000)
     if (n > 0) {
       s.t += n * 1000
@@ -1901,6 +1912,7 @@
       for (let i = 0; i < n; i++) tickSecond(s, out)
     }
     fillGM(s)
+    autoTools(s, out)
   }
 
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
@@ -2309,12 +2321,15 @@
     buy(s, p, out) {
       const id = String(p.id || ''), def = ITEMS[id]
       if (!def || !def.buy || !SHOP_ITEMS.includes(id)) fail('商店沒有販售這個道具。')
-      const wallet = def.currency === 'jade' ? 'jade' : 'stones', price = buyPrice(s, id)
-      if (s[wallet] < price) fail(`${wallet === 'jade' ? '仙玉' : '靈石'}不足，無法購買「${def.name}」。`)
+      const n = typeof p.qty === 'string' ? Number(p.qty) : p.qty
+      const qty = TOOLS[id] || !Number.isFinite(n) ? 1 : Math.max(1, Math.min(99, Math.floor(n)))
+      const wallet = def.currency === 'jade' ? 'jade' : 'stones', price = buyPrice(s, id) * qty
+      const currency = wallet === 'jade' ? '仙玉' : '靈石'
+      if (s[wallet] < price) fail(`${currency}不足，購買「${def.name}」需要 ${price} ${currency}。`)
       s[wallet] -= price
-      addItem(s, id, 1)
+      addItem(s, id, qty)
       storyEvent(s, { t: 'buy' }, out)
-      log(out, `花費 ${price} ${wallet === 'jade' ? '仙玉' : '靈石'}，購得「${def.name}」。`, 'gold')
+      log(out, `花費 ${price} ${currency}，購得「${def.name}」${qty > 1 ? '× ' + qty : ''}。`, 'gold')
     },
 
     exchange(s, p, out) {
@@ -2571,6 +2586,7 @@
     save.v = (save.v || 0) + 1
     const work = JSON.parse(JSON.stringify(save))
     try { fn(work, p || {}, out, Object.assign({}, extra || {}, { now })) } catch (e) { e.out = out; throw e }   // 失敗：存檔只保留時間流逝的部分
+    autoTools(work, out)
     work.v = save.v + 1
     for (const k of Object.keys(save)) delete save[k]
     Object.assign(save, work)
