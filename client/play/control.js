@@ -377,9 +377,35 @@
   }
   window.addEventListener('resize', () => { if (state.nav === 'town') townMount(); else syncPhoneUi() })
 
+  let aggroMap, aggroName
+  const aggroSeen = new Set()
+  function checkAggroTip(map) {
+    if (aggroMap === map && aggroName === net.name) return
+    aggroMap = map
+    aggroName = net.name
+    if (!net.name || !inFieldMap() || map.tower || !(map.world?.ring >= 3)) return
+    const key = 'aggroTip:' + net.name
+    if (aggroSeen.has(key)) return
+    try { if (localStorage.getItem(key)) return } catch (e) {}
+
+    const tip = document.createElement('dialog')
+    tip.id = 'aggroTip'
+    tip.className = 'wood'
+    tip.setAttribute('aria-labelledby', 'aggroTitle')
+    tip.innerHTML = `<h3 id="aggroTitle">⚠ 妖獸會主動攻擊</h3>
+      <p>從第 3 圈開始，妖獸看到你就會主動攻擊。建議先把療傷丹放上快捷列，並留意自己的氣血。</p>
+      <button type="button" class="btn btn-primary">知道了</button>`
+    tip.querySelector('button').onclick = () => tip.close()
+    tip.onclose = () => tip.remove()
+    document.body.appendChild(tip)
+    tip.showModal()
+    // 瀏覽器停用儲存時，同一次遊戲仍只提醒一次。
+    aggroSeen.add(key)
+    try { localStorage.setItem(key, '1') } catch (e) {}
+  }
   function townStoryOpen() {
     // 原生對話框關閉後仍留在頁面上，只有開啟時才有 open 屬性。
-    return !!document.querySelector('#storyDialog[open]')
+    return !!document.querySelector('#storyDialog[open], #aggroTip[open]')
   }
   function useBattleHotkeys() {
     if (townStoryOpen()) return false
@@ -476,6 +502,7 @@
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
     gatherMapSync(m && isOnline() && inFieldMap() && !m.tower ? m : null)
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
+    checkAggroTip(m)
     corpseExpire(t)
     // 移動（客戶端預測，伺服器會再驗證）
     const talking = townStoryOpen()
