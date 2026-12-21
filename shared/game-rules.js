@@ -746,7 +746,7 @@
     if (!t) return GATHER.ms
     const ms = GATHER.ms - 60 * (s.life[node.kind].lv - 1) - 130 * (t.tier - node.ring)
     const base = Math.min(4500, Math.max(1200, Math.round(ms * (node.slow || 1))))
-    return Math.round(base * (1 - fateBonus(s, node.kind + 'A')))
+    return Math.round(base * (1 - fateBonus(s, node.kind + 'A')) * (1 - codexBonus(s, 'gather_' + node.kind)))
   }
   const LIFE_NODES = {}
   ;[
@@ -811,6 +811,7 @@
     if (rarity) items.push({ item: auraIds[rarity], qty: Math.ceil(node.ring / 2) })
     for (const drop of node.rare) if (rnd() < drop.p) items.push({ item: drop.item, qty: 1 })
     for (const d of items) addItem(s, d.item, d.qty)
+    codexAdd(s, 'g', node.item, qty, out)
     const xp = lv === LIFE_MAX ? 0 : Math.max(1, Math.floor(node.xp * (1 + rarity * 0.5) / (1 + (lv - node.lv) * 0.5)))
     log(out, '採集獲得' + lootText(items) + '，' + LIFE[node.kind].name + '熟練度 +' + xp + '。', 'success')
     lifeAdd(s, node.kind, xp, out)
@@ -954,7 +955,7 @@
   const caveSecCost = (s) => (s.gm ? 0 : Math.round(40 * Math.pow(1.5, s.realm)))   // 閉關每小時消耗的靈石
   const recipeBatch = r => r.refine ? 50 : CAVE_BATCH
   const batchMats = (mats, n) => Object.fromEntries(Object.entries(mats).map(([id, k]) => [id, k * n]))
-  const craftRate = (s, r, bonus) => r.refine ? 1 : Math.min(Math.max(0.98, r.rate), r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005 + bonus)   // 煉製成功率
+  const craftRate = (s, r, bonus) => r.refine ? 1 : Math.min(Math.max(0.98, r.rate), r.rate + (caveLv(s) ? caveLv(s).craft : 0) + craftLevels(s, r) * 0.005 + bonus + codexBonus(s, 'craft_' + recipeKinds[r.id]))   // 煉製成功率
   const caveRate = (s, r) => craftRate(s, r, fateBonus(s, recipeKinds[r.id] + 'B'))
   // 爐火記錄的命運級數，缺少或非法時一律視為 0 級
   function cleanJobFate(fate) {
@@ -1215,6 +1216,7 @@
         let extra = 0
         for (let i = 0; i < job.n; i++) if (Math.random() < chance) extra++
         addItem(s, r.item, job.n + extra)
+        codexAdd(s, 'c', r.item, job.n + extra, out)
         lifeAdd(s, fac, job.n * r.xp, out)
         log(out, F.name + '精煉成功 ' + job.n + ' 份，額外多得 ' + extra + ' 個，共獲得「' + ITEMS[r.item].name + '」× ' + (job.n + extra) + '。', 'gold')
         return
@@ -1226,6 +1228,7 @@
       let produced = ok
       if (bonus) for (let i = 0; i < ok; i++) if (Math.random() < bonus) produced++
       if (ok && !ITEMS[r.item].equip) addItem(s, r.item, produced * r.qty)
+      if (ok) codexAdd(s, 'c', r.item, produced * r.qty, out)
       // 只在收爐時計算實際份數，失敗份數給兩成熟練度。
       const xp = 10 * r.lv + Math.ceil(r.min / 5)
       lifeAdd(s, fac, ok * xp + (job.n - ok) * Math.ceil(xp / 5), out)
@@ -1677,7 +1680,160 @@
    * ===================================================================== */
   const SAVE_FMT = 2                       // 存檔格式版本（2 = 伺服器權威版）
   const OFFLINE_TICK_CAP = 60              // 太久沒連線時，最多補算幾息（避免離線也一直閉關、回血）
-  const STATE_KEYS = ['fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look']
+  // 圖鑑只記錄上線後的取得次數。妖獸按世界地圖、舊地圖的首次出現順序去重。
+  const CODEX_DETAIL = 50
+  const CODEX_MON = [
+    { name: '莽牛', icon: '🐂', realm: 0 },
+    { name: '赤狐', icon: '🦊', realm: 0 },
+    { name: '金翅蜂', icon: '🐝', realm: 0 },
+    { name: '山雞精', icon: '🐓', realm: 0 },
+    { name: '花斑蛇', icon: '🐍', realm: 0 },
+    { name: '青鬃狼', icon: '🐺', realm: 0 },
+    { name: '角鹿', icon: '🦌', realm: 0 },
+    { name: '草原野兔', icon: '🐇', realm: 0 },
+    { name: '野狼王', icon: '🐺', realm: 1 },
+    { name: '山魈', icon: '🐒', realm: 1 },
+    { name: '黑熊精', icon: '🐻', realm: 1 },
+    { name: '夜梟', icon: '🦉', realm: 1 },
+    { name: '毒蛛', icon: '🕷️', realm: 1 },
+    { name: '樹妖', icon: '🌳', realm: 1 },
+    { name: '林蟒', icon: '🐍', realm: 1 },
+    { name: '刺蝟精', icon: '🦔', realm: 1 },
+    { name: '沙蟲', icon: '🪱', realm: 2 },
+    { name: '沙蠍', icon: '🦂', realm: 2 },
+    { name: '駝妖', icon: '🐪', realm: 2 },
+    { name: '旱魃', icon: '👹', realm: 2 },
+    { name: '石甲蟲', icon: '🪲', realm: 2 },
+    { name: '黃沙蜥', icon: '🦎', realm: 2 },
+    { name: '禿鷲', icon: '🦅', realm: 2 },
+    { name: '沙狐', icon: '🦊', realm: 2 },
+    { name: '雪猿', icon: '🦍', realm: 3 },
+    { name: '冰蛇', icon: '🐍', realm: 3 },
+    { name: '霜鷹', icon: '🦅', realm: 3 },
+    { name: '雪鹿', icon: '🦌', realm: 3 },
+    { name: '雪狼', icon: '🐺', realm: 3 },
+    { name: '寒蟾', icon: '🐸', realm: 3 },
+    { name: '冰晶狐', icon: '🦊', realm: 3 },
+    { name: '冰甲熊', icon: '🐻', realm: 3 },
+    { name: '電鰻', icon: '🐟', realm: 4 },
+    { name: '雷蟒', icon: '🐍', realm: 4 },
+    { name: '霆狼', icon: '🐺', realm: 4 },
+    { name: '風雷雕', icon: '🦅', realm: 4 },
+    { name: '雷甲獸', icon: '🦏', realm: 4 },
+    { name: '雷精', icon: '⚡', realm: 4 },
+    { name: '雷蛛', icon: '🕷️', realm: 4 },
+    { name: '暴雨蛟', icon: '🐉', realm: 4 },
+    { name: '熔岩巨人', icon: '🗿', realm: 5 },
+    { name: '灰燼狼', icon: '🐺', realm: 5 },
+    { name: '熔甲龜', icon: '🐢', realm: 5 },
+    { name: '火靈', icon: '🔥', realm: 5 },
+    { name: '火蠍', icon: '🦂', realm: 5 },
+    { name: '炎魔', icon: '👹', realm: 5 },
+    { name: '火鴉', icon: '🐦', realm: 5 },
+    { name: '赤炎蟒', icon: '🐍', realm: 5 },
+    { name: '金甲力士', icon: '💪', realm: 6 },
+    { name: '天狐', icon: '🦊', realm: 6 },
+    { name: '仙鶴妖', icon: '🦢', realm: 6 },
+    { name: '星獸', icon: '🌟', realm: 6 },
+    { name: '天兵傀儡', icon: '🗿', realm: 6 },
+    { name: '雲龍', icon: '🐉', realm: 6 },
+    { name: '雷公', icon: '👺', realm: 6 },
+    { name: '玉麒麟', icon: '🦄', realm: 6 },
+    { name: '赤血狼', icon: '🐺', realm: 0 },
+    { name: '夜魘蝠', icon: '🦇', realm: 0 },
+    { name: '鐵甲野豬', icon: '🐗', realm: 0 },
+    { name: '毒瘴蟾', icon: '🐸', realm: 0 },
+    { name: '泥沼水蛭', icon: '🪱', realm: 0 },
+    { name: '沼澤鱷妖', icon: '🐊', realm: 0 },
+    { name: '玄紋妖虎', icon: '🐯', realm: 1 },
+    { name: '赤焰蛟', icon: '🐍', realm: 1 },
+    { name: '岩甲傀儡', icon: '🗿', realm: 1 },
+    { name: '遊魂', icon: '👻', realm: 1 },
+    { name: '白骨衛士', icon: '💀', realm: 1 },
+    { name: '血屍', icon: '🧟', realm: 1 },
+    { name: '赤羽幻鳳', icon: '🐦', realm: 2 },
+    { name: '深淵章鬼', icon: '🐙', realm: 2 },
+    { name: '熔岩蜥', icon: '🦎', realm: 2 },
+    { name: '烈焰獅', icon: '🦁', realm: 2 },
+    { name: '霜牙雪豹', icon: '🐆', realm: 3 },
+    { name: '冰晶巨熊', icon: '🐻‍❄️', realm: 3 },
+    { name: '雷翼鷹', icon: '🦅', realm: 4 },
+    { name: '雷霆犀', icon: '🦏', realm: 4 },
+    { name: '虛空之眼', icon: '👁️', realm: 5 },
+    { name: '混沌魔影', icon: '🌑', realm: 5 },
+    { name: '神墟守衛', icon: '🛡️', realm: 6 },
+    { name: '太古妖皇', icon: '👹', realm: 6 },
+  ]
+  const CODEX_GATHER = Object.values(LIFE_NODES).map(({ item, kind }) => ({ id: item, kind }))
+  const CODEX_CRAFT = Object.entries(CAVE_RECIPES).flatMap(([fac, recipes]) =>
+    [...new Set(recipes.map(r => r.item))].map(id => ({ id, fac })))
+  const CODEX_GROUPS = [
+    ...REALMS.map((name, realm) => ({
+      id: 'm' + realm, book: 'm', name, ids: CODEX_MON.filter(m => m.realm === realm).map(m => m.name),
+      bonus: { type: 'atk', val: 0.01 }, title: (realm === 0 ? '練氣' : name) + '斬妖人'
+    })),
+    ...[['herb', '採藥', '採藥人'], ['mine', '採礦', '礦工'], ['wood', '伐木', '樵夫'], ['skin', '剝皮', '獵戶']].map(([kind, name, title]) => ({
+      id: 'g' + kind, book: 'g', name, ids: CODEX_GATHER.filter(x => x.kind === kind).map(x => x.id),
+      bonus: { type: 'gather_' + kind, val: 0.03 }, title
+    })),
+    ...[['dan', '丹房', '煉丹師'], ['qi', '煉器台', '煉器師'], ['fu', '符案', '符籙師']].map(([fac, name, title]) => ({
+      id: 'c' + fac, book: 'c', name, ids: CODEX_CRAFT.filter(x => x.fac === fac).map(x => x.id),
+      bonus: { type: 'craft_' + fac, val: 0.005 }, title
+    }))
+  ]
+  const codexBooks = { m: '萬妖譜主', g: '山野行者', c: '巧奪天工' }
+  const codexIndex = { m: new Map(), g: new Map(), c: new Map() }
+  for (const group of CODEX_GROUPS) for (const key of group.ids) codexIndex[group.book].set(key, group)
+
+  function cleanCodex(raw) {
+    const result = { m: {}, g: {}, c: {} }
+    for (const book of Object.keys(result)) {
+      for (const key of codexIndex[book].keys()) {
+        const n = raw?.[book]?.[key]
+        if (Number.isSafeInteger(n) && n >= 0) result[book][key] = n
+      }
+    }
+    return result
+  }
+  const groupComplete = (s, group) => group.ids.every(key => s.codex?.[group.book]?.[key] > 0)
+  function codexDone(s, groupId) {
+    return CODEX_GROUPS.some(g => g.id === groupId && groupComplete(s, g))
+  }
+  function codexBonus(s, type) {
+    return CODEX_GROUPS.reduce((sum, g) => sum + (g.bonus.type === type && groupComplete(s, g) ? g.bonus.val : 0), 0)
+  }
+  function codexStats(s) {
+    const stats = {}
+    for (const book of Object.keys(codexBooks)) {
+      const keys = [...codexIndex[book].keys()]
+      stats[book] = [keys.filter(k => s.codex?.[book]?.[k] > 0).length, keys.length]
+    }
+    return stats
+  }
+  function codexTitles(s) {
+    const done = CODEX_GROUPS.filter(g => groupComplete(s, g))
+    const titles = done.map(g => g.title)
+    for (const [book, title] of Object.entries(codexBooks)) {
+      if (CODEX_GROUPS.every(g => g.book !== book || done.includes(g))) titles.push(title)
+    }
+    if (done.length === CODEX_GROUPS.length) titles.push('長生百曉')
+    return titles
+  }
+  function codexAdd(s, book, key, n = 1, out) {
+    if (!['m', 'g', 'c'].includes(book) || !Number.isSafeInteger(n) || n <= 0) return
+    const group = codexIndex[book].get(key)
+    if (!group) return
+    const counts = s.codex[book], prev = counts[key] || 0
+    counts[key] = Math.min(Number.MAX_SAFE_INTEGER, prev + n)
+    if (prev) return
+    log(out, '📖 圖鑑登錄：' + (book === 'm' ? key : ITEMS[key].name), 'gold')
+    if (groupComplete(s, group)) {
+      const desc = book === 'm' ? '野外攻擊傷害 +1%' : group.name + (book === 'g' ? '時間 −3%' : '成功率 +0.5%')
+      log(out, '📖 集滿圖鑑「' + group.name + '」：' + desc + '，獲得稱號「' + group.title + '」', 'gold')
+    }
+  }
+
+  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -1917,7 +2073,7 @@
 
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
   function newSave() {
-    return { fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
+    return { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, breakBonus: 0, cooldowns: {},
       pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
@@ -1932,6 +2088,8 @@
 
   function migrate(raw) {
     const s = Object.assign(newSave(), raw || {})
+    s.codex = cleanCodex(s.codex)
+    if (!codexTitles(s).includes(s.title)) s.title = ''
     const st = s.story && typeof s.story === 'object' && !Array.isArray(s.story) ? s.story : {}
     const i = Math.min(STORY.length, Math.max(0, Math.floor(Number(st.i) || 0)))
     const on = i < STORY.length && st.on === true
@@ -2080,6 +2238,7 @@
     if (loot.some((l) => l.item === 'advancedEgg')) log(out, '妖獸巢穴中竟藏著一顆高級靈獸蛋！', 'gold')
     const heal = Math.round(maxHp(s) * sectBonus(s, 'lifesteal'))
     if (heal > 0) s.hp = Math.min(maxHp(s), s.hp + heal)
+    codexAdd(s, 'm', def.name, 1, out)
     progressKillQuests(s, def.id, out)
     addPetXp(s, activePet(s), xpGain(s, def.exp), out)
     return exp
@@ -2095,7 +2254,7 @@
     const atkB = sectBonus(s, 'atk') + buffVal(s, 'atk')
     const bonus = skill ? (1 + atkB) * (1 + statBonus(s, 'soul')) - 1 : atkB
     const pet = activePet(s)
-    return { mult: skill ? skill.dmgFx.mult : 1, bonus, pet: pet ? petStrike(s, pet) : 0, lm: 1 + sectBonus(s, 'loot'), skill: skill && skill.skill, notes }
+    return { mult: (skill ? skill.dmgFx.mult : 1) * (1 + codexBonus(s, 'atk')), bonus, pet: pet ? petStrike(s, pet) : 0, lm: 1 + sectBonus(s, 'loot'), skill: skill && skill.skill, notes }
   }
 
   /* ---------- 世界王 ---------- */
@@ -2147,6 +2306,10 @@
   }
 
   const ACTIONS = {
+    setTitle(s, { title }) {
+      if (title !== '' && !codexTitles(s).includes(title)) fail('尚未獲得這個稱號')
+      s.title = title
+    },
     fateUp(s, { id }, out) {
       const node = fateCheck(s, id)
       s.fate[id] = fateLv(s, id) + 1
@@ -2593,7 +2756,7 @@
     return out
   }
 
-  const API = { PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
