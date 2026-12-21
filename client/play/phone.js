@@ -70,17 +70,28 @@
     town.refreshFight = (bar = roHotbar(), skills = usableSkills(), field = inFieldMap()) => {
       slots.forEach((b,j) => {
         const i = offset + j
-        b.hidden = i >= bar.length
+        b.hidden = i > bar.length
+        const pill = roSlotPill(bar[i]), count = state.inventory[pill] || 0
         const s = skills.find(skill => skill.id === bar[i])
-        if (b.dataset.phoneSlot !== String(i) || b.skill !== s) {
+        if (b.dataset.phoneSlot !== String(i) || b.skill !== s || b.pill !== pill || b.count !== count) {
           if (town.skillDrag?.button === b) town.cancelSkillDrag()
           b.dataset.phoneSlot = i
           b.skill = s
-          b.classList.toggle('empty', !s)
+          b.pill = pill
+          b.count = count
+          b.style.filter = pill && !count ? 'grayscale(1)' : ''
+          b.classList.toggle('empty', !s && !pill)
           b.setAttribute('aria-label', (i+1) + ' ' + (s ? s.name + ' 靈力' + s.cost : '設定空格'))
           b.innerHTML = s ? `<span class="skillFace">${skillArt(s.id,s.element)}<small>${s.cost}</small><em></em></span>` : '＋'
+          if (pill) {
+            b.setAttribute('aria-label', ITEMS[pill].name + ' × ' + count)
+            b.innerHTML = roPillFace(pill)
+          } else if (i === bar.length) {
+            b.setAttribute('aria-label', '快捷列設定')
+            b.textContent = '⚙'
+          }
         }
-        b.classList.toggle('dim', !!s && (state.mp < s.cost || !!s.range && !field))
+        b.classList.toggle('dim', pill ? !count : !!s && (state.mp < s.cost || !!s.range && !field))
         b.classList.toggle('chant', !!s && town.casting?.skill.id === s.id)
         b.classList.toggle('aiming', !!s && town.aim?.id === s.id)
       })
@@ -168,6 +179,8 @@
         town.cancelSkillDrag()
         offset = offset ? 0 : 6
         page.textContent = offset ? '7-9' : '1-6'
+      } else if (b.pill) {
+        roUseSlot(Number(b.dataset.phoneSlot))
       } else if (!b.skill) {
         resetTownTouches()
         town.hotEdit = true
@@ -222,6 +235,7 @@
     const el = town.wrap && town.wrap.querySelector('#townBar'); if (!el || t - town.barAt < 200) return
     town.barAt = t
     const hp = maxHp(), mp = maxMp()
+    roAutoPill(hp)
     const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100))
     if (townPhone()) {
       for (const [i, value, max] of [[0,state.hp,hp],[1,state.mp,mp]]) {
@@ -234,7 +248,7 @@
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
     const bar = roHotbar(), sk = usableSkills(), inField = inFieldMap()
     if (townPhone()) return town.refreshFight(bar, sk, inField)
-    const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, '', bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
+    const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, bar.map(id => state.inventory[roSlotPill(id)] || 0), bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && document.activeElement?.tagName === 'SELECT' && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
     const meters = [state.hp, hp, state.mp, mp].join('|')
@@ -293,6 +307,10 @@
     if (!e.detail) town.wrap.querySelector(town.hotEdit ? '[data-hotslot]' : '[data-hotset]')?.focus()
   })
   document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-auto-pill]')) {
+      try { localStorage.setItem('roAutoPill:' + (net.name || ''), e.target.value) } catch (err) {}
+      return
+    }
     const sel = e.target.closest?.('[data-hotslot]')
     if (!sel) return
     roSetSlot(Number(sel.dataset.hotslot), sel.value)

@@ -775,6 +775,8 @@
   // 使用快捷列第 i 格
   function roUseSlot(i) {
     const id = roHotbar()[i]; if (!id) return
+    const pill = roSlotPill(id)
+    if (pill) return state.inventory[pill] > 0 ? useItem(pill) : roTip(ITEMS[pill].name + '用完了')
     const s = SKILLS.find((x) => x.id === id)
     if (!s || !usableSkills().includes(s)) return roTip('這一格的功法目前無法使用')
     roUseSkill(s)
@@ -960,6 +962,45 @@
 
   // 快捷列：每個角色各自記在瀏覽器裡（9 格功法 id）
   const RO_SLOTS = 9
+  function roPill(id) {
+    const item = ITEMS[id]
+    return item?.type === 'pill' && ['restoreHp','restoreMp','restoreAll','buff'].includes(item.effect?.type)
+  }
+  function roSlotPill(slot) {
+    const id = typeof slot === 'string' && slot.startsWith('item:') && slot.slice(5)
+    return id && roPill(id) ? id : ''
+  }
+  function roBagPills() {
+    return Object.keys(state.inventory).filter(id => state.inventory[id] > 0 && roPill(id))
+  }
+  function roPillFace(id) {
+    return `<span class="skillFace">${itemArt(id) || esc(ITEMS[id].icon)}<small>${state.inventory[id] || 0}</small></span>`
+  }
+  function roAutoLevel() {
+    try {
+      const n = Number(localStorage.getItem('roAutoPill:' + (net.name || '')))
+      if (n === 30 || n === 50) return n
+    } catch (e) {}
+    return 0
+  }
+  let roPillNext = 0, roPillBusy = false
+  async function roAutoPill(max) {
+    const now = performance.now(), pct = state.hp * 100 / max
+    if (roPillBusy || now < roPillNext || !town.curMap || !inFieldMap() || !isOnline() || !(pct > 0 && pct < roAutoLevel())) return
+    const pills = roBagPills(), normal = pills.filter(id => baseItem(id) !== 'bigHpPill')
+    const id = normal.filter(k => ITEMS[k].effect.type === 'restoreHp')
+      .sort((a,b) => ITEMS[a].effect.value - ITEMS[b].effect.value)[0]
+      || normal.find(k => ITEMS[k].effect.type === 'restoreAll')
+      || (pct < 15 && pills.find(k => baseItem(k) === 'bigHpPill'))
+    if (!id) return
+    // 送出前先鎖定，避免回應延遲或重繪時重複服藥。
+    roPillNext = now + 3000
+    roPillBusy = true
+    try {
+      const result = await useItem(id)
+      if (result?.ok) addLog('🩹 自動服用' + ITEMS[id].name)
+    } finally { roPillBusy = false }
+  }
   function roHotbar() {
     const key = 'roHotbar:' + (net.name || '')
     let bar = null
@@ -1012,13 +1053,22 @@
   function roHotbarHtml(inField) {   // 快捷列：標示 1–9；可以拖曳互換位置，也可以從「功法」視窗把功法拖進來
     const bar = roHotbar(), usable = usableSkills()
     if (town.hotEdit) {
+      const pills = roBagPills(), level = roAutoLevel()
       const opts = (cur) => `<option value="">（空）</option>` + usable.map((s) => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.name)}${s.range ? (s.aoe ? '・範圍' : '・單體') : '・輔助'}</option>`).join('')
+        + '<optgroup label="丹藥">' + pills.map(id => `<option value="item:${id}" ${cur === 'item:' + id ? 'selected' : ''}>${esc(ITEMS[id].name)} × ${state.inventory[id]}</option>`).join('')
+        + (roSlotPill(cur) && !pills.includes(roSlotPill(cur)) ? `<option selected disabled value="${cur}">${esc(ITEMS[roSlotPill(cur)].name)} × 0</option>` : '') + '</optgroup>'
       return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;width:100%">${bar.map((id, i) => `<label class="xs" style="display:flex;gap:4px;align-items:center"><b>${i + 1}</b><select data-hotslot="${i}" style="flex:1;min-width:0">${opts(id)}</select></label>`).join('')}</div>
+        <label>氣血低於 <select data-auto-pill>${[0,30,50].map(n => `<option value="${n}" ${level === n ? 'selected' : ''}>${n ? n + '%' : '關閉'}</option>`).join('')}</select> 自動服藥</label>
         <button type="button" class="btn btn-primary" style="padding:4px 12px;margin-top:6px" data-hotset>完成</button>`
     }
     const key = (i) => `<b style="position:absolute;left:4px;top:2px;font-size:11px;color:var(--tone-gold-2)">${i + 1}</b>`
     const base = 'position:relative;padding:4px 6px 4px 16px;font-size:12px;min-width:58px'
     return bar.map((id, i) => {
+      const pill = roSlotPill(id)
+      if (pill) {
+        const name = esc(ITEMS[pill].name), count = state.inventory[pill] || 0
+        return `<button type="button" class="btn btn-ghost skillSlot" style="${count ? '' : 'filter:grayscale(1);opacity:.55'}" draggable="true" data-fslot="${i}" title="${name} × ${count}｜拖曳可換位置">${key(i)}${roPillFace(pill)}<span class="skillName">${name}</span></button>`
+      }
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
       if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" aria-label="快捷鍵 ${i + 1} 空格" title="空格：把功法拖到這裡">${key(i)}</button>`
       const low = state.mp < s.cost
