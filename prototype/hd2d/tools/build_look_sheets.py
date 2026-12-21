@@ -24,7 +24,28 @@ HUXIAN = bytes.fromhex("""
 ffe798 e8ba58 af803d ffc9a4 e7a17d 995d52 ffceda ffabba f889a2
 d55a77 a14963 79384f 463440 30232e 1d1621 e1353e e4b079 614759
 29202c 14131c""")
+JIANGJUN = bytes.fromhex('''
+000000 ffffff fff1d9 e3cfbd bba99f 978284 735155 573b46 432e40
+ffe79c f2be67 ab713d ffc9a4 e7a17d 995d52 160f17 f05643 c43c40
+a42e38 872333 641d2a 503941 32232e 1d1520 312232 452d24 835131
+46141e 14131c''')
+# 護心鏡左上角保留一格反光。
+MIRROR = "..KK../.KIIK./KIAIJK/KIJJJK/.KJJK./..KK.."
 CONFIG = {
+    "jiangjun": {
+        "m": dict(source="jiangjun-m-game.png", height=67, palette=JIANGJUN,
+                  bounds=[(82,523,7,876),(727,1056,7,876),(1255,1634,7,876)],
+                  cuff=44, hair=35, hem=49, side_eye=(18,15), eye=15,
+                  patches=[(0,21,26,MIRROR), (0,13,25,"bA"), (0,33,25,"Ab"),
+                           (0,20,13,"VVV..VVV"), (0,19,14,"LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLbbLLLL"),
+                           (1,16,14,"LLLLLL/LLLLLL/LLLLLL/LLLLLL/LLLLLL")]),
+        "f": dict(source="jiangjun-f-game.png", height=62, palette=JIANGJUN,
+                  bounds=[(150,551,77,845),(730,1080,77,845),(1219,1618,77,845)],
+                  cuff=41, hair=35, hem=46, side_eye=(17,15), eye=15,
+                  patches=[(0,21,25,MIRROR), (0,15,26,"bA"), (0,31,26,"Ab"),
+                           (0,20,13,"VVV..VVV"), (0,19,14,"LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLbbLLLL"),
+                           (1,15,14,"LLLLLL/LLLLLL/LLLLLL/LLLLLL/LLLLLL")]),
+    },
     "huxian": {
         "m": dict(source="huxian-m-game.png", height=67, palette=HUXIAN,
                   bounds=[(86,553,3,875),(633,1074,3,875),(1255,1644,3,875)],
@@ -178,6 +199,12 @@ def build(key, sex, cfg):
     if key == "danshi":
         stamp(poses[0],20,29 if sex == "m" else 26,
               "...WW.../..WIJW../.WJSSJW./WQQQQQQW/WISISISW/WQPPPPQW/.WEEEEW./..WWWW..")
+    if key == "jiangjun" and sex == "m":
+        # 去除原靴的鞋面，讓腳步完全沿用主角動畫。
+        for pose in poses:
+            pose[-4,pose[-4] > 0] = 23
+        poses[1][-4] = 0
+        poses[1][-4,18:24] = 23
     eye = cfg["eye"]
     stamp(poses[0],20,eye,"AbLLLLbA/bbLLLLbb/bbLLLLbb")
     x,y = cfg["side_eye"]
