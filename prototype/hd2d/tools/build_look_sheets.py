@@ -31,7 +31,25 @@ a42e38 872333 641d2a 503941 32232e 1d1520 312232 452d24 835131
 46141e 14131c''')
 # 護心鏡左上角保留一格反光。
 MIRROR = "..KK../.KIIK./KIAIJK/KIJJJK/.KJJK./..KK.."
+RUXIU = bytes.fromhex("""
+000000 ffffff fff5dc e9ddc4 c6bca9 988e7f 74544a 634c60 483748
+ffe798 e8ba58 af803d ffc9a4 e7a17d 995d52 bdd391 87ab83 6c9987
+49786c 305a50 1f433e 453b48 302736 1c1822 132d2e 394044 292c32
+342539 100e16""")
 CONFIG = {
+    "ruxiu": {
+        "m": dict(source="ruxiu-m-game.png", height=67, palette=RUXIU,
+                  bounds=[(166,505,11,875),(763,1013,11,875),(1269,1607,11,875)],
+                  cuff=48, hair=38, hem=52, side_eye=(19,15), eye=15,
+                  patches=[(0,19,14,"WLLLLLLLLW/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLbbLLLL"),
+                           (0,21,13,"WW..WW"), (0,13,11,"WWW/WJW/WPW/WPW/WPW/WPW/WPW/WWW"),
+                           (0,32,11,"WWW/WJW/WPW/WPW/WPW/WPW/WPW/WWW")]),
+        "f": dict(source="ruxiu-f-game.png", height=62, palette=RUXIU,
+                  bounds=[(215,510,81,846),(741,1031,82,844),(1262,1559,83,846)],
+                  cuff=44, hair=40, hem=48, side_eye=(17,15), eye=15,
+                  patches=[(0,19,14,"WLLLLLLLLW/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/WLLLbbLLLW"),
+                           (0,21,13,"WW..WW")]),
+    },
     "jiangjun": {
         "m": dict(source="jiangjun-m-game.png", height=67, palette=JIANGJUN,
                   bounds=[(82,523,7,876),(727,1056,7,876),(1255,1634,7,876)],
@@ -131,7 +149,7 @@ def reduce(source, bounds, height, palette=RGB):
     return poses
 
 
-def frame(base, d, f, cuff, hair, hem=None, fox=False):
+def frame(base, d, f, cuff, hair, hem=None, fox=False, scholar=False):
     step = (1,0,-1,0,0,0)[f]
     lag = (0,1,0,-1,0,0)[f]
     lift = abs(lag)
@@ -160,9 +178,20 @@ def frame(base, d, f, cuff, hair, hem=None, fox=False):
     # 補齊袖身與劍穗之間的細縫。
     if not side:
         start = (24 if h == 67 else 20) if fox else 19
+        if scholar:
+            # 儒巾兩側垂帶與臉頰間保留透明空隙。
+            start = 21
         for line in a[start:cuff-2]:
             l,r = np.flatnonzero(line)[[0,-1]]
             line[l:r][line[l:r] == 0] = 23
+    if scholar:
+        # 扇面跟隨手腕，避免跨越袖口裁切線。
+        if d == 0:
+            stamp(a,11,cuff-5-step,"...WW.../..WBBW../.WBSSBW./WBCBBCBW/.WWWWWW.")
+        if h == 62:
+            # 收起裙底多餘的原鞋像素。
+            a[-8:-3] = a[-9:-4].copy()
+            a[-4,a[-4] > 0] = 23
     out = np.zeros((72,48), np.uint8)
     for sign in (-1,1):
         if side:
@@ -215,7 +244,8 @@ def build(key, sex, cfg):
             face[face == 28] = 15
     if key == "huxian":
         stamp(poses[1],x+2,y,"X/X")
-    rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"],cfg.get("hem"),key == "huxian") for f in range(6)])
+    rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"],cfg.get("hem"),
+                             key == "huxian",key == "ruxiu") for f in range(6)])
             for d,a in enumerate(poses)]
     rows.insert(2,rows[1].reshape(72,6,48)[:,:,::-1].reshape(72,288))
     sheet = Image.fromarray(np.vstack(rows))
