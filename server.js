@@ -774,6 +774,7 @@ function towerBossTick(mapId, map, m, def, players, dt) {
     if (ai.sync <= 0) sendTo(k, 'bmax', { m: mapId, i: m.i, max: m.maxHp, left: Math.ceil((limitMs - (t - e.t)) / 1000) })
   }
   if (ai.sync <= 0) ai.sync = 1
+  players = players.filter(([, p]) => !isAway(p, t))
   // 觸碰傷害：每位玩家每秒最多一次
   for (const [k, p] of players) {
     if (Math.hypot(p.x - m.x, p.y - m.y) <= (def.touchR || 1.1) && (ai.touch[k] || 0) <= t) { ai.touch[k] = t + 1000; monHit(k, def, tbRoll(def.atk, def.touch || 0.6)) }
@@ -829,7 +830,7 @@ function towerBossStart(mapId, m, def, i, p) {   // 開始施法：鎖定位置�
 function towerBossResolve(mapId, map, m, def, c) {   // 預警結束：判定命中、播放技能
   const sk = def.skills[c.i], hit = []
   for (const [k, p] of positions) {
-    if (p.m !== mapId || !onlineKeys().includes(k)) continue
+    if (p.m !== mapId || !onlineKeys().includes(k) || isAway(p, now())) continue
     let ok = c.at.some((a) => Math.hypot(p.x - a.x, p.y - a.y) <= a.r)
     if (!ok && c.line) {
       const L = c.line, vx = L.x2 - L.x1, vy = L.y2 - L.y1, u = Math.max(0, Math.min(1, ((p.x - L.x1) * vx + (p.y - L.y1) * vy) / (vx * vx + vy * vy || 1)))
@@ -859,16 +860,26 @@ const mapCollide = (m, x, y, r = MOVE_R) => tileBlocked(m, x - r, y - r) || tile
 
 loadGameData()
 loadTower()   // 【試煉塔】
-const positions = new Map()   // key -> { x, y, f, t, m }（只存在記憶體，不寫入雲端）
+const positions = new Map()   // key -> { x, y, f, t, m, awayReq, lastAct }（只存在記憶體，不寫入雲端）
 let posDirty = false
 const GATHER_MOVE_SLACK = 0.6   // 以開始請求同步後的位置為準
+function markActive(p, t) {
+  p.lastAct = t
+  p.awayReq = 0
+}
+function isAway(p, t) {
+  if (!p) return false
+  const idle = t - p.lastAct
+  // 主動操作後保留三秒反擊時間，野外另防分頁凍結而漏送離開通知。
+  return (p.awayReq !== 0 && idle > 3000) || (!!MAPS[p.m]?.world && idle > 10000)
+}
 function updatePosition(me, map, nx, ny, facing, t) {
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null
   const dt = Math.min(1000, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35
   const d = Math.hypot(nx - me.x, ny - me.y)
   me.t = t
   if (d > maxD || mapCollide(map, nx, ny)) return false
-  if (d > 0.001) posDirty = true
+  if (d > 0.001) { posDirty = true; markActive(me, t) }
   me.x = nx; me.y = ny
   if (me.gather && Math.hypot(nx - me.gather.x, ny - me.gather.y) > GATHER_MOVE_SLACK) delete me.gather
   if (['u', 'd', 'l', 'r'].includes(facing)) me.f = facing
@@ -1079,7 +1090,7 @@ function gather(key, me, b) {
 }
 
 const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, lk: (db.players[k].save && db.players[k].save.look) || undefined }))   // lk：人物造型
-const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town' }); posDirty = true } return positions.get(key) }
+const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town', awayReq: 0, lastAct: now() }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
 // 【世界地圖】M 鍵大地圖用的資料：每張地圖的位置、圈數、境界、妖獸、相連的傳點（不含碰撞與掉落）
 let WORLD_INFO = null
@@ -1152,6 +1163,7 @@ function killMon(map, f, m) {
 }
 // 妖獸打中玩家：伺服器扣氣血；氣血歸零就重傷、送回主城
 function monHit(key, def, raw) {
+  if (isAway(positions.get(key), now())) return
   const s = getSave(key), out = []
   R.advance(s, now(), out)
   const r = R.fieldHit(s, raw)
@@ -1172,6 +1184,7 @@ setInterval(() => {
   for (const id of Object.keys(byMap)) {
     const map = MAPS[id]; if (!map || !map.loc) continue
     const f = fields[id] || (fields[id] = makeField(map)), defs = map.loc.monsters
+    const targets = byMap[id].filter(([, p]) => !isAway(p, tickTime))
     for (const m of f.mons) {
       const def = defs[m.t]
       if (m.st === 2) { m.rs -= dt; if (m.rs <= 0) { m.st = 0; m.hp = def.hp; m.x = m.sx; m.y = m.sy; m.dmg = {} } continue }
@@ -1180,11 +1193,11 @@ setInterval(() => {
       // 練氣、築基妖獸只追擊傷害處理指定的玩家，失去目標後直接回家。
       const PASSIVE_MAX_RING = 2
       const passive = map.world?.ring >= 1 && map.world.ring <= PASSIVE_MAX_RING
-      let tgt = m.tg && byMap[id].find(([k]) => k === m.tg), best = tgt ? Math.hypot(tgt[1].x - m.x, tgt[1].y - m.y) : Infinity
+      let tgt = m.tg && targets.find(([k]) => k === m.tg), best = tgt ? Math.hypot(tgt[1].x - m.x, tgt[1].y - m.y) : Infinity
       if (best > AGGRO * 2) tgt = null
       if (!tgt && !passive) {
         best = AGGRO
-        for (const e of byMap[id]) {
+        for (const e of targets) {
           const p = e[1], d = Math.hypot(p.x - m.x, p.y - m.y)
           // 只限制新目標，採集有效期包含完成請求的延遲容許時間。
           if (d > 3 && ((p.gather && tickTime <= p.gather.end + 4000) || tickTime < p.gatherUntil)) continue
@@ -1332,6 +1345,24 @@ async function handle(req, res) {
     const key = sessions.get(b.token)
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
     const pl = db.players[key]
+
+    if (p === '/api/away') {
+      if (typeof b.away !== 'boolean') return json(res, 400, { error: '離開狀態無效' })
+      if (limited(key, 'away', 300)) return json(res, 429, { error: '操作太快' })
+      const me = ensurePos(key), t = now()
+      if (b.away) me.awayReq = t
+      else markActive(me, t)
+      return json(res, 200, { ok: true, away: isAway(me, t) })
+    }
+    // 排除同步、輪詢及原地回報。
+    if ((p === '/api/act' && b.type !== 'sync') || [
+      '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear',
+      '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
+      '/api/pvp', '/api/boss/attack', '/api/report', '/api/password',
+    ].includes(p)) {
+      const me = positions.get(key)
+      if (me) markActive(me, now())
+    }
 
     if (p === '/api/save') {
       // 【第二、三階段】已停用：存檔完全由伺服器保存，前端上傳的存檔一律不收（舊版網頁快取請重新整理）
