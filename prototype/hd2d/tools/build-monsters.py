@@ -25,6 +25,10 @@ BATCH5 = {
     "sandscorpion": {"attack": (0, 0, -6, 0)},
     "camel": {"attack": (0, 0, -6, 0)},
     "drought": {"air": {5: 10, 6: 14}, "attack": (0, 0, -6, 0)},
+    "stonebeetle": {"air": {5: 4, 6: 9, 11: 6}, "attack": (0, -4, -8, 0)},
+    "sandlizard": {"air": {10: 8}, "attack": (0, -2, -8, 0)},
+    "vulture": {"lift": 14, "air": {1: 4, 2: 6, 5: 7, 6: 4, 8: 6}, "attack": (0, -4, -8, 0)},
+    "sandfox": {"air": {5: 10, 6: 6, 9: 14, 10: 9}, "attack": (0, -4, -8, 0)},
 }
 MONSTERS = {
     **BATCH5,
