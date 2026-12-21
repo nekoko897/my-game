@@ -271,6 +271,7 @@
       }
       $('characterDetails').innerHTML = html
     } else $('infoBody').innerHTML = html
+    if (view === 'market') refreshShop()
     for (const [id, v] of Object.entries(keep)) {
       const el = $(id)
       if (el && (el.tagName !== 'SELECT' || Array.from(el.options).some(opt => opt.value === v))) el.value = v
@@ -610,6 +611,28 @@
       </div>`
   }
 
+  // 同步或購買會重繪面板，依商品保留數量及送出狀態。
+  const shopQuantities = new Map()
+  function refreshShop(onlyId, editing = false) {
+    for (const btn of $('infoBody').querySelectorAll('[data-buy-item]')) {
+      const id = btn.dataset.buyItem
+      if (onlyId && id !== onlyId) continue
+      const row = btn.closest('.shop-order')
+      const input = row.querySelector('[data-shop-qty]')
+      const qty = shopQuantities.get(id) || 1
+      const jade = ITEMS[id].currency === 'jade'
+      const cost = buyPrice(id) * qty
+      const short = cost > (jade ? state.jade : state.stones)
+      const busy = pendingBuys.has(id)
+      if (input && !(editing && input.value === '') && input.value !== String(qty)) input.value = qty
+      for (const control of row.querySelectorAll('input, [data-shop-step]')) control.disabled = busy
+      const total = row.querySelector('output')
+      total.textContent = `共 ${cost} ${jade ? '仙玉' : '靈石'}`
+      total.style.color = short ? 'var(--destructive)' : 'var(--accent)'
+      btn.disabled = busy || short || input?.value === ''
+    }
+  }
+
   function renderMarket() {
     const buy = SHOP_ITEMS.map((id) => {
       const def = ITEMS[id]
@@ -617,8 +640,16 @@
         <li class="card">
           <div class="cluster"><div class="item-icon">${itemArt(id)}</div><span class="bold">${gearName(id)}</span></div>
           <div style="margin-top:6px">${itemInfo(id)}</div>
-          <div class="row" style="margin-top:8px;align-items:center">
-            <span class="xs muted">價格　<span class="bold num" style="color:var(--accent)">${buyPrice(id)}</span> ${def.currency === 'jade' ? '仙玉' : '靈石'}</span>
+          <div class="shop-order">
+            ${R.TOOLS[id] || def.type === 'tool' ? '' : `
+              <span class="xs muted">單價 ${buyPrice(id)} ${def.currency === 'jade' ? '仙玉' : '靈石'}</span>
+              <div class="shop-controls">
+                <button type="button" class="small-btn" data-shop-step="-1" aria-label="減少數量">−</button>
+                <input id="shopQty-${id}" data-shop-qty="${id}" type="number" min="1" max="99" value="1" inputmode="numeric" aria-label="${def.name}購買數量">
+                <button type="button" class="small-btn" data-shop-step="1" aria-label="增加數量">＋</button>
+                <button type="button" class="small-btn" data-shop-step="ten">×10</button>
+              </div>`}
+            <output class="xs bold num"></output>
             <button type="button" class="small-btn" data-buy-item="${id}">購買</button>
           </div>
         </li>`

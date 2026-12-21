@@ -242,6 +242,11 @@
   .bold { font-family: var(--serif); font-size: 14px; font-weight: 700; }
   .seal { width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 3px; border: 1px solid var(--destructive); color: var(--destructive); font-family: var(--serif); }
   .tech { display: flex; align-items: flex-start; gap: 12px; }
+  .shop-order, .shop-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
+  .shop-order { margin-top:8px; }
+  .shop-order output { margin-left:auto; }
+  .shop-order .small-btn, .shop-order input { min-width:36px; min-height:36px; padding:4px 7px; touch-action:manipulation; }
+  .shop-order input { width:54px; text-align:center; font-size:16px; }
   .small-btn { padding: 6px 12px; border-radius: var(--radius); border: 1px solid color-mix(in oklch, var(--primary) 50%, transparent); color: var(--primary); font-family: var(--serif); font-size: 12px; letter-spacing: .1em; white-space: nowrap; }
 @media (hover:hover) {   .small-btn:not(:disabled):hover { background: color-mix(in oklch, var(--primary) 15%, transparent); } }
   .small-btn:disabled { opacity: .4; }
