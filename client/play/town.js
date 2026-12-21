@@ -612,6 +612,28 @@
     ctx.fill()
   }
 
+  // 兩種場景共用名牌範圍，讓對話與傳送提示避開稱號。
+  function playerTag(ctx, name, self, badge, x, y) {
+    tagDraw(ctx, badge, x, y)
+    const title = self ? state.title : town.players[name]?.tt
+    if (!title) return { x, y, w:badge.w, h:badge.h }
+    const text = '〔' + title + '〕'
+    ctx.save()
+    ctx.font = 'bold 11px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#321b0b'
+    ctx.fillStyle = '#ffda68'
+    const ty = Math.round(y - badge.h / 2 - 9)
+    ctx.strokeText(text, x, ty)
+    ctx.fillText(text, x, ty)
+    const w = Math.max(badge.w, Math.ceil(ctx.measureText(text).width) + 4)
+    ctx.restore()
+    return { x, y:y - 8, w, h:badge.h + 16 }
+  }
+
   function hdLabel(ctx, actor, npc, selfLabel) {
     const me = hd.frame.me
     if (actor !== me && Math.hypot(actor.x - me.x, actor.y - me.y) > 18) return
@@ -622,13 +644,18 @@
     if (actor !== me && hd.view.occluded?.(actor.x, actor.y, height)) return
     const image = tagImage(name, npc ? 'wood' : actor === me ? 'gold' : 'paper')
     const w = image.measured + 8
-    if (selfLabel && Math.abs(p.x - selfLabel.x) < (w + selfLabel.w) / 2 && Math.abs(p.y - selfLabel.y) < 15) {
-      p.y = selfLabel.y - 17
+    if (selfLabel && Math.abs(p.x - selfLabel.x) < (w + selfLabel.w) / 2 && Math.abs(p.y - selfLabel.y) < 15 + selfLabel.extra / 2) {
+      p.y = selfLabel.y - 17 - selfLabel.extra / 2
     }
-    tagDraw(ctx, image, p.x, p.y - 11)
-    if (npc) townStoryDraw(ctx, actor, p.x, p.y - 11 - image.h / 2)
-    if (!npc) townBubble(ctx, name, actor.x, actor.y, actor.lk, p)
-    if (actor === me) return { x: p.x, y: p.y, w, tag:{ x:p.x, y:p.y - 11, w:image.w, h:image.h } }
+    if (npc) {
+      tagDraw(ctx, image, p.x, p.y - 11)
+      townStoryDraw(ctx, actor, p.x, p.y - 11 - image.h / 2)
+      return
+    }
+    const tag = playerTag(ctx, name, actor === me, image, p.x, p.y - 11)
+    const extra = tag.h - image.h
+    townBubble(ctx, name, actor.x, actor.y, actor.lk, p, tag)
+    if (actor === me) return { x:p.x, y:p.y - extra / 2, w:extra ? tag.w : w, extra, tag }
   }
   function hdOverlay(ctx, m) {
     for (const actor of hd.frame.players) hdLabel(ctx, actor, false)
@@ -649,8 +676,8 @@
       if (p.m !== town.curMap) continue
       seen[p.n] = 1
       const o = town.players[p.n]
-      if (!o) town.players[p.n] = { x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f, lk: p.lk }
-      else { o.tx = p.x; o.ty = p.y; o.f = p.f; o.lk = p.lk }   // lk：人物造型
+      if (!o) town.players[p.n] = { x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f, lk: p.lk, tt: p.tt }
+      else { o.tx = p.x; o.ty = p.y; o.f = p.f; o.lk = p.lk; o.tt = p.tt }   // lk：人物造型
       if (p.n === net.name && !town.inited) { town.me.x = p.x; town.me.y = p.y; town.inited = true }
     }
     if (net.name && !seen[net.name]) { seen[net.name] = 1; if (!town.players[net.name]) town.players[net.name] = { x: town.me.x, y: town.me.y, tx: town.me.x, ty: town.me.y, f: town.me.f } }   // 【洞府】洞府裡的人不廣播，自己仍要畫出來

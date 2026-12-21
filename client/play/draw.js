@@ -216,7 +216,15 @@
     for (const [n, o] of Object.entries(town.players)) {
       const self = n === net.name
       const px = self ? me.x : o.x, py = self ? me.y : o.y
-      acts.push({ y: py, f: () => { townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, self ? state.look : o.lk); if (self) gatherSwing(ctx, me, npcTime); townBubble(ctx, n, px, py, self ? state.look : o.lk) } })
+      acts.push({ y: py, f: () => {
+        const lk = self ? state.look : o.lk
+        const tag = townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, lk)
+        if (self) {
+          town.selfTag = tag
+          gatherSwing(ctx, me, npcTime)
+        }
+        townBubble(ctx, n, px, py, lk, null, tag)
+      } })
     }
     const tgt = inFieldMap() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
     if (fallenMobs.length) drawFallenMobs(ctx)
@@ -817,9 +825,7 @@
     if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       if (actor) return
       const badge = tagImage(name, self ? 'gold' : 'paper'), badgeY = py - townLookOffset(lk) - 34
-      if (self) town.selfTag = { x:px, y:badgeY, w:badge.w, h:badge.h }
-      tagDraw(ctx, badge, px, badgeY)
-      return
+      return playerTag(ctx, name, self, badge, px, badgeY)
     }
     if (actor) {
       const zoom = actor.height * 24 / (img ? 36 : 31)
@@ -842,7 +848,7 @@
     }
     if (actor) return
     const badge = tagImage(name, self ? 'gold' : isNpc ? 'wood' : 'paper'), badgeY = py - 32
-    if (self) town.selfTag = { x:px, y:badgeY, w:badge.w, h:badge.h }
+    if (!isNpc) return playerTag(ctx, name, self, badge, px, badgeY)
     tagDraw(ctx, badge, px, badgeY)
     if (npc) townStoryDraw(ctx, npc, px, badgeY - badge.h / 2)
   }
@@ -850,7 +856,7 @@
   function townLookOffset(lk) {
     return Looks.cell(Looks.sheet(lk)).h === Looks.cell(null).h ? 0 : 36
   }
-  function townBubble(ctx, name, x, y, lk, head) {
+  function townBubble(ctx, name, x, y, lk, head, tag) {
     let m = null
     for (let i = net.chat.length - 1; i >= 0; i--) { const c = net.chat[i]; if (!c.sys && !c.to && c.from === name) { m = c; break } }
     if (!m || serverNow() - m.t > 6000) return
@@ -858,8 +864,17 @@
     const px = head ? head.x : x * TS
     const py = head ? head.y - 25 : y * TS - 48 - townLookOffset(lk)
     const cam = head ? { x: 0, y: 0 } : town.cam
-    const left = Math.max(cam.x + 2, Math.min(cam.x + town.vw / (cam.zoom || 1) - image.w - 2, px - image.w / 2))
-    const top = Math.max(cam.y + 2, Math.min(cam.y + town.vh / (cam.zoom || 1) - image.h - 2, py + 8 - image.h))
+    const right = cam.x + town.vw / (cam.zoom || 1) - 2
+    let left = Math.max(cam.x + 2, Math.min(right - image.w, px - image.w / 2))
+    const titled = tag.h > 17
+    const bottom = titled ? tag.y - tag.h / 2 - 2 : py + 8
+    const top = Math.max(cam.y + 2, Math.min(cam.y + town.vh / (cam.zoom || 1) - image.h - 2, bottom - image.h))
+    // 橫向畫面上緣空間不足時，將氣泡移到名牌旁。
+    if (titled && top + image.h > bottom) {
+      const gap = tag.w / 2 + 3
+      if (px + gap + image.w <= right) left = px + gap
+      else if (px - gap - image.w >= cam.x + 2) left = px - gap - image.w
+    }
     ctx.drawImage(image.cv, Math.round(left), Math.round(top), image.w, image.h)
   }
 
