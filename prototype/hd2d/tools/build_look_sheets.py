@@ -7,6 +7,11 @@ from PIL import Image
 from build_hero_sheet import ART, stamp, verify
 
 LOOKS = ART / "concept/looks"
+XIAKE = bytes.fromhex("""
+000000 ffffff f3eee6 e4dfe4 c7bfc9 a599a5 785263 593c50 392838
+f4d9ac e5b965 b38d64 ffc9a4 e7a17d 995d52 70232e 963237 cf4944
+59647d 444d66 30354d 453c49 302a37 1b1722 242438 383954 292840
+211924 14131c""")
 # 三視圖範圍含端點。修圖座標以置中後的頭頂為起點。
 # ?????????????????????
 MOXIU = bytes.fromhex("""
@@ -103,6 +108,18 @@ CONFIG = {
                            (1,16,15,"WM/WM/WL/WM"), (0,26,36,"QT/TR"),
                            (0,18,19,"J/C/B"), (0,29,19,"J/C/B")]),
     },
+    "xiake": {
+        "m": dict(source="xiake-m-game.png", height=67, palette=XIAKE,
+                  bounds=[(153,543,10,875),(734,1063,17,875),(1235,1618,10,875)],
+                  cuff=45, hair=41, side_eye=(17,15), eye=16,
+                  patches=[(0,19,14,"LWWLLLLWWL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLNNLLLL"),
+                           (1,16,19,"NN")]),
+        "f": dict(source="xiake-f-game.png", height=62, palette=XIAKE,
+                  bounds=[(182,548,66,837),(720,1060,66,837),(1218,1590,66,837)],
+                  cuff=42, hair=37, side_eye=(17,16), eye=16,
+                  patches=[(0,20,14,"WWLLLLWW/LLLLLLLL"), (0,23,20,"NN"),
+                           (1,16,20,"NN")]),
+    },
     "jianxian": {
         "m": dict(source="jianxian-m-game.png", height=67,
                   bounds=[(164,514,11,873),(759,1027,12,873),(1256,1598,12,873)],
@@ -149,7 +166,7 @@ def reduce(source, bounds, height, palette=RGB):
     return poses
 
 
-def frame(base, d, f, cuff, hair, hem=None, fox=False, scholar=False):
+def frame(base, d, f, cuff, hair, hem=None, fox=False, scholar=False, xiake=False):
     step = (1,0,-1,0,0,0)[f]
     lag = (0,1,0,-1,0,0)[f]
     lift = abs(lag)
@@ -205,6 +222,12 @@ def frame(base, d, f, cuff, hair, hem=None, fox=False, scholar=False):
         for sign in (-1,1):
             x = 19+sign*step*5 if side else 21+4*sign
             stamp(a,x+(2 if side else 0),h-6,"WUUUUW/WUUUUW/WUUUUW")
+    if xiake:
+        # 綁腿跟隨鞋子跨步，保留橫紋。
+        a[-9:-3] = 0
+        for sign in (-1,1):
+            x = 21+sign*step*5 if side else 21+4*sign
+            stamp(a,x,h-9,"WCCCCW/WDDDDW/WWWWWW/WCCCCW/WWWWWW/WCCCCW")
     for y,line in enumerate(a[:-3]):
         if f == 5 and y == cuff+2:
             continue
@@ -245,7 +268,7 @@ def build(key, sex, cfg):
     if key == "huxian":
         stamp(poses[1],x+2,y,"X/X")
     rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"],cfg.get("hem"),
-                             key == "huxian",key == "ruxiu") for f in range(6)])
+                             key == "huxian",key == "ruxiu",key == "xiake") for f in range(6)])
             for d,a in enumerate(poses)]
     rows.insert(2,rows[1].reshape(72,6,48)[:,:,::-1].reshape(72,288))
     sheet = Image.fromarray(np.vstack(rows))
