@@ -14,7 +14,24 @@ MOXIU = bytes.fromhex("""
 ffe798 e8ba58 af803d ffc9a4 e7a17d 995d52 580919 782e40 963849
 ad4352 bd293a 841525 464053 28202f 17121e 352939 413445 302734
 211924 14131c""")
+DANSHI = bytes.fromhex("""
+000000 ffffff fff1de f5dfc7 d1ad89 936339 724d40 593e37 412d2a
+ffdb88 eeb35e cc8439 ffc9a4 e7a17d 995d52 261a1c a77537 80562b
+53391f d19949 ffe5aa 584039 352529 21191c 312226 805648 644437
+392624 14131c""")
 CONFIG = {
+    "danshi": {
+        "m": dict(source="danshi-m-game.png", height=67, palette=DANSHI,
+                  bounds=[(385,665,4,719),(960,1211,4,719),(1506,1777,4,719)],
+                  hem=58, cuff=39, hair=29, side_eye=(19,16), eye=16,
+                  patches=[(0,19,15,"LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLaaLLLL"),
+                           (1,17,15,"LLLLL/LLLLL/LLLLL/LLLLL/LLLLL")]),
+        "f": dict(source="danshi-f-game.png", height=62, palette=DANSHI,
+                  bounds=[(340,641,18,708),(936,1229,18,708),(1523,1822,18,708)],
+                  hem=52, cuff=36, hair=30, side_eye=(19,15), eye=15,
+                  patches=[(0,19,14,"LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLaaLLLL"),
+                           (1,17,14,"LLLLL/LLLLL/LLLLL/LLLLL/LLLLL")]),
+    },
     "moxiu": {
         "m": dict(source="moxiu-m-game.png", height=67, palette=MOXIU,
                   bounds=[(170,529,14,869),(763,1022,14,869),(1246,1606,14,869)],
@@ -76,7 +93,7 @@ def reduce(source, bounds, height, palette=RGB):
     return poses
 
 
-def frame(base, d, f, cuff, hair):
+def frame(base, d, f, cuff, hair, hem=None):
     step = (1,0,-1,0,0,0)[f]
     lag = (0,1,0,-1,0,0)[f]
     lift = abs(lag)
@@ -95,7 +112,7 @@ def frame(base, d, f, cuff, hair):
             a[cuff-11:cuff+2,part] = base[cuff-11-dy:cuff+2-dy,part]
         part = slice(19,30) if d == 2 else slice(17,32)
         a[28:hair,part] = np.roll(base[28:hair],lag,1)[:,part]
-    for y in range(cuff+4,h-3):
+    for y in range(hem if side and hem else cuff+4,h-3):
         if side:
             x = np.arange(48)
             spread = abs(step)*(1+int(y>=h-12)+int(y>=h-7))
@@ -130,19 +147,22 @@ def build(key, sex, cfg):
     poses = reduce(cfg["source"],cfg["bounds"],cfg["height"],palette)
     for d,x,y,pattern in cfg["patches"]:
         stamp(poses[d],x,y,pattern)
-    if key == "moxiu":
+    if key in ("moxiu", "danshi"):
         # ??????????????????????
         for pose in poses:
             pose[-4,pose[-4] > 0] = 23
+    if key == "danshi":
+        stamp(poses[0],20,29 if sex == "m" else 26,
+              "...WW.../..WIJW../.WJSSJW./WQQQQQQW/WISISISW/WQPPPPQW/.WEEEEW./..WWWW..")
     eye = cfg["eye"]
     stamp(poses[0],20,eye,"AbLLLLbA/bbLLLLbb/bbLLLLbb")
     x,y = cfg["side_eye"]
     stamp(poses[1],x-2,y,"WLbAL/WLbbL/WLbbL/WLLLL")
-    if key == "moxiu":
+    if key in ("moxiu", "danshi"):
         # ????????
         for face in (poses[0][eye:eye+3,20:28], poses[1][y:y+3,x:x+2]):
             face[face == 28] = 15
-    rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"]) for f in range(6)])
+    rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"],cfg.get("hem")) for f in range(6)])
             for d,a in enumerate(poses)]
     rows.insert(2,rows[1].reshape(72,6,48)[:,:,::-1].reshape(72,288))
     sheet = Image.fromarray(np.vstack(rows))
