@@ -31,25 +31,39 @@ const Looks = (() => {
   const MARK = { '43,36,51': ['h', 0], '78,66,96': ['h', 1], '35,29,42': ['h', 2], '242,193,156': ['k', 0], '211,154,120': ['k', 1],
     '236,241,245': ['r', 0], '168,184,202': ['r', 1], '59,111,182': ['r', 2], '40,74,128': ['r', 3] }
   const DEFAULT = 'm00000'
-  const RX = /^([mf])(\d)(\d)(\d)(\d)(\d?)(1?)$/
+  const RX = /^([mf])(\d)(\d)(\d)(\d)(\d?)([1-9]?)$/
   const parse = (lk) => { const m = RX.exec(lk || '') || RX.exec(DEFAULT); return { g: m[1], s: +m[2], h: +m[3], k: +m[4], r: +m[5], o: +(m[6] || 0), n: +m[7] } }
-  const str = (o) => `${o.g}${o.s}${o.h}${o.k}${o.r}${o.o}${o.n === 1 ? '1' : ''}`
+  const str = (o) => `${o.g}${o.s}${o.h}${o.k}${o.r}${o.o}${Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 ? o.n : ''}`
   const bases = {}, heroes = {}, cache = {}
-  const heroName = g => g === 'f' ? '師妹' : '雲逸'
+  const fallbackSkins = [
+    null, { key: 'hero', name: { m: '雲逸', f: '師妹' } },
+    { key: 'jianxian', name: '劍仙' }, { key: 'moxiu', name: '魔修' },
+    { key: 'danshi', name: '丹師' }, { key: 'huxian', name: '狐仙' },
+    { key: 'jiangjun', name: '將軍' }, { key: 'ruxiu', name: '儒修' },
+    { key: 'xiake', name: '俠客' }, { key: 'gushi', name: '蠱師' }
+  ]
+  const skin = n => (typeof R !== 'undefined' && R.LOOK_SKINS && R.LOOK_SKINS[n]) || fallbackSkins[n]
+  function heroName(g, n = 1) {
+    if (n === 0) return '原本造型'
+    const name = skin(n).name
+    return typeof name === 'string' ? name : name[g]
+  }
   const customCell = { w: 32, h: 48 }, heroCell = { w: 48, h: 72 }
   const cell = sh => sh && sh.width === 288 ? heroCell : customCell
   function loadSheet(file) {
     const im = new Image()
     im.onload = () => document.dispatchEvent(new Event('lookLoaded'))
-    im.src = 'img/characters/' + file + '.png'
+    im.src = file
     return im
   }
-  const base = g => bases[g] || (bases[g] = loadSheet('look-' + g))
+  const base = g => bases[g] || (bases[g] = loadSheet('img/characters/look-' + g + '.png'))
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
   function sheet(lk) {
     lk = lk || DEFAULT
     if (lk.length === 7 && RX.test(lk)) {
-      const g = lk[0], hero = heroes[g] || (heroes[g] = loadSheet('hero-' + g))
+      const g = lk[0], n = +lk[6]
+      const path = n === 1 ? `img/characters/hero-${g}.png` : `/hd2d/art/look-${skin(n).key}-${g}.png`
+      const hero = heroes[path] || (heroes[path] = loadSheet(path))
       if (hero.complete && hero.naturalWidth === 288 && hero.naturalHeight === 288) return hero
       lk = lk.slice(0, 6)   // 載入中或失敗時只快取自訂造型
     }
@@ -69,7 +83,13 @@ const Looks = (() => {
     return (cache[lk] = cv)
   }
   base('m'); base('f')   // 先載入底圖
-  return { GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, heroName }
+  return {
+    GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, heroName,
+    get SKINS() {
+      const g = typeof state !== 'undefined' && state.look ? parse(state.look).g : 'm'
+      return fallbackSkins.map((_, n) => ({ n, name: heroName(g, n) }))
+    }
+  }
 })()
 
 const SkillFX = (() => {
