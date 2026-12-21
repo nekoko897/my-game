@@ -892,10 +892,34 @@
     voideye: { scale: .62, height: 80, radius: 30 },
     shadow: { scale: .64, height: 82, radius: 33 },
     guardian: { scale: .66, height: 75, radius: 35 },
-    emperor: { scale: .86, height: 110, radius: 44, shadowScale: 1.3 }
+    emperor: { scale: .86, height: 110, radius: 44, shadowScale: 1.3 },
+    sandworm: { scale: .64, height: 76, radius: 46 },
+    sandscorpion: { scale: .64, height: 80, radius: 38 },
+    camel: { scale: .68, height: 85, radius: 43 },
+    drought: { scale: .60, height: 78, radius: 29 },
+    // 以下四種暫依相近體型估算，待第五批外框補齊後核對。
+    stonebeetle: { scale: .64, height: 76, radius: 44 },
+    sandlizard: { scale: .62, height: 76, radius: 46 },
+    vulture: { scale: .64, height: 80, radius: 38 },
+    sandfox: { scale: .60, height: 77, radius: 41 }
   }
-  function mobSheet(ty) {
-    const s = !ty.boss && MOB_SHEETS[ty.id]
+  const MOB_BY_NAME = {
+    __proto__: null,
+    赤血狼: 'wolf', 夜魘蝠: 'bat', 鐵甲野豬: 'boar', 毒瘴蟾: 'toad',
+    泥沼水蛭: 'leech', 沼澤鱷妖: 'croc', 玄紋妖虎: 'tiger', 赤焰蛟: 'serpent',
+    岩甲傀儡: 'golem', 遊魂: 'wraith', 白骨衛士: 'skeleton', 血屍: 'ghoul',
+    赤羽幻鳳: 'phoenix', 深淵章鬼: 'kraken', 熔岩蜥: 'lizard', 烈焰獅: 'lion',
+    霜牙雪豹: 'snowleopard', 冰晶巨熊: 'icebear', 雷翼鷹: 'thunderhawk', 雷霆犀: 'thunderrhino',
+    虛空之眼: 'voideye', 混沌魔影: 'shadow', 神墟守衛: 'guardian', 太古妖皇: 'emperor',
+    沙蟲: 'sandworm', 沙蠍: 'sandscorpion', 駝妖: 'camel', 旱魃: 'drought',
+    石甲蟲: 'stonebeetle', 黃沙蜥: 'sandlizard', 禿鷲: 'vulture', 沙狐: 'sandfox'
+  }
+  function mobSheetKey(ty) {
+    if (ty.boss) return null
+    return MOB_SHEETS[ty.id] ? ty.id : MOB_BY_NAME[ty.name]
+  }
+  function mobSheet(ty, key = mobSheetKey(ty)) {
+    const s = MOB_SHEETS[key]
     if (!s) return null
     if (!s.requested) {
       s.requested = true
@@ -910,7 +934,7 @@
         g.fillStyle = '#fff'; g.fillRect(0, 0, 768, 432)
         s.mask = mask; s.img = im
       }
-      im.src = '/hd2d/art/mon-' + ty.id + '.png'
+      im.src = '/hd2d/art/mon-' + key + '.png'
     }
     return s.img ? s : null
   }
@@ -1035,10 +1059,11 @@
   function townMob(ctx, o, isTarget) {
     const ty = mobType(o), px = o.x * TS, py = o.y * TS
     if (ty.boss && towerBossDraw(ctx, o, ty, isTarget)) return   // 【試煉塔 BOSS】
-    const shadowScale = (!ty.boss && MOB_SHEETS[ty.id]?.shadowScale) || 1
+    const key = mobSheetKey(ty)
+    const shadowScale = MOB_SHEETS[key]?.shadowScale || 1
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 11 * shadowScale, 4 * shadowScale, 0, 0, 7); ctx.fill()
     if (isTarget) { ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py + 8, 15, 6, 0, 0, 7); ctx.stroke() }
-    if (!Object.prototype.hasOwnProperty.call(mobImgs, ty.id)) {
+    if (!key && !Object.prototype.hasOwnProperty.call(mobImgs, ty.id)) {
       mobImgs[ty.id] = undefined
       const im = new Image()
       im.onload = () => {
@@ -1057,7 +1082,7 @@
     }
     const img = mobImgs[ty.id]
     let barY = py - 32, nameY = py - 35
-    const sheet = mobSheet(ty)
+    const sheet = mobSheet(ty, key)
     o.animated = !!sheet
     if (sheet) {
       drawMobSheet(ctx, o, sheet, performance.now())
