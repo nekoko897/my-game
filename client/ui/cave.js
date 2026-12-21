@@ -164,15 +164,29 @@
         <div class="actions" style="justify-content:flex-start;margin-top:8px">${caveBtn('購置洞府', 'caveBuy', {}, { disabled: state.stones < CAVE_BUY, hi: true })}</div>
       </div>`
   }
+  function caveUnitCost(rate, cost) {
+    return rate > 0 ? (cost / rate).toFixed(1) : '—'
+  }
+  function caveHuntComparison(rate) {
+    if (!Array.isArray(R.LOCATIONS) || typeof R.xpGain !== 'function' ||
+        typeof R.sectBonus !== 'function' || typeof R.cultivateBonus !== 'function') return ''
+    // 同境界可能有多張地圖，每種妖獸各計一次。
+    const monsters = R.LOCATIONS.filter(l => l.reqRealm === state.realm).flatMap(l => l.monsters || [])
+    if (!monsters.length) return ''
+    const avg = monsters.reduce((sum, m) => sum + m.exp, 0) / monsters.length
+    const xp = R.xpGain(state, avg * (1 + R.sectBonus(state, 'exp') + R.cultivateBonus(state)))
+    if (!Number.isFinite(xp) || xp <= 0) return ''
+    return `<div>打一隻同境界妖獸約得 ${xp} 修為，閉關 1 小時 ≈ 打 ${Math.round(rate / xp)} 隻妖獸</div>`
+  }
   function caveHome() {
     const c = state.cave, L = CAVE_LEVELS[c.lv], next = CAVE_LEVELS[c.lv + 1], now = serverNow()
     const line = (icon, name, text) => `<li class="row" style="gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px dashed color-mix(in oklch, var(--primary) 20%, transparent)"><span style="width:5.5em">${icon} ${name}</span><span class="xs" style="flex:1">${text}</span></li>`
     const plotTxt = (() => { const used = c.plots.filter(Boolean).length, ready = c.plots.filter((p) => p && now >= cropEnd(p)).length; return `${used} / ${c.plots.length} 塊已種${ready ? `，<b style="color:var(--tone-gold)">${ready} 塊可收成</b>` : ''}` })()
     const penTxt = (() => { const has = c.pens.filter(Boolean), ready = has.filter((p) => p.at && now >= beastEnd(p)).length, hungry = has.filter((p) => !p.at).length; return `${has.length} / ${c.pens.length} 座有靈獸${ready ? `，<b style="color:var(--tone-gold)">${ready} 座可收取</b>` : ''}${hungry ? `，${hungry} 隻等著餵食` : ''}` })()
     const facTxt = (f) => { const j = c.jobs[f]; if (!j) return '爐火未起'; const r = R.caveRecipe(f, j.r); return `${ITEMS[r.item].name} × ${j.n} 份 ${j.aura ? esc(ITEMS[j.aura].name) : ""}　${now >= j.end ? '<b style="color:var(--tone-gold)">已完成，可收取</b>' : `剩 ${caveTimer(j.end)}`}` }
-    const e = caveEst()
+    const e = caveEst(), rate = R.caveSecRate(state), cost = R.caveSecCost(state)
     let html = `<div class="card"><ul style="list-style:none;padding:0;margin:0">
-      ${line('🧘', '閉關', c.sec ? `<b style="color:var(--tone-gold)">閉關中</b>，本次已得修為約 ${Math.round(((e.cave && e.cave.sec) || c.sec).gain)}` : `未閉關（每小時約 +${Math.round(R.caveSecRate(state))} 修為、−${R.caveSecCost(state)} 靈石）`)}
+      ${line('🧘', '閉關', c.sec ? `<b style="color:var(--tone-gold)">閉關中</b>，本次已得修為約 ${Math.round(((e.cave && e.cave.sec) || c.sec).gain)}` : `未閉關，每小時約 +${Math.round(rate)} 修為、−${cost} 靈石（每點約 ${caveUnitCost(rate, cost)} 靈石）`)}
       ${(e.cave && e.cave.bank) > 0 ? line('💠', '蘊藏修為', `相當於本層的 ${Math.round(e.cave.bank * 100)}%（突破後自動灌注）`) : ''}
       ${line('🌾', '靈田', plotTxt)}
       ${line('🐔', '獸欄', penTxt)}
@@ -191,11 +205,18 @@
     return html + '</div>'
   }
   function caveSec() {
+    const rate = R.caveSecRate(state), cost = R.caveSecCost(state), requiredXp = R.required(state)
     const c = state.cave, L = CAVE_LEVELS[c.lv], e = caveEst(), bank = (e.cave && e.cave.bank) || 0
     let html = `<div class="card">
       <span class="bold" style="font-size:15px">🧘 閉關石室</span>
       ${caveNote(`盤坐蒲團、開啟聚靈陣：每小時得到本層所需修為的 ${Math.round(L.sec * 100)}%（再加悟性、宗門與裝備的「打怪修為」加成，不含丹藥、符籙的暫時增益），同時消耗靈石。下線也會繼續，一次最長 ${CAVE_SEC_MAX_H} 小時；本層修為滿了會先蘊藏起來（最多 ${CAVE_BANK_MAX} 層），突破後自動灌注。走出洞府就會出關。`)}
-      <p class="xs" style="margin-top:8px;line-height:1.8">每小時：修為 <b class="num" style="color:var(--accent)">+${Math.round(R.caveSecRate(state))}</b>　靈石 <b class="num">−${R.caveSecCost(state)}</b>　｜　蘊藏修為：相當於本層的 <b class="num" data-cave-sec="bank">${Math.round(bank * 100)}%</b></p>`
+      <p class="xs" style="margin-top:8px;line-height:1.8">每小時：修為 <b class="num" style="color:var(--accent)">+${Math.round(rate)}</b>　靈石 <b class="num">−${cost}</b>　｜　蘊藏修為：相當於本層的 <b class="num" data-cave-sec="bank">${Math.round(bank * 100)}%</b></p>
+      <div class="xs" style="margin-top:8px;line-height:1.8;white-space:normal;overflow-wrap:anywhere">
+        <b>划算嗎？</b>
+        <div>每點修為約 ${caveUnitCost(rate, cost)} 靈石，閉關 1 小時 ≈ 本層修為的 ${requiredXp > 0 ? Math.round(rate / requiredXp * 100) + '%' : '—'}</div>
+        ${caveHuntComparison(rate)}
+        <div class="muted">閉關不用操作、下線也會繼續；打怪會額外掉落材料與靈石。</div>
+      </div>`
     if (c.sec) {
       html += `<p class="xs" style="margin-top:6px;line-height:1.8;color:var(--tone-gold)">閉關中：已 <span class="num" data-cave-sec="dur">…</span>，修為 +<span class="num" data-cave-sec="gain">…</span>，耗費 <span class="num" data-cave-sec="paid">…</span> 靈石；<span data-cave-sec="left">…</span></p>
         <div class="actions" style="justify-content:flex-start;margin-top:8px">${caveBtn('出關', 'caveSeclude', { on: false }, { hi: true })}</div>`
