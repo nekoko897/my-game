@@ -308,6 +308,10 @@ body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:44px }
   & :is(.locked,button:disabled) * { color:inherit !important }
   & :is(#mailMessages,#helpBody,#bagModalBody,#infoBody) { min-height:0; min-width:0; overflow-x:hidden }
   & :is(.row,.cluster,.col,.actions,.item-card,.tech) > * { min-width:0 }
+  body:has(#townWrap.phoneUi) & .shop-order .shop-controls :is(button,input) { min-height:36px }
+  @media (pointer:coarse) {
+    & .shop-order .shop-controls :is(button,input) { min-height:36px }
+  }
   @media (max-width:519px) {
     & .row, & .cluster { flex-wrap:wrap; gap:6px }
     & .sect-grid { grid-template-columns:1fr }

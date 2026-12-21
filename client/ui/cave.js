@@ -176,7 +176,7 @@
     const avg = monsters.reduce((sum, m) => sum + m.exp, 0) / monsters.length
     const xp = R.xpGain(state, avg * (1 + R.sectBonus(state, 'exp') + R.cultivateBonus(state)))
     if (!Number.isFinite(xp) || xp <= 0) return ''
-    return `<div>打一隻同境界妖獸約得 ${xp} 修為，閉關 1 小時 ≈ 打 ${Math.round(rate / xp)} 隻妖獸</div>`
+    return `<div>打一隻同境界妖獸約得 ${Math.round(xp)} 修為，閉關 1 小時 ≈ 打 ${Math.round(rate / xp)} 隻妖獸</div>`
   }
   function caveHome() {
     const c = state.cave, L = CAVE_LEVELS[c.lv], next = CAVE_LEVELS[c.lv + 1], now = serverNow()
