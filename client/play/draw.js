@@ -897,11 +897,10 @@
     sandscorpion: { scale: .64, height: 80, radius: 38 },
     camel: { scale: .68, height: 85, radius: 43 },
     drought: { scale: .60, height: 78, radius: 29 },
-    // 以下四種暫依相近體型估算，待第五批外框補齊後核對。
-    stonebeetle: { scale: .64, height: 76, radius: 44 },
-    sandlizard: { scale: .62, height: 76, radius: 46 },
-    vulture: { scale: .64, height: 80, radius: 38 },
-    sandfox: { scale: .60, height: 77, radius: 41 }
+    stonebeetle: { scale: .64, height: 77, radius: 44 },
+    sandlizard: { scale: .62, height: 63, radius: 40 },
+    vulture: { scale: .64, height: 76, radius: 37 },
+    sandfox: { scale: .60, height: 72, radius: 30 }
   }
   const MOB_BY_NAME = {
     __proto__: null,
