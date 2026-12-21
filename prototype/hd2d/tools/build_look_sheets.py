@@ -41,6 +41,12 @@ RUXIU = bytes.fromhex("""
 ffe798 e8ba58 af803d ffc9a4 e7a17d 995d52 bdd391 87ab83 6c9987
 49786c 305a50 1f433e 453b48 302736 1c1822 132d2e 394044 292c32
 342539 100e16""")
+GUSHI = bytes.fromhex("""
+000000 ffffff f6f3f4 ebe7ed dfdbe3 cbc6d1 afaabb 938a9b 756c81
+ffe458 f191b4 eb397d ffc9a4 e7a17d 995d52 87e6ff 54b4e0 6472d9
+704e91 574482 493963 493b4c 30263c 1d1929 382e53 68537c 423552
+292339 14131c""")
+
 CONFIG = {
     "ruxiu": {
         "m": dict(source="ruxiu-m-game.png", height=67, palette=RUXIU,
@@ -119,6 +125,21 @@ CONFIG = {
                   cuff=42, hair=37, side_eye=(17,16), eye=16,
                   patches=[(0,20,14,"WWLLLLWW/LLLLLLLL"), (0,23,20,"NN"),
                            (1,16,20,"NN")]),
+    },
+    "gushi": {
+        "m": dict(source="gushi-m-game.png", height=67, palette=GUSHI,
+                  bounds=[(155,493,5,873),(764,999,5,873),(1280,1617,5,873)],
+                  cuff=44, hair=35, boots=True, hem=50, side_eye=(19,12), eye=12,
+                  patches=[(0,19,10,".WWLLLLWW./LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/.LLLLLLLL./..LLNNLL.."),
+                           (1,19,16,"LLLLL"),
+                           (0,28,17,".W..WW/WKWWQP/WJIIOW/.WIQW./..WW.."),
+                           (2,14,17,"WW..W./PQWWKW/WOIIJW/.WQIW./..WW..")]),
+        "f": dict(source="gushi-f-game.png", height=62, palette=GUSHI,
+                  bounds=[(182,514,76,845),(723,1020,76,845),(1253,1584,76,845)],
+                  cuff=41, hair=37, side_eye=(18,15), eye=15,
+                  patches=[(0,19,14,".LLLLLLLL./LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/.LLLNNLLL."),
+                           (0,29,22,".W..WW/WKWWQP/WJIIOW/.WIQW./..WW.."),
+                           (2,13,22,"WW..W./PQWWKW/WOIIJW/.WQIW./..WW..")]),
     },
     "jianxian": {
         "m": dict(source="jianxian-m-game.png", height=67,
@@ -268,7 +289,7 @@ def build(key, sex, cfg):
     if key == "huxian":
         stamp(poses[1],x+2,y,"X/X")
     rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"],cfg.get("hem"),
-                             key == "huxian",key == "ruxiu",key == "xiake") for f in range(6)])
+                             key == "huxian" or cfg.get("boots", False),key == "ruxiu",key == "xiake") for f in range(6)])
             for d,a in enumerate(poses)]
     rows.insert(2,rows[1].reshape(72,6,48)[:,:,::-1].reshape(72,288))
     sheet = Image.fromarray(np.vstack(rows))
