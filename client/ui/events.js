@@ -160,14 +160,27 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
   }
 
   $('infoBody').addEventListener('click', async (e) => {
-    if (e.target.id !== 'changeLook' || switchingLook) return
+    const btn = e.target.closest('#changeLook, [data-look-skin]')
+    if (!btn || switchingLook || btn.disabled) return
     if (!state.look) return lookOpen(false)
-    switchingLook = e.target.disabled = true
+    const menu = $('lookChoices')
+    if (menu && btn.id === 'changeLook') {
+      menu.hidden = !menu.hidden
+      btn.setAttribute('aria-expanded', String(!menu.hidden))
+      if (!menu.hidden) drawLookPreview()
+      return
+    }
+    function setBusy(busy) {
+      switchingLook = busy
+      if ($('changeLook')) $('changeLook').disabled = busy
+      for (const card of document.querySelectorAll('#lookChoices button:not([aria-current])')) card.disabled = busy
+    }
+    setBusy(true)
     try {
-      await act('setHeroLook', { on: !Looks.parse(state.look).n })
+      // 成功換裝後，角色頁會依新的造型字串重建預覽並收起選單。
+      await act('setHeroLook', menu ? { skin: Number(btn.dataset.lookSkin) } : { on: !Looks.parse(state.look).n })
     } finally {
-      switchingLook = false
-      if ($('changeLook')) $('changeLook').disabled = false
+      setBusy(false)
     }
   })
   $('infoBody').addEventListener('click', (e) => {
