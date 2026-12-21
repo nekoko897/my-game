@@ -604,3 +604,21 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 #lookChoices button[aria-current] {
   opacity:1; filter:none; background:#564018; color:#ffe08b; border:2px solid #edbe56
 }
+
+/* 圖鑑沿用生活面板的卷軸與進度條 */
+#infoBody .codexHead { font-size:13px; text-align:center; margin-bottom:8px }
+.codexHead select { min-height:34px; font:inherit; color:#532908; background:#ffedbc; border:1px solid #a67539; border-radius:6px }
+.codexHead > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin-top:6px }
+#infoBody .codexHead button { font-size:13px; padding:5px 1px; white-space:normal; line-height:1.5; min-width:0 }
+.codexGold, #infoBody .codexHead [aria-pressed=true] { background:#713b16; color:#ffdf84; border-radius:6px; padding:2px 6px }
+.codexGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(94px,100%),1fr)); gap:5px }
+#infoBody .codexGrid button { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; min-height:90px; padding:4px; background:#fff0c477; color:#673917; border:1px solid #91532466; border-radius:7px; font-size:12px; line-height:1.5; white-space:normal; cursor:pointer }
+#infoBody .codexGrid button:disabled { color:#746e64; background:#746e6415; opacity:1; cursor:default }
+#infoBody .codexGrid button[aria-expanded=true] { background:#ffdf93; border-color:#954a10 }
+.codexGrid .itemArt { width:36px; height:36px }
+.codexShadow { font-size:28px }
+.codexSprite { position:relative; overflow:hidden; width:56px; height:42px; font-size:26px }
+.codexSprite img { position:absolute; top:0; left:0; width:400%; height:300%; max-width:none; visibility:hidden }
+.codexSprite.loaded { font-size:0 }
+.codexSprite.loaded img { visibility:visible }
+.codexDetail { grid-column:1/-1; padding:8px; background:#ffedbd; border-left:3px solid #ab6924; overflow-wrap:anywhere }
