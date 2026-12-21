@@ -869,6 +869,22 @@
    * 妖獸攻擊以 hit 事件通知（氣血仍由客戶端維護），擊殺以 kill 事件結算修為與掉落。 */
   const MOB_SHEETS = {
     __proto__: null,
+    ox: { scale: .64, height: 76, radius: 47 },
+    redfox: { scale: .58, height: 67, radius: 37 },
+    goldbee: { scale: .54, height: 67, radius: 27 },
+    chicken: { scale: .58, height: 63, radius: 32 },
+    spotsnake: { scale: .56, height: 72, radius: 39 },
+    bluewolf: { scale: .60, height: 77, radius: 38 },
+    antlerdeer: { scale: .62, height: 79, radius: 30 },
+    rabbit: { scale: .54, height: 69, radius: 25 },
+    wolfking: { scale: .70, height: 90, radius: 47 },
+    mandrill: { scale: .64, height: 76, radius: 37 },
+    blackbear: { scale: .70, height: 88, radius: 38 },
+    owl: { scale: .58, height: 73, radius: 35 },
+    poisonspider: { scale: .62, height: 77, radius: 49 },
+    treant: { scale: .66, height: 85, radius: 41 },
+    forestpython: { scale: .66, height: 81, radius: 46 },
+    hedgehog: { scale: .58, height: 75, radius: 41 },
     wolf: { scale: .60, height: 77, radius: 41 },
     bat: { scale: .55, height: 72, radius: 43 },
     boar: { scale: .65, height: 82, radius: 50 },
@@ -904,6 +920,10 @@
   }
   const MOB_BY_NAME = {
     __proto__: null,
+    莽牛: 'ox', 赤狐: 'redfox', 金翅蜂: 'goldbee', 山雞精: 'chicken',
+    花斑蛇: 'spotsnake', 青鬃狼: 'bluewolf', 角鹿: 'antlerdeer', 草原野兔: 'rabbit',
+    野狼王: 'wolfking', 山魈: 'mandrill', 黑熊精: 'blackbear', 夜梟: 'owl',
+    毒蛛: 'poisonspider', 樹妖: 'treant', 林蟒: 'forestpython', 刺蝟精: 'hedgehog',
     赤血狼: 'wolf', 夜魘蝠: 'bat', 鐵甲野豬: 'boar', 毒瘴蟾: 'toad',
     泥沼水蛭: 'leech', 沼澤鱷妖: 'croc', 玄紋妖虎: 'tiger', 赤焰蛟: 'serpent',
     岩甲傀儡: 'golem', 遊魂: 'wraith', 白骨衛士: 'skeleton', 血屍: 'ghoul',
