@@ -30,6 +30,7 @@ buttons.forEach((button,index) => button.onclick = () => {
   buttons.forEach(b => b.setAttribute('aria-pressed',String(b === button)))
 })
 const monsters = {
+  ox:'莽牛',redfox:'赤狐',goldbee:'金翅蜂',chicken:'山雞精',
   sandworm:'沙蟲',sandscorpion:'沙蠍',camel:'駝妖',drought:'旱魃',
   stonebeetle:'石甲蟲',sandlizard:'黃沙蜥',vulture:'禿鷲',sandfox:'沙狐',
   thunderhawk:'雷翼鷹',thunderrhino:'雷霆犀',voideye:'虛空之眼',shadow:'混沌魔影',guardian:'神墟守衛',emperor:'太古妖皇',
@@ -37,9 +38,9 @@ const monsters = {
   tiger:'玄紋妖虎',serpent:'赤焰蛟',golem:'岩甲傀儡',wraith:'遊魂',skeleton:'白骨衛士',ghoul:'血屍',
   wolf:'赤血狼',bat:'夜魘蝠',boar:'鐵甲野豬',toad:'毒瘴蟾',leech:'泥沼水蛭',croc:'沼澤鱷妖'}
 for (const [id,name] of Object.entries(monsters)) {
-  if (id === 'sandworm' || id === 'thunderhawk' || id === 'phoenix' || id === 'tiger' || id === 'wolf') {
+  if (id === 'ox' || id === 'sandworm' || id === 'thunderhawk' || id === 'phoenix' || id === 'tiger' || id === 'wolf') {
     const heading = document.createElement('h2')
-    heading.textContent = id === 'sandworm' ? '第五批（赤沙荒漠）' : id === 'thunderhawk' ? '第四批' : id === 'phoenix' ? '第三批' : id === 'tiger' ? '第二批' : '第一批'
+    heading.textContent = id === 'ox' ? '第六批（第 1 圈草原）' : id === 'sandworm' ? '第五批（赤沙荒漠）' : id === 'thunderhawk' ? '第四批' : id === 'phoenix' ? '第三批' : id === 'tiger' ? '第二批' : '第一批'
     document.querySelector('main').append(heading)
   }
   const sheet = new Image()

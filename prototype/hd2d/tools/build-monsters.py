@@ -30,7 +30,15 @@ BATCH5 = {
     "vulture": {"lift": 14, "air": {1: 4, 2: 6, 5: 7, 6: 4, 8: 6}, "attack": (0, -4, -8, 0)},
     "sandfox": {"air": {5: 10, 6: 6, 9: 14, 10: 9}, "attack": (0, -4, -8, 0)},
 }
+BATCH6 = {
+    "ox": {"attack": (0, -5, -8, 0)},
+    "redfox": {"air": {5: 9, 7: 4, 9: 14, 10: 10}, "attack": (0, -4, -8, 0)},
+    "goldbee": {"lift": 20, "air": {1: 4, 3: 2, 5: 7, 6: 4, 9: 5}, "attack": (0, -4, -8, 0)},
+    "chicken": {"air": {8: 5, 9: 18, 10: 14}, "attack": (0, -3, -8, 0)},
+}
+
 MONSTERS = {
+    **BATCH6,
     **BATCH5,
     **BATCH4,
     **BATCH3,
@@ -153,7 +161,7 @@ def build(name, config):
         print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}　視覺高度 {b-t}")
     output = ART / f"mon-{name}.png"
     result = indexed(sheet)
-    if name in BATCH5 or name in BATCH4 or name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
+    if name in BATCH6 or name in BATCH5 or name in BATCH4 or name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
         patch = largest_patch(sheet, result)
         if patch >= 8:
             result = sheet
