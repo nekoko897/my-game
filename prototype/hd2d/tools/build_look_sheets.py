@@ -1,0 +1,132 @@
+﻿"""由遊戲比例三視圖重建造型圖集與並排預覽。"""
+import sys
+sys.dont_write_bytecode = True
+
+import numpy as np
+from PIL import Image
+from build_hero_sheet import ART, stamp, verify
+
+LOOKS = ART / "concept/looks"
+# 三視圖範圍含端點。修圖座標以置中後的頭頂為起點。
+CONFIG = {
+    "jianxian": {
+        "m": dict(source="jianxian-m-game.png", height=67,
+                  bounds=[(164,514,11,873),(759,1027,12,873),(1256,1598,12,873)],
+                  cuff=44, hair=41, side_eye=(18,15), eye=15,
+                  patches=[(0,23,11,"LRL/QRQ/LRL"), (0,23,18,"bbL")]),
+        "f": dict(source="jianxian-f-game.png", height=62,
+                  bounds=[(197,530,92,844),(738,1026,94,844),(1242,1576,93,844)],
+                  cuff=41, hair=39, side_eye=(18,14), eye=15,
+                  patches=[(0,23,11,"LRL/QRQ/LRL"), (0,23,18,"bbL")]),
+    }
+}
+
+# 空白為透明，後續依序對應原腳本的 A 至 b。
+RGB = bytes.fromhex("""
+000000 ffffff f6f3f4 ebe7ed dfdbe3 cbc6d1 afaabb 938a9b 756c81
+ffe798 e8ba58 af803d ffc9a4 e7a17d 995d52 cad6e6 a7bace 83b4d6
+299ae1 50789f 344c6b 464253 282532 1d1c27 192538 657590 354053
+292f44 14131c""")
+
+
+def reduce(source, bounds, height):
+    # 先對齊色盤，再取每格不透明區域的眾數，避免柔邊混色。
+    pal = Image.new("P", (1, 1))
+    pal.putpalette(RGB[3:])
+    im = Image.open(LOOKS / source).convert("RGBA")
+    ids = im.convert("RGB").quantize(palette=pal, dither=Image.Dither.NONE)
+    grid = np.where(np.asarray(im)[:,:,3] >= 128, np.asarray(ids)+1, 0)
+    poses = []
+    for l,r,t,b in bounds:
+        width = round((r-l+1)*height/(b-t+1))
+        xs = np.linspace(l,r+1,width+1).round().astype(int)
+        ys = np.linspace(t,b+1,height+1).round().astype(int)
+        a = np.zeros((height,48), np.uint8)
+        for y in range(height):
+            for x in range(width):
+                block = grid[ys[y]:ys[y+1],xs[x]:xs[x+1]]
+                solid = block[block>0]
+                if solid.size*2 >= block.size:
+                    a[y,24-width//2+x] = np.bincount(solid).argmax()
+        poses.append(a)
+    return poses
+
+
+def frame(base, d, f, cuff, hair):
+    step = (1,0,-1,0,0,0)[f]
+    lag = (0,1,0,-1,0,0)[f]
+    lift = abs(lag)
+    side = d == 1
+    h = len(base)
+    a = base.copy()
+    # 袖口隨步伐擺動，交會時髮尾延遲一格。
+    if side:
+        for y in range(cuff-10,cuff+1):
+            a[y,20:29] = base[y,20-step:29-step]
+        a[26:hair,29:] = np.roll(base[26:hair],lag,1)[:,29:]
+    else:
+        for sign in (-1,1):
+            dy = sign*step*(1 if d == 0 else -1)
+            part = slice(0,17) if sign < 0 else slice(32,48)
+            a[cuff-11:cuff+2,part] = base[cuff-11-dy:cuff+2-dy,part]
+        part = slice(19,30) if d == 2 else slice(17,32)
+        a[28:hair,part] = np.roll(base[28:hair],lag,1)[:,part]
+    for y in range(cuff+4,h-3):
+        if side:
+            x = np.arange(48)
+            spread = abs(step)*(1+int(y>=h-12)+int(y>=h-7))
+            a[y] = base[y,x+np.sign(24-x)*spread]
+        else:
+            a[y] = np.roll(base[y],step)
+    # 補齊袖身與劍穗之間的細縫。
+    if not side:
+        for line in a[19:cuff-2]:
+            l,r = np.flatnonzero(line)[[0,-1]]
+            line[l:r][line[l:r] == 0] = 23
+    out = np.zeros((72,48), np.uint8)
+    for sign in (-1,1):
+        if side:
+            shoe = "..bbbbbb/.bUUUUUb/bUUUUUUb/bbbbbbbb"
+            stamp(out,19+sign*step*5,68-lift*(sign<0),shoe.replace("U","V") if sign<0 else shoe)
+        else:
+            stamp(out,21+4*sign,68-(sign*step>0),".bbbb./bUUUUb/bUUUUb/bbbbbb")
+    for y,line in enumerate(a[:-3]):
+        if f == 5 and y == cuff+2:
+            continue
+        j = 72-h+y-lift+int(f == 5 and y<cuff+2)
+        out[j,line>0] = line[line>0]
+    p = np.pad(out>0,1)
+    edge = (out>0) & ~(p[:-2,1:-1]&p[2:,1:-1]&p[1:-1,:-2]&p[1:-1,2:])
+    out[edge] = 23
+    return out
+
+
+def build(key, sex, cfg):
+    poses = reduce(cfg["source"],cfg["bounds"],cfg["height"])
+    for d,x,y,pattern in cfg["patches"]:
+        stamp(poses[d],x,y,pattern)
+    eye = cfg["eye"]
+    stamp(poses[0],20,eye,"AbLLLLbA/bbLLLLbb/bbLLLLbb")
+    x,y = cfg["side_eye"]
+    stamp(poses[1],x-2,y,"WLbAL/WLbbL/WLbbL/WLLLL")
+    rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"]) for f in range(6)])
+            for d,a in enumerate(poses)]
+    rows.insert(2,rows[1].reshape(72,6,48)[:,:,::-1].reshape(72,288))
+    sheet = Image.fromarray(np.vstack(rows))
+    sheet.putpalette(RGB)
+    sheet.info["transparency"] = 0
+    im = sheet.convert("RGBA")
+
+    verify(im,(72-cfg["height"]+eye,20,26),sex)
+    im.save(ART / f"look-{key}-{sex}.png")
+    return im
+
+
+if __name__ == "__main__":
+    keys = sys.argv[1:] or CONFIG
+    for key in keys:
+        preview = Image.new("RGB",(576,288),"#78aa54")
+        for i,sex in enumerate("mf"):
+            im = build(key,sex,CONFIG[key][sex])
+            preview.paste(im,(288*i,0),im)
+        preview.resize((2304,1152),Image.Resampling.NEAREST).save(LOOKS / f"{key}-preview.png")
