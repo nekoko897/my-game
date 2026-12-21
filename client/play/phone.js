@@ -70,7 +70,7 @@
     town.refreshFight = (bar = roHotbar(), skills = usableSkills(), field = inFieldMap()) => {
       slots.forEach((b,j) => {
         const i = offset + j
-        b.hidden = i > bar.length
+        b.hidden = i >= bar.length
         const pill = roSlotPill(bar[i]), count = state.inventory[pill] || 0
         const s = skills.find(skill => skill.id === bar[i])
         if (b.dataset.phoneSlot !== String(i) || b.skill !== s || b.pill !== pill || b.count !== count) {
@@ -86,9 +86,6 @@
           if (pill) {
             b.setAttribute('aria-label', ITEMS[pill].name + ' × ' + count)
             b.innerHTML = roPillFace(pill)
-          } else if (i === bar.length) {
-            b.setAttribute('aria-label', '快捷列設定')
-            b.textContent = '⚙'
           }
         }
         b.classList.toggle('dim', pill ? !count : !!s && (state.mp < s.cost || !!s.range && !field))
