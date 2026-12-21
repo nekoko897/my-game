@@ -46,6 +46,10 @@ BATCH7 = {
     "mandrill": {"attack": (0, 2, -7, 0)},
     "blackbear": {"attack": (0, 1, -6, 0)},
     "owl": {"lift": 16, "air": {1: 3, 2: 5, 3: 2, 5: 4, 6: 7, 7: 3, 9: 5, 10: -9}, "attack": (0, 0, -7, 0)},
+    "poisonspider": {"attack": (0, -3, -7, 0), "air": {9: 12, 10: 5}},
+    "treant": {"attack": (3, 0, -6, 0)},
+    "forestpython": {"attack": (4, 0, -7, 0)},
+    "hedgehog": {"attack": (0, -3, -7, 0)},
 }
 
 MONSTERS = {
