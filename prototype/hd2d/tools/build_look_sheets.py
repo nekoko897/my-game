@@ -19,7 +19,24 @@ DANSHI = bytes.fromhex("""
 ffdb88 eeb35e cc8439 ffc9a4 e7a17d 995d52 261a1c a77537 80562b
 53391f d19949 ffe5aa 584039 352529 21191c 312226 805648 644437
 392624 14131c""")
+HUXIAN = bytes.fromhex("""
+000000 ffffff faf4f5 f2e8ed e6d7df d1bdcc b399ac 958295 705969
+ffe798 e8ba58 af803d ffc9a4 e7a17d 995d52 ffceda ffabba f889a2
+d55a77 a14963 79384f 463440 30232e 1d1621 e1353e e4b079 614759
+29202c 14131c""")
 CONFIG = {
+    "huxian": {
+        "m": dict(source="huxian-m-game.png", height=67, palette=HUXIAN,
+                  bounds=[(86,553,3,875),(633,1074,3,875),(1255,1644,3,875)],
+                  cuff=43, hair=36, hem=53, side_eye=(21,15), eye=15,
+                  patches=[(0,19,14,"LLLLLLLLLL/XLLLLLLLLX/XLLLLLLLLX/LLLLLLLLLL/LLLLbbLLLL"),
+                           (1,19,14,"LLLLLL/LLLLXL/LLLLXL/LLLLLL/LLLLLL")]),
+        "f": dict(source="huxian-f-game.png", height=62, palette=HUXIAN,
+                  bounds=[(123,579,83,827),(637,1092,83,827),(1239,1599,83,827)],
+                  cuff=39, hair=36, side_eye=(19,15), eye=15,
+                  patches=[(0,19,14,"LLLLLLLLLL/XLLLLLLLLX/XLLLLLLLLX/LLLLLLLLLL/LLLLbbLLLL"),
+                           (1,17,14,"LLLLLL/LLLLXL/LLLLXL/LLLLLL/LLLLLL")]),
+    },
     "danshi": {
         "m": dict(source="danshi-m-game.png", height=67, palette=DANSHI,
                   bounds=[(385,665,4,719),(960,1211,4,719),(1506,1777,4,719)],
@@ -93,7 +110,7 @@ def reduce(source, bounds, height, palette=RGB):
     return poses
 
 
-def frame(base, d, f, cuff, hair, hem=None):
+def frame(base, d, f, cuff, hair, hem=None, fox=False):
     step = (1,0,-1,0,0,0)[f]
     lag = (0,1,0,-1,0,0)[f]
     lift = abs(lag)
@@ -121,7 +138,8 @@ def frame(base, d, f, cuff, hair, hem=None):
             a[y] = np.roll(base[y],step)
     # 補齊袖身與劍穗之間的細縫。
     if not side:
-        for line in a[19:cuff-2]:
+        start = (24 if h == 67 else 20) if fox else 19
+        for line in a[start:cuff-2]:
             l,r = np.flatnonzero(line)[[0,-1]]
             line[l:r][line[l:r] == 0] = 23
     out = np.zeros((72,48), np.uint8)
@@ -131,6 +149,12 @@ def frame(base, d, f, cuff, hair, hem=None):
             stamp(out,19+sign*step*5,68-lift*(sign<0),shoe.replace("U","V") if sign<0 else shoe)
         else:
             stamp(out,21+4*sign,68-(sign*step>0),".bbbb./bUUUUb/bUUUUb/bbbbbb")
+    # 狐仙少年原圖的高靴只留靴筒，鞋面沿用步行動畫。
+    if fox and h == 67:
+        a[-6:-3] = 0
+        for sign in (-1,1):
+            x = 19+sign*step*5 if side else 21+4*sign
+            stamp(a,x+(2 if side else 0),h-6,"WUUUUW/WUUUUW/WUUUUW")
     for y,line in enumerate(a[:-3]):
         if f == 5 and y == cuff+2:
             continue
@@ -162,7 +186,9 @@ def build(key, sex, cfg):
         # ????????
         for face in (poses[0][eye:eye+3,20:28], poses[1][y:y+3,x:x+2]):
             face[face == 28] = 15
-    rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"],cfg.get("hem")) for f in range(6)])
+    if key == "huxian":
+        stamp(poses[1],x+2,y,"X/X")
+    rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"],cfg.get("hem"),key == "huxian") for f in range(6)])
             for d,a in enumerate(poses)]
     rows.insert(2,rows[1].reshape(72,6,48)[:,:,::-1].reshape(72,288))
     sheet = Image.fromarray(np.vstack(rows))
