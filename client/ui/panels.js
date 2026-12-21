@@ -10,7 +10,16 @@
   function drawLookPreview() {
     const cv = $('characterLookCv')
     if (!cv) return
-    const sh = Looks.sheet(state.look)
+    drawLookFrame(cv, state.look)
+    const menu = $('lookChoices')
+    if (!menu || menu.hidden) return
+    const base = state.look.slice(0, 6)
+    for (const card of menu.querySelectorAll('[data-look-skin]')) {
+      drawLookFrame(card.querySelector('canvas'), base + (Number(card.dataset.lookSkin) || ''))
+    }
+  }
+  function drawLookFrame(cv, look) {
+    const sh = Looks.sheet(look)
     if (!sh) return
     const { w, h } = Looks.cell(sh), ctx = cv.getContext('2d')
     ctx.imageSmoothingEnabled = false
@@ -20,16 +29,23 @@
   document.addEventListener('lookLoaded', drawLookPreview)
 
   function renderCharacterLook() {
-    const lk = state.look || '', o = Looks.parse(lk), hero = Looks.heroName(o.g)
-    const label = !lk ? '創建人物造型' : o.n ? '換回自訂造型' : `換上『${hero}』造型`
+    const lk = state.look || '', o = Looks.parse(lk), skins = lk && Looks.SKINS
+    const current = skins ? skins.find(s => s.n === o.n)?.name : o.n ? Looks.heroName(o.g) : '自訂造型'
+    const label = !lk ? '創建人物造型' : skins ? '更換造型' : o.n ? '換回自訂造型' : `換上『${Looks.heroName(o.g)}』造型`
     return `<section id="characterLook" style="margin-bottom:12px"><b>人物造型</b>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         ${lk ? '<canvas id="characterLookCv" width="48" height="72"></canvas>' : ''}
         <div style="max-width:100%">
-          ${lk ? `<div>${o.n ? hero : '自訂造型'}</div>` : ''}
-          <button type="button" class="small-btn" id="changeLook" style="max-width:100%;white-space:normal" ${switchingLook ? 'disabled' : ''}>${label}</button>
+          ${lk ? `<div>${current}</div>` : ''}
+          <button type="button" class="small-btn" id="changeLook" style="max-width:100%;white-space:normal" ${skins ? 'aria-controls="lookChoices" aria-expanded="false"' : ''} ${switchingLook ? 'disabled' : ''}>${label}</button>
         </div>
-      </div></section><div id="characterDetails"></div>`
+      </div>
+      ${skins ? `<div id="lookChoices" class="card" hidden>${skins.map(({ n, name }) => `
+        <button type="button" data-look-skin="${n}" ${n === o.n ? 'aria-current="true" disabled' : ''}>
+          <canvas width="48" height="72" aria-hidden="true"></canvas>
+          <span>${name}</span>${n === o.n ? '<b>穿著中</b>' : ''}
+        </button>`).join('')}</div>` : ''}
+      </section><div id="characterDetails"></div>`
   }
   const lifeOrigin = kind => kind === 'skin' ? '妖獸剝皮' : kind === 'wood' ? '伐木' : '野外採集'
   function lifeSource(id) {
