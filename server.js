@@ -650,6 +650,7 @@ function worldSpots({ rows, portals, spawn: [sx, sy] }) {
   }
   return { spots: out, spawn, originalSpawn: { x: sx, y: sy } }
 }
+const codexMon = Object.create(null)
 function loadGameData() {   // 【野外世界】原本的 10 張秘境保留名稱、妖獸與掉落，併入各圈；其餘 46 張用 world.json 的新妖獸
   LOCS = R.LOCATIONS
   const old = Object.fromEntries(LOCS.map((l) => [l.id, l]))
@@ -662,6 +663,12 @@ function loadGameData() {   // 【野外世界】原本的 10 張秘境保留名
       atkMin: Math.max(1, Math.round(m.atkMin * scale)),
       atkMax: Math.max(1, Math.round(m.atkMax * scale)),
     }))
+    // 圖鑑沿用圈數倍率調整後的數值，同名妖獸只補上出沒地圖。
+    for (const { name, icon, hp, atkMin, atkMax, exp, loot } of loc.monsters) {
+      if (!codexMon[name]) codexMon[name] = { icon, realm: w.realm, hp, atkMin, atkMax, exp, loot, maps: [] }
+      const maps = codexMon[name].maps
+      if (maps.length < 6 && !maps.includes(w.name)) maps.push(w.name)
+    }
     MAPS[w.id] = {
       id: w.id, name: w.name, loc, world: { ring: w.ring, dir: w.dir, realm: w.realm, gx: w.gx, gy: w.gy }, rows: w.rows, npcs: [], ...worldSpots(w),
       theme: { g1: '#3d5a3a', g2: '#40603d' }, bg: w.bg, occ: w.occ,
@@ -1096,7 +1103,7 @@ function gather(key, me, b) {
   return { ok: true, ...reward, i, ...remaining, logs, state: R.publicSave(s) }
 }
 
-const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, lk: (db.players[k].save && db.players[k].save.look) || undefined }))   // lk：人物造型
+const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, lk: db.players[k].save?.look || undefined, tt: db.players[k].save?.title || undefined }))   // lk：人物造型，tt：稱號
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town', awayReq: 0, lastAct: now() }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
 // 【世界地圖】M 鍵大地圖用的資料：每張地圖的位置、圈數、境界、妖獸、相連的傳點（不含碰撞與掉落）
@@ -1278,6 +1285,10 @@ async function handle(req, res) {
   const p = url.pathname
   if (p.startsWith('/hd2d/')) { res.writeHead(404); return res.end('Not found') }
 
+  if (req.method === 'GET' && p === '/api/codex') {
+    res.setHeader('Cache-Control', 'public, max-age=3600')
+    return json(res, 200, { ok: true, mon: codexMon })
+  }
   if (req.method === 'GET' && p === '/api/stream') {
     const token = url.searchParams.get('token'), key = sessions.get(token)
     if (!key) { res.writeHead(401); return res.end() }
@@ -1385,7 +1396,7 @@ async function handle(req, res) {
       const at = positions.get(key)
       try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : 'town' }) }   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
-      if ((type === 'setLook' || type === 'setHeroLook') && !error) posDirty = true   // 【人物造型】建立或切換造型成功時通知其他玩家
+      if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
       dirty = true
       if (before !== s.realm + '|' + s.layer + '|' + s.sect) broadcast('presence', presence())
       return json(res, 200, { ok: !error, error, logs, state: R.publicSave(s) })
