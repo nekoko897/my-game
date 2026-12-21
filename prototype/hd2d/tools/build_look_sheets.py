@@ -8,12 +8,36 @@ from build_hero_sheet import ART, stamp, verify
 
 LOOKS = ART / "concept/looks"
 # 三視圖範圍含端點。修圖座標以置中後的頭頂為起點。
+# ?????????????????????
+MOXIU = bytes.fromhex("""
+000000 ffffff ffead8 f2dbbf d7bdad b59897 766073 604b60 503f53
+ffe798 e8ba58 af803d ffc9a4 e7a17d 995d52 580919 782e40 963849
+ad4352 bd293a 841525 464053 28202f 17121e 352939 413445 302734
+211924 14131c""")
 CONFIG = {
+    "moxiu": {
+        "m": dict(source="moxiu-m-game.png", height=67, palette=MOXIU,
+                  bounds=[(170,529,14,869),(763,1022,14,869),(1246,1606,14,869)],
+                  cuff=43, hair=39, side_eye=(19,15), eye=15,
+                  patches=[(0,19,13,"WWLLLLLLWW/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLaaLLLL/MLLLLLLLLM"),
+                           (1,17,13,"LWWLL/LLLLL/LLLLL/LLLLL/LLLLL/LLLLL"),
+                           (1,16,15,"WM/WM/WL/WM"), (0,26,40,"QT/TR")]),
+        "f": dict(source="moxiu-f-game.png", height=62, palette=MOXIU,
+                  bounds=[(164,536,80,847),(709,1046,80,847),(1229,1606,80,847)],
+                  cuff=39, hair=36, side_eye=(19,15), eye=15,
+                  patches=[(0,19,14,"LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLaaLLLL"),
+                           (1,17,14,"LLLLL/LLLLL/LLLLL/LLLLL/LLLLL"),
+                           (1,16,15,"WM/WM/WL/WM"), (0,26,36,"QT/TR"),
+                           (0,18,19,"J/C/B"), (0,29,19,"J/C/B")]),
+    },
     "jianxian": {
         "m": dict(source="jianxian-m-game.png", height=67,
                   bounds=[(164,514,11,873),(759,1027,12,873),(1256,1598,12,873)],
-                  cuff=44, hair=41, side_eye=(18,15), eye=15,
-                  patches=[(0,23,11,"LRL/QRQ/LRL"), (0,23,18,"bbL")]),
+                  cuff=44, hair=41, side_eye=(19,15), eye=15,
+                  patches=[(0,19,12,"..LLLRLLL./.WWLLLLWW./LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/LLLLLLLLLL/MLLLbbLLLM/.MLLLLLLM."),
+                           (0,23,11,"LRL/QRQ/LRL"),
+                           (1,17,13,"LWWLL/LLLLL/LLLLL/LLLLL/LLLLL/LLLLL/LLLMW"),
+                           (1,16,15,"WM/WM/WL/WM")]),
         "f": dict(source="jianxian-f-game.png", height=62,
                   bounds=[(197,530,92,844),(738,1026,94,844),(1242,1576,93,844)],
                   cuff=41, hair=39, side_eye=(18,14), eye=15,
@@ -29,10 +53,10 @@ ffe798 e8ba58 af803d ffc9a4 e7a17d 995d52 cad6e6 a7bace 83b4d6
 292f44 14131c""")
 
 
-def reduce(source, bounds, height):
+def reduce(source, bounds, height, palette=RGB):
     # 先對齊色盤，再取每格不透明區域的眾數，避免柔邊混色。
     pal = Image.new("P", (1, 1))
-    pal.putpalette(RGB[3:])
+    pal.putpalette(palette[3:])
     im = Image.open(LOOKS / source).convert("RGBA")
     ids = im.convert("RGB").quantize(palette=pal, dither=Image.Dither.NONE)
     grid = np.where(np.asarray(im)[:,:,3] >= 128, np.asarray(ids)+1, 0)
@@ -102,18 +126,27 @@ def frame(base, d, f, cuff, hair):
 
 
 def build(key, sex, cfg):
-    poses = reduce(cfg["source"],cfg["bounds"],cfg["height"])
+    palette = cfg.get("palette", RGB)
+    poses = reduce(cfg["source"],cfg["bounds"],cfg["height"],palette)
     for d,x,y,pattern in cfg["patches"]:
         stamp(poses[d],x,y,pattern)
+    if key == "moxiu":
+        # ??????????????????????
+        for pose in poses:
+            pose[-4,pose[-4] > 0] = 23
     eye = cfg["eye"]
     stamp(poses[0],20,eye,"AbLLLLbA/bbLLLLbb/bbLLLLbb")
     x,y = cfg["side_eye"]
     stamp(poses[1],x-2,y,"WLbAL/WLbbL/WLbbL/WLLLL")
+    if key == "moxiu":
+        # ????????
+        for face in (poses[0][eye:eye+3,20:28], poses[1][y:y+3,x:x+2]):
+            face[face == 28] = 15
     rows = [np.hstack([frame(a,d,f,cfg["cuff"],cfg["hair"]) for f in range(6)])
             for d,a in enumerate(poses)]
     rows.insert(2,rows[1].reshape(72,6,48)[:,:,::-1].reshape(72,288))
     sheet = Image.fromarray(np.vstack(rows))
-    sheet.putpalette(RGB)
+    sheet.putpalette(palette)
     sheet.info["transparency"] = 0
     im = sheet.convert("RGBA")
 
