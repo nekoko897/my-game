@@ -829,6 +829,7 @@
   function roUseSlot(i) {
     const id = roHotbar()[i]; if (!id) return
     const pill = roSlotPill(id)
+    if (pill && roPillCooldown(pill) > 0) return roTip('丹藥冷卻中')
     if (pill) return state.inventory[pill] > 0 ? useItem(pill) : roTip(ITEMS[pill].name + '用完了')
     const s = SKILLS.find((x) => x.id === id)
     if (!s || !usableSkills().includes(s)) return roTip('這一格的功法目前無法使用')
@@ -1026,8 +1027,11 @@
   function roBagPills() {
     return Object.keys(state.inventory).filter(id => state.inventory[id] > 0 && roPill(id))
   }
+  function roPillCooldown(id) {
+    return typeof R.isRestorePill === 'function' && R.isRestorePill(id) ? state.cooldowns.pill || 0 : 0
+  }
   function roPillFace(id) {
-    return `<span class="skillFace">${itemArt(id) || esc(ITEMS[id].icon)}<small>${state.inventory[id] || 0}</small></span>`
+    return `<span class="skillFace">${itemArt(id) || esc(ITEMS[id].icon)}<small>${state.inventory[id] || 0}</small><em></em></span>`
   }
   function roAutoLevel() {
     try {
@@ -1039,7 +1043,7 @@
   let roPillNext = 0, roPillBusy = false
   async function roAutoPill(max) {
     const now = performance.now(), pct = state.hp * 100 / max
-    if (roPillBusy || now < roPillNext || !town.curMap || !inFieldMap() || !isOnline() || !(pct > 0 && pct < roAutoLevel())) return
+    if (roPillBusy || now < roPillNext || state.cooldowns.pill > 0 || !town.curMap || !inFieldMap() || !isOnline() || !(pct > 0 && pct < roAutoLevel())) return
     const pills = roBagPills(), normal = pills.filter(id => baseItem(id) !== 'bigHpPill')
     const id = normal.filter(k => ITEMS[k].effect.type === 'restoreHp')
       .sort((a,b) => ITEMS[a].effect.value - ITEMS[b].effect.value)[0]
@@ -1095,12 +1099,16 @@
   function updateTimers(el, bar) {
     for (const timer of el.querySelectorAll('.skillFace em')) {
       const slot = timer.closest('[data-fslot],[data-phone-slot]')
-      const id = bar[slot.dataset.fslot ?? slot.dataset.phoneSlot], cd = state.cooldowns[id] || 0
+      const id = bar[slot.dataset.fslot ?? slot.dataset.phoneSlot], pill = roSlotPill(id)
+      const cd = pill ? roPillCooldown(pill) : state.cooldowns[id] || 0
       const label = cd > 0 ? String(Math.ceil(cd)) : ''
       if (timer.textContent === label) continue
       timer.textContent = label
       slot.classList.toggle('cooling', cd > 0)
-      if (cd > 0) timer.style.setProperty('--remaining', Math.min(100, 100 * cd / (SKILLS.find(s => s.id === id)?.cooldown || cd)) + '%')
+      if (cd > 0) {
+        const duration = pill ? R.PILL_CD || 3 : SKILLS.find(s => s.id === id)?.cooldown || cd
+        timer.style.setProperty('--remaining', Math.min(100, 100 * cd / duration) + '%')
+      }
     }
   }
   function roHotbarHtml(inField) {   // 快捷列：標示 1–9；可以拖曳互換位置，也可以從「功法」視窗把功法拖進來

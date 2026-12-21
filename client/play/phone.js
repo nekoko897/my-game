@@ -79,6 +79,7 @@
           b.skill = s
           b.pill = pill
           b.count = count
+          b.classList.remove('cooling')
           b.style.filter = pill && !count ? 'grayscale(1)' : ''
           b.classList.toggle('empty', !s && !pill)
           b.setAttribute('aria-label', (i+1) + ' ' + (s ? s.name + ' 靈力' + s.cost : '設定空格'))
