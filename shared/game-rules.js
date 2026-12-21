@@ -1770,7 +1770,7 @@
   const CODEX_GROUPS = [
     ...REALMS.map((name, realm) => ({
       id: 'm' + realm, book: 'm', name, ids: CODEX_MON.filter(m => m.realm === realm).map(m => m.name),
-      bonus: { type: 'atk', val: 0.01 }, title: (realm === 0 ? '練氣' : name) + '斬妖人'
+      bonus: { type: 'atk', val: 0.01 }, title: name + '斬妖人'
     })),
     ...[['herb', '採藥', '採藥人'], ['mine', '採礦', '礦工'], ['wood', '伐木', '樵夫'], ['skin', '剝皮', '獵戶']].map(([kind, name, title]) => ({
       id: 'g' + kind, book: 'g', name, ids: CODEX_GATHER.filter(x => x.kind === kind).map(x => x.id),
