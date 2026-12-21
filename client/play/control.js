@@ -300,7 +300,7 @@
           <span></span><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="u" aria-label="上">▲</button><span></span>
           <button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="l" aria-label="左">◀</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="d" aria-label="下">▼</button><button type="button" class="btn btn-ghost" style="padding:0;min-width:0;width:100%" data-pad="r" aria-label="右">▶</button>
         </div>
-        <p class="xs muted" id="townHelp">滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。手機可用兩指張開拉近、捏合拉遠。手機橫向時可用左下搖桿移動。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放，右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。WASD／方向鍵也能移動。</p>
+        <p class="xs muted" id="townHelp">滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。手機可用兩指張開拉近、捏合拉遠。手機橫向時可用左下搖桿移動。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談。Tab 切換最近的妖獸，Shift+Tab 反向。1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放，右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。WASD／方向鍵也能移動。</p>
         </div>
         <div id="townSide" style="display:none"><div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button type="button" class="small-btn" id="townSideClose">關閉面板 ✕（Esc）</button></div></div>
         </div>
@@ -418,11 +418,21 @@
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
     if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
     const k = e.key.toLowerCase()
+    if (k === 'tab' && inFieldMap() && !wm.open && !state.townPanel &&
+        !(ORPG && orpgCoreOpen()) && !e.target.isContentEditable && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault()
+      if (!e.repeat) roCycleTarget(e.shiftKey)
+      return
+    }
     if (k === 'escape' && (town.aim || town.casting || town.pending)) { town.aim = null; town.pending = null; if (town.casting) { town.casting = null; roTip('取消詠唱') } return }   // 【RO 操作】
     if (/^f[1-9]$/.test(k)) { e.preventDefault(); roUseSlot(Number(k.slice(1)) - 1); return }   // 【RO 操作】F1–F9 快捷列
     if (k === 'escape' && wm.open) { wmToggle(false); return }   // 【世界地圖】
     if (k === 'escape' && state.townPanel) { closeTownPanel(); return }
-    if (k === 'escape' && ORPG) { if (orpgCoreOpen()) orpgToggleCore(false); return }   // 【ORPG 介面】不會退回舊選單
+    if (k === 'escape' && ORPG) {
+      if (orpgCoreOpen()) orpgToggleCore(false)
+      else if (town.target != null) town.target = town.path = null
+      return
+    }   // 【ORPG 介面】不會退回舊選單
     if (k === 'escape' && town.big) { town.big = false; townMount(); return }
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
     if (map[k]) {
@@ -540,7 +550,7 @@
       if (!townCollide(me.x, me.y + dy * step)) me.y += dy * step
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
-    if ((k.atk || p.atk) && inFieldMap() && !townStoryOpen()) townBasicAttack()
+    if ((k.atk || p.atk) && inFieldMap() && !townStoryOpen()) townBasicAttack(!!k.atk)
     if (!town.warping && !town.casting && m.deco && m.deco.portals) {   // 【野外世界】踩進傳點就傳送
       const i = m.deco.portals.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9)
       if (i >= 0) roWarp(i)
@@ -611,9 +621,31 @@
    * WASD／方向鍵仍可移動，按了就會取消自動尋路與自動攻擊。 */
   const RO_ASPD_MS = 800        // 普攻間隔（毫秒）；之後的六圍屬性會讓敏捷影響它
   const RO_MELEE_REACH = 1.6    // 普攻要走到多近（伺服器判定 2 格）
-  Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null, mouse: null, roMap: null, chaseAt: 0, stuck: 0 })
+  Object.assign(town, { path: null, target: null, selectionOnly: false, goalNpc: null, pending: null, aim: null, casting: null, marker: null, mouse: null, roMap: null, chaseAt: 0, stuck: 0 })
 
   function roReset() { gatherStop(); resetTownTouches(); town.moveEpoch = (town.moveEpoch || 0) + 1; Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
+  function roNearbyMobs(range) {
+    const { x, y } = town.me
+    return Object.values(town.mobs)
+      .filter(m => m.st !== 2)
+      .map(m => ({ m, d: Math.hypot(m.x - x, m.y - y) }))
+      .filter(({ d }) => d <= range)
+      .sort((a, b) => a.d - b.d)
+  }
+
+  function roCycleTarget(reverse) {
+    const nearby = roNearbyMobs(12)
+    if (!nearby.length) return roTip('附近沒有妖獸')
+    const current = nearby.findIndex(({ m }) => m.i === town.target)
+    const index = current < 0 ? 0 : (current + (reverse ? -1 : 1) + nearby.length) % nearby.length
+    const { m } = nearby[index]
+    // 只顯示選取圈，等玩家普攻或施展功法才追擊。
+    town.pending = town.path = town.goalNpc = town.marker = null
+    town.selectionOnly = true
+    town.target = m.i
+    roTip(mobType(m).name)
+  }
+
   const roMob = () => (town.target != null ? town.mobs[town.target] : null)
   const roTip = (txt, color) => {
     if (!townPhone()) return townFloat(town.me.x, town.me.y - 1.2, txt, color || '#ddd')
@@ -768,7 +800,7 @@
     } else if (town.target != null && inFieldMap()) {
       const o = roMob()
       if (!o || o.st === 2) { town.target = town.pending = town.path = null }
-      else {
+      else if (!town.selectionOnly) {
         const sk = town.pending && town.pending.skill
         const reach = sk ? sk.range - 0.4 : RO_MELEE_REACH
         if (roApproach(o.x, o.y, reach, t, manual)) {
@@ -851,16 +883,13 @@
     const o = roMob()
     if (!o || o.st === 2) {
       const { x, y } = town.me
-      const nearby = Object.values(town.mobs)
-        .filter(m => m.st !== 2)
-        .map(m => ({ m, d: Math.hypot(m.x - x, m.y - y) }))
-        .filter(({ d }) => d <= 12)
-        .sort((a, b) => a.d - b.d)
+      const nearby = roNearbyMobs(12)
       const next = nearby.slice(0, 5).find(({ m, d }) =>
         d <= s.range - 0.4 || roFindPath(x, y, m.x, m.y))
       if (!next) return roTip('附近沒有妖獸')
       town.target = next.m.i
     }
+    town.selectionOnly = false
     town.pending = { skill: s }
   }
 
@@ -876,6 +905,7 @@
     const p = roWorld(e), hit = roHit(p, e.pointerType === 'touch' || townPhone())
     if (!p) return
     if (town.casting) return
+    town.selectionOnly = false
     if (!town.aim && hit?.node) return gatherSelect(hit.node)
     gatherStop()
     if (town.aim) {

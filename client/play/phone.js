@@ -276,12 +276,17 @@
     updateTimers(el, bar)
   }
 
-  function townBasicAttack() {
+  function townBasicAttack(keyboard = false) {
     gatherStop()   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
     if (townStoryOpen()) return
     if (!inFieldMap() || town.casting) return
     if (townPhone() && town.pending) return
-    const o = roMob() && roMob().st !== 2 ? roMob() : fieldTarget(8)
+    let o = roMob()
+    if (!o || o.st === 2 || (keyboard && Math.hypot(o.x - town.me.x, o.y - town.me.y) > 8)) {
+      if (keyboard && town.target != null) town.target = town.path = null
+      o = keyboard ? roNearbyMobs(8)[0]?.m : fieldTarget(8)
+    }
+    town.selectionOnly = false
     if (!o) return roTip('附近沒有妖獸')
     town.target = o.i; town.goalNpc = null
     // 搖桿移動時 roStep 不會自動追擊，按住普攻仍可攻擊近身目標。
