@@ -655,6 +655,13 @@ function loadGameData() {   // 【野外世界】原本的 10 張秘境保留名
   const old = Object.fromEntries(LOCS.map((l) => [l.id, l]))
   for (const w of WORLD.maps) {
     const loc = old[w.id] ? Object.assign({}, old[w.id], { reqRealm: w.realm }) : { id: w.id, name: w.name, icon: '🗺️', reqRealm: w.realm, desc: '', monsters: w.monsters }
+    const scale = R.ringAtkScale ? R.ringAtkScale(w.ring) : 1
+    // 複製妖獸再套用倍率，避免修改共用資料或重載時重複縮放。
+    loc.monsters = loc.monsters.map((m) => ({
+      ...m,
+      atkMin: Math.max(1, Math.round(m.atkMin * scale)),
+      atkMax: Math.max(1, Math.round(m.atkMax * scale)),
+    }))
     MAPS[w.id] = {
       id: w.id, name: w.name, loc, world: { ring: w.ring, dir: w.dir, realm: w.realm, gx: w.gx, gy: w.gy }, rows: w.rows, npcs: [], ...worldSpots(w),
       theme: { g1: '#3d5a3a', g2: '#40603d' }, bg: w.bg, occ: w.occ,
@@ -1166,9 +1173,10 @@ function monHit(key, def, raw) {
   if (isAway(positions.get(key), now())) return
   const s = getSave(key), out = []
   R.advance(s, now(), out)
-  const r = R.fieldHit(s, raw)
+  const pos = positions.get(key), world = MAPS[pos?.m]?.world
+  const r = world ? R.fieldHit(s, raw, world.realm) : R.fieldHit(s, raw)
   s.v++; dirty = true
-  const pos = positions.get(key), g = pos?.gather
+  const g = pos?.gather
   if (g) delete pos.gather
   if (!r.dead) return sendTo(key, 'hit', { ...(g && now() <= g.end + 4000 ? { gatherStop: true } : {}), name: def.name, icon: def.icon, dmg: r.dmg, hp: s.hp, v: s.v, logs: out })
   R.fieldDefeat(s, out); s.v++
