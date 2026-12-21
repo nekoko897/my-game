@@ -35,6 +35,10 @@ BATCH6 = {
     "redfox": {"air": {5: 9, 7: 4, 9: 14, 10: 10}, "attack": (0, -4, -8, 0)},
     "goldbee": {"lift": 20, "air": {1: 4, 3: 2, 5: 7, 6: 4, 9: 5}, "attack": (0, -4, -8, 0)},
     "chicken": {"air": {8: 5, 9: 18, 10: 14}, "attack": (0, -3, -8, 0)},
+    "spotsnake": {"attack": (2, -3, -7, 0)},
+    "bluewolf": {"air": {5: 4, 7: 4, 9: 9, 10: 13}, "attack": (0, -3, -7, 0)},
+    "antlerdeer": {"air": {5: 10, 6: 6}, "attack": (0, -4, -8, 0)},
+    "rabbit": {"air": {5: 10, 6: 18, 9: 6, 10: 10}, "attack": (0, -3, -7, 0)},
 }
 
 MONSTERS = {
