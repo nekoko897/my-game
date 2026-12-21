@@ -1,6 +1,6 @@
 // 常駐介面：狀態、選單、聊天、任務追蹤
   /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
-   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、地圖 M、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
+   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
    * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
   const ORPG = true
   const ORPG_MENU = [
@@ -11,6 +11,7 @@
     { id: 'help', label: '說明', key: 'h', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>') },
     { id: 'gm', label: 'GM', key: '', gm: true },
     { id: 'life', label: '生活', key: 'l' },
+    { id: 'codex', label: '圖鑑', key: 'n' },
   ]
   const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
   const ORPG_HUD = `
@@ -48,7 +49,7 @@
     bindTownStick(w.querySelector('#phStick'))
     bindPhoneFight(w)
     const menu = w.querySelector('#orpgMenu')
-    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${m.id === 'life' ? NAV.find(n => n.id === 'life').icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${['life', 'codex'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
     hdMenu(w.querySelector('#townCol'))
     const slot = w.querySelector('#phMenu'), toggle = w.querySelector('#phToggle')
     const controls = w.querySelector('#displayControls'), portrait = w.querySelector('.portrait')

@@ -243,6 +243,9 @@
       case 'tower':   // 【試煉塔】
         html = renderTower()
         break
+      case 'codex':
+        html = renderCodex()
+        break
       case 'life':
         html = renderLife()
         break
@@ -897,6 +900,7 @@
 
     renderSkills()
     if (bagOpen()) renderBagPanel()
+    if (infoView() === 'codex' && codexSnapshot !== codexVersion()) renderInfo()
     // 拍賣場／戰鬥中的畫面需要每秒即時更新，其餘分頁（背包、交易所…）的刷新由各自的操作函式自行呼叫 renderInfo()
     if (infoView() === 'realm' && state.battle) renderInfo()
   }
@@ -912,3 +916,95 @@
   // 妖獸反擊；玩家倒下回傳 true（已處理敗北）
   // mult：傷害倍率（普通攻擊 = 1）；skill：以功法出手時帶入
 
+
+  // 圖鑑只在紀錄或稱號變動時跟著常駐介面更新。
+  let codexBook = 'm', codexEntry = '', codexSnapshot, codexMonsters, codexLoading = false
+  const codexVersion = () => JSON.stringify([state.title, state.codex])
+  const codexNames = { m: '妖獸', g: '採集', c: '煉製' }
+  const codexSpecies = new Map(R.CODEX_MON.map(mon => [mon.name, mon]))
+
+  function codexArt(mon) {
+    const key = typeof mobSheetKey === 'function' && mobSheetKey(mon)
+    if (!key) return mon.icon
+    // 動作圖為四欄三列，圖片載入成功才蓋住原本的圖示。
+    return `<span class="codexSprite">${mon.icon}<img alt="" src="/hd2d/art/mon-${esc(key)}.png"></span>`
+  }
+
+  function codexDetail(id, count) {
+    const mon = codexSpecies.get(id)
+    if (codexBook !== 'm') return `<b>${ITEMS[id].name}</b>${itemInfo(id)}`
+    const data = codexMonsters?.[id]
+    let html = `<b>${id} · ${REALMS[mon.realm]}期</b>　已擊敗 ${count}`
+    if (data) {
+      html += `<div>出沒地圖　${esc(data.maps.join('、'))}</div>
+        <div>氣血 ${esc(data.hp)}　攻擊 ${esc(data.atkMin)}～${esc(data.atkMax)}　修為 ${esc(data.exp)}</div>`
+    }
+    if (count < R.CODEX_DETAIL) return html + `<div>再擊敗 ${R.CODEX_DETAIL - count} 隻解鎖掉落資訊</div>`
+    if (!data) return html
+    return html + '<b>掉落資訊</b>' + (data.loot.map(l =>
+      `<div class="lifeRow">${esc(ITEMS[l.item]?.name || l.item)}<span>${Number((l.chance * 100).toFixed(6))}%</span></div>`
+    ).join('') || '　無')
+  }
+
+  function renderCodex() {
+    codexSnapshot = codexVersion()
+    const stats = R.codexStats(state), titles = R.codexTitles(state)
+    const title = titles.length ? `<label>稱號 <select id="codexTitle"><option value="">不顯示</option>${titles.map(t =>
+      `<option ${state.title === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : '集滿任一組圖鑑即可獲得稱號'
+    const tabs = Object.entries(codexNames).map(([book, name]) =>
+      `<button class="small-btn" data-book="${book}" aria-pressed="${book === codexBook}">${name}<br>已登錄 ${stats[book].join('／')}</button>`).join('')
+    const counts = state.codex?.[codexBook] || {}
+    const verb = { m: '已擊敗', g: '已採', c: '已煉' }[codexBook]
+    const groups = R.CODEX_GROUPS.filter(g => g.book === codexBook).map(g => {
+      const n = g.ids.filter(id => counts[id] > 0).length
+      const bonus = g.book === 'm' ? '野外攻擊傷害 +' : g.name + (g.book === 'g' ? '時間 −' : '成功率 +')
+      const done = R.codexDone(state, g.id)
+      const cells = g.ids.map(id => {
+        if (!counts[id]) return '<button disabled><span class="codexShadow">♟</span>？？？</button>'
+        const monster = g.book === 'm'
+        return `<button data-entry="${id}" aria-expanded="${codexEntry === id}">
+          ${monster ? codexArt(codexSpecies.get(id)) : itemArt(id)}
+          <b>${monster ? id : ITEMS[id].name}</b>${verb} ${counts[id]}</button>
+          ${codexEntry === id ? `<div class="codexDetail">${codexDetail(id, counts[id])}</div>` : ''}`
+      }).join('')
+      return `<section class="card lifeCard"><div class="lifeRow"><b>${g.name}　${n}／${g.ids.length}</b>
+        <span>${bonus}${g.bonus.val * 100}%</span>
+        ${done ? `<strong class="codexGold">已集滿 · ${g.title}</strong>` : ''}</div>
+        <div class="lifeTrack"><span style="width:${100*n/g.ids.length}%"></span></div>
+        <div class="codexGrid">${cells}</div></section>`
+    }).join('')
+    return `<div class="codexHead">${title}<div>${tabs}</div></div>${groups}`
+  }
+
+  $('infoBody').addEventListener('load', e => {
+    const img = e.target
+    if (img.matches('.codexSprite img') && img.naturalWidth === 768 && img.naturalHeight === 432)
+      img.parentElement.classList.add('loaded')
+  }, true)
+
+  $('infoBody').addEventListener('change', e => {
+    if (e.target.id === 'codexTitle') act('setTitle', { title: e.target.value })
+  })
+
+  $('infoBody').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-book],[data-entry]')
+    if (!btn || infoView() !== 'codex') return
+    const { book, entry } = btn.dataset
+    if (book) codexBook = book
+    codexEntry = entry && entry !== codexEntry ? entry : ''
+    renderInfo()
+    $('infoBody').querySelector('.codexDetail')?.scrollIntoView({ block: 'nearest' })
+    if (!codexEntry || codexBook !== 'm' || codexMonsters || codexLoading) return
+    codexLoading = true
+    try {
+      const res = await fetch('/api/codex')
+      const data = res.ok && await res.json()
+      if (data.ok && data.mon) codexMonsters = data.mon
+    } catch {
+      // 舊版伺服器沒有詳細資料，保留本機圖鑑。
+    } finally { codexLoading = false }
+    if (codexMonsters && infoView() === 'codex' && codexBook === 'm' && codexEntry) {
+      renderInfo()
+      $('infoBody').querySelector('.codexDetail')?.scrollIntoView({ block: 'nearest' })
+    }
+  })
