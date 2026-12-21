@@ -271,6 +271,7 @@
     const route = !here ? wmRoute(wmHere(), c.id) : null
     el.innerHTML = `<b style="font-size:16px;color:${c.id === 'town' ? 'var(--tone-gold)' : 'var(--accent)'}">${esc(c.name)}</b>
       <p class="xs" style="margin:2px 0 0;color:var(--primary)">${wmRealmTxt(c)}</p>${danger}
+      ${c.ring > 0 ? `<p class="xs" style="margin:4px 0 0">${c.ring >= 3 ? '妖獸會主動攻擊' : '妖獸不會主動攻擊'}</p>` : ''}
       ${route ? `<p class="xs muted" style="margin-top:4px">從這裡出發要換 ${route.length - 1} 次地圖</p>` : ''}
       ${nav}
       <h4 class="xs" style="margin:12px 0 2px;color:var(--accent);letter-spacing:.15em">妖獸</h4>${mons}
