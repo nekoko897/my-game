@@ -419,6 +419,30 @@
     if (e.key === ' ' || e.key.toLowerCase() === 'j') town.keys.atk = false
   })
   window.addEventListener('blur', () => { resetTownTouches(); town.keys = {}; town.pad = {} })
+
+  // 同一次切換可能觸發多個事件，單純失焦時保留導航。
+  let playAway = false
+  function syncPlayAway() {
+    if (document.hidden === playAway || !net.token) return
+    playAway = document.hidden
+    if (playAway) {
+      roReset()
+      town.keys = {}
+      town.pad = {}
+      if (town.nav?.auto) {
+        town.nav.auto = false
+        addLog('🧭 畫面切到背景，自動前往已暫停。')
+      }
+    } else {
+      addLog('回到畫面')
+    }
+    // 舊版伺服器可能尚未支援，忽略失敗結果。
+    api('away', { away: playAway }).catch(() => {})
+  }
+  document.addEventListener('visibilitychange', syncPlayAway)
+  window.addEventListener('pagehide', syncPlayAway)
+  window.addEventListener('blur', syncPlayAway)
+  window.addEventListener('pageshow', syncPlayAway)
   window.addEventListener('pointerup', () => { if (!townPhone()) town.pad.atk = false })
 
   function townInteract() {
@@ -445,6 +469,8 @@
       return
     }
     town.raf = requestAnimationFrame(townFrame)
+    // 避免背景殘留的動畫幀送出移動，解除離開狀態。
+    if (document.hidden) return
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
     const m = town.map
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
