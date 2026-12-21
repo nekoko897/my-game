@@ -95,7 +95,21 @@
   /* ---------- 背包、交易所 ---------- */
   const useItem = (id) => act('use', { id })
   const sellItem = (id) => act('sell', { id })
-  const buyItem = (id) => act('buy', { id })
+  const pendingBuys = new Set()
+  async function buyItem(id) {
+    if (pendingBuys.has(id)) return
+    const qty = shopQuantities.get(id) || 1
+    pendingBuys.add(id)
+    refreshShop(id)
+    try {
+      const result = await act('buy', { id, qty })
+      if (result && result.ok !== false && !result.error) shopQuantities.delete(id)
+      return result
+    } finally {
+      pendingBuys.delete(id)
+      refreshShop(id)
+    }
+  }
   const exchangeCurrency = (amount) => act('exchange', { amount })
   const equipItem = (id) => act('equip', { id })
   const unequipSlot = (slot) => act('unequip', { slot })

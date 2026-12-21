@@ -101,6 +101,16 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
 
   // 換選物品 → 自動帶入建議價；改價格／數量 → 即時更新判斷與總價
   // 編輯時保留原本的輸入節點，只更新同類配方的用量、選項與按鈕。
+  function setShopQuantity(input, value, editing = false) {
+    const id = input.dataset.shopQty
+    shopQuantities.set(id, Math.max(1, Math.min(99, Math.trunc(value) || 1)))
+    refreshShop(id, editing)
+  }
+  for (const type of ['input', 'change', 'focusout']) {
+    $('infoBody').addEventListener(type, e => {
+      if (e.target.matches('[data-shop-qty]')) setShopQuantity(e.target, e.target.value, type === 'input')
+    })
+  }
   $('infoBody').addEventListener('input', e => {
     const field = e.target, batch = field.dataset.batch
     if (!batch) return
@@ -247,6 +257,12 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (forgeBtn) return forgeItem(forgeBtn.dataset.forge, forgeBtn.dataset.aura)
     const sellBtn = e.target.closest('[data-sell-item]')
     if (sellBtn) return sellItem(sellBtn.dataset.sellItem)
+    const step = e.target.closest('[data-shop-step]')?.dataset.shopStep
+    if (step) {
+      const input = e.target.closest('.shop-order').querySelector('input')
+      const qty = Number(input.value)
+      return setShopQuantity(input, step === 'ten' ? qty * 10 : qty + Number(step))
+    }
     const buyBtn = e.target.closest('[data-buy-item]')
     if (buyBtn) return buyItem(buyBtn.dataset.buyItem)
     const exchangeBtn = e.target.closest('[data-exchange]')
