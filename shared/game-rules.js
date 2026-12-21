@@ -2518,15 +2518,27 @@
   Object.assign(ACTIONS, CAVE_ACTIONS)   // 【洞府】
 
   /* 【人物造型】s.look 前 6 個字「性別 髮型 髮色 膚色 衣色 服裝」保留原本造型，每個帳號只能創建一次。舊存檔缺服裝時補 0。
-   * 第 7 個字為 1 表示穿新造型（男：雲逸、女：師妹），為 0 或省略表示穿原本造型，清理後只保留前 6 個字。可隨時切換。 */
+   * 第 7 碼為 LOOK_SKINS 的索引，可隨時免費切換。自訂造型只存前 6 碼。 */
+  const LOOK_SKINS = [
+    null,
+    { key: 'hero', name: { m: '雲逸', f: '師妹' } },
+    { key: 'jianxian', name: { m: '劍仙', f: '劍仙' } },
+    { key: 'moxiu', name: { m: '魔修', f: '魔修' } },
+    { key: 'danshi', name: { m: '丹師', f: '丹師' } },
+    { key: 'huxian', name: { m: '狐仙', f: '狐仙' } },
+    { key: 'jiangjun', name: { m: '將軍', f: '將軍' } },
+    { key: 'ruxiu', name: { m: '儒修', f: '儒修' } },
+    { key: 'xiake', name: { m: '俠客', f: '俠客' } },
+    { key: 'gushi', name: { m: '蠱師', f: '蠱師' } }
+  ]
   const LOOK_OPTS = { g: ['m', 'f'], s: 4, h: 6, k: 3, r: 6, o: 5 }   // s：每個性別的髮型數；o：服裝（道袍、鎧甲、長袍、勁裝、仙衣）
   function cleanLook(v) {
     if (typeof v !== 'string') return null
-    const m = /^([mf])([0-9])([0-9])([0-9])([0-9])(?:([0-9])([01])?)?$/.exec(v)
+    const m = /^([mf])([0-9])([0-9])([0-9])([0-9])(?:([0-9])([0-9])?)?$/.exec(v)
     if (!m) return null
     const [, g, st, h, k, r] = m, o = m[6] || '0'
     if (+st >= LOOK_OPTS.s || +h >= LOOK_OPTS.h || +k >= LOOK_OPTS.k || +r >= LOOK_OPTS.r || +o >= LOOK_OPTS.o) return null
-    return g + st + h + k + r + o + (m[7] === '1' ? '1' : '')
+    return g + st + h + k + r + o + (LOOK_SKINS[m[7]] ? m[7] : '')
   }
   ACTIONS.setLook = (s, p, out) => {
     if (s.look) fail('造型已經創建過了。')
@@ -2536,11 +2548,18 @@
     log(out, `造型創建完成！以${lk[0] === 'f' ? '仙子' : '修士'}之姿行走修仙界。`, 'gold')
   }
   ACTIONS.setHeroLook = (s, p, out) => {
-    if (!p || typeof p.on !== 'boolean') fail('造型資料不正確。')
+    const hasSkin = p && Number.isInteger(p.skin) && p.skin >= 0 && p.skin < LOOK_SKINS.length
+    if (!hasSkin && (!p || typeof p.on !== 'boolean')) fail('造型資料不正確。')
     if (!s.look) fail('請先創建人物造型。')
-    if ((s.look[6] === '1') === p.on) fail(p.on ? '已經穿著新造型了。' : '已經穿著原本的造型了。')
-    s.look = s.look.slice(0, 6) + (p.on ? '1' : '')
-    log(out, p.on ? `已換上「${s.look[0] === 'm' ? '雲逸' : '師妹'}」造型。` : '已換回原本的造型。', 'gold')
+    const skin = hasSkin ? p.skin : Number(p.on)
+    if (Number(s.look[6] || 0) === skin) {
+      if (hasSkin) fail('已經穿著這套造型了。')
+      fail(p.on ? '已經穿著新造型了。' : '已經穿著原本的造型了。')
+    }
+    s.look = s.look.slice(0, 6) + (skin || '')
+    if (!skin) return log(out, '已換回原本的造型。', 'gold')
+    const name = LOOK_SKINS[skin].name[s.look[0]]
+    log(out, hasSkin ? `已換上『${name}』造型。` : `已換上「${name}」造型。`, 'gold')
   }
 
   // 伺服器執行動作：先補算時間，再在「複本」上執行，成功才寫回（失敗不會留下半套修改）
@@ -2558,7 +2577,7 @@
     return out
   }
 
-  const API = { PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
