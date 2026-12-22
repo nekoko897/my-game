@@ -322,8 +322,13 @@ function killBoss() {
   const top = topDamage(1)[0]
   for (const [k, d] of Object.entries(boss.damage)) {
     const share = d / total
-    mail(k, { kind: 'stones', amount: 200 + Math.floor(share * 3000), text: `討伐「${boss.name}」有功（傷害占比 ${Math.round(share * 100)}%），獲得靈石。` })
-    mail(k, { kind: 'xp', amount: 50 + Math.floor(share * 300), text: '魔蛟精元入體，修為增加。' })
+    // 保底獎勵（200 靈石、50 修為）只給傷害 ≥ 魔蛟最大血量 1% 的人，避免打一下就領保底
+    const base = d / (boss.maxHp || 1) >= 0.01
+    const stones = (base ? 200 : 0) + Math.floor(share * 3000), xp = (base ? 50 : 0) + Math.floor(share * 300)
+    const note = base ? '' : '（傷害不足 1%，未獲得保底獎勵）'
+    if (stones > 0) mail(k, { kind: 'stones', amount: stones, text: `討伐「${boss.name}」有功（傷害占比 ${Math.round(share * 100)}%），獲得靈石。${note}` })
+    else mail(k, { kind: 'stones', amount: 0, text: `討伐「${boss.name}」：傷害不足 1%，未獲得保底獎勵。` })
+    if (xp > 0) mail(k, { kind: 'xp', amount: xp, text: `魔蛟精元入體，修為增加。${note}` })
   }
   if (boss.lastHit) mail(boss.lastHit, { kind: 'item', item: 'thunderCrystal', qty: 1, text: '你給予魔蛟最後一擊，獲得雷晶。' })
   if (top) {
@@ -423,6 +428,11 @@ setInterval(() => {
 }, 5000);
 
 /* ---------- PvP ---------- */
+// 切磋邀請：id -> { id, from, to, until }；同一對玩家同時只能有一張，30 秒沒回應就取消
+const PVP_INVITE_MS = 30000
+const pvpInvites = new Map()
+let pvpSeq = 1
+setInterval(() => { const t = now(); for (const [id, inv] of pvpInvites) if (inv.until <= t) pvpInvites.delete(id) }, 5000)
 function duel(a, b) {
   let ha = R.maxHp(a), hb = R.maxHp(b)
   const ra = atkRange(a), rb = atkRange(b)
@@ -926,7 +936,7 @@ function isAway(p, t) {
 }
 function updatePosition(me, map, nx, ny, facing, t) {
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null
-  const dt = Math.min(250, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35
+  const dt = Math.min(500, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35   // dt 上限 500ms：容許網路延遲，避免正常走路被拉回
   const d = Math.hypot(nx - me.x, ny - me.y)
   me.t = t
   if (d > maxD || mapCollide(map, nx, ny)) return false
@@ -1201,6 +1211,7 @@ function killMon(map, f, m) {
   const entries = Object.entries(m.dmg).filter(([k]) => onlineKeys().includes(k) && (positions.get(k) || {}).m === map.id)
   m.dmg = {}
   if (!entries.length) return
+  const bossMax = m.maxHp || def.hp || 1   // 【試煉塔】先記下 BOSS 最大血量（下一行會歸零），用來算個人傷害比例
   if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; m.maxHp = 0 }   // 【試煉塔】擊敗 BOSS 即通關
   const top = entries.sort((a, b) => b[1].d - a[1].d)[0][0]
   if (map.world && !map.tower) dropCorpse(top, map, m)
@@ -1212,7 +1223,14 @@ function killMon(map, f, m) {
     R.advance(s, now(), out)
     const mine = k === top ? loot : []
     if (map.tower) towerClear(k, map.tower.floor, s, out)
-    const exp = R.fieldKill(s, def, mine, out)
+    // 【試煉塔】BOSS 修為依個人傷害比例分配：exp × max(0.1, 個人傷害 ÷ 最大血量)，上限為全額（第一次通關也照比例）
+    let kdef = def
+    if (map.tower) {
+      const d = (entries.find((e) => e[0] === k) || [0, { d: 0 }])[1].d || 0
+      const ratio = Math.min(1, Math.max(0.1, d / bossMax))
+      kdef = Object.assign({}, def, { exp: Math.floor((def.exp || 0) * ratio) })
+    }
+    const exp = R.fieldKill(s, kdef, mine, out)
     s.v++; dirty = true
     sendTo(k, 'kill', { name: def.name, exp, loot: mine, logs: out, state: R.publicSave(s) })
   }
@@ -1508,8 +1526,14 @@ async function handle(req, res) {
         if (!Object.hasOwn(db.players, key) || db.players[key] !== pl || hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       } else if (!pl) {
         if (pw.length < 6) return json(res, 400, { error: '建立新角色時，密碼至少 6 字元' })   // 舊帳號仍可用原本的 4 字密碼登入
+        // 一個 IP 只能建立一個帳號（db.ipAccounts 隨存檔上雲端）；之前建的帳號若已不存在則可重建
+        const ip = clientIp(req)
+        db.ipAccounts = db.ipAccounts || {}
+        const prev = ip && Object.hasOwn(db.ipAccounts, ip) ? db.ipAccounts[ip] : null
+        if (prev && Object.hasOwn(db.players, prev)) return json(res, 403, { error: '這個網路已經建立過帳號，每個網路只能建立一個帳號。' })
         const salt = crypto.randomBytes(16).toString('hex')
         pl = db.players[key] = { name, salt, hash: hashPw(pw, salt), save: null, mail: [], created: now() }; created = true; dirty = true
+        if (ip) db.ipAccounts[ip] = key
       } else if (hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       loginFails.delete(failKey)
       const token = issueToken(key)
@@ -1536,7 +1560,7 @@ async function handle(req, res) {
     if ((p === '/api/act' && b.type !== 'sync') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear',
       '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
-      '/api/pvp', '/api/boss/attack', '/api/report', '/api/password', '/api/trib/start', '/api/trib/quit',
+      '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
       const me = positions.get(key)
       if (me) markActive(me, now())
@@ -1981,20 +2005,48 @@ async function handle(req, res) {
       broadcast('auctions', pubAuctions())
       return json(res, 200, { ok: true, amount, state: R.publicSave(ps) })
     }
-    if (p === '/api/pvp') {
+    if (p === '/api/pvp') {   // 發起切磋邀請：對方同意（/api/pvp/accept）才結算
       const tk = String(b.target || '').toLowerCase(), tp = playerOf(tk)
       if (!tp || tk === key || !onlineKeys().includes(tk)) return json(res, 400, { error: '對手不在線上' })
+      for (const inv of pvpInvites.values()) if ((inv.from === key && inv.to === tk) || (inv.from === tk && inv.to === key)) {
+        if (inv.until > now()) return json(res, 400, { error: '你們之間已有一張切磋邀請，請等待回應' })
+      }
       delete positions.get(key)?.gather
       if (limited(key, 'pvp', 30000)) return json(res, 429, { error: '切磋冷卻中（30 秒）' })
-      const a = getSave(key), c = getSave(tk)
-      const win = duel(a, c), winner = win ? key : tk, loser = win ? tk : key
+      for (const [id, inv] of pvpInvites) if ((inv.from === key && inv.to === tk) || (inv.from === tk && inv.to === key)) pvpInvites.delete(id)   // 清掉同一對玩家的過期邀請
+      const id = 'd' + (pvpSeq++), s = getSave(key)
+      pvpInvites.set(id, { id, from: key, to: tk, until: now() + PVP_INVITE_MS })
+      sendTo(tk, 'duelInvite', { id, from: pl.name, realm: s.realm || 0, layer: s.layer || 1 })
+      return json(res, 200, { ok: true, invited: true })
+    }
+    if (p === '/api/pvp/accept') {   // 被邀請者接受：執行原本的切磋結算
+      const id = String(b.id || ''), inv = pvpInvites.get(id)
+      if (!inv || inv.to !== key) return json(res, 400, { error: '找不到這張切磋邀請' })
+      pvpInvites.delete(id)
+      if (inv.until <= now()) return json(res, 400, { error: '切磋邀請已過期' })
+      const fk = inv.from, fp = playerOf(fk), online = onlineKeys()
+      if (!fp || !online.includes(fk) || !online.includes(key)) return json(res, 400, { error: '對手已不在線上' })
+      delete positions.get(key)?.gather
+      lastAct[key + 'pvp'] = now()   // 被挑戰者接受後也進入 30 秒切磋冷卻
+      const a = getSave(fk), c = getSave(key)
+      const win = duel(a, c), winner = win ? fk : key, loser = win ? key : fk
       const loot = Math.min(300, Math.floor(getSave(loser).stones * 0.05))
       if (loot > 0) {
         mail(winner, { kind: 'stones', amount: loot, text: `切磋勝出，奪得 ${loot} 靈石。` })
         mail(loser, { kind: 'stones', amount: -loot, text: `切磋落敗，損失 ${loot} 靈石。` })
       }
-      sysChat(`👤「${pl.name}」向「${tp.name}」發起切磋，勝者：${db.players[winner].name}${loot > 0 ? `（奪得 ${loot} 靈石）` : ''}。`)
-      return json(res, 200, { ok: true, win, loot, state: R.publicSave(getSave(key)) })
+      sysChat(`👤「${fp.name}」向「${pl.name}」發起切磋，勝者：${db.players[winner].name}${loot > 0 ? `（奪得 ${loot} 靈石）` : ''}。`)
+      // 雙方各自視角的結果
+      sendTo(fk, 'duelResult', { win, loot, opponent: pl.name })
+      sendTo(key, 'duelResult', { win: !win, loot, opponent: fp.name })
+      return json(res, 200, { ok: true, state: R.publicSave(getSave(key)) })
+    }
+    if (p === '/api/pvp/decline') {   // 被邀請者拒絕：通知發起者
+      const id = String(b.id || ''), inv = pvpInvites.get(id)
+      if (!inv || inv.to !== key) return json(res, 400, { error: '找不到這張切磋邀請' })
+      pvpInvites.delete(id)
+      sendTo(inv.from, 'duelDeclined', { opponent: pl.name })
+      return json(res, 200, { ok: true })
     }
     if (p === '/api/boss/attack') {
       if (!boss.alive) return json(res, 400, { error: '魔蛟尚未現世' })
