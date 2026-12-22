@@ -202,7 +202,27 @@
         <p style="margin-top:4px;line-height:1.8"><span class="xs num" style="color:${state.stones >= cost.stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${state.stones.toLocaleString()}/${cost.stones.toLocaleString()}</span>　${caveMats(cost.mats || {})}${cost.realm ? `　<span class="xs" style="color:${lackRealm ? 'var(--destructive)' : 'var(--accent)'}">需${REALMS[cost.realm]}期以上</span>` : ''}</p>
         <div class="actions" style="justify-content:flex-start;margin-top:6px">${caveBtn('擴建洞府', 'caveUpgrade', {}, { disabled: !ok, hi: ok })}</div>`
     } else html += caveNote('洞府已擴建到最高等級。')
-    return html + '</div>'
+    return html + '</div>' + caveLayoutCard()
+  }
+  // 【洞府佈置】石碑總覽的入口卡片；真正的編輯模式由操作部的 caveEditStart() 負責
+  function caveLayoutCard() {
+    const here = inCave()
+    return `<div class="card" style="margin-top:10px">
+      <span class="bold">🪨 洞府佈置</span>
+      ${caveNote('可以自由移動洞府裡的設施、靈田、獸欄、樹木、石燈、水池與石板路；上方山壁與下方傳送陣固定。')}
+      <div class="actions" style="justify-content:flex-start;margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap">
+        <button type="button" class="small-btn" data-cave-edit ${here ? 'style="border-color:var(--accent);color:var(--accent)"' : 'disabled'}>🛠 開始佈置</button>
+        ${here ? '' : '<span class="xs" style="color:var(--tone-gold)">請先回到洞府</span>'}
+      </div>
+    </div>`
+  }
+  // 按下「開始佈置」：關閉面板回到全螢幕洞府，再交給操作部進入編輯模式
+  function caveEditOpen() {
+    if (!inCave()) { addLog('請先回到洞府。', 'danger'); return renderInfo() }
+    if (typeof caveEditStart !== 'function') { addLog('佈置功能載入中，請稍候再試。', 'danger'); return }
+    state.nav = 'town'; state.townPanel = null; town.panelNpc = null; town.big = true
+    renderNav(); renderInfo()
+    caveEditStart()
   }
   function caveSec() {
     const rate = R.caveSecRate(state), cost = R.caveSecCost(state), requiredXp = R.required(state)
