@@ -52,7 +52,15 @@ BATCH7 = {
     "hedgehog": {"attack": (0, -3, -7, 0)},
 }
 
+BATCH8 = {
+    "snowape": {"attack": (0, 0, -8, 0)},
+    "icesnake": {"attack": (0, -4, -22, 0)},
+    "frosthawk": {"lift": 14, "air": {1: 4, 2: 6, 5: 7, 6: 4, 8: 9}, "attack": (0, -4, -16, 0)},
+    "snowdeer": {"air": {5: 10, 6: 6}, "attack": (0, -4, -8, 0)},
+}
+
 MONSTERS = {
+    **BATCH8,
     **BATCH7,
     **BATCH6,
     **BATCH5,
@@ -177,7 +185,7 @@ def build(name, config):
         print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}　視覺高度 {b-t}")
     output = ART / f"mon-{name}.png"
     result = indexed(sheet)
-    if name in BATCH7 or name in BATCH6 or name in BATCH5 or name in BATCH4 or name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
+    if name in BATCH8 or name in BATCH7 or name in BATCH6 or name in BATCH5 or name in BATCH4 or name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
         patch = largest_patch(sheet, result)
         if patch >= 8:
             result = sheet
