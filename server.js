@@ -1060,17 +1060,27 @@ function advWalk(key, me, map, d) {
     if (advTry(key, s, 'walk', ring)) { me.walk = 0; break }   // 已有事件就不必再擲
   }
 }
+const MOVE_CHECK_R = MOVE_R - 0.01   // 只用在驗證移動：容許前端座標四捨五入到小數三位的誤差
+// 線段是否可通過：沿途每 0.1 格檢查一次，終點也檢查
+function pathClear(map, x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0)
+  for (let step = 0.1; step < d; step += 0.1) {
+    const ratio = step / d
+    if (mapCollide(map, x0 + (x1 - x0) * ratio, y0 + (y1 - y0) * ratio, MOVE_CHECK_R)) return false
+  }
+  return !mapCollide(map, x1, y1, MOVE_CHECK_R)
+}
 function updatePosition(me, map, nx, ny, facing, t, key) {   // key：玩家道號（給走動奇遇用，可省略）
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null
   const dt = Math.min(500, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35   // dt 上限 500ms：容許網路延遲，避免正常走路被拉回
   const d = Math.hypot(nx - me.x, ny - me.y)
   me.t = t
-  if (d > maxD || mapCollide(map, nx, ny)) return false
-  // 終點已檢查，沿途每隔 0.3 格再檢查一次
-  for (let step = 0.3; step < d; step += 0.3) {
-    const ratio = step / d
-    if (mapCollide(map, me.x + (nx - me.x) * ratio, me.y + (ny - me.y) * ratio)) return false
-  }
+  if (d > maxD || mapCollide(map, nx, ny, MOVE_CHECK_R)) return false
+  // 前端是先走 X 再走 Y 的貼牆滑行，繞牆角時走 L 形；直線、先水平再垂直、先垂直再水平，有一條通過就接受
+  const x0 = me.x, y0 = me.y
+  if (!pathClear(map, x0, y0, nx, ny) &&
+    !(pathClear(map, x0, y0, nx, y0) && pathClear(map, nx, y0, nx, ny)) &&
+    !(pathClear(map, x0, y0, x0, ny) && pathClear(map, x0, ny, nx, ny))) return false
   if (d > 0.001) { posDirty = true; markActive(me, t) }
   me.x = nx; me.y = ny
   if (key) advWalk(key, me, map, d)   // 【奇遇】走動累積
