@@ -391,12 +391,18 @@ button { white-space:nowrap; flex-shrink:0 }
     & #townSide[style*="block"] { row-gap:4px }
     & #orpgCoreWin:not([hidden]) .core {
       display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 10px;
-      & .orb { grid-row:1 / 3; zoom:.6; width:min(320px,66vw,150vh - 300px); height:auto; aspect-ratio:1 }
+      & .orb { grid-row:1 / span 3; zoom:.6; width:min(320px,66vw,150vh - 300px); height:auto; aspect-ratio:1 }
       & .actions { flex-direction:column; gap:4px; align-self:end }
       & #coreHint { align-self:start; margin:0; text-align:center }
+      & #tribInfo { margin:0; padding:4px 6px; line-height:1.35 }   /* 【渡劫】手機橫向：說明放在按鈕下方、圓盤右側 */
     }
   }
 }
+/* 【渡劫】第九層圓滿時突破面板下方的雷劫說明 */
+#tribInfo { margin:8px auto 0; max-width:420px; padding:6px 10px; border:1px solid rgba(255,216,135,.45); border-radius:8px; background:rgba(40,30,60,.35); text-align:left; line-height:1.5; overflow-wrap:anywhere }
+#tribInfo[hidden] { display:none }
+#tribInfo b { color:var(--accent) }
+#tribInfo .trib-warn { color:#ff8a7a; font-weight:700 }
   .itemArt { display:inline-block; position:relative; width:18px; height:0; vertical-align:middle; flex:none }
   .itemArt::before { content:attr(data-fallback); position:absolute; top:0; left:0; transform:translateY(-50%); width:100%; aspect-ratio:1; display:grid; place-items:center; line-height:1; font-size:16px }
   .item-icon > .itemArt { width:40px; min-width:40px }

@@ -275,7 +275,7 @@
       w.querySelector('#phRealm').textContent = REALMS[state.realm] + NUM[state.layer - 1] + '層'
       w.querySelector('#phXp').style.width = w.querySelector('#orpgXp').style.width
     }
-    w.querySelector('#orpgXpTxt').textContent = `修為 ${Math.floor(xpv)} / ${req}${xpv >= req ? '　可突破！' : ''}${secOn ? '　（閉關中）' : ''}`
+    w.querySelector('#orpgXpTxt').textContent = `修為 ${Math.floor(xpv)} / ${req}${xpv >= req ? (R.tribNeeded && R.tribNeeded(state) ? '　可渡劫！' : '　可突破！') : ''}${secOn ? '　（閉關中）' : ''}`
     w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
     for (const b of w.querySelectorAll('[data-orpg]')) {
       const id = b.dataset.orpg
