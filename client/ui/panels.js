@@ -188,6 +188,50 @@
     }).join('')
   }
 
+  /* ---------- 【休閒模式】角色頁的開關區塊 ----------
+   * 規則與冷卻以伺服器為準（act setCasual），這裡只負責顯示與確認。 */
+  let casualBusy = false
+  // 按鈕目前的文字與可否按下；冷卻優先於地點，免得玩家白跑一趟主城
+  function casualButton() {
+    const on = R.casualOn(state), left = R.casualCdLeft(state, serverNow())
+    if (left > 0) return { text: `${Math.ceil(left / 3600000)} 小時後可再切換`, off: true }
+    if (town.curMap !== 'town') return { text: '請回主城切換', off: true }
+    return { text: on ? '關閉休閒模式' : '開啟休閒模式', off: casualBusy }
+  }
+  const casualEffect = () => `死亡只扣 ${Math.round(10 * R.CASUAL.deathMul)}% 修為（一般 10%），但打怪與閉關修為 -${Math.round((1 - R.CASUAL.xpMul) * 100)}%`
+  function renderCasual() {
+    const on = R.casualOn(state), b = casualButton()
+    return `<section id="casualCard" class="card">
+      <div class="casualHead"><b>🍵 休閒模式</b><span id="casualState">目前：${on ? '開' : '關'}</span></div>
+      <p>${casualEffect()}。只能在主城切換，每 24 小時一次。</p>
+      <button type="button" class="small-btn" id="casualToggle" ${b.off ? 'disabled' : ''}>${b.text}</button>
+    </section>`
+  }
+  // 換地圖或冷卻倒數時面板不會重繪，所以每秒只更新這個區塊的文字與按鈕
+  function casualRefresh() {
+    const btn = $('casualToggle')
+    if (!btn) return
+    const b = casualButton(), label = `目前：${R.casualOn(state) ? '開' : '關'}`
+    if (btn.textContent !== b.text) btn.textContent = b.text
+    if (btn.disabled !== b.off) btn.disabled = b.off
+    if ($('casualState').textContent !== label) $('casualState').textContent = label
+  }
+  setInterval(casualRefresh, 1000)
+  async function casualToggle() {
+    if (casualBusy || casualButton().off) return
+    const on = !R.casualOn(state)
+    casualBusy = true
+    try {
+      const effect = on ? `開啟後，${casualEffect()}。` : '關閉後，死亡懲罰與修為獲得恢復正常。'
+      if (!await panelConfirm(`確定要${on ? '開啟' : '關閉'}休閒模式嗎？\n${effect}\n切換後 24 小時內不能再切換。`)) return
+      await act('setCasual', { on })
+    } finally {
+      casualBusy = false
+      casualRefresh()
+    }
+  }
+  $('infoBody').addEventListener('click', e => { if (e.target.closest('#casualToggle')) casualToggle() })
+
   function renderInfo() {
     if (state.nav === 'auction') {
       state.nav = 'town'
@@ -212,7 +256,7 @@
     let html = ''
     switch (view) {
       case 'character':
-        html = `<p class="card">善惡值　${state.karma ?? 0}　${esc(R.karmaText?.(state.karma ?? 0) || '')}</p><dl>` + ATTRIBUTES.map((a) => `
+        html = `<p class="card">善惡值　${state.karma ?? 0}　${esc(R.karmaText?.(state.karma ?? 0) || '')}</p>${renderCasual()}<dl>` +ATTRIBUTES.map((a) => `
           <div class="attr">
             <div class="attr-head"><dt>${a.label}</dt><dd>${a.value + statPts(a.stat)}${statPts(a.stat) ? ` <span class="xs" style="color:var(--accent)">(+${statPts(a.stat)})</span>` : ''}</dd></div>
             <div class="mini-track" aria-hidden="true"><div style="width:${Math.min(100, a.value + statPts(a.stat))}%"></div></div>
