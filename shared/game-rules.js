@@ -2098,7 +2098,12 @@
       }
     }
   }
-  function fillGM(s) { if (s.gm) for (const id of Object.keys(ITEMS)) if (!ITEMS[id].quality) s.inventory[id] = 99999 }
+  function fillGM(s) {
+    if (!s.gm) return
+    for (const id of Object.keys(ITEMS)) if (!ITEMS[id].quality) s.inventory[id] = 99999
+    // GM 不論身在哪個宗門，宗門貢獻永遠滿值（換宗門歸 0 後下次結算也會補回）
+    s.contribution = 999999
+  }
   // 補算到 now：每過一整秒跑一次 tickSecond；太久沒動作最多補 OFFLINE_TICK_CAP 息
   function autoTools(s, out) {
     for (const { id, kind, dur } of Object.values(TOOLS)) {
