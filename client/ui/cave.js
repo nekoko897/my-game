@@ -108,11 +108,22 @@
   // 閉關中：用共用規則把存檔推算到現在（只是顯示；伺服器在下一個動作時正式結算）
   function caveEst() {
     if (!state.cave || !state.cave.sec) return state
-    const s = JSON.parse(JSON.stringify({ realm: state.realm, layer: state.layer, xp: state.xp, stones: state.stones, sect: state.sect, attrs: state.attrs, equipped: state.equipped, buffs: state.buffs, gm: state.gm, cave: state.cave }))
+    const s = JSON.parse(JSON.stringify({ realm: state.realm, layer: state.layer, xp: state.xp, stones: state.stones, sect: state.sect, attrs: state.attrs, equipped: state.equipped, buffs: state.buffs, gm: state.gm, cave: { ...state.cave, jobs: { dan: [], qi: [], fu: [] }, queue: { dan: [], qi: [], fu: [] } } }))   // 只推算閉關，爐火由伺服器結算
     R.caveSettle(s, serverNow(), [])
     return s
   }
   const caveLvFor = (key, i) => { for (let lv = 1; lv <= CAVE_MAX_LV; lv++) if (CAVE_LEVELS[lv][key] > i) return lv; return CAVE_MAX_LV }
+  // 【煉製】爐位與排程：爐位數、排程上限以共用規則為準；規則尚未支援時視為單一爐位、沒有排程
+  const caveSlotsAt = (lv) => (R.caveSlots ? R.caveSlots({ ...state, cave: { ...state.cave, lv } }) : 1)
+  const caveSlotLv = (i) => { for (let lv = 1; lv <= CAVE_MAX_LV; lv++) if (caveSlotsAt(lv) > i) return lv; return CAVE_MAX_LV }
+  function caveJobs(fac) {
+    const j = state.cave.jobs[fac], list = Array.isArray(j) ? j : [j]
+    return Array.from({ length: Math.max(list.length, caveSlotsAt(state.cave.lv)) }, (_, i) => list[i] || null)
+  }
+  const caveQueue = (fac) => (state.cave.queue && state.cave.queue[fac]) || []
+  const caveOverdue = (j) => !!j && serverNow() - j.end > 10000   // 正常會自動收取，拖太久才給手動按鈕
+  // 爐火狀態的摘要，與上次畫面不同就要重畫
+  const caveJobSig = () => (state.cave ? JSON.stringify([state.cave.lv, state.cave.jobs, state.cave.queue, Object.keys(CAVE_FACS).map((f) => caveJobs(f).map(caveOverdue))]) : '')
   const cropEnd = (p) => p.at + CAVE_CROPS[p.seed].min * 60000
   const beastEnd = (p) => p.at + CAVE_BEASTS[p.cub].min * 60000
   const caveTimer = (end) => `<span class="num" data-cave-until="${end}">${fmtCd(Math.max(0, end - serverNow()))}</span>`
@@ -127,12 +138,13 @@
     let n = 0
     if (id === 'farm') n = c.plots.filter((p) => p && now >= cropEnd(p)).length
     else if (id === 'ranch') n = c.pens.filter((p) => p && ((p.at && now >= beastEnd(p)) || !p.at)).length
-    else if (CAVE_FACS[id]) n = c.jobs[id] && now >= c.jobs[id].end ? 1 : 0
+    else if (CAVE_FACS[id]) n = caveJobs(id).filter((j) => j && now >= j.end).length
     else if (id === 'sec') return c.sec ? ' <span style="color:var(--tone-gold)">●</span>' : ''
     return n ? ` <span class="num" style="color:var(--tone-gold)">${n}</span>` : ''
   }
   function renderCave() {
     const c = state.cave
+    craftUI.jobSig = caveJobSig()
     if (!c) return renderCaveBuy()
     const tab = CAVE_TABS.some((t) => t.id === state.caveTab) ? state.caveTab : 'home'
     const L = CAVE_LEVELS[c.lv]
@@ -183,7 +195,13 @@
     const line = (icon, name, text) => `<li class="row" style="gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px dashed color-mix(in oklch, var(--primary) 20%, transparent)"><span style="width:5.5em">${icon} ${name}</span><span class="xs" style="flex:1">${text}</span></li>`
     const plotTxt = (() => { const used = c.plots.filter(Boolean).length, ready = c.plots.filter((p) => p && now >= cropEnd(p)).length; return `${used} / ${c.plots.length} 塊已種${ready ? `，<b style="color:var(--tone-gold)">${ready} 塊可收成</b>` : ''}` })()
     const penTxt = (() => { const has = c.pens.filter(Boolean), ready = has.filter((p) => p.at && now >= beastEnd(p)).length, hungry = has.filter((p) => !p.at).length; return `${has.length} / ${c.pens.length} 座有靈獸${ready ? `，<b style="color:var(--tone-gold)">${ready} 座可收取</b>` : ''}${hungry ? `，${hungry} 隻等著餵食` : ''}` })()
-    const facTxt = (f) => { const j = c.jobs[f]; if (!j) return '爐火未起'; const r = R.caveRecipe(f, j.r); return `${ITEMS[r.item].name} × ${j.n} 份 ${j.aura ? esc(ITEMS[j.aura].name) : ""}　${now >= j.end ? '<b style="color:var(--tone-gold)">已完成，可收取</b>' : `剩 ${caveTimer(j.end)}`}` }
+    const facTxt = (f) => {
+      const jobs = caveJobs(f), used = jobs.filter(Boolean), run = used.filter((j) => now < j.end), queued = caveQueue(f).length
+      if (!used.length && !queued) return `爐火未起（${jobs.length} 個爐位）`
+      return [`${run.length}/${jobs.length} 爐進行中`, queued ? `排程 ${queued}` : '',
+        used.length > run.length ? `<b style="color:var(--tone-gold)">${used.length - run.length} 爐出爐中</b>` : '',
+        run.length ? `最快剩 ${caveTimer(Math.min(...run.map((j) => j.end)))}` : ''].filter(Boolean).join('，')
+    }
     const e = caveEst(), rate = R.caveSecRate(state), cost = R.caveSecCost(state)
     let html = `<div class="card"><ul style="list-style:none;padding:0;margin:0">
       ${line('🧘', '閉關', c.sec ? `<b style="color:var(--tone-gold)">閉關中</b>，本次已得修為約 ${Math.round(((e.cave && e.cave.sec) || c.sec).gain)}` : `未閉關，每小時約 +${Math.round(rate)} 修為、−${cost} 靈石（每點約 ${caveUnitCost(rate, cost)} 靈石）`)}
@@ -337,21 +355,35 @@
     }
     return html + '</ul>'
   }
+  // 每個爐位一行，下面接排程清單
   function furnaceStatus(fac) {
-    const F = CAVE_FACS[fac], job = state.cave.jobs[fac], here = inCave(), now = serverNow()
-    let html = ''
-    if (job) {
-      const r = R.caveRecipe(fac, job.r), def = ITEMS[r.item], done = now >= job.end
-      html += `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><span style="font-size:24px">${itemArt(r.item)}</span><div class="col" style="flex:1"><span><b>${def.name}</b> × ${job.n} 份 ${def.equip ? esc(ITEMS[job.aura]?.name || "未使用靈髓") : ""} <span class="xs muted">成功率 ${lifePercent(R.caveRate(state, r))}%</span></span>
-        ${done ? '<span class="xs" style="color:var(--tone-gold)">已完成，可以出爐</span>' : `<span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span>${caveBar((now - job.at) / (job.end - job.at))}`}</div>
-        <div class="actions" style="gap:6px">${done ? caveBtn('出爐收取', 'caveClaim', { fac }, { disabled: !here, hi: here }) : caveBtn('熄爐', 'caveCancel', { fac }, { disabled: !here })}</div></div>`
-    } else html += `<p class="xs muted" style="margin-top:8px">爐火未起。</p>`
-    return html
+    const F = CAVE_FACS[fac], here = inCave(), now = serverNow(), jobs = caveJobs(fac), queue = caveQueue(fac)
+    const row = (tag, icon, main, btn = '') => `<li class="furnaceRow"><span class="furnaceTag xs muted">${tag}</span><span class="furnaceIcon">${icon}</span><div class="furnaceMain">${main}</div>${btn}</li>`
+    const title = (j, r) => `<b>${esc(ITEMS[r.item].name)}</b> × ${j.n} 份${j.aura ? ' ' + esc(ITEMS[j.aura].name) : ''}`
+    let html = '<ul class="furnaceList">'
+    for (let i = 0; i < Math.max(jobs.length, caveSlotsAt(CAVE_MAX_LV)); i++) {
+      const tag = `爐位 ${i + 1}`, job = jobs[i]
+      if (i >= jobs.length) { html += row(tag, '🔒', `<span class="xs muted">洞府擴建到 ${caveSlotLv(i)} 級開放</span>`); continue }
+      if (!job) { html += row(tag, F.icon, '<span class="xs muted">爐火未起</span>'); continue }
+      const r = R.caveRecipe(fac, job.r), done = now >= job.end
+      const status = done ? ' <span class="xs" style="color:var(--tone-gold)">出爐中…</span>'
+        : ` <span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span><div data-cave-bar="${job.at},${job.end}">${caveBar((now - job.at) / (job.end - job.at))}</div>`
+      const btn = !done ? caveBtn('熄爐', 'caveCancel', { fac, slot: i }, { disabled: !here })
+        : caveOverdue(job) ? caveBtn('收取', 'caveClaim', { fac, slot: i }, { disabled: !here, hi: here }) : ''
+      html += row(tag, itemArt(r.item), title(job, r) + status, btn)
+    }
+    html += `</ul><div class="xs muted furnaceHead">排程 ${queue.length} / ${R.CAVE_QUEUE_MAX || 0}</div>`
+    if (!queue.length) return html + '<p class="xs muted">排程空著，開爐時爐位滿了會自動排入</p>'
+    return html + '<ul class="furnaceList">' + queue.map((q, i) => {
+      const r = R.caveRecipe(fac, q.r)
+      return row(`第 ${i + 1} 順位`, itemArt(r.item), `${title(q, r)} <span class="xs muted">約 ${R.fmtDur(q.ms / 60000)}</span>`, caveBtn('取消', 'caveDequeue', { fac, i }, { disabled: !here }))
+    }).join('') + '</ul>'
   }
   function caveFac(fac) {
-    const c = state.cave, F = CAVE_FACS[fac], job = c.jobs[fac], here = inCave()
+    const c = state.cave, F = CAVE_FACS[fac], here = inCave()
+    const free = caveJobs(fac).some((j) => !j), full = !free && caveQueue(fac).length >= (R.CAVE_QUEUE_MAX || 0)
     const descs = { dan: '以靈田作物、獸欄產物與妖獸材料煉製丹藥。', qi: '精煉煉器材料，或煉製通用裝備（不需宗門）。精煉必定成功；其他配方失敗會損失該份的材料、靈髓與靈石。', fu: '以符紙、硃砂畫符，煉成可在戰鬥中使用的符籙。' }
-    let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span> <span class="lifeLevel">${lifeProgress(fac)}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；時間到回來收取，成功與否在出爐時決定。中途熄爐會退回全部材料與靈石。')}`
+    let html = `<div class="card"><span class="bold" style="font-size:15px">${F.icon} ${F.name}</span> <span class="lifeLevel">${lifeProgress(fac)}</span>${caveNote(descs[fac] + '開爐後離開洞府、下線都會照常煉製；煉好自動收進背包並接續排程，成功與否在出爐時決定。熄爐或取消排程會退回全部材料與靈石。')}`
     html += '<div id="furnaceStatus">' + furnaceStatus(fac) + '</div>'
     html += '</div>'
     const card = (r) => {
@@ -370,7 +402,7 @@
       const caveNeed = lock ? `需「${CAVE_LEVELS[r.lv].name}」` : ''
       const badge = [jobNeed, caveNeed].filter(Boolean).join('・')
       const reason = !here ? '需回洞府' : jobNeed || caveNeed ||
-        (job ? '爐中有東西' : !okMats || !choice.enough ? '材料不足' : state.stones < stones ? '靈石不足' : '')
+        (full ? '爐位與排程都滿了' : !okMats || !choice.enough ? '材料不足' : state.stones < stones ? '靈石不足' : '')
       const fx = r.refine ? refineUse(r.item) : def.type === 'tool' ? `需煉器 ${r.job || 1} 級` : def.equip ? equipText(r.item) : itemEffectText(r.item)
       return `<li class="item-card" id="recipe-${esc(r.id)}"><div class="item-icon">${itemArt(r.item)}</div><div class="col" style="flex:1;min-width:0">
         <div class="row" style="align-items:baseline;flex-wrap:wrap"><span class="bold">${esc(def.name)}${r.qty > 1 ? ` × ${r.qty}` : ''}</span>
@@ -379,7 +411,7 @@
         <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${fx ? `<span class="muted">・${fx}</span>` : ''}</span>
         <p style="margin-top:4px;line-height:1.8">${caveMats(r.mats, n, fac)}${stones ? `　<span class="xs num" style="color:${state.stones >= stones ? 'var(--accent)' : 'var(--destructive)'}">💎 靈石 ${stones.toLocaleString()}</span>` : ''}</p>
         <p class="xs muted">${n} 份約 ${duration}・${rate}</p>
-        <div class="actions" style="justify-content:flex-start;margin-top:4px">${craftAmounts(r,batch,n,choice)}${choice.html}${caveBtn(reason || `開爐 × ${n}`, 'caveCraft', { fac, r: r.id, n, aura: choice.aura }, { disabled: !!reason })}</div></div></li>`
+        <div class="actions" style="justify-content:flex-start;margin-top:4px">${craftAmounts(r,batch,n,choice)}${choice.html}${caveBtn(reason || `${free ? '開爐' : '排入排程'} × ${n}`, 'caveCraft', { fac, r: r.id, n, aura: choice.aura }, { disabled: !!reason })}</div></div></li>`
     }
     const groups = recipeGroups(fac)
     const selected = craftUI.groups[fac] || groups[0]?.[0]
@@ -491,9 +523,9 @@
     const now = serverNow(), t = (town.lastT || 0) / 1000
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     if (c) for (const f of Object.keys(CAVE_FACS)) {
-      const j = c.jobs[f], q = sp.fac[f]; if (!j || !q) continue
+      const jobs = caveJobs(f).filter(Boolean), q = sp.fac[f]; if (!jobs.length || !q) continue
       const x = q.x * TS, y = q.y * TS
-      if (now >= j.end) { ctx.font = '18px sans-serif'; ctx.fillText('✨', x + 18, y - 26 + Math.sin(t * 4) * 3) }
+      if (jobs.every((j) => now >= j.end)) { ctx.font = '18px sans-serif'; ctx.fillText('✨', x + 18, y - 26 + Math.sin(t * 4) * 3) }
       else for (let k = 0; k < 4; k++) {   // 爐煙
         const u = ((t * 0.5 + k / 4) % 1), r = 4 + u * 10
         ctx.fillStyle = `rgba(235,235,240,${0.45 * (1 - u)})`; ctx.beginPath(); ctx.arc(x + Math.sin(u * 6 + k) * 6, y - 30 - u * 46, r, 0, 7); ctx.fill()
@@ -514,21 +546,38 @@
     }
     ctx.restore()
   }
+  // 收到新的伺服器狀態後呼叫：爐位或排程有變（自動收取、接續排程）就立刻重畫
+  function caveSyncView() {
+    if (craftUI.jobSig !== undefined && infoView() === 'cave' && craftUI.jobSig !== caveJobSig()) caveRepaint()
+  }
+  // 正在輸入份數或開著選單時只換爐火區與開爐按鈕，避免手機鍵盤收起；其他情況整頁重畫
+  function caveRepaint(keepInput = false) {
+    const active = document.activeElement
+    if (!keepInput && !($('infoBody').contains(active) && active.matches('[data-batch],[data-craft-aura],#caveSeed,#caveCub'))) return renderInfo()
+    const status = $('furnaceStatus')
+    if (!status) return
+    craftUI.jobSig = caveJobSig()
+    const fresh = document.createElement('template')
+    fresh.innerHTML = caveFac(state.caveTab)
+    status.innerHTML = fresh.content.querySelector('#furnaceStatus').innerHTML
+    for (const next of fresh.content.querySelectorAll('[data-cave-act="caveCraft"]')) {
+      const old = $(next.closest('li').id)?.querySelector('[data-cave-act="caveCraft"]')
+      if (old && old.outerHTML !== next.outerHTML) old.replaceWith(next)
+    }
+  }
   // 倒數歸零時重畫洞府面板（作物熟了、爐火好了）
   function updateCaveTimers(fromPush = false) {
     caveSecTick()
     const els = document.querySelectorAll('[data-cave-until]')
     let done = false
     els.forEach((el) => { const left = Number(el.dataset.caveUntil) - serverNow(); if (left <= 0) done = true; else el.textContent = fmtCd(left) })
-    if (!fromPush && (!done || infoView() !== 'cave')) return
-    // 推播或定時更新時保留輸入焦點，爐火完成時仍可直接收取。
-    const active = document.activeElement
-    if (fromPush || ($('infoBody').contains(active) && active.matches('[data-batch],[data-craft-aura],#caveSeed,#caveCub'))) {
-      const status = $('furnaceStatus')
-      if (status) status.innerHTML = furnaceStatus(state.caveTab)
-      return
-    }
-    renderInfo()
+    document.querySelectorAll('[data-cave-bar]').forEach((el) => {
+      const [at, end] = el.dataset.caveBar.split(',').map(Number)
+      el.querySelector('.mini-track > div').style.width = Math.max(2, Math.min(100, (serverNow() - at) / (end - at) * 100)) + '%'
+    })
+    if (fromPush) return caveRepaint(true)
+    if (done && infoView() === 'cave') caveRepaint()
+    else caveSyncView()
   }
   setInterval(updateCaveTimers, 1000)
 

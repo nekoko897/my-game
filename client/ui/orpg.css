@@ -575,6 +575,14 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
   :is(#infoBody,#bagModalBody):has(.craftControls,.gradeFrame,.lifeCard) button { min-height:40px; font-size:12px }
   :is(#infoBody,#bagModalBody):has(.gradeFrame) .xs { font-size:12px }
 }
+/* 爐位與排程：文字區可收縮換行，按鈕固定在右側不超出畫面。 */
+.furnaceList { list-style:none; margin:6px 0 0; padding:0 }
+.furnaceRow { display:flex; align-items:center; gap:8px; min-height:44px; padding:2px 0; border-bottom:1px dashed var(--border) }
+.furnaceTag { flex:0 0 5em }
+.furnaceIcon { flex:0 0 32px; font-size:24px; text-align:center }
+.furnaceMain { flex:1 1 0; min-width:0; font-size:13px; line-height:1.6; overflow-wrap:anywhere }
+.furnaceRow > button { flex:none; min-height:40px }
+.furnaceHead { margin-top:10px }
 #infoBody .craftGroups { flex-wrap:nowrap; overflow-x:auto }
 #infoBody .craftGroups button { flex:1 0 auto; white-space:nowrap }
 
