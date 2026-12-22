@@ -1192,8 +1192,106 @@ function monHit(key, def, raw) {
   if (me) { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
   sendTo(key, 'defeat', { dmg: r.dmg, logs: out, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
+/* ---------- 【渡劫】雷劫小關卡（大境界突破：第 9 層 → 下一境界）----------
+ * 地圖 'trib'（渡劫台）：48×32 格，可走範圍是橢圓 ((x-23.5)/22)²+((y-15.5)/14)² ≤ 1（x、y 為格子編號），出生點格 (24,20)。
+ * 沒有 NPC、妖獸、傳送陣，不能採集；多人可同時在場，但每個人的雷劫各自獨立，落雷只鎖定自己、事件只送給自己。
+ * 流程沿用試煉塔 BOSS 的「bcast 預警 → 時間到判定位置 → bfx 特效」，命中扣 R.tribHit(s) 氣血，送 'hit' 事件。
+ * 撐到時間結束 → R.tribResult(s, true)；氣血歸零、離開渡劫台、斷線超過 10 秒、主動放棄 → R.tribResult(s, false)。結束一律送回主城。
+ * 雷劫狀態只存在記憶體（tribs），伺服器重啟就清空、不結算；玩家位置本來也不存檔，重新登入會在主城。 */
+const TRIB_W = 48, TRIB_H = 32
+const tribInTile = (x, y) => ((x - 23.5) / 22) ** 2 + ((y - 15.5) / 14) ** 2 <= 1   // 格子編號是否在可走橢圓內
+const tribInside = (x, y) => tribInTile(x - 0.5, y - 0.5)   // 連續座標（格子中心 = 編號 + 0.5）
+MAPS.trib = {
+  id: 'trib', name: '渡劫台', trib: true, npcs: [], spots: [],
+  rows: Array.from({ length: TRIB_H }, (_, y) => Array.from({ length: TRIB_W }, (_, x) => (tribInTile(x, y) ? '.' : 'B')).join('')),
+  spawn: { x: 24.5, y: 20.5 }, bg: '/hd2d/art/trib-arena.jpg', theme: { g1: '#2a2f3a', g2: '#2d3340' },
+}
+const tribs = new Map()   // 道號 -> { realm, start, end, nextWave, wave, waves, hits, casts, hitWaves, syncAt, seen, x, y }
+const TRIB_NAMES = ['天雷', '紫霄神雷', '九霄雷劫']
+const TRIB_FIRST = 1000   // 進場後第一波落雷的延遲（毫秒），讓前端有時間切換地圖
+const tribDef = (realm) => R.TRIB[Math.min(R.TRIB.length - 1, Math.max(0, realm))]
+function tribStatus(key, tr, t) {   // 每秒送一次倒數
+  sendTo(key, 'trib', { left: Math.max(0, Math.ceil((tr.end - t) / 1000)), wave: tr.wave, waves: tr.waves, hits: tr.hits })
+}
+function tribFinish(key, ok, reason) {   // 結算並送回主城
+  const tr = tribs.get(key); if (!tr || !db.players[key]) { tribs.delete(key); return }
+  tribs.delete(key)
+  const s = getSave(key), logs = []
+  R.advance(s, now(), logs)
+  if (reason) logs.push([reason, 'danger'])
+  R.tribResult(s, ok, logs)
+  s.v = (s.v || 0) + 1; dirty = true
+  const me = positions.get(key)
+  if (me) { delete me.gather; delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
+  casting.delete(key)
+  sendTo(key, 'defeat', { dmg: 0, logs, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })   // 沿用試煉塔時間到的送回主城事件
+  sendTo(key, 'trib', { done: true, ok })
+  if (ok) sysChat(`⚡「${db.players[key].name}」渡過雷劫，晉入${R.REALMS[s.realm]}期！`)
+  broadcast('presence', presence())
+}
+function tribCast(key, tr, me, t) {   // 發動一波：鎖定玩家位置的 aoe ＋ 周圍隨機落雷 rain
+  const def = tribDef(tr.realm), wave = ++tr.wave
+  const name = TRIB_NAMES[(wave - 1) % TRIB_NAMES.length], rage = t >= tr.end - 5000
+  const from = { x: me.x, y: me.y - 6 }   // 雷從頭頂落下
+  const rain = []
+  for (let j = 0; j < def.rain.count; j++) {
+    let pt = null
+    for (let n = 0; n < 20 && !pt; n++) {
+      const a = Math.random() * Math.PI * 2, d = Math.random() * 5, x = me.x + Math.cos(a) * d, y = me.y + Math.sin(a) * d
+      if (tribInside(x, y)) pt = { x, y }
+    }
+    pt = pt || { x: me.x, y: me.y }
+    rain.push({ x: +pt.x.toFixed(2), y: +pt.y.toFixed(2), r: def.rain.r })
+  }
+  const list = [
+    { kind: 'aoe', tele: def.aoe.tele, at: [{ x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: def.aoe.r }] },
+    { kind: 'rain', tele: def.rain.tele, at: rain },
+  ]
+  for (const c of list) {
+    tr.casts.push({ wave, kind: c.kind, at: c.at, name, rage, from, due: t + c.tele * 1000 })
+    sendTo(key, 'bcast', { m: 'trib', i: -1, name, kind: c.kind, fx: '雷', rage, dur: Math.round(c.tele * 1000), at: c.at, line: null, from })
+  }
+}
+function tribResolve(key, tr, me, c) {   // 預警結束：用伺服器記錄的最新位置判定（渡劫不受 isAway 保護）
+  sendTo(key, 'bfx', { m: 'trib', i: -1, kind: c.kind, fx: '雷', rage: c.rage, at: c.at, line: null, from: c.from, to: null, heal: 0, guard: 0 })
+  if (tr.hitWaves.has(c.wave) || !c.at.some((a) => Math.hypot(me.x - a.x, me.y - a.y) <= a.r)) return
+  tr.hitWaves.add(c.wave); tr.hits++
+  setTimeout(() => {   // 等動畫打到才扣血（與試煉塔相同）
+    if (tribs.get(key) !== tr) return
+    const s = getSave(key), out = []
+    R.advance(s, now(), out)
+    const dmg = R.tribHit(s)
+    s.hp = Math.max(0, s.hp - dmg)
+    s.v = (s.v || 0) + 1; dirty = true
+    out.push([`「${c.name}」轟然劈落，你受到 ${dmg} 點傷害！`, 'danger'])
+    sendTo(key, 'hit', { name: c.name, icon: '⚡', dmg, hp: s.hp, v: s.v, logs: out })
+    if (s.hp <= 0) tribFinish(key, false, '你被天雷擊倒，肉身崩毀……')
+  }, 250)
+}
+function tribTick(t) {   // 由遊戲迴圈每 0.1 秒呼叫
+  if (!tribs.size) return
+  const online = new Set(onlineKeys())
+  for (const [key, tr] of [...tribs]) {
+    if (!db.players[key]) { tribs.delete(key); continue }
+    const me = positions.get(key)
+    if (!online.has(key) || !me) {   // 斷線：10 秒內重新連線可繼續，超過算失敗
+      if (t - tr.seen > 10000) tribFinish(key, false, '渡劫途中神識離體過久，雷劫失敗。')
+      continue
+    }
+    tr.seen = t
+    if (me.m !== 'trib') { tribFinish(key, false, '你中途離開渡劫台，雷劫失敗。'); continue }
+    tr.x = me.x; tr.y = me.y
+    // 先結算到期的預警圈
+    const due = tr.casts.filter((c) => c.due <= t)
+    if (due.length) { tr.casts = tr.casts.filter((c) => c.due > t); for (const c of due) tribResolve(key, tr, me, c) }
+    if (t >= tr.end) { tribFinish(key, true); continue }
+    if (tr.wave < tr.waves && t >= tr.nextWave) { tribCast(key, tr, me, t); tr.nextWave += tribDef(tr.realm).every * 1000 }
+    if (t >= tr.syncAt) { tr.syncAt += 1000; if (tr.syncAt < t) tr.syncAt = t + 1000; tribStatus(key, tr, t) }
+  }
+}
 setInterval(() => {
   const dt = 0.1, byMap = {}, tickTime = now()
+  tribTick(tickTime)   // 【渡劫】
   for (const [k, p] of positions) if (p.m !== 'town' && onlineKeys().includes(k)) (byMap[p.m] = byMap[p.m] || []).push([k, p])
   for (const id of Object.keys(fields)) if (!byMap[id]) delete fields[id]
   for (const id of Object.keys(byMap)) {
@@ -1252,7 +1350,7 @@ setInterval(() => {
 }, 100)
 
 
-const HD2D_FILE = /^(?:[\w-][\w.-]*\.js|town-data\.json|art\/(?:town\/)?[\w-][\w.-]*\.png)$/
+const HD2D_FILE = /^(?:[\w-][\w.-]*\.js|town-data\.json|art\/(?:town\/)?[\w-][\w.-]*\.(?:png|jpg))$/   // 【渡劫】場地圖為 jpg
 function serveHd2d(req, res, rawPath) {
   const missing = () => { res.writeHead(404); res.end('Not found') }
   const file = rawPath.slice('/hd2d/'.length)
@@ -1304,7 +1402,9 @@ async function handle(req, res) {
       here = { map: mapInfo(MAPS[me.m] || MAPS.town), x: me.x, y: me.y }
     } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
       delete me.gather
-      if (sv.cave && sv.cave.sec) { delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(MAPS.cave), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府
+      const tr = tribs.get(key)
+      if (tr) { delete me.corpses; me.m = 'trib'; me.x = tr.x; me.y = tr.y; here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
+      else if (sv.cave && sv.cave.sec) { delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(MAPS.cave), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府
       else { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
       me.t = Date.now(); posDirty = true }
     send(res, 'hello', { town: townInfo(), here, pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
@@ -1377,7 +1477,7 @@ async function handle(req, res) {
     if ((p === '/api/act' && b.type !== 'sync') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear',
       '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
-      '/api/pvp', '/api/boss/attack', '/api/report', '/api/password',
+      '/api/pvp', '/api/boss/attack', '/api/report', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
       const me = positions.get(key)
       if (me) markActive(me, now())
@@ -1593,6 +1693,7 @@ async function handle(req, res) {
       const id = String(b.map || ''), map = MAPS[id]
       if (!map) return json(res, 400, { error: '地圖不存在' })
       if (map.cave) return json(res, 403, { error: '請用「洞府」選單傳送回洞府' })
+      if (map.trib) return json(res, 403, { error: '渡劫台只能透過渡劫進入' })   // 【渡劫】
       if (limited(key, 'enter', 600)) return json(res, 429, { error: '操作太頻繁' })
       const s = getSave(key), me = ensurePos(key)
       if (map.tower) {   // 【試煉塔】要先通關上一層，不需門票
@@ -1645,6 +1746,33 @@ async function handle(req, res) {
       delete me.gather
       delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; me.t = Date.now(); me.f = 'u'; posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(MAPS.cave), x: me.x, y: me.y, state: R.publicSave(s) })
+    }
+    if (p === '/api/trib/start') {   // 【渡劫】進入雷劫：檢查條件、記錄狀態、把玩家移到渡劫台
+      if (limited(key, 'tribstart', 1000)) return json(res, 429, { error: '操作太頻繁' })
+      const s = getSave(key), me = ensurePos(key), t = now(), logs = []
+      R.advance(s, t, logs)
+      s.v = (s.v || 0) + 1; dirty = true
+      if (tribs.has(key)) return json(res, 200, { ok: false, error: '你正在渡劫中。', state: R.publicSave(s) })
+      if (MAPS[me.m]?.tower) return json(res, 200, { ok: false, error: '試煉塔中無法渡劫，請先回到主城。', state: R.publicSave(s) })
+      if (lastAct[key + 'boss'] && t - lastAct[key + 'boss'] < 10000) return json(res, 200, { ok: false, error: '正在討伐魔蛟，無法渡劫。', state: R.publicSave(s) })
+      try { R.tribCheck(s) } catch (e) { if (!e.game) throw e; return json(res, 200, { ok: false, error: e.message, logs, state: R.publicSave(s) }) }
+      if (s.hp <= 0) return json(res, 200, { ok: false, error: '重傷時無法渡劫，請先療傷。', state: R.publicSave(s) })
+      const def = tribDef(s.realm), maxTele = Math.max(def.aoe.tele, def.rain.tele)
+      const waves = Math.max(1, Math.floor((def.secs * 1000 - TRIB_FIRST - maxTele * 1000) / (def.every * 1000)) + 1)   // 預警能在時間內結束的波數
+      logs.push(...caveLeave(me, s))   // 【洞府】閉關中止
+      s.battle = null; s.selectedLocation = null
+      casting.delete(key)
+      leaveTower(key, me.m)
+      delete me.gather
+      delete me.corpses; me.m = 'trib'; me.x = MAPS.trib.spawn.x; me.y = MAPS.trib.spawn.y; me.t = Date.now(); me.f = 'u'; markActive(me, t); posDirty = true
+      tribs.set(key, { realm: s.realm, start: t, end: t + def.secs * 1000, nextWave: t + TRIB_FIRST, wave: 0, waves, hits: 0, casts: [], hitWaves: new Set(), syncAt: t, seen: t, x: me.x, y: me.y })
+      logs.push([`天雷滾滾，${R.REALMS[s.realm]}期雷劫降臨！撐過 ${def.secs} 秒即可晉入${R.REALMS[s.realm + 1]}期。`, 'gold'])
+      return json(res, 200, { ok: true, map: 'trib', x: me.x, y: me.y, secs: def.secs, realm: s.realm, mapInfo: mapInfo(MAPS.trib), logs, state: R.publicSave(s) })
+    }
+    if (p === '/api/trib/quit') {   // 【渡劫】主動放棄：算失敗
+      if (!tribs.has(key)) return json(res, 200, { ok: false, error: '你不在渡劫中。' })
+      tribFinish(key, false, '你放棄了渡劫，雷劫反噬。')
+      return json(res, 200, { ok: true, state: R.publicSave(getSave(key)) })
     }
     if (p === '/api/tower') return json(res, 200, Object.assign({ ok: true }, towerInfo(key)))   // 【試煉塔】進度
     if (p === '/api/tower/clear') {   // 【試煉塔】暫代：BOSS 尚未設定的樓層，走到試煉石碑旁觸碰即通關
