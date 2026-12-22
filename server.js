@@ -259,6 +259,8 @@ function mail(key, m) {
   if (m.kind === 'stones') s.stones = Math.max(0, s.stones + (Number(m.amount) || 0))
   else if (m.kind === 'item' && R.ITEMS[m.item]) s.inventory[m.item] = (s.inventory[m.item] || 0) + (Number(m.qty) || 1)
   else if (m.kind === 'xp') s.xp = Math.min(R.required(s), s.xp + R.xpGain(s, Number(m.amount) || 0))
+  else if (m.kind === 'reward') { s.stones = Math.max(0, s.stones + (Number(m.stones) || 0)); s.jade = Math.max(0, (Number(s.jade) || 0) + (Number(m.jade) || 0)) }   // 【宗門爭鋒】靈石＋仙玉
+  else if (m.kind === 'contribution') s.contribution = Math.max(0, (Number(s.contribution) || 0) + (Number(m.amount) || 0))   // 【宗門爭鋒】宗門貢獻
   s.v = (s.v || 0) + 1
   m.id = db.nextId++; p.mail = p.mail || []; p.mail.push(m); if (p.mail.length > 50) p.mail.splice(0, p.mail.length - 50)
   dirty = true
@@ -325,8 +327,9 @@ function killBoss() {
     // 保底獎勵（200 靈石、50 修為）只給傷害 ≥ 魔蛟最大血量 1% 的人，避免打一下就領保底
     const base = d / (boss.maxHp || 1) >= 0.01
     const stones = (base ? 200 : 0) + Math.floor(share * 3000), xp = (base ? 50 : 0) + Math.floor(share * 300)
+    const swPts = base ? sectWarAdd(k, swCfg().bossPts) : 0   // 【宗門爭鋒】傷害 ≥ 1% 的參與者各加積分
     const note = base ? '' : '（傷害不足 1%，未獲得保底獎勵）'
-    if (stones > 0) mail(k, { kind: 'stones', amount: stones, text: `討伐「${boss.name}」有功（傷害占比 ${Math.round(share * 100)}%），獲得靈石。${note}` })
+    if (stones > 0) mail(k, { kind: 'stones', amount: stones, text: `討伐「${boss.name}」有功（傷害占比 ${Math.round(share * 100)}%），獲得靈石。${note}${swPts > 0 ? `\n⚔ 宗門爭鋒 +${swPts} 積分` : ''}` })
     else mail(k, { kind: 'stones', amount: 0, text: `討伐「${boss.name}」：傷害不足 1%，未獲得保底獎勵。` })
     if (xp > 0) mail(k, { kind: 'xp', amount: xp, text: `魔蛟精元入體，修為增加。${note}` })
   }
@@ -911,7 +914,7 @@ function makeTowerField(map) {   // 試煉塔樓層只生成一隻 BOSS，站在
   const b = map.tower.bossAt, def = map.loc.monsters[0], x = b.x + 0.5, y = b.y + 0.5
   return { mons: [{ i: 0, t: 0, x, y, sx: x, sy: y, hp: def.hp, st: 0, tg: null, cd: 1, wt: 1e9, wx: x, wy: y, rs: 0, dmg: {} }], acc: 0 }
 }
-const mapInfo = (m) => ({ id: m.id, name: m.name, w: m.rows[0].length, h: m.rows.length, rows: m.rows, npcs: m.npcs, speed: MOVE_SPEED, r: MOVE_R, theme: m.theme, types: m.types || null, deco: m.deco || null, bg: m.bg || null, occ: m.occ || null, world: m.world || null, tower: m.tower ? { floor: m.tower.floor } : null, trib: !!m.trib })   // trib：渡劫台旗標，前端據此畫紅圈預警、落雷、暗色與倒數條
+const mapInfo = (m) => ({ id: m.id, name: m.name, w: m.rows[0].length, h: m.rows.length, rows: m.rows, npcs: m.npcs, speed: MOVE_SPEED, r: MOVE_R, theme: m.theme, types: m.types || null, deco: m.deco || null, bg: m.bg || null, occ: m.occ || null, world: m.world || null, tower: m.tower ? { floor: m.tower.floor } : null, trib: !!m.trib, war: isWarMap(m.id) })   // war：本週宗門爭鋒爭奪地圖；trib：渡劫台旗標，前端據此畫紅圈預警、落雷、暗色與倒數條
 const tileBlocked = (m, x, y) => {
   const tx = Math.floor(x), ty = Math.floor(y)
   if (tx < 0 || ty < 0 || ty >= m.rows.length || tx >= m.rows[0].length) return true
@@ -1160,13 +1163,160 @@ const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: 
 const townInfo = () => mapInfo(MAPS.town)
 // 【世界地圖】M 鍵大地圖用的資料：每張地圖的位置、圈數、境界、妖獸、相連的傳點（不含碰撞與掉落）
 let WORLD_INFO = null
-function worldInfo() {
+function worldInfo() {   // warMaps：本週宗門爭鋒爭奪地圖（每次即時帶上，其餘內容快取）
+  const warMaps = (db.sectWar && Array.isArray(db.sectWar.maps)) ? db.sectWar.maps.slice() : []
+  return Object.assign({}, worldInfoBase(), { warMaps })
+}
+function worldInfoBase() {
   if (WORLD_INFO) return WORLD_INFO
   const cells = WORLD.maps.map((w) => ({ id: w.id, name: w.name, gx: w.gx, gy: w.gy, ring: w.ring, realm: w.realm, bg: w.bg, w: w.rows[0].length, h: w.rows.length,
     links: w.portals.map((p) => p.to), mons: ((MAPS[w.id] && MAPS[w.id].types) || []).map((t) => ({ n: t.name, i: t.icon, hp: t.hp, exp: t.exp })) }))
   cells.push({ id: 'town', name: TOWN_NAME, gx: 0, gy: 0, ring: 0, realm: -1, bg: 'img/town-yunding.jpg', w: MAPS.town.rows[0].length, h: MAPS.town.rows.length, links: WORLD.town.map((p) => p.to), mons: [] })
   WORLD_INFO = { atlas: 'img/world-atlas.jpg', n: 15, cw: 140, ch: 100, cells }
   return WORLD_INFO
+}
+
+/* ---------- 每週宗門爭鋒 ----------
+ * 設定在 shared/game-rules.js 的 R.SECT_WAR；資料存在 db.sectWar（跟著存檔上雲端）：
+ *   { week: 'YYYY-Www'（台灣時間 ISO 週）, maps: [地圖 id], score: { 宗門id: 分 }, pts: { 道號小寫: 分 },
+ *     tower: { 道號小寫: [本週已計分樓層] }, who: { 道號小寫: 計分時所屬宗門 }, last: 上週結算結果 | null }
+ * 每分鐘檢查一次週數，換週時先結算舊週、再開新週。 */
+const SW_DEFAULT = { maps: 3, rings: [1, 3], towerPts: 5, bossPts: 20, winExp: 0.05, winDays: 7, memberContribution: 50, memberMin: 30, topRewards: [] }
+const swCfg = () => Object.assign({}, SW_DEFAULT, R.SECT_WAR || {})
+const DAY_MS = 86400000, TW_OFFSET = 8 * 3600000
+// 台灣時間的 ISO 週：回傳週數字串、本週開始與結束（真實毫秒時間）
+function twWeek(t) {
+  const d = new Date(t + TW_OFFSET)
+  const dow = (d.getUTCDay() + 6) % 7   // 週一 = 0
+  const mon = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - dow * DAY_MS   // 台灣時間週一 00:00（位移後）
+  const thu = new Date(mon + 3 * DAY_MS), y = thu.getUTCFullYear()   // ISO 週的年份以該週週四為準
+  const wk = Math.floor((thu.getTime() - Date.UTC(y, 0, 1)) / DAY_MS / 7) + 1
+  return { week: `${y}-W${String(wk).padStart(2, '0')}`, start: mon - TW_OFFSET, end: mon + 7 * DAY_MS - TW_OFFSET }
+}
+const sectName = (id) => ((R.SECTS || []).find((x) => x.id === id) || {}).name || id || '散修'
+// 依週數字串（當亂數種子）挑選爭奪地圖：只挑野外地圖、圈數在 rings 範圍內，結果可重現
+function pickWarMaps(week) {
+  const c = swCfg(), rg = c.rings
+  const lo = Array.isArray(rg) ? Number(rg[0]) : Number((rg || {}).min), hi = Array.isArray(rg) ? Number(rg[rg.length - 1]) : Number((rg || {}).max)
+  const pool = WORLD.maps.filter((w) => {
+    const m = MAPS[w.id]
+    if (!m || !m.world || m.tower || m.trib || ['town', 'cave', 'trib'].includes(w.id)) return false   // 不挑主城、洞府、試煉塔、渡劫台
+    if (!m.loc || !(m.loc.monsters || []).length) return false
+    return (!Number.isFinite(lo) || w.ring >= lo) && (!Number.isFinite(hi) || w.ring <= hi)
+  }).map((w) => w.id).sort()
+  const rng = mkRng([...week].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 17))
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1));[pool[i], pool[j]] = [pool[j], pool[i]] }
+  return pool.slice(0, Math.max(1, Number(c.maps) || 3))
+}
+const isWarMap = (id) => !!(db.sectWar && Array.isArray(db.sectWar.maps) && db.sectWar.maps.includes(id))
+function swTop(sw, n) {
+  return Object.entries(sw.pts || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, n)
+    .map(([k, v]) => ({ key: k, name: nameOf(k), sect: (sw.who || {})[k] || ((playerOf(k) || {}).save || {}).sect || '', pts: v }))
+}
+// 第 r 名（1 起算）的獎勵：支援 [{stones, jade}]、[[靈石, 仙玉]]、[{ rank, … }]、[{ from, to, … }] 幾種寫法
+function swRankReward(r) {
+  const list = swCfg().topRewards
+  if (!Array.isArray(list) || !list.length) return null
+  const norm = (e) => Array.isArray(e) ? { stones: Number(e[0]) || 0, jade: Number(e[1]) || 0 } : { stones: Number((e || {}).stones) || 0, jade: Number((e || {}).jade) || 0 }
+  const ranged = list.find((e) => e && !Array.isArray(e) && (e.rank === r || (Number.isFinite(e.from) && r >= e.from && r <= (Number.isFinite(e.to) ? e.to : e.from))))
+  if (ranged) return norm(ranged)
+  if (list.some((e) => e && !Array.isArray(e) && (e.rank !== undefined || e.from !== undefined))) return null
+  return list[r - 1] ? norm(list[r - 1]) : null
+}
+// 結算舊的一週
+function settleSectWar(sw) {
+  const c = swCfg(), t = now()
+  let winner = null, best = 0
+  for (const [id, v] of Object.entries(sw.score || {})) if (v > best) { best = v; winner = id }   // 同分取先達到（先寫入）的宗門
+  // 冠軍宗門全員（不論是否在線）下週打怪修為加成
+  if (winner) {
+    const until = t + (Number(c.winDays) || 7) * DAY_MS
+    for (const k of Object.keys(db.players)) {
+      if (isNpc(k) || !db.players[k] || !db.players[k].save || db.players[k].save.sect !== winner) continue
+      const s = getSave(k)   // 先補齊／轉換存檔格式，再寫入，避免被轉換蓋掉
+      if (s.sect !== winner) continue
+      s.sectWin = { until, sect: winner }; s.v = (s.v || 0) + 1
+      sendTo(k, 'mail', { mail: [], state: R.publicSave(s) })   // 在線者即時更新狀態
+    }
+  }
+  const top = swTop(sw, 10)
+  top.forEach((e, i) => {   // 個人前 10 名寄信發獎（只發給還存在且仍在原宗門的人）
+    const p = playerOf(e.key), rw = swRankReward(i + 1)
+    if (!p || !p.save || p.save.sect !== e.sect || !rw || (!rw.stones && !rw.jade)) return
+    mail(e.key, { kind: 'reward', stones: rw.stones, jade: rw.jade, text: `⚔ 宗門爭鋒 ${sw.week} 個人第 ${i + 1} 名（${e.pts} 積分），獲得 ${rw.stones} 靈石、${rw.jade} 仙玉。` })
+  })
+  const min = Number(c.memberMin) || 0, add = Number(c.memberContribution) || 0
+  if (add > 0) for (const [k, v] of Object.entries(sw.pts || {})) {   // 本週積分達標者加宗門貢獻（仍在同一宗門才給）
+    const p = playerOf(k), sect = (sw.who || {})[k]
+    if (v < min || v <= 0 || !p || !p.save || !sect || p.save.sect !== sect) continue
+    mail(k, { kind: 'contribution', amount: add, text: `⚔ 宗門爭鋒 ${sw.week}：你本週貢獻 ${v} 積分，宗門貢獻 +${add}。` })
+  }
+  const last = { week: sw.week, winner, score: Object.assign({}, sw.score || {}), top: top.map(({ name, sect, pts }) => ({ name, sect, pts })) }
+  const medal = ['🥇', '🥈', '🥉']
+  const podium = Object.entries(sw.score || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v], i) => `${medal[i]}${sectName(id)} ${v} 分`).join('、')
+  if (winner) sysChat(`⚔ 宗門爭鋒 ${sw.week} 結算：冠軍「${sectName(winner)}」！全員 ${Number(c.winDays) || 7} 天內打怪修為 +${Math.round((Number(c.winExp) || 0) * 100)}%。前三名：${podium}`)
+  else sysChat(`⚔ 宗門爭鋒 ${sw.week} 結算：本週無宗門得分，冠軍從缺。`)
+  dirty = true
+  return last
+}
+// 開新的一週
+function openSectWar(week, last, announce) {
+  const maps = pickWarMaps(week)
+  db.sectWar = { week, maps, score: {}, pts: {}, tower: {}, who: {}, last: last || null }
+  dirty = true
+  if (announce) sysChat(`⚔ 本週宗門爭鋒開始！爭奪地圖：${maps.map((id) => (MAPS[id] || {}).name || id).join('、')}`)
+}
+// 檢查週數：不同就先結算舊週、再開新週
+function sectWarTick() {
+  if (!cloudReady) return
+  const { week } = twWeek(now())
+  const sw = db.sectWar
+  if (sw && sw.week === week && Array.isArray(sw.maps)) return
+  if (sw && sw.week && sw.week !== week) {
+    let last = sw.last || null
+    try { last = settleSectWar(sw) } catch (e) { console.error('宗門爭鋒結算錯誤：', e && e.stack || e) }
+    openSectWar(week, last, true)
+  } else openSectWar(week, sw ? sw.last : null, true)
+}
+setInterval(() => { try { sectWarTick() } catch (e) { console.error('宗門爭鋒檢查錯誤：', e && e.stack || e) } }, 60000)
+// 加積分：玩家必須有宗門；同時加到個人與宗門。回傳實際加的分數
+function sectWarAdd(key, n) {
+  n = Math.floor(Number(n) || 0)
+  if (n <= 0 || !Object.hasOwn(db.players, key)) return 0
+  sectWarTick()
+  const sw = db.sectWar, s = getSave(key)
+  if (!sw || !s.sect || !(R.SECTS || []).some((x) => x.id === s.sect)) return 0
+  sw.pts = sw.pts || {}; sw.score = sw.score || {}; sw.who = sw.who || {}
+  sw.pts[key] = (sw.pts[key] || 0) + n
+  sw.score[s.sect] = (sw.score[s.sect] || 0) + n
+  sw.who[key] = s.sect
+  dirty = true
+  return n
+}
+// 試煉塔：擊敗第 floor 層守關 BOSS，本週每層只計一次
+function sectWarTower(key, floor) {
+  sectWarTick()
+  const sw = db.sectWar; if (!sw) return 0
+  const s = getSave(key); if (!s.sect) return 0
+  sw.tower = sw.tower || {}
+  const done = sw.tower[key] || (sw.tower[key] = [])
+  if (done.includes(floor)) return 0
+  const n = sectWarAdd(key, (Number(swCfg().towerPts) || 0) * floor)
+  if (n > 0) done.push(floor)
+  return n
+}
+function sectWarInfo(key) {
+  sectWarTick()
+  const sw = db.sectWar || { maps: [], score: {}, pts: {}, last: null }
+  const w = twWeek(now()), s = getSave(key)
+  return {
+    ok: true, week: sw.week || w.week, endsAt: w.end,
+    maps: (sw.maps || []).map((id) => ({ id, name: (MAPS[id] || {}).name || id, ring: ((MAPS[id] || {}).world || {}).ring || 0 })),
+    score: (R.SECTS || []).map((x) => ({ sect: x.id, name: x.name, pts: (sw.score || {})[x.id] || 0 })).sort((a, b) => b.pts - a.pts),
+    me: { pts: (sw.pts || {})[key] || 0, sect: s.sect || '' },
+    top: swTop(sw, 10).map(({ name, sect, pts }) => ({ name, sect, pts })),
+    last: sw.last || null,
+  }
 }
 // 【洞府】換到別張地圖（主城、野外、試煉塔）時閉關中止（先結算到現在）；回傳要顯示的訊息
 function caveLeave(me, s) {
@@ -1231,6 +1381,10 @@ function killMon(map, f, m) {
       kdef = Object.assign({}, def, { exp: Math.floor((def.exp || 0) * ratio) })
     }
     const exp = R.fieldKill(s, kdef, mine, out)
+    // 【宗門爭鋒】爭奪地圖擊殺妖獸 +圈數分；試煉塔守關 BOSS 本週每層首次 +towerPts × 層數
+    const swPts = map.tower ? (map.tower.boss ? sectWarTower(k, map.tower.floor) : 0)
+      : isWarMap(map.id) && map.world ? sectWarAdd(k, map.world.ring) : 0
+    if (swPts > 0) out.push([`⚔ 宗門爭鋒 +${swPts} 積分`, 'gold'])
     s.v++; dirty = true
     sendTo(k, 'kill', { name: def.name, exp, loot: mine, logs: out, state: R.publicSave(s) })
   }
@@ -1454,6 +1608,13 @@ async function handle(req, res) {
       mon[name] = kills?.[name] >= R.CODEX_DETAIL ? info : { ...info, loot: null }
     }
     return json(res, 200, { ok: true, mon })
+  }
+  if (req.method === 'GET' && p === '/api/sectwar') {   // 【宗門爭鋒】本週地圖、宗門排名、個人積分、上週結算
+    res.setHeader('Cache-Control', 'private, no-store')
+    const token = /^Bearer (\S+)$/i.exec(req.headers.authorization || '')?.[1] || url.searchParams.get('token')
+    const key = sessionKey(token)
+    if (!key) return json(res, 401, { error: '請先登入' })
+    return json(res, 200, sectWarInfo(key))
   }
   if (req.method === 'GET' && p === '/api/stream') {
     const token = url.searchParams.get('token'), key = sessionKey(token)
@@ -1819,6 +1980,7 @@ async function handle(req, res) {
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
+    if (p === '/api/sectwar') return json(res, 200, sectWarInfo(key))   // 【宗門爭鋒】（POST 帶 token 也可）
     if (p === '/api/worldmap') return json(res, 200, Object.assign({ ok: true }, worldInfo()))   // 【世界地圖】
     if (p === '/api/cave') {   // 【洞府】傳送回自己的洞府（任何地方都能回去；只有自己看得到自己）
       const s = getSave(key), me = ensurePos(key)
@@ -2114,6 +2276,7 @@ async function start() {
     console.error(`雲端資料讀取失敗（第 ${i} 次），5 秒後重試…（請檢查 SUPABASE_HOST／SUPABASE_KEY 與網路）`)
     await new Promise((r) => setTimeout(r, 5000))
   }
+  try { sectWarTick() } catch (e) { console.error('宗門爭鋒初始化錯誤：', e && e.stack || e) }   // 【宗門爭鋒】啟動時檢查週數（必要時結算並開新週）
   server.listen(PORT, '0.0.0.0', () => console.log(`問道長生 ORPG 已啟動：http://localhost:${PORT}`))
 }
 start()
