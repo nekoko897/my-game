@@ -260,7 +260,12 @@ function mail(key, m) {
   else if (m.kind === 'item' && R.ITEMS[m.item]) s.inventory[m.item] = (s.inventory[m.item] || 0) + (Number(m.qty) || 1)
   else if (m.kind === 'xp') s.xp = Math.min(R.required(s), s.xp + R.xpGain(s, Number(m.amount) || 0))
   else if (m.kind === 'reward') { s.stones = Math.max(0, s.stones + (Number(m.stones) || 0)); s.jade = Math.max(0, (Number(s.jade) || 0) + (Number(m.jade) || 0)) }   // 【宗門爭鋒】靈石＋仙玉
-  else if (m.kind === 'contribution') s.contribution = Math.max(0, (Number(s.contribution) || 0) + (Number(m.amount) || 0))   // 【宗門爭鋒】宗門貢獻
+  else if (m.kind === 'contribution') {
+    // 宗門貢獻（GM 贈送、宗門爭鋒結算）：有宗門才入帳；沒有宗門則不入帳，只在訊息後附提示。
+    // 傳書在這裡只處理一次（寄出當下入帳），信件本身只留通知文字，不會重複入帳。
+    if (s.sect) s.contribution = Math.max(0, (Number(s.contribution) || 0) + (Number(m.amount) || 0))
+    else { m.text = String(m.text || '') + '（尚未加入宗門，宗門貢獻無法入帳）' }
+  }
   s.v = (s.v || 0) + 1
   m.id = db.nextId++; p.mail = p.mail || []; p.mail.push(m); if (p.mail.length > 50) p.mail.splice(0, p.mail.length - 50)
   dirty = true
@@ -1760,16 +1765,18 @@ async function handle(req, res) {
       if (!tp || isNpc(tk)) return json(res, 404, { error: '找不到此道號的玩家' })
       const stones = num(b.stones, 0, 1e9)
       const item = String(b.item || ''), qty = num(b.qty || 1, 1, 99999)
-      if (!stones && !item) return json(res, 400, { error: '請至少填寫靈石或選擇道具' })
+      const contribution = num(b.contribution, 0, 1e7)   // 宗門貢獻（0～1e7）
+      if (!stones && !item && !contribution) return json(res, 400, { error: '請至少填寫靈石、選擇道具或填寫宗門貢獻' })
       if (item && !(/^[A-Za-z]{1,24}$/.test(item) && ITEM_DEFS[item])) return json(res, 400, { error: '無此道具' })
       const reason = String(b.text || '').trim().replace(/[<>]/g, '').slice(0, 60), note = reason ? `（${reason}）` : ''
       if (stones) mail(tk, { kind: 'stones', amount: stones, text: `天道傳書：獲贈 ${stones} 靈石${note}` })
       if (item) mail(tk, { kind: 'item', item, qty, text: `天道傳書：獲贈 ${ITEM_DEFS[item].icon || ''}「${ITEM_DEFS[item].name || item}」× ${qty}${note}` })
+      if (contribution) mail(tk, { kind: 'contribution', amount: contribution, text: `天道傳書：獲贈 ${contribution} 宗門貢獻${note}` })
       db.gmLog = db.gmLog || []
-      db.gmLog.push({ t: now(), gm: key, to: tk, stones, item, qty: item ? qty : 0, text: reason })
+      db.gmLog.push({ t: now(), gm: key, to: tk, stones, item, qty: item ? qty : 0, contribution, text: reason })
       if (db.gmLog.length > 500) db.gmLog.shift()
       dirty = true
-      console.log(`[GM] ${key} -> ${tk}: 靈石 ${stones}${item ? `, ${item} x${qty}` : ''} ${reason}`)
+      console.log(`[GM] ${key} -> ${tk}: 靈石 ${stones}${item ? `, ${item} x${qty}` : ''}${contribution ? `, 宗門貢獻 ${contribution}` : ''} ${reason}`)
       return json(res, 200, { ok: true, to: tp.name, online: onlineKeys().includes(tk) })
     }
     if (p === '/api/gm/broadcast') {
@@ -1778,7 +1785,8 @@ async function handle(req, res) {
       if (limited(key, 'gmbcast', 3000)) return json(res, 429, { error: '操作太快' })
       const stones = num(b.stones, 0, 1e9)
       const item = String(b.item || ''), qty = num(b.qty || 1, 1, 99999)
-      if (!stones && !item) return json(res, 400, { error: '請至少填寫靈石或選擇道具' })
+      const contribution = num(b.contribution, 0, 1e7)   // 宗門貢獻（0～1e7）
+      if (!stones && !item && !contribution) return json(res, 400, { error: '請至少填寫靈石、選擇道具或填寫宗門貢獻' })
       if (item && !(/^[A-Za-z]{1,24}$/.test(item) && ITEM_DEFS[item])) return json(res, 400, { error: '無此道具' })
       const reason = String(b.text || '').trim().replace(/[<>]/g, '').slice(0, 60), note = reason ? `（${reason}）` : ''
       const targets = Object.keys(db.players).filter((k) => Object.hasOwn(db.players, k) && !isNpc(k) && !isGMKey(k))
@@ -1788,13 +1796,14 @@ async function handle(req, res) {
         if (onlineSet.has(tk)) online++
         if (stones) mail(tk, { kind: 'stones', amount: stones, text: `天道傳書（全服）：獲贈 ${stones} 靈石${note}` })
         if (item) mail(tk, { kind: 'item', item, qty, text: `天道傳書（全服）：獲贈 ${ITEM_DEFS[item].icon || ''}「${ITEM_DEFS[item].name || item}」× ${qty}${note}` })
+        if (contribution) mail(tk, { kind: 'contribution', amount: contribution, text: `天道傳書（全服）：獲贈 ${contribution} 宗門貢獻${note}` })
       }
       const count = targets.length
       db.gmLog = db.gmLog || []
-      db.gmLog.push({ t: now(), gm: key, to: '*全服*', count, stones, item, qty: item ? qty : 0, text: reason })
+      db.gmLog.push({ t: now(), gm: key, to: '*全服*', count, stones, item, qty: item ? qty : 0, contribution, text: reason })
       if (db.gmLog.length > 500) db.gmLog.shift()
       dirty = true
-      console.log(`[GM] ${key} -> *全服* (${count} 人，在線 ${online} 人): 靈石 ${stones}${item ? `, ${item} x${qty}` : ''} ${reason}`)
+      console.log(`[GM] ${key} -> *全服* (${count} 人，在線 ${online} 人): 靈石 ${stones}${item ? `, ${item} x${qty}` : ''}${contribution ? `, 宗門貢獻 ${contribution}` : ''} ${reason}`)
       return json(res, 200, { ok: true, count, online })
     }
     if (p === '/api/report') {
