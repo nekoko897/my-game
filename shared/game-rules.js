@@ -1837,6 +1837,7 @@
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
+  const TURN_BATTLE_CLOSED = '回合制秘境已關閉，請從秘境引路人「進入野外（即時戰鬥）」。'   // 【停用回合制秘境】
   const log = (out, text, tone = 'normal') => { if (out) out.push([text, tone]) }
 
   /* ---------- 基礎計算 ---------- */
@@ -2187,6 +2188,8 @@
     s.fate = cleanFate(s)
     s.cave = cleanCave(s.cave)
     s.look = cleanLook(s.look)
+    // 【停用回合制秘境】舊存檔若還在回合制戰鬥或秘境中，一律清掉
+    s.battle = null; s.selectedLocation = null
     return s
   }
   // 傳給前端的狀態（回合制戰鬥補上妖獸完整資料，方便顯示）
@@ -2446,18 +2449,15 @@
       fail(NO_CULTIVATE)
     },
 
-    cast(s, p, out) {   // 非攻伐功法（回復、護體、增益）；回合制戰鬥中的攻伐功法也走這裡
+    cast(s, p, out) {   // 非攻伐功法（回復、護體、增益）；攻伐功法改走野外（fieldStrikeParams）或魔蛟
+      // 【停用回合制秘境】回合制戰鬥中對妖獸出手的路徑已關閉
+      if (s.battle) fail(TURN_BATTLE_CLOSED)
       const k = skillById(String(p.skill || ''))
       if (!k) fail('功法無效')
       const isDmg = k.effects.some((e) => e.t === 'dmg')
-      if (isDmg && !s.battle) fail(`「${k.name}」是攻伐功法，需在秘境戰鬥、野外，或在「魔蛟」分頁對世界王施展。`)
+      if (isDmg) fail(`「${k.name}」是攻伐功法，需在野外，或在「魔蛟」分頁對世界王施展。`)
       const c = castCore(s, k.id)
-      if (isDmg) {
-        log(out, `施展「${k.name}」—— ${k.description}${c.notes.length ? `（${c.notes.join('，')}）` : ''}。`, 'success')
-        return attackMonster(s, c.dmgFx.mult * (1 + statBonus(s, 'soul')), k, out)
-      }
       log(out, `施展「${k.name}」—— ${k.description}（${c.notes.join('，')}）。`, 'success')
-      if (s.battle) { battleLog(s, `你施展「${k.name}」。`); monsterTurn(s, out) }
     },
 
     use(s, p, out) {
@@ -2710,7 +2710,9 @@
       log(out, `以 ${entry.cost} 點貢獻兌換「${ITEMS[entry.item].name}」。`, 'gold')
     },
 
+    // 【停用回合制秘境】舊回合制秘境戰鬥全部關閉（沒有位置與重生限制，可被程式無限刷掉落）
     enterLoc(s, p, out) {
+      fail(TURN_BATTLE_CLOSED)
       const loc = findLoc(p.id)
       if (!loc || s.realm < loc.reqRealm) fail('境界不足，無法進入。')
       if (s.selectedLocation === loc.id) return
@@ -2723,9 +2725,10 @@
       s.selectedLocation = loc.id; s.battle = null
     },
 
-    leaveLoc(s) { s.selectedLocation = null; s.battle = null },
+    leaveLoc(s) { s.selectedLocation = null; s.battle = null },   // 保留：讓卡在舊回合制狀態的玩家能離開，不報錯
 
     battleStart(s, p) {
+      fail(TURN_BATTLE_CLOSED)
       const loc = findLoc(s.selectedLocation)
       if (!loc) fail('請先購買門票進入秘境。')
       if (s.battle) fail('正在戰鬥中。')
@@ -2734,11 +2737,13 @@
     },
 
     battleAttack(s, p, out) {
+      fail(TURN_BATTLE_CLOSED)
       if (!s.battle || !battleMon(s)) fail('目前不在戰鬥中。')
       attackMonster(s, 1, null, out)
     },
 
     battleFlee(s, p, out) {
+      fail(TURN_BATTLE_CLOSED)
       const m = battleMon(s); if (!m) fail('目前不在戰鬥中。')
       log(out, `你從「${m.name}」身邊脫身而逃。`)
       s.battle = null
