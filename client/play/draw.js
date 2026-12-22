@@ -952,7 +952,25 @@
     stonebeetle: { scale: .64, height: 77, radius: 44 },
     sandlizard: { scale: .62, height: 63, radius: 40 },
     vulture: { scale: .64, height: 76, radius: 37 },
-    sandfox: { scale: .60, height: 72, radius: 30 }
+    sandfox: { scale: .60, height: 72, radius: 30 },
+    // 第 4 圈雪原；高度一律從地面基準線算到待機與走路的最高點，懸浮與跳起時血條才不會壓到圖。
+    snowape: { scale: .68, height: 87, radius: 43 },
+    icesnake: { scale: .62, height: 71, radius: 37 },
+    frosthawk: { scale: .64, height: 77, radius: 32 },
+    snowdeer: { scale: .64, height: 83, radius: 31 },
+    snowwolf: { scale: .62, height: 69, radius: 43 },
+    coldtoad: { scale: .60, height: 76, radius: 42 },
+    crystalfox: { scale: .60, height: 70, radius: 41 },
+    armorbear: { scale: .74, height: 88, radius: 42, shadowScale: 1.15 },
+    // 第 5 圈雷域
+    eel: { scale: .60, height: 73, radius: 35 },
+    thunderpython: { scale: .66, height: 85, radius: 39 },
+    stormwolf: { scale: .64, height: 70, radius: 42 },
+    windeagle: { scale: .66, height: 84, radius: 40 },
+    thunderbeast: { scale: .72, height: 84, radius: 52, shadowScale: 1.15 },
+    thunderspirit: { scale: .54, height: 66, radius: 27 },
+    thunderspider: { scale: .62, height: 71, radius: 43 },
+    stormjiao: { scale: .68, height: 88, radius: 40 }
   }
   const MOB_BY_NAME = {
     __proto__: null,
@@ -967,7 +985,11 @@
     霜牙雪豹: 'snowleopard', 冰晶巨熊: 'icebear', 雷翼鷹: 'thunderhawk', 雷霆犀: 'thunderrhino',
     虛空之眼: 'voideye', 混沌魔影: 'shadow', 神墟守衛: 'guardian', 太古妖皇: 'emperor',
     沙蟲: 'sandworm', 沙蠍: 'sandscorpion', 駝妖: 'camel', 旱魃: 'drought',
-    石甲蟲: 'stonebeetle', 黃沙蜥: 'sandlizard', 禿鷲: 'vulture', 沙狐: 'sandfox'
+    石甲蟲: 'stonebeetle', 黃沙蜥: 'sandlizard', 禿鷲: 'vulture', 沙狐: 'sandfox',
+    雪猿: 'snowape', 冰蛇: 'icesnake', 霜鷹: 'frosthawk', 雪鹿: 'snowdeer',
+    雪狼: 'snowwolf', 寒蟾: 'coldtoad', 冰晶狐: 'crystalfox', 冰甲熊: 'armorbear',
+    電鰻: 'eel', 雷蟒: 'thunderpython', 霆狼: 'stormwolf', 風雷雕: 'windeagle',
+    雷甲獸: 'thunderbeast', 雷精: 'thunderspirit', 雷蛛: 'thunderspider', 暴雨蛟: 'stormjiao'
   }
   function mobSheetKey(ty) {
     if (ty.boss) return null
