@@ -195,6 +195,7 @@
       renderNav()
     }
     storyUI.visit()
+    syncSectWar()
     auctionUI.sync(infoView() === 'auction')
     if (infoView() === 'auction') return
     const view = infoView()
@@ -646,15 +647,91 @@
   const rewardText = (r) => [`貢獻 ${r.contribution}`, r.stones ? `靈石 ${r.stones}` : '', r.xp ? `修為 ${Math.round(r.xp * 100)}%` : ''].filter(Boolean).join('、')
   const monsterById = (id) => { for (const l of LOCATIONS) { const m = l.monsters.find((x) => x.id === id); if (m) return { m, loc: l } } return null }
 
+  // 面板會隨角色資料重繪，同一次開啟只維持一個更新計時器。
+  let warSession = null
+  function syncSectWar() {
+    const sect = infoView() === 'sect' && state.sectTab === 'war' && currentSect()
+    if (sect && warSession?.sect === sect.id && warSession.token === net.token) return
+    if (warSession) {
+      clearInterval(warSession.timer)
+      warSession.controller.abort()
+      warSession = null
+    }
+    if (!sect) return
+    const session = warSession = { sect: sect.id, token: net.token, controller: new AbortController() }
+    async function update() {
+      if (infoView() !== 'sect' || state.sectTab !== 'war' || !currentSect()) return syncSectWar()
+      if (session.loading) return
+      session.loading = true
+      try {
+        const response = await fetch('/api/sectwar?token=' + encodeURIComponent(session.token),
+          { signal: session.controller.signal, cache: 'no-store' })
+        const data = await response.json()
+        if (!response.ok || !data.ok) throw new Error()
+        session.data = data
+        session.failed = false
+      } catch {
+        session.failed = true
+      } finally {
+        session.loading = false
+      }
+      const box = $('sectWar')
+      if (session === warSession && box) box.innerHTML = renderSectWar(session)
+    }
+    session.timer = setInterval(update, 30000)
+    update()
+  }
+
+  function renderSectWar(session) {
+    const warning = session.failed ? '<p>更新失敗，稍後自動重試。</p>' : ''
+    if (!session.data) return warning || '讀取戰況中…'
+    const { endsAt, maps, score, me, top, last } = session.data
+    const hours = Math.max(0, Math.floor((new Date(endsAt) - Date.now()) / 3600000))
+    const time = hours ? `${Math.floor(hours / 24)} 天 ${hours % 24} 小時` : '不足 1 小時'
+    const { towerPts = 10, bossPts = 30, winExp = .05, memberMin = 50, memberContribution = 100 } = R.SECT_WAR || {}
+    const sectName = id => esc(SECTS.find(s => s.id === id)?.name || id || '—')
+    const points = n => Number(n).toLocaleString()
+    const ranks = [...score].sort((a, b) => b.pts - a.pts)
+    const max = Math.max(1, ...ranks.map(s => s.pts))
+    const players = rows => rows.length ? rows.map((p, i) =>
+      `<div class="warPlayer"><span>${i + 1}</span><b>${esc(p.name)}</b><span>${sectName(p.sect)}</span><span>${points(p.pts)} 分</span></div>`
+    ).join('') : '尚無人上榜'
+    return `${warning}
+      <section class="card"><h3>本週剩餘 ${time}</h3>
+        <b>我的本週積分　${points(me.pts)} 分</b>
+        <h4>本週爭奪地圖</h4>
+        ${maps.map(m => esc(m.name) + '（第 ' + Number(m.ring) + ' 圈）').join('、')}
+        <p>在這些地圖擊殺妖獸可得 圈數 分</p>
+        <p>本週首次擊敗試煉塔第 N 層＝${towerPts} × N 分</p>
+        <p>魔蛟擊殺時傷害 ≥ 1%＝${bossPts} 分</p>
+      </section>
+      <section class="card"><h3>宗門排行</h3>
+        ${ranks.map((s, i) => `<div class="warRank ${s.sect === me.sect ? 'warMine' : ''}">
+          <b>${i + 1}　${esc(s.name)}</b><span>${points(s.pts)} 分</span>
+          <div><div style="width:${100 * s.pts / max}%"></div></div></div>`).join('')}
+      </section>
+      <section class="card"><h3>個人前 10 名</h3>${players(top.slice(0, 10))}</section>
+      <section class="card"><h3>每週獎勵</h3>
+        <p>冠軍宗門全員下週打怪修為 +${Math.round(winExp * 100)}%</p>
+        <p>個人前 10 名可得靈石與仙玉</p>
+        <p>本週 ≥ ${memberMin} 分的成員可得 ${memberContribution} 宗門貢獻</p>
+      </section>
+      ${last ? `<section class="card"><h3>上週冠軍　${sectName(last.winner)}</h3>
+        <h4>個人前三名</h4>${players(last.top.slice(0, 3))}</section>` : ''}`
+  }
+
   function renderSect() {
     const sect = currentSect()
-    const tab = sect ? state.sectTab : 'list'
-    const tabs = sect ? `
-      <div class="actions" style="justify-content:flex-start;gap:6px;margin-bottom:14px">
-        ${[['mine', '本宗'], ['quests', '任務'], ['shop', '寶庫'], ['forge', '工坊'], ['list', '宗門列表']].map(([k, label]) =>
+    const tab = sect || state.sectTab === 'war' ? state.sectTab : 'list'
+    const options = sect ? [['mine', '本宗'], ['quests', '任務'], ['shop', '寶庫'], ['forge', '工坊']] : []
+    options.push(['list', '宗門列表'], ['war', '⚔ 宗門爭鋒'])
+    const tabs = `
+      <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-bottom:14px">
+        ${options.map(([k, label]) =>
           `<button type="button" class="small-btn" data-sect-tab="${k}" style="${tab === k ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${label}</button>`).join('')}
-      </div>` : ''
+      </div>`
     let body = ''
+    if (tab === 'war') return tabs + (sect ? `<div id="sectWar" class="xs">${renderSectWar(warSession)}</div>` : '<p>加入宗門才能參加宗門爭鋒</p>')
     if (tab === 'mine') body = renderSectMine(sect)
     else if (tab === 'quests') body = renderSectQuests(sect)
     else if (tab === 'shop') body = renderSectShop(sect)
@@ -785,6 +862,8 @@
     const s = currentSect()
     const buffs = Object.entries(state.buffs).map(([k, b]) => `${BUFF_LABELS[k] || k} +${Math.round(b.value * 100)}%（剩 ${b.left} 息）`)
     if (state.breakBonus) buffs.push(`下一次突破機率 +${Math.round(state.breakBonus * 100)}%`)
+    const warBonus = R.sectWarText?.(state)
+    if (warBonus) buffs.push(esc(warBonus))
     return `
       <div class="card" style="margin-top:16px">
         <h3 class="xs" style="color:var(--accent);letter-spacing:.2em">宗門特色</h3>
