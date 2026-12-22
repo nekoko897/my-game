@@ -53,6 +53,10 @@ BATCH7 = {
 }
 
 BATCH8 = {
+    "armorbear": {"attack": (0, 0, -5, 0)},
+    "crystalfox": {"air": {5: 8, 7: 3}, "attack": (0, 0, -6, 0)},
+    "coldtoad": {"air": {5: 6, 6: 23}, "attack": (0, 0, -8, 0)},
+    "snowwolf": {"air": {4: 5, 6: 15, 9: 3, 10: 18}, "attack": (0, -3, -7, 0)},
     "snowape": {"attack": (0, 0, -8, 0)},
     "icesnake": {"attack": (0, -4, -22, 0)},
     "frosthawk": {"lift": 14, "air": {1: 4, 2: 6, 5: 7, 6: 4, 8: 9}, "attack": (0, -4, -16, 0)},
