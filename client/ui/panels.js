@@ -887,7 +887,28 @@
     $('coreRealm').textContent = REALMS[state.realm]
     $('coreLayer').textContent = `第${NUM[state.layer - 1]}層`
     $('coreXp').textContent = `修為 ${Math.floor(state.xp)} / ${req}`
-    $('chance').textContent = Math.round(chance() * 100) + '%'
+    // 【渡劫】第九層晉入下一境界改走雷劫：按鈕改成「⚡ 渡劫」、不顯示成功率，下方改列渡劫說明
+    const trib = !!(R.tribNeeded && R.tribNeeded(state))
+    const bl = $('breakLabel')
+    if (bl) bl.textContent = trib ? '⚡ 渡劫' : '突破'
+    $('chance').textContent = trib ? '' : Math.round(chance() * 100) + '%'
+    $('chance').hidden = trib
+    const tInfo = $('tribInfo')
+    if (tInfo) {
+      tInfo.hidden = !trib
+      if (trib) {
+        const t = (R.TRIB && R.TRIB[Math.min(R.TRIB.length - 1, Math.max(0, state.realm))]) || {}
+        const guard = Math.round((R.tribGuard ? R.tribGuard(state) : 0) * 100)
+        const html = [
+          `⚡ 大境界瓶頸：需渡過 <b>${t.secs || '?'}</b> 秒雷劫，晉入 <b>${REALMS[state.realm + 1] || ''}</b> 期`,
+          `🛡 雷劫減傷 <b>${guard}%</b>（破境丹、渡劫靈符與裝備的突破加成會轉為雷劫減傷，最高 60%）`,
+          '⚠ 失敗會損失一半修為，30% 機率跌回第八層',
+        ]
+        if (!ready) html.push('<span class="trib-warn">修為尚未圓滿</span>')
+        const s = html.map((x) => `<div>${x}</div>`).join('')
+        if (tInfo.dataset.html !== s) { tInfo.dataset.html = s; tInfo.innerHTML = s }   // 內容沒變就不重繪
+      }
+    }
 
     $('btnCultivate').disabled = state.mp < cultCost() || ready
     $('btnBreak').disabled = !ready
@@ -896,7 +917,10 @@
     sec.setAttribute('aria-pressed', state.secluded)
     const buffs = Object.entries(state.buffs).map(([k, b]) => `${BUFF_LABELS[k] || k}+${Math.round(b.value * 100)}%(${b.left})`)
     if (state.breakBonus) buffs.push(`突破+${Math.round(state.breakBonus * 100)}%`)
-    $('coreHint').textContent = (ready ? '修為已圓滿，可以衝擊瓶頸！' : '擊殺妖獸、服用丹藥、擊敗 BOSS 累積修為；修為圓滿方可突破') + (buffs.length ? ` ｜ 增益：${buffs.join('、')}` : '')
+    const hint = trib
+      ? (ready ? '修為已圓滿，可以前往渡劫台迎接雷劫！' : '擊殺妖獸、服用丹藥、擊敗 BOSS 累積修為；修為圓滿方可渡劫')
+      : (ready ? '修為已圓滿，可以衝擊瓶頸！' : '擊殺妖獸、服用丹藥、擊敗 BOSS 累積修為；修為圓滿方可突破')
+    $('coreHint').textContent = hint + (buffs.length ? ` ｜ 增益：${buffs.join('、')}` : '')
 
     renderSkills()
     if (bagOpen()) renderBagPanel()

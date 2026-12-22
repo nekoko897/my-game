@@ -74,7 +74,15 @@
 
   /* ---------- 修煉 ---------- */
   const cultivate = () => act('cultivate', {}, { info: false })
-  const breakthrough = () => act('breakthrough', {}, { info: false })
+  const breakthrough = () => {
+    // 【渡劫】第九層晉入下一境界不再擲骰子，改進入渡劫台（tribEnter 由操作部提供）
+    if (R.tribNeeded && R.tribNeeded(state)) {
+      if (typeof tribEnter === 'function') tribEnter()
+      else addLog('渡劫功能載入中，請稍後再試。')
+      return
+    }
+    act('breakthrough', {}, { info: false })
+  }
   const toggleSeclusion = () => act('seclude', {}, { info: false })
 
   /* ---------- 功法 ---------- */

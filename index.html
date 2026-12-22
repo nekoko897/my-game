@@ -278,9 +278,10 @@ document.addEventListener('webkitfullscreenchange', fullscreenChanged)
 
             <div class="actions">
               <button type="button" class="btn btn-primary" id="btnCultivate">運功</button>
-              <button type="button" class="btn btn-gold" id="btnBreak">突破<small id="chance"></small></button>
+              <button type="button" class="btn btn-gold" id="btnBreak"><span id="breakLabel">突破</span><small id="chance"></small></button>
               <button type="button" class="btn btn-ghost" id="btnSeclude" aria-pressed="false">閉關</button>
             </div>
+            <div class="trib-info xs" id="tribInfo" hidden></div>
             <p class="xs muted" id="coreHint"></p>
           </section>
         </main>
