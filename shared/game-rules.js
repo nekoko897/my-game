@@ -2633,7 +2633,8 @@
       if (s.sect === x.id) fail('你已是本宗弟子。')
       const old = sectOf(s)
       if (old) log(out, `你離開了「${old.name}」，宗門貢獻歸零。`, 'danger')
-      s.sect = x.id; s.contribution = 0; s.quests = {}; s.questCd = {}
+      // 換宗時保留 s.questCd：冷卻 key 帶任務 id，保留可防退宗再入宗跳過冷卻重複領獎
+      s.sect = x.id; s.contribution = 0; s.quests = {}
       storyEvent(s, { t: 'sect' }, out)
       log(out, `你拜入「${x.name}」，獲得宗門特色：${bonusText(x)}。`, 'gold')
       log(out, `習得宗門功法：${SKILLS.filter((k) => k.sect === x.id && k.grade === 'sect').map((k) => `「${k.name}」`).join('、')}。`, 'gold')
@@ -2641,7 +2642,8 @@
 
     sectLeave(s, p, out) {
       const x = sectOf(s); if (!x) fail('你目前是散修。')
-      s.sect = ''; s.contribution = 0; s.quests = {}; s.questCd = {}
+      // 退宗不清除 s.questCd，避免退宗再入宗即可重置宗門任務冷卻
+      s.sect = ''; s.contribution = 0; s.quests = {}
       resetJoinSectProgress(s)
       log(out, `你離開了「${x.name}」，重歸散修，宗門貢獻歸零，宗門功法暫時封存。`, 'danger')
     },
