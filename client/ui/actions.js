@@ -22,6 +22,7 @@
     if (r.ok === false && r.error) addLog(r.error, 'danger')
     render()
     if (opt.info !== false && infoView() !== 'town') renderInfo()
+    else caveSyncView()   // 【洞府】定期同步時爐火若自動收取、接續排程，立即更新畫面
     if (bagOpen()) renderBagPanel(true)
     return r
   }
