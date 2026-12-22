@@ -193,6 +193,8 @@
     beastHide: { name: '靈獸皮', icon: '🦴', type: 'material', rarity: '普通', sell: 12, desc: '堅韌的靈獸毛皮，可用於製作法袍' },
     demonCore: { name: '妖丹', icon: '🔴', type: 'material', rarity: '精良', sell: 35, desc: '妖獸體內凝結的靈力結晶，煉丹煉器皆可用' },
     jadeSlip: { name: '破損玉簡', icon: '📜', type: 'material', rarity: '稀有', sell: 80, desc: '殘缺的功法玉簡，或許藏有秘密' },
+    // 【奇遇】稀有獎勵：effect contribution → 有宗門時增加宗門貢獻；散修不能使用
+    canye: { name: '功法殘頁', icon: '📃', type: 'treasure', rarity: '稀有', sell: 120, effect: { type: 'contribution', value: 80 }, desc: '奇遇所得的上古功法殘頁，交由宗門長老參詳，可記一份功勞' },
     thunderCrystal: { name: '雷晶', icon: '⚡', type: 'material', rarity: '史詩', sell: 220, desc: '蘊含天雷之力的罕見晶石' },
     // ── 靈寵相關道具 ──
     //   effect { type: 'hatch', grade }   → 孵化靈獸蛋，grade 對應 PET_GRADES 的 key
@@ -2017,7 +2019,7 @@
     }
   }
 
-  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
+  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'debuffs', 'adv', 'karma', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -2031,7 +2033,8 @@
   const gearBonus = (s, type) => Object.values(s.equipped || {}).reduce((sum, id) => { const e = ITEMS[id] && ITEMS[id].equip; return sum + (e ? e.bonuses.filter((b) => b.type === type).reduce((a, b) => a + b.value, 0) : 0) }, 0)
   const sectOf = (s) => SECTS.find((x) => x.id === s.sect) || null
   const sectBonus = (s, type) => { const x = sectOf(s); return (x ? x.bonuses.filter((b) => b.type === type).reduce((a, b) => a + b.value, 0) : 0) + gearBonus(s, type) }
-  const buffVal = (s, stat) => (s.buffs && s.buffs[stat] ? s.buffs[stat].value : 0)
+  // 增益減去減益（s.debuffs 存的是減益幅度的正數，例如攻擊 -10% 存成 0.1）
+  const buffVal = (s, stat) => (s.buffs && s.buffs[stat] ? s.buffs[stat].value : 0) - (s.debuffs && s.debuffs[stat] ? s.debuffs[stat].value : 0)
   const maxHp = (s) => Math.round(hpAt(s.realm, s.layer) * (1 + statBonus(s, 'root') + gearBonus(s, 'hp')))
   const maxMp = (s) => mpAt(s.realm, s.layer)
   const hpRatio = (s) => maxHp(s) / BASE_HP
@@ -2194,6 +2197,12 @@
     const cur = s.buffs[stat]
     s.buffs[stat] = { value: Math.max(value, cur ? cur.value : 0), left: Math.max(sec, cur ? cur.left : 0) }   // 同類取較高數值、較長時間
   }
+  // 減益：value 傳正數幅度（0.1 = -10%），與增益分開存放，同類取較重幅度、較長時間
+  function addDebuff(s, stat, value, sec) {
+    if (!s.debuffs || typeof s.debuffs !== 'object') s.debuffs = {}
+    const cur = s.debuffs[stat]
+    s.debuffs[stat] = { value: Math.max(value, cur ? cur.value : 0), left: Math.max(sec, cur ? cur.left : 0) }
+  }
   // 施展功法的共同部分：檢查、扣靈力、上冷卻、套用回復／增益效果。傷害由呼叫者依場合計算
   function castCore(s, skillId) {
     const k = SKILLS.find((x) => x.id === skillId)
@@ -2272,6 +2281,8 @@
     s.hp = Math.min(maxHp(s), s.hp + gHp)
     for (const k of Object.keys(s.cooldowns)) { if (s.cooldowns[k] > 1) s.cooldowns[k]--; else delete s.cooldowns[k] }
     for (const [k, b] of Object.entries(s.buffs)) if (--b.left <= 0) { delete s.buffs[k]; log(out, `${BUFF_LABELS[k] || k}增益的效力消散了。`) }
+    if (!s.debuffs || typeof s.debuffs !== 'object') s.debuffs = {}
+    for (const [k, b] of Object.entries(s.debuffs)) if (--b.left <= 0) { delete s.debuffs[k]; log(out, `${BUFF_LABELS[k] || k}減益已經解除。`, 'success') }
     if (s.secluded) {
       const req = required(s)
       if (s.xp >= req) { s.secluded = false; log(out, '修為已至圓滿，你緩緩出關，準備衝擊瓶頸。', 'gold') }
@@ -2310,6 +2321,9 @@
     }
     fillGM(s)
     autoTools(s, out)
+    advExpire(s, now)   // 【奇遇】過期未選擇的奇遇視同放棄
+    // 【善惡】配戴的善惡稱號若已不符合（例如善惡值被改動）就卸下
+    if (s.title && KARMA_TITLES.some((t) => t.title === s.title) && !karmaTitlesOf(clampKarma(s.karma)).includes(s.title)) { log(out, `稱號「${s.title}」已不符合目前善惡，已卸下。`, 'danger'); s.title = '' }
   }
 
   /* ---------- 宗門爭鋒（每週）：積分規則與冠軍加成 ---------- */
@@ -2351,11 +2365,538 @@
     return '宗門爭鋒冠軍：打怪修為 +' + Math.round(SECT_WAR.winExp * 100) + '%（剩 ' + d + ' 天 ' + (h % 24) + ' 小時）'
   }
 
+  /* =====================================================================
+   * 【奇遇】野外打怪、採集、走動時小機率觸發劇情事件，玩家選擇後由伺服器擲出結果
+   *   伺服器：擊殺／採集完成時呼叫 advRoll(s, 'kill'|'gather', 圈數)；每走滿 ADV.walkTiles 格呼叫 advRoll(s, 'walk', 圈數)
+   *           回傳非 null 代表觸發，s.adv.pending 已設定，前端用 publicSave 的 adv.pending 顯示視窗
+   *   前端：送出動作 advChoose { choice: 選項索引 } 或 advDismiss
+   * ===================================================================== */
+  const ADV = { killChance: 0.015, gatherChance: 0.02, walkTiles: 300, walkChance: 0.1, dailyMax: 5, expireMs: 60000 }
+  const ADV_SRC_CHANCE = { kill: 'killChance', gather: 'gatherChance', walk: 'walkChance' }
+  const KARMA_MIN = -1000, KARMA_MAX = 1000
+  // 善惡稱號：min 表示善惡值 ≥ min 才符合；max 表示 ≤ max 才符合
+  const KARMA_TITLES = [
+    { title: '俠義之士', min: 100 },
+    { title: '仁心濟世', min: 300 },
+    { title: '魔道中人', max: -100 },
+    { title: '血手修羅', max: -300 },
+  ]
+  const clampKarma = (k) => Math.min(KARMA_MAX, Math.max(KARMA_MIN, Math.round(Number(k) || 0)))
+  const karmaTitlesOf = (k) => KARMA_TITLES.filter((t) => (t.min != null && k >= t.min) || (t.max != null && k <= t.max)).map((t) => t.title)
+  // 可配戴的全部稱號：圖鑑稱號＋善惡稱號
+  function titlesOf(s) { return codexTitles(s).concat(karmaTitlesOf(clampKarma(s.karma))) }
+  // 善惡值簡短文字，例如「正道 +120」「中立 0」「魔道 -150」
+  function karmaText(karma) {
+    const k = clampKarma(karma)
+    return (k >= 100 ? '正道' : k <= -100 ? '魔道' : '中立') + ' ' + (k > 0 ? '+' : '') + k
+  }
+  // 變動善惡值；若目前配戴的稱號因此不再符合就卸下
+  function karmaAdd(s, v, out) {
+    s.karma = clampKarma(clampKarma(s.karma) + v)
+    if (s.title && !titlesOf(s).includes(s.title)) { log(out, `善惡已變，稱號「${s.title}」不再相符，已卸下。`, 'danger'); s.title = '' }
+  }
+
+  // 台灣時間（UTC+8）的日期字串 YYYY-MM-DD
+  const advDay = (now) => new Date(now + 8 * 3600000).toISOString().slice(0, 10)
+  // 靈石依圈數放大的倍率：第 1 圈 ×1，每多一圈 +0.75（第 7 圈 ×5.5）
+  const advRingMul = (ring) => 1 + (ring - 1) * 0.75
+  // 事件資料中的道具代稱：依觸發時的圈數換成該圈的道具 id（通用事件就不必為每一圈各寫一份）
+  const ringNode = (ring, kind) => Object.keys(LIFE_NODES).find((id) => LIFE_NODES[id].ring === ring && LIFE_NODES[id].kind === kind)
+  const ADV_TOKENS = {
+    '@herb': (r) => ringNode(r, 'herb'),                       // 該圈草藥（靈草、朱果、火蓮、雪蓮、雷心草、赤陽參、九葉仙芝）
+    '@ore': (r) => ringNode(r, 'mine'),                        // 該圈礦石
+    '@wood': (r) => treeOf(r),                                 // 該圈木材
+    '@skin': (r) => corpseOf(r),                               // 該圈獸皮
+    '@rare': (r) => LIFE_NODES[ringNode(r, 'herb')].rare[0].item,   // 該圈稀有材料（靈玉、離火晶、星辰鐵、九天玄金）
+    '@heal': (r) => (r <= 2 ? 'hpPill' : r <= 4 ? 'huichun' : 'bigHpPill'),   // 療傷丹藥
+    '@mana': (r) => (r <= 2 ? 'qi' : 'bigQi'),                // 回氣丹藥
+    '@xp': (r) => (r <= 3 ? 'foundation' : 'xisui'),           // 修為丹藥
+  }
+  const advItemId = (tok, ring) => (ADV_TOKENS[tok] ? ADV_TOKENS[tok](ring) : tok)
+  // 普通／精良材料的數量依圈數放大（每多一圈 +25%）；稀有以上材料、丹藥維持原數量
+  const advItemQty = (id, n, ring) => {
+    const d = ITEMS[id]
+    return d.type === 'material' && ['普通', '精良'].includes(d.rarity) ? Math.max(1, Math.round(n * (1 + (ring - 1) * 0.25))) : n
+  }
+
+  /* 事件資料（之後擴充直接往陣列後面加即可）
+   *   id      英文識別碼，不可重複
+   *   ring    [最低圈, 最高圈]；[0, 0] 表示任意圈
+   *   src     觸發來源：kill 打怪／gather 採集（含伐木、剝皮）／walk 走動
+   *   choices 2～3 個選項：{ label, cost?: { stones?, item?: { id, n } }, outcomes: [{ p, text, reward }] }
+   *   reward  { stones?（基準值，套圈數倍率）, items?: { id 或 @代稱: 基準數量 }, jade?, xpPct?（0.01～0.05）, karma?,
+   *             hpPct?（負數扣血，最低留 1）, stoneLossPct?（最多 0.1，且上限 200×圈數）, buff?: { stat, value, sec }（負值為減益） }
+   *   道具 id 可用上面 ADV_TOKENS 的代稱，會自動換成觸發圈數對應的道具 */
+  const ADV_EVENTS = [
+    // ───────── 通用（任意圈） ─────────
+    { id: 'spring', ring: [0, 0], src: ['gather', 'walk'], title: '山中靈泉',
+      text: '撥開一叢老藤，眼前竟是一汪清澈靈泉，泉面氤氳白霧，靈氣濃得幾乎化不開。只是泉底隱隱泛著一絲寒光，不知是福是禍。',
+      choices: [
+        { label: '掬水而飲', outcomes: [
+          { p: 70, text: '泉水入喉化作暖流，遊走四肢百骸，傷勢盡復，修為也隨之精進一分。', reward: { hpPct: 0.3, xpPct: 0.02 } },
+          { p: 30, text: '泉水陰寒刺骨，寒氣竄入經脈，你運功許久才勉強壓下，手腳仍有些發僵。', reward: { buff: { stat: 'atk', value: -0.1, sec: 300 } } },
+        ] },
+        { label: '裝一壺帶走', outcomes: [
+          { p: 80, text: '你以玉壺盛滿泉水，回頭以秘法凝煉，竟得了幾枚回氣丹藥。', reward: { items: { '@mana': 2 } } },
+          { p: 20, text: '玉壺剛觸及泉面，靈泉便如活物般縮回地底，只留下滿地濕潤的苔痕。', reward: {} },
+        ] },
+      ] },
+    { id: 'injured', ring: [0, 0], src: ['kill', 'gather', 'walk'], title: '負傷散修',
+      text: '路旁倒著一名渾身浴血的散修，胸前一道爪痕深可見骨，手中卻仍死死攥著一只儲物袋。他抬眼望向你，氣若游絲地吐出兩個字：「救我……」',
+      choices: [
+        { label: '贈丹相救', cost: { item: { id: '@heal', n: 1 } }, outcomes: [
+          { p: 86, text: '丹藥下肚，散修面色漸復紅潤。他抱拳道謝，硬是塞給你一袋靈石作為謝禮。', reward: { stones: 80, karma: 15 } },
+          { p: 7, text: '散修感激涕零，自懷中取出一頁泛黃殘卷：「此物於我無用，恩公收下吧。」', reward: { items: { canye: 1 }, karma: 15 } },
+          { p: 7, text: '散修服丹後長嘆一聲，取出一枚仙玉相贈：「這是我最後的家當了，請收下。」', reward: { jade: 2, karma: 15 } },
+        ] },
+        { label: '奪其儲物袋', outcomes: [
+          { p: 75, text: '你一把扯過儲物袋揚長而去，身後傳來散修絕望的咒罵，袋中靈石倒是不少。', reward: { stones: 150, karma: -20 } },
+          { p: 25, text: '散修迴光返照，拚死拍出一掌，你雖奪得儲物袋，胸口卻挨了結結實實一記。', reward: { stones: 100, hpPct: -0.2, karma: -20 } },
+        ] },
+        { label: '轉身離去', outcomes: [
+          { p: 100, text: '修仙路上生死各安天命，你收回目光，頭也不回地走入林間深處。', reward: {} },
+        ] },
+      ] },
+    { id: 'peddler', ring: [0, 0], src: ['walk'], title: '神秘貨郎',
+      text: '荒郊野嶺間，一名挑著擔子的貨郎笑咪咪地攔住你：「道友留步，小老兒這錦囊包羅萬象，只賣有緣人，一袋只收些許靈石，可要試試手氣？」',
+      choices: [
+        { label: '買一個錦囊', cost: { stones: 100 }, outcomes: [
+          { p: 58, text: '拆開錦囊，裡頭竟是滿滿一袋靈石，比付出去的還多上不少，你不禁莞爾。', reward: { stones: 170 } },
+          { p: 30, text: '錦囊中躺著一枚丹藥，藥香撲鼻，正是修士夢寐以求的增益修為之物。', reward: { items: { '@xp': 1 } } },
+          { p: 7, text: '錦囊沉甸甸的，打開一看，竟是幾枚晶瑩剔透的仙玉！貨郎早已不見蹤影。', reward: { jade: 3 } },
+          { p: 5, text: '錦囊中只有一頁殘破書頁，字跡古拙玄奧，似是某部上古功法的隻言片語。', reward: { items: { canye: 1 } } },
+        ] },
+        { label: '婉言謝絕', outcomes: [
+          { p: 100, text: '貨郎也不惱，哈哈一笑挑起擔子，轉眼便消失在山道盡頭的霧氣之中。', reward: {} },
+        ] },
+      ] },
+    { id: 'oldArray', ring: [0, 0], src: ['walk'], title: '古陣殘跡',
+      text: '腳下土地忽然亮起一道道殘缺陣紋，似是某位前輩布下的護寶陣法，歷經歲月早已殘破。陣眼處隱約可見一抹寶光，誘人卻也凶險。',
+      choices: [
+        { label: '嘗試破陣', outcomes: [
+          { p: 50, text: '你沿著陣紋縫隙一路推演，終於撬開陣眼，取出前輩遺下的一袋靈石。', reward: { stones: 130 } },
+          { p: 35, text: '陣法殘力驟然反噬，數道光刃擦身而過，你狼狽退出陣外，衣衫盡裂。', reward: { hpPct: -0.25 } },
+          { p: 8, text: '陣眼深處埋著一枚古舊玉簡，玉面裂痕斑斑，卻仍透出淡淡靈光。', reward: { items: { jadeSlip: 1 } } },
+          { p: 7, text: '陣破之時寶光沖天，陣眼裡竟靜靜躺著兩枚溫潤的仙玉，你連忙收起。', reward: { jade: 2 } },
+        ] },
+        { label: '繞道而行', outcomes: [
+          { p: 100, text: '來歷不明的陣法還是少碰為妙，你謹慎地繞開陣紋，繼續趕路。', reward: {} },
+        ] },
+      ] },
+    { id: 'robber', ring: [0, 0], src: ['kill', 'walk'], title: '劫修攔路',
+      text: '三道黑影自樹梢落下，將你團團圍住。為首的劫修把玩著飛刀冷笑：「此路是我開，識相的留下買路錢，否則休怪刀劍無眼！」',
+      choices: [
+        { label: '交出買路錢', outcomes: [
+          { p: 100, text: '好漢不吃眼前虧，你丟出一袋靈石，劫修掂了掂分量，滿意地讓開去路。', reward: { stoneLossPct: 0.05 } },
+        ] },
+        { label: '拔劍迎戰', outcomes: [
+          { p: 55, text: '你劍光如虹，三名劫修抵擋不住抱頭鼠竄，還丟下了搶來的贓物。', reward: { stones: 150, karma: 5 } },
+          { p: 45, text: '劫修配合默契，你寡不敵眾，負傷突圍時儲物袋也被割破，靈石撒了一地。', reward: { hpPct: -0.3, stoneLossPct: 0.08 } },
+        ] },
+        { label: '施展遁術', outcomes: [
+          { p: 60, text: '你掐訣一縱，化作一道流光遁出包圍，劫修們只能望塵興嘆。', reward: {} },
+          { p: 40, text: '遁術雖成，卻被劫修一記鎖靈釘打中後背，靈力運轉滯澀了好一陣。', reward: { buff: { stat: 'atk', value: -0.1, sec: 300 } } },
+        ] },
+      ] },
+    { id: 'fox', ring: [0, 0], src: ['gather', 'walk'], title: '受困靈狐',
+      text: '一隻通體雪白的靈狐被獵妖夾夾住後腿，鮮血染紅了皮毛。牠見你走近，眼中滿是哀求，額間一點硃砂若隱若現，顯然已開了靈智。',
+      choices: [
+        { label: '解開獸夾放生', outcomes: [
+          { p: 80, text: '靈狐一瘸一拐地跑遠，不久又叼著幾株靈藥回來放在你腳邊，這才鑽入山林。', reward: { items: { '@herb': 3 }, karma: 20 } },
+          { p: 8, text: '靈狐繞著你轉了三圈，張口吐出兩枚晶瑩仙玉，似是答謝救命之恩。', reward: { jade: 2, karma: 20 } },
+          { p: 12, text: '靈狐深深望了你一眼，轉身沒入密林。你心頭一暖，道心彷彿澄明了幾分。', reward: { karma: 20 } },
+        ] },
+        { label: '剝皮取丹', outcomes: [
+          { p: 100, text: '你手起刀落取了狐丹與毛皮，林中忽起一陣陰風，似有無數雙眼睛在暗處注視。', reward: { items: { '@skin': 2, demonCore: 1 }, karma: -25 } },
+        ] },
+      ] },
+    { id: 'chess', ring: [0, 0], src: ['walk'], title: '松下對弈',
+      text: '古松下一位白髮老者獨自對著殘局，見你經過便招手笑道：「小友來得正好，陪老夫下完這一局如何？」棋盤上黑白交錯，隱含天地至理。',
+      choices: [
+        { label: '陪老者對弈', outcomes: [
+          { p: 60, text: '一局終了，你雖落敗，卻在黑白攻守間領悟一絲天地妙理，修為悄然增長。', reward: { xpPct: 0.03 } },
+          { p: 30, text: '老者棋力深不可測，你苦思良久仍一敗塗地，老者撫鬚大笑，飄然而去。', reward: {} },
+          { p: 6, text: '老者見你棋風正直，自袖中取出一頁殘卷：「此物與你有緣，好生參悟。」', reward: { items: { canye: 1 } } },
+          { p: 4, text: '終局竟是和棋，老者讚嘆不已，留下三枚仙玉後化作清風消散無蹤。', reward: { jade: 3 } },
+        ] },
+        { label: '拱手告辭', outcomes: [
+          { p: 100, text: '你自認棋藝淺薄，拱手婉拒。回頭再望時，古松下早已空無一人。', reward: {} },
+        ] },
+      ] },
+    { id: 'remains', ring: [0, 0], src: ['gather', 'walk'], title: '前人遺骸',
+      text: '亂石堆中露出一具盤膝而坐的枯骨，衣袍早已朽爛，腰間儲物袋卻仍完好。看那姿勢，應是某位前輩坐化於此，身旁石壁刻著模糊字跡。',
+      choices: [
+        { label: '恭敬安葬', outcomes: [
+          { p: 70, text: '你將前輩遺骨入土為安，墳前忽有微光一閃，石縫中露出一袋陳年靈石。', reward: { stones: 120, karma: 10 } },
+          { p: 25, text: '安葬完畢，你在墓旁拾得前輩生前留下的丹瓶，瓶中丹藥藥效猶存。', reward: { items: { '@mana': 2 }, karma: 10 } },
+          { p: 5, text: '石壁字跡在你立碑後忽然清晰，旁邊暗格中藏著一枚古舊玉簡。', reward: { items: { jadeSlip: 1 }, karma: 10 } },
+        ] },
+        { label: '搜刮遺物', outcomes: [
+          { p: 60, text: '你翻遍枯骨上下，將儲物袋中的靈石盡數收入囊中，心中卻有些發毛。', reward: { stones: 200, karma: -10 } },
+          { p: 40, text: '指尖剛觸及枯骨，一股屍毒便順著經脈竄上，你雖及時逼出，卻仍元氣大傷。', reward: { hpPct: -0.2, buff: { stat: 'def', value: -0.15, sec: 300 }, karma: -10 } },
+        ] },
+      ] },
+    { id: 'beastCore', ring: [0, 0], src: ['kill'], title: '妖獸吐丹',
+      text: '妖獸倒地之際喉頭一陣抽搐，竟將一枚尚帶溫熱的內丹吐了出來，丹上妖氣翻湧，卻也蘊藏著精純靈力。傳聞直接吞服可增修為，但凶險難料。',
+      choices: [
+        { label: '直接吞服', outcomes: [
+          { p: 55, text: '內丹入腹化作滾滾靈力，你連忙運功煉化，修為隨之突飛猛進一截。', reward: { xpPct: 0.04 } },
+          { p: 45, text: '妖力在體內橫衝直撞，你強行鎮壓才保住經脈，卻也受了不輕的內傷。', reward: { hpPct: -0.2, buff: { stat: 'atk', value: -0.1, sec: 240 } } },
+        ] },
+        { label: '收起內丹', outcomes: [
+          { p: 100, text: '你以玉盒封存內丹，打算帶回去交給丹師，總比冒險吞服來得穩當。', reward: { items: { demonCore: 2 } } },
+        ] },
+      ] },
+    { id: 'mushroom', ring: [0, 0], src: ['gather'], title: '七彩靈菇',
+      text: '採集時你在腐木下發現一朵七彩斑斕的靈菇，菇傘上流轉著奇異光華，散發一股甜香。古籍記載此類靈菇藥效神奇，卻也常帶劇毒。',
+      choices: [
+        { label: '嚐一口', outcomes: [
+          { p: 40, text: '菇肉入口即化，一股熱流直衝丹田，你頓覺氣血充盈，渾身充滿力氣。', reward: { hpPct: 0.5, buff: { stat: 'atk', value: 0.15, sec: 300 } } },
+          { p: 40, text: '才嚥下便天旋地轉，眼前浮現七彩幻影，你足足緩了半晌才站穩腳步。', reward: { buff: { stat: 'def', value: -0.1, sec: 300 } } },
+          { p: 20, text: '菇中靈氣溫和綿長，你閉目調息片刻，竟將其化作了一縷精純修為。', reward: { xpPct: 0.02 } },
+        ] },
+        { label: '採下收好', outcomes: [
+          { p: 100, text: '你小心翼翼連同附近的靈藥一併採下，不明之物還是交給丹師處理為妙。', reward: { items: { '@herb': 3 } } },
+        ] },
+      ] },
+
+    // ───────── 第 1～2 圈（森林、山谷） ─────────
+    { id: 'wolfCub', ring: [1, 2], src: ['kill', 'walk'], title: '落單幼狼',
+      text: '狼群散去後，草叢裡傳來細弱的嗚咽聲。一隻幼狼縮在母狼屍身旁瑟瑟發抖，見你靠近仍齜牙低吼，卻連站都站不穩。',
+      choices: [
+        { label: '餵食後放走', outcomes: [
+          { p: 85, text: '幼狼吃飽後蹣跚離去。不多時，一頭老狼叼來幾株靈草放在遠處，向你低頭致意。', reward: { items: { spiritGrass: 4 }, karma: 15 } },
+          { p: 15, text: '幼狼舔了舔你的手掌才跑開，原地留下牠玩耍時叼來的幾張獸皮。', reward: { items: { beastHide: 2 }, karma: 15 } },
+        ] },
+        { label: '斬草除根', outcomes: [
+          { p: 100, text: '你一劍了結幼狼，剝下母子二狼的皮毛與獠牙，山谷中迴盪著淒厲狼嚎。', reward: { items: { beastHide: 3, wolfFang: 2 }, karma: -15 } },
+        ] },
+      ] },
+    { id: 'village', ring: [1, 2], src: ['walk'], title: '山村求援',
+      text: '山腳下的小村落被野豬妖接連踐踏田地，村長帶著一群面黃肌瘦的村民跪在路旁，哀求路過的仙師出手，願奉上全村湊出的微薄積蓄。',
+      choices: [
+        { label: '分文不取，出手相助', outcomes: [
+          { p: 70, text: '你斬殺野豬妖，村民感激涕零，硬是塞給你幾瓶傷藥與一些碎靈石。', reward: { stones: 60, items: { hpPill: 2 }, karma: 20 } },
+          { p: 30, text: '野豬妖兇悍異常，你雖將其斬殺，卻也被獠牙頂傷，村民哭著為你包紮。', reward: { hpPct: -0.15, stones: 60, karma: 20 } },
+        ] },
+        { label: '索要高額酬金', outcomes: [
+          { p: 100, text: '你收下全村積蓄才肯出手，事成後村民雖千恩萬謝，眼底卻藏著怨懟。', reward: { stones: 180, karma: -10 } },
+        ] },
+        { label: '推說有事', outcomes: [
+          { p: 100, text: '你推說另有要事，加快腳步離去，身後隱約傳來村民失望的嘆息聲。', reward: {} },
+        ] },
+      ] },
+    { id: 'oldGarden', ring: [1, 2], src: ['gather'], title: '荒廢藥圃',
+      text: '林間一角圍著半倒的竹籬，竟是一座荒廢多年的藥圃。雜草間仍頑強生長著靈草與朱果，籬邊卻嗡嗡飛著幾隻守園的靈蜂。',
+      choices: [
+        { label: '細心採摘', outcomes: [
+          { p: 90, text: '你避開靈蜂細心採摘，收穫了一捆靈草與幾顆飽滿朱果，滿載而歸。', reward: { items: { spiritGrass: 5, zhuguo: 2 } } },
+          { p: 10, text: '藥圃深處埋著前主人留下的丹瓶，瓶中幾枚培元丹藥香猶在。', reward: { items: { foundation: 1, spiritGrass: 3 } } },
+        ] },
+        { label: '連根拔起', outcomes: [
+          { p: 60, text: '你大手一揮將藥圃掃蕩一空，靈草堆得滿懷都是，靈蜂也來不及反應。', reward: { items: { spiritGrass: 8 } } },
+          { p: 40, text: '動靜太大驚動了蜂群，你被螫得滿頭包，只搶出一小把靈草倉皇逃走。', reward: { hpPct: -0.15, items: { spiritGrass: 2 } } },
+        ] },
+      ] },
+
+    // ───────── 第 3 圈 ─────────
+    { id: 'fireLotusBed', ring: [3, 3], src: ['gather', 'walk'], title: '地火蓮台',
+      text: '赤紅岩縫間湧出地火，一座天然蓮台上盛開著數朵火蓮，花瓣如焰跳動。地火忽明忽暗，似乎隨時會噴湧而出，貿然靠近恐有凶險。',
+      choices: [
+        { label: '冒險摘取', outcomes: [
+          { p: 50, text: '你趁地火平息的間隙閃身而入，摘下兩朵火蓮全身而退，衣角微焦。', reward: { items: { fireLotus: 2 } } },
+          { p: 42, text: '指尖剛觸及花莖，地火轟然噴湧，你被烈焰燎過半身，只得狼狽後撤。', reward: { hpPct: -0.25 } },
+          { p: 8, text: '火蓮根部竟凝結著一枚赤紅晶石，正是地火精華所化的離火晶。', reward: { items: { fireCrystal: 1 } } },
+        ] },
+        { label: '以靈石佈陣鎮火', cost: { stones: 150 }, outcomes: [
+          { p: 90, text: '靈石陣壓住地火，你從容採下火蓮，順手收起蓮台下的幾捧靈砂。', reward: { items: { fireLotus: 2, spiritSand: 2 } } },
+          { p: 10, text: '陣成之後地火退去，蓮台底部露出一枚離火晶，熠熠生輝。', reward: { items: { fireCrystal: 1, fireLotus: 1 } } },
+        ] },
+      ] },
+    { id: 'captive', ring: [3, 3], src: ['kill', 'walk'], title: '妖修擒人',
+      text: '山洞深處火光搖曳，一名妖修正將綁住手腳的少女推向丹爐，獰笑著要以她煉製血丹。少女看見你，眼中迸出一線求生的希望。',
+      choices: [
+        { label: '出手救人', outcomes: [
+          { p: 65, text: '你一劍斬斷鐵鍊，妖修見勢不妙破壁而逃。少女的家族事後送來厚禮致謝。', reward: { stones: 200, karma: 30 } },
+          { p: 30, text: '妖修垂死反撲，你身中數道妖火才將其斬殺，總算救下了少女。', reward: { hpPct: -0.2, karma: 30 } },
+          { p: 5, text: '少女竟是世家千金，家主親自登門，奉上三枚仙玉以謝救命之恩。', reward: { jade: 3, karma: 30 } },
+        ] },
+        { label: '與妖修分贓', outcomes: [
+          { p: 100, text: '你與妖修達成交易，分得一份靈石與洗髓丹。夜裡夢中盡是少女的哭喊聲。', reward: { stones: 250, items: { xisui: 1 }, karma: -40 } },
+        ] },
+        { label: '視而不見', outcomes: [
+          { p: 100, text: '你不願招惹麻煩，悄悄退出山洞，可那雙求救的眼睛卻久久揮之不去。', reward: { karma: -5 } },
+        ] },
+      ] },
+    { id: 'caravan', ring: [3, 3], src: ['kill', 'walk'], title: '商隊遇襲',
+      text: '峽谷中殺聲震天，一支商盟車隊遭妖獸群圍攻，護衛死傷過半，貨箱散落一地。管事遠遠望見你，扯著嗓子高喊：「道友救命，必有重謝！」',
+      choices: [
+        { label: '出手護送', outcomes: [
+          { p: 70, text: '你殺入獸群擊退妖獸，管事千恩萬謝，奉上一大袋靈石作為酬勞。', reward: { stones: 250, karma: 20 } },
+          { p: 30, text: '獸群兇猛，你護得車隊周全卻也掛了彩，管事慚愧地奉上一份薄酬。', reward: { hpPct: -0.2, stones: 120, karma: 20 } },
+        ] },
+        { label: '趁亂劫掠貨物', outcomes: [
+          { p: 60, text: '你趁亂捲走一箱靈石與靈砂，身後商隊的哭喊聲漸漸被獸吼淹沒。', reward: { stones: 300, items: { spiritSand: 2 }, karma: -30 } },
+          { p: 40, text: '殘存護衛把你當成同夥圍攻，你負傷突圍，連自己的靈石都掉了不少。', reward: { hpPct: -0.3, stoneLossPct: 0.05, karma: -30 } },
+        ] },
+      ] },
+
+    // ───────── 第 4 圈（雪原） ─────────
+    { id: 'frozenMan', ring: [4, 4], src: ['walk'], title: '冰封修士',
+      text: '雪原上一塊巨大玄冰中封著一名修士，眉睫結霜，胸口卻仍有微弱起伏。冰面映出他腰間鼓脹的儲物袋，寒風呼嘯間四下無人。',
+      choices: [
+        { label: '鑿冰救人', cost: { item: { id: 'huichun', n: 1 } }, outcomes: [
+          { p: 80, text: '你鑿開玄冰餵下回春丹，修士悠悠轉醒，以幾塊寒鐵礦與靈石相贈。', reward: { stones: 150, items: { coldIronOre: 3 }, karma: 25 } },
+          { p: 8, text: '修士醒轉後感念救命之恩，將隨身珍藏的一頁功法殘卷鄭重交給你。', reward: { items: { canye: 1 }, karma: 25 } },
+          { p: 12, text: '修士一醒便化作遁光逃走，連聲謝都沒說，只在雪地上留下兩個深坑。', reward: { karma: 25 } },
+        ] },
+        { label: '取走儲物袋', outcomes: [
+          { p: 70, text: '你從冰縫中勾出儲物袋，裡頭靈石不少，至於冰中人的死活便與你無關了。', reward: { stones: 300, karma: -30 } },
+          { p: 30, text: '玄冰寒氣順著手臂侵入體內，你雖得手，卻冷得渾身打顫、真氣凝滯。', reward: { stones: 150, buff: { stat: 'atk', value: -0.12, sec: 300 }, karma: -30 } },
+        ] },
+      ] },
+    { id: 'iceSilkNest', ring: [4, 4], src: ['gather'], title: '冰蠶巢穴',
+      text: '冰崖下的裂縫中結滿晶瑩細絲，數隻通體透明的冰蠶正緩緩吐絲結繭。冰蠶絲水火不侵，價值不菲，但冰蠶受驚時會噴出刺骨寒霜。',
+      choices: [
+        { label: '小心取絲', outcomes: [
+          { p: 70, text: '你屏息凝神，一縷一縷地挑下冰蠶絲，冰蠶渾然未覺，仍在專心吐絲。', reward: { items: { iceSilk: 1 } } },
+          { p: 30, text: '一隻冰蠶突然驚醒，寒霜撲面而來，你手腳僵冷，只得空手而退。', reward: { hpPct: -0.15, buff: { stat: 'def', value: -0.1, sec: 300 } } },
+        ] },
+        { label: '放火燒巢', outcomes: [
+          { p: 100, text: '烈火吞沒巢穴，冰蠶盡數化為焦炭，你從灰燼中撿出燒不壞的冰蠶絲。', reward: { items: { iceSilk: 2 }, karma: -15 } },
+        ] },
+      ] },
+
+    // ───────── 第 5 圈（雷域） ─────────
+    { id: 'thunderPool', ring: [5, 5], src: ['walk', 'gather'], title: '天雷淬體池',
+      text: '雷雲之下有一方紫色水池，池面不時劈落細碎電弧，池畔長滿雷心草。傳聞以雷池淬體可脫胎換骨，但稍有不慎便會被雷火灼傷經脈。',
+      choices: [
+        { label: '踏入雷池淬體', outcomes: [
+          { p: 50, text: '萬道電弧貫穿周身，你咬牙苦撐，雷力洗去雜質，修為隨之大進。', reward: { xpPct: 0.05 } },
+          { p: 40, text: '一道粗大雷柱轟然劈落，你被震出雷池，渾身焦黑、氣血翻騰。', reward: { hpPct: -0.3 } },
+          { p: 10, text: '雷力與你的真氣交融共鳴，體內隱隱有雷霆之音，出手威力大增。', reward: { buff: { stat: 'atk', value: 0.2, sec: 600 } } },
+        ] },
+        { label: '只採池邊靈草', outcomes: [
+          { p: 100, text: '你沿著池畔採下一叢雷心草，草葉上電光閃爍，握在手中微微發麻。', reward: { items: { thunderGrass: 3 } } },
+        ] },
+      ] },
+    { id: 'thunderHawk', ring: [5, 5], src: ['kill', 'walk'], title: '負傷雷鷹',
+      text: '一隻翼展丈餘的雷鷹墜落在焦土上，羽翼被利器所傷，雷光在傷口處明滅不定。牠見你走近，勉力張開雙翅護住身下的巢穴。',
+      choices: [
+        { label: '為牠療傷', cost: { item: { id: '@heal', n: 1 } }, outcomes: [
+          { p: 80, text: '雷鷹傷勢漸癒，振翅長鳴而去，臨走時從巢中銜出幾塊雷紋銅擲到你身前。', reward: { items: { thunderCopper: 2 }, karma: 20 } },
+          { p: 6, text: '雷鷹盤旋三圈後俯衝而下，將一枚蘊含天雷之力的雷晶輕輕放在你掌心。', reward: { items: { thunderCrystal: 1 }, karma: 20 } },
+          { p: 14, text: '雷鷹一聲清唳衝上雲霄，雖無所得，你卻覺心境開闊、神清氣爽。', reward: { karma: 20 } },
+        ] },
+        { label: '斬殺取寶', outcomes: [
+          { p: 70, text: '你斬下鷹首，從牠體內取出妖丹，巢中尚有前人遺落的一袋靈石。', reward: { stones: 220, items: { demonCore: 2 }, karma: -20 } },
+          { p: 30, text: '雷鷹臨死反撲，全身雷光爆發，你雖將其斬殺，卻也被雷電灼得遍體鱗傷。', reward: { hpPct: -0.25, items: { demonCore: 1 }, karma: -20 } },
+        ] },
+      ] },
+
+    // ───────── 第 6 圈（火山） ─────────
+    { id: 'phoenixFeather', ring: [6, 6], src: ['walk', 'gather'], title: '熔岩鳳羽',
+      text: '滾燙的熔岩河中央，一塊黑曜岩上插著一根赤金羽毛，羽尖火光流轉，餘溫不散。四周岩漿翻騰，唯有幾塊浮石勉強可供落腳。',
+      choices: [
+        { label: '踏浮石取羽', outcomes: [
+          { p: 52, text: '羽毛只是幻影，你卻在黑曜岩縫中撬出幾塊熔金石，也算不虛此行。', reward: { items: { moltenGold: 2 } } },
+          { p: 40, text: '腳下浮石突然沉入熔岩，你拚命躍回岸邊，雙腿已被燙得皮開肉綻。', reward: { hpPct: -0.25 } },
+          { p: 8, text: '你穩穩踏過浮石，拔起那根赤金羽毛，正是赤羽幻鳳遺落的真羽！', reward: { items: { phoenixFeather: 1 } } },
+        ] },
+        { label: '在岸邊撿拾礦石', outcomes: [
+          { p: 100, text: '你不敢冒險，只在岸邊撿了些被熔岩沖上來的熔金石，倒也收穫頗豐。', reward: { items: { moltenGold: 1 } } },
+        ] },
+      ] },
+    { id: 'fireCult', ring: [6, 6], src: ['kill', 'walk'], title: '火山祭壇',
+      text: '火山口旁的祭壇上，數名魔修正將十餘名凡人綁在石柱上，準備獻祭給地底火靈換取魔功。為首魔修瞥見你，獰笑著邀你一同分享祭品之力。',
+      choices: [
+        { label: '阻止獻祭', outcomes: [
+          { p: 60, text: '你擊潰魔修救下眾人，從魔修屍身上搜出不少靈石，獲救的凡人跪地叩謝。', reward: { stones: 300, karma: 30 } },
+          { p: 40, text: '魔修以血祭之力反撲，你身受重創，總算將凡人們一一救下送離火山。', reward: { hpPct: -0.3, karma: 30 } },
+        ] },
+        { label: '加入儀式', outcomes: [
+          { p: 70, text: '血祭之力湧入體內，你的修為暴漲一截，耳邊卻隱約迴盪著亡魂的哭嚎。', reward: { xpPct: 0.04, karma: -40 } },
+          { p: 30, text: '魔氣入體難以煉化，你雖得了些許修為，周身護體真氣卻被侵蝕得千瘡百孔。', reward: { xpPct: 0.02, buff: { stat: 'def', value: -0.15, sec: 300 }, karma: -40 } },
+        ] },
+      ] },
+
+    // ───────── 第 7 圈（仙境） ─────────
+    { id: 'peachTree', ring: [7, 7], src: ['gather', 'walk'], title: '雲端仙桃',
+      text: '雲霧繚繞的崖頂，一株仙桃樹結滿碩大桃果，果香沁人心脾。樹下石碑刻著深奧道紋，枝頭一隻仙鶴半睜著眼，似在守護這片仙林。',
+      choices: [
+        { label: '摘一顆仙桃', outcomes: [
+          { p: 60, text: '仙桃入口甘甜如蜜，一股仙靈之氣直灌百骸，傷勢盡癒，修為亦有精進。', reward: { hpPct: 1, xpPct: 0.03 } },
+          { p: 34, text: '守樹仙鶴驟然睜眼，長喙如劍般啄來，你肩頭見血，只得空手退下崖頂。', reward: { hpPct: -0.2 } },
+          { p: 6, text: '桃核落地竟化作五枚仙玉，仙鶴輕鳴一聲，似乎默許了你的機緣。', reward: { jade: 5 } },
+        ] },
+        { label: '參悟石碑道紋', outcomes: [
+          { p: 70, text: '道紋在你眼中化作流轉星河，你心神沉入其中，斬妖所得修為大有增益。', reward: { buff: { stat: 'cultivate', value: 0.3, sec: 600 } } },
+          { p: 30, text: '道紋玄奧難懂，你參悟半日只得皮毛，所幸仍有一絲感悟化入修為。', reward: { xpPct: 0.02 } },
+        ] },
+      ] },
+    { id: 'starCrater', ring: [7, 7], src: ['walk'], title: '星隕天坑',
+      text: '夜空劃過一道流火，轟然墜落在不遠處的山谷，砸出一個冒著青煙的巨坑。坑底隱隱閃爍星輝，周圍空間卻扭曲不定，星火仍在燃燒。',
+      choices: [
+        { label: '下坑探查', outcomes: [
+          { p: 55, text: '你頂著星火深入坑底，撬下數塊尚帶餘溫的星隕礦，星輝映亮了你的臉。', reward: { items: { starOre: 3 } } },
+          { p: 37, text: '殘餘星火驟然爆燃，你護住要害急退，仍被灼得氣血大損、衣衫焦黑。', reward: { hpPct: -0.25 } },
+          { p: 8, text: '坑底核心竟是一塊輕若鴻毛的金色神金，正是傳說中的九天玄金！', reward: { items: { skyGold: 1 } } },
+        ] },
+        { label: '坑邊撿拾碎礦', outcomes: [
+          { p: 100, text: '你沒有冒進，只在坑緣撿拾被衝擊波拋出的碎礦，倒也有一塊星隕礦。', reward: { items: { starOre: 1 } } },
+        ] },
+      ] },
+    { id: 'immortalCave', ring: [7, 7], src: ['walk'], title: '仙人遺府',
+      text: '雲海深處浮出一座古樸洞府，洞門兩側刻著「有緣者入，無緣者退」八字。門上禁制靈光流轉，門後隱約傳來悠遠鐘聲，似在召喚來人。',
+      choices: [
+        { label: '叩門而入', outcomes: [
+          { p: 55, text: '洞府中仙氣氤氳，石桌上擺著前輩留給後人的一袋靈石，你恭敬取走。', reward: { stones: 300 } },
+          { p: 30, text: '殘存禁制驟然發動，數道金光打在身上，你被震出洞外，真氣紊亂。', reward: { hpPct: -0.3, buff: { stat: 'atk', value: -0.1, sec: 300 } } },
+          { p: 8, text: '洞府玉台上供奉著四枚仙玉，旁邊留字：「贈有緣人，莫忘本心。」', reward: { jade: 4 } },
+          { p: 7, text: '石壁上嵌著一頁金光燦燦的功法殘頁，你一伸手，它便自行飛入掌中。', reward: { items: { canye: 1 } } },
+        ] },
+        { label: '門外三拜而去', outcomes: [
+          { p: 90, text: '你在洞府前恭敬三拜後轉身離去，鐘聲忽然一響，一縷仙氣沒入你的眉心。', reward: { xpPct: 0.01, karma: 10 } },
+          { p: 10, text: '你三拜起身，洞門微開一縫，一株九葉仙芝自門縫中緩緩飄了出來。', reward: { items: { nineLeafZhi: 1 }, karma: 10 } },
+        ] },
+      ] },
+  ]
+  const advEvent = (id) => ADV_EVENTS.find((e) => e.id === id) || null
+  const advRingOk = (ev, ring) => ev.ring[0] === 0 || (ring >= ev.ring[0] && ring <= ev.ring[1])
+  // 載入時檢查事件資料，寫錯（道具不存在、增益種類錯、機率不合法…）就直接報錯，方便擴充時發現
+  ;(function advSelfCheck() {
+    const ids = new Set()
+    const bad = (ev, msg) => { throw new Error('ADV_EVENTS「' + ev.id + '」：' + msg) }
+    for (const ev of ADV_EVENTS) {
+      if (!/^[A-Za-z0-9]+$/.test(ev.id) || ids.has(ev.id)) bad(ev, 'id 重複或格式錯誤')
+      ids.add(ev.id)
+      if (!Array.isArray(ev.ring) || ev.ring.length !== 2 || ev.ring[0] > ev.ring[1] || ev.ring[1] > 7 || ev.ring[0] < 0) bad(ev, 'ring 錯誤')
+      if (!Array.isArray(ev.src) || !ev.src.length || ev.src.some((x) => !ADV_SRC_CHANCE[x])) bad(ev, 'src 錯誤')
+      if (!Array.isArray(ev.choices) || ev.choices.length < 1 || ev.choices.length > 3) bad(ev, 'choices 數量錯誤')
+      const rings = ev.ring[0] === 0 ? [1, 2, 3, 4, 5, 6, 7] : Array.from({ length: ev.ring[1] - ev.ring[0] + 1 }, (_, i) => ev.ring[0] + i)
+      const chkItem = (tok) => { for (const r of rings) if (!ITEMS[advItemId(tok, r)]) bad(ev, '道具 ' + tok + ' 不存在（第 ' + r + ' 圈）') }
+      for (const c of ev.choices) {
+        if (c.cost && c.cost.item) chkItem(c.cost.item.id)
+        if (!Array.isArray(c.outcomes) || !c.outcomes.length || c.outcomes.some((o) => !(o.p > 0))) bad(ev, '「' + c.label + '」的 outcomes 錯誤')
+        for (const o of c.outcomes) {
+          const rw = o.reward || {}
+          for (const tok of Object.keys(rw.items || {})) chkItem(tok)
+          if (rw.buff && (!BUFF_LABELS[rw.buff.stat] || !rw.buff.value || !(rw.buff.sec > 0))) bad(ev, 'buff 錯誤')
+          if (rw.xpPct != null && !(rw.xpPct > 0 && rw.xpPct <= 0.05)) bad(ev, 'xpPct 超出範圍')
+          if (rw.stoneLossPct != null && !(rw.stoneLossPct > 0 && rw.stoneLossPct <= 0.1)) bad(ev, 'stoneLossPct 超出範圍')
+        }
+      }
+    }
+  })()
+
+  // 清理存檔中的奇遇狀態
+  function cleanAdv(raw) {
+    const a = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+    const day = typeof a.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.day) ? a.day : ''
+    const n = Math.min(ADV.dailyMax, Math.max(0, Math.floor(Number(a.n) || 0)))
+    let pending = null
+    const p = a.pending
+    if (p && typeof p === 'object' && advEvent(p.id) && Number.isInteger(p.ring) && p.ring >= 1 && p.ring <= 7 && Number.isFinite(p.at) && Number.isFinite(p.exp)) pending = { id: p.id, ring: p.ring, at: p.at, exp: p.exp }
+    const seen = {}
+    if (a.seen && typeof a.seen === 'object') for (const [id, c] of Object.entries(a.seen)) if (advEvent(id) && Number.isFinite(c) && c > 0) seen[id] = Math.min(1e6, Math.floor(c))
+    // last：最近一次奇遇的結果（選填，供前端在視窗內顯示結果）
+    const l = a.last
+    const last = l && typeof l === 'object' && typeof l.text === 'string'
+      ? { id: String(l.id || ''), title: String(l.title || ''), label: String(l.label || ''), text: l.text, notes: Array.isArray(l.notes) ? l.notes.map(String) : [], tone: l.tone === 'danger' ? 'danger' : 'gold', at: Number(l.at) || 0 }
+      : null
+    return { day, n, pending, seen, last }
+  }
+  // 取得（並補齊）存檔中的奇遇狀態：舊存檔沒有 adv 欄位時也能用
+  function advState(s) {
+    s.adv = cleanAdv(s.adv)
+    s.karma = clampKarma(s.karma)
+    return s.adv
+  }
+  // 過期（或事件已不存在）的 pending 清掉，等同放棄
+  function advExpire(s, now) {
+    const a = s.adv
+    if (!a || !a.pending) return
+    if (!advEvent(a.pending.id) || !(now <= a.pending.exp)) a.pending = null
+  }
+  // 選項花費（已依圈數換算）
+  function advCost(c, ring) {
+    if (!c.cost) return null
+    const o = {}
+    if (c.cost.stones) o.stones = Math.round(c.cost.stones * advRingMul(ring))
+    if (c.cost.item) { const id = advItemId(c.cost.item.id, ring); o.item = { id, n: c.cost.item.n || 1, name: ITEMS[id].name } }
+    o.text = [o.stones ? `靈石 ${o.stones}` : '', o.item ? `${o.item.name} × ${o.item.n}` : ''].filter(Boolean).join('、')
+    return o
+  }
+  // 給前端的奇遇資料：pending 附上事件標題、內文與選項
+  function advPublic(s) {
+    const a = cleanAdv(s.adv)
+    const pd = a.pending, ev = pd && advEvent(pd.id)
+    return {
+      day: a.day, n: a.n, max: ADV.dailyMax, seen: a.seen, last: a.last,
+      pending: ev ? { id: pd.id, ring: pd.ring, at: pd.at, exp: pd.exp, title: ev.title, text: ev.text,
+        choices: ev.choices.map((c) => ({ label: c.label, cost: advCost(c, pd.ring) })) } : null,
+    }
+  }
+
+  // 擲骰觸發奇遇。觸發時設定並回傳 s.adv.pending，否則回傳 null
+  function advRoll(s, src, ring, now = Date.now(), rnd = Math.random) {
+    if (!ADV_SRC_CHANCE[src] || !Number.isInteger(ring) || ring < 1 || ring > 7) return null
+    const a = advState(s)
+    const day = advDay(now)
+    if (a.day !== day) { a.day = day; a.n = 0 }
+    advExpire(s, now)
+    if (a.pending || a.n >= ADV.dailyMax) return null
+    if (!(rnd() < ADV[ADV_SRC_CHANCE[src]])) return null
+    const pool = ADV_EVENTS.filter((e) => e.src.includes(src) && advRingOk(e, ring))
+    if (!pool.length) return null
+    const w = pool.map((e) => 1 / (1 + (a.seen[e.id] || 0)))   // 遇過越多次，權重越低
+    let r = rnd() * w.reduce((x, y) => x + y, 0), ev = pool[0]
+    for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r < 0) { ev = pool[i]; break } }
+    a.pending = { id: ev.id, ring, at: now, exp: now + ADV.expireMs }
+    a.n++
+    return a.pending
+  }
+
+  // 套用奇遇結果，回傳 { notes: 獲得／損失文字, bad: 是否含負面效果 }
+  function advApply(s, rw, ring, out) {
+    const notes = []
+    let bad = false
+    if (rw.stoneLossPct > 0) {   // 被搶：最多扣目前靈石 10%，且不超過 200×圈數
+      const loss = Math.min(Math.floor(s.stones * Math.min(0.1, rw.stoneLossPct)), 200 * ring)
+      if (loss > 0) { s.stones -= loss; notes.push(`靈石 −${loss}`) }
+      bad = true
+    }
+    if (rw.stones) { const v = Math.round(rw.stones * advRingMul(ring)); s.stones += v; notes.push(`靈石 +${v}`) }
+    for (const [tok, n] of Object.entries(rw.items || {})) {
+      const id = advItemId(tok, ring), q = advItemQty(id, n, ring)
+      addItem(s, id, q); notes.push(`${ITEMS[id].name} × ${q}`)
+    }
+    if (rw.jade) { s.jade += rw.jade; notes.push(`仙玉 +${rw.jade}`) }
+    if (rw.xpPct > 0) {   // 目前境界所需修為的百分比（最多 5%），不超過圓滿
+      const req = required(s), v = Math.round(req * Math.min(0.05, rw.xpPct) * 100) / 100
+      const before = s.xp
+      s.xp = Math.min(req, s.xp + v)
+      notes.push(`修為 +${Math.round((s.xp - before) * 100) / 100}`)
+    }
+    if (rw.hpPct) {
+      const mx = maxHp(s), before = s.hp
+      if (rw.hpPct > 0) { s.hp = Math.min(mx, s.hp + Math.round(mx * rw.hpPct)); notes.push(`氣血 +${s.hp - before}`) }
+      else { s.hp = Math.max(1, s.hp - Math.round(mx * Math.min(1, -rw.hpPct))); notes.push(`氣血 −${Math.max(0, before - s.hp)}`); bad = true }   // 絕不致死
+    }
+    if (rw.buff) {
+      const b = rw.buff, label = BUFF_LABELS[b.stat] || b.stat
+      if (b.value > 0) { addBuff(s, b.stat, b.value, b.sec); notes.push(`${label} +${Math.round(b.value * 100)}%（${b.sec} 息）`) }
+      else { addDebuff(s, b.stat, -b.value, b.sec); notes.push(`${label} −${Math.round(-b.value * 100)}%（${b.sec} 息）`); bad = true }
+    }
+    if (rw.karma) { karmaAdd(s, rw.karma, out); notes.push(`善惡值 ${rw.karma > 0 ? '+' : '−'}${Math.abs(rw.karma)}（${karmaText(s.karma)}）`) }
+    return { notes, bad }
+  }
+
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
   function newSave() {
     return { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
-      sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, breakBonus: 0, cooldowns: {},
+      sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, debuffs: {}, adv: cleanAdv(null), karma: 0, breakBonus: 0, cooldowns: {},
       pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
   }
   const N = (c) => c.charCodeAt(0) - 97
@@ -2369,13 +2910,16 @@
   function migrate(raw) {
     const s = Object.assign(newSave(), raw || {})
     s.codex = cleanCodex(s.codex)
-    if (!codexTitles(s).includes(s.title)) s.title = ''
+    s.karma = clampKarma(s.karma)   // 【奇遇】善惡值要先清理，稱號檢查才準
+    s.adv = cleanAdv(s.adv)
+    if (!titlesOf(s).includes(s.title)) s.title = ''
     const st = s.story && typeof s.story === 'object' && !Array.isArray(s.story) ? s.story : {}
     const i = Math.min(STORY.length, Math.max(0, Math.floor(Number(st.i) || 0)))
     const on = i < STORY.length && st.on === true
     const n = on ? Math.min(STORY[i].goal.qty, Math.max(0, Math.floor(Number(st.n) || 0))) : 0
     s.story = { i, on, n }
-    for (const k of ['inventory', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'cooldowns', 'equipped']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}
+    for (const k of ['inventory', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'debuffs', 'cooldowns', 'equipped']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}
+    for (const [k, b] of Object.entries(s.debuffs)) if (!BUFF_LABELS[k] || !b || !(b.value > 0) || !(b.left > 0)) delete s.debuffs[k]
     if (!Array.isArray(s.pets)) s.pets = []
     if (!raw || raw.fmt !== SAVE_FMT) {   // 依「原始資料」判斷是否為舊格式（s 已被新存檔預設值填過）
       const inv = s.inventory
@@ -2427,6 +2971,9 @@
     for (const k of STATE_KEYS) o[k] = s[k]
     o.cave = s.cave || null
     o.look = s.look || null
+    o.debuffs = s.debuffs || {}
+    o.karma = clampKarma(s.karma)
+    o.adv = advPublic(s)   // 【奇遇】pending 附上標題、內文、選項（已依圈數換算）供前端直接顯示
     if (s.battle) { const loc = findLoc(s.battle.loc), m = loc && loc.monsters.find((x) => x.id === s.battle.mon); o.battle = m ? { monster: m, monsterHp: s.battle.monsterHp, log: s.battle.log } : null }
     return JSON.parse(JSON.stringify(o))
   }
@@ -2590,8 +3137,43 @@
 
   const ACTIONS = {
     setTitle(s, { title }) {
-      if (title !== '' && !codexTitles(s).includes(title)) fail('尚未獲得這個稱號')
+      if (title !== '' && !titlesOf(s).includes(title)) fail('尚未獲得這個稱號')
       s.title = title
+    },
+    // 【奇遇】選擇選項：檢查並扣除花費、依權重擲出結果並套用
+    advChoose(s, { choice } = {}, out, ctx) {
+      ctx = ctx || {}
+      const now = Number.isFinite(ctx.now) ? ctx.now : Date.now()
+      const a = advState(s)
+      advExpire(s, now)
+      const pd = a.pending, ev = pd && advEvent(pd.id)
+      if (!ev) { a.pending = null; fail('奇遇已經消散了。') }
+      const i = typeof choice === 'number' ? choice : typeof choice === 'string' && /^\d+$/.test(choice) ? Number(choice) : NaN
+      if (!Number.isInteger(i) || i < 0 || i >= ev.choices.length) fail('沒有這個選項。')
+      const c = ev.choices[i], ring = pd.ring
+      const cost = advCost(c, ring)
+      if (cost) {   // 先全部檢查付得起，再一起扣
+        if (cost.stones && s.stones < cost.stones) fail(`靈石不足，需要 ${cost.stones} 靈石。`)
+        if (cost.item && have(s, cost.item.id) < cost.item.n) fail(`需要${cost.item.name} × ${cost.item.n}。`)
+        if (cost.stones) s.stones -= cost.stones
+        if (cost.item) consumeItem(s, cost.item.id, cost.item.n)
+      }
+      const rnd = typeof ctx.rnd === 'function' ? ctx.rnd : Math.random
+      let r = rnd() * c.outcomes.reduce((x, o) => x + o.p, 0), oc = c.outcomes[0]
+      for (const o of c.outcomes) { r -= o.p; if (r < 0) { oc = o; break } }
+      a.seen[ev.id] = Math.min(1e6, (a.seen[ev.id] || 0) + 1)
+      a.pending = null
+      const res = advApply(s, oc.reward || {}, ring, out)
+      const tone = res.bad ? 'danger' : 'gold'
+      if (cost) res.notes.unshift(`花費 ${cost.text}`)
+      a.last = { id: ev.id, title: ev.title, label: c.label, text: oc.text, notes: res.notes, tone, at: now }
+      log(out, `【奇遇・${ev.title}】${oc.text}`, tone)
+      if (res.notes.length) log(out, res.notes.join('、'), tone)
+    },
+    // 【奇遇】放棄目前的奇遇，不算任何結果
+    advDismiss(s, p, out) {
+      const a = advState(s)
+      if (a.pending) { a.pending = null; log(out, '你沒有理會這段機緣，它很快便消散了。') }
     },
     fateUp(s, { id }, out) {
       const node = fateCheck(s, id)
@@ -2708,6 +3290,7 @@
       if (restore && (s.cooldowns.pill || 0) > 0) fail(`丹藥冷卻中，${s.cooldowns.pill} 息後可再服用。`)
       const statFx = effects.filter((e) => e.type === 'stat')
       if (statFx.length && statFx.every((e) => statPts(s, e.stat) >= STAT_CAP)) fail(`「${def.name}」：該屬性已達丹藥可提升的上限（${STAT_CAP} 點），無法再服用。`)
+      if (effects.some((e) => e.type === 'contribution') && !sectOf(s)) fail('需加入宗門才能參悟')
       consumeItem(s, id)
       const pillMul = 1 + sectBonus(s, 'pill'), notes = []
       for (const ef of effects) {
@@ -2725,10 +3308,11 @@
         else if (ef.type === 'stones') { const v = randomInt(ef.min, ef.max); s.stones += v; notes.push(`獲得 ${v} 靈石`) }
         else if (ef.type === 'jade') { const v = randomInt(ef.min, ef.max); s.jade += v; notes.push(`獲得 ${v} 仙玉`) }
         else if (ef.type === 'lootbox') { const got = rollLootbox(ef.rolls); got.forEach((l) => addItem(s, l.item, l.qty)); notes.push(`開出 ${lootText(got)}`) }
+        else if (ef.type === 'contribution') { s.contribution += ef.value; notes.push(`參悟殘頁，宗門貢獻 +${ef.value}`) }
       }
       if (restore) s.cooldowns.pill = PILL_CD
       const verb = ['bag', 'treasure'].includes(def.type) && effects.some((e) => ['stones', 'jade', 'lootbox'].includes(e.type)) ? '打開' : '使用'
-      log(out, `${verb}「${def.name}」：${notes.join('，')}。`, effects.some((e) => ['addXpPercent', 'breakBonus', 'lootbox', 'jade', 'stat'].includes(e.type)) ? 'gold' : 'success')
+      log(out, `${verb}「${def.name}」：${notes.join('，')}。`, effects.some((e) => ['addXpPercent', 'breakBonus', 'lootbox', 'jade', 'stat', 'contribution'].includes(e.type)) ? 'gold' : 'success')
     },
 
     sell(s, p, out) {
@@ -3044,7 +3628,7 @@
     return out
   }
 
-  const API = { SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { ADV, ADV_EVENTS, advRoll, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
