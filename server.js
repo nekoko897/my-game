@@ -2,7 +2,7 @@
  * 啟動：node server.js   → 開啟 http://localhost:3000
  * 資料存於 Supabase 雲端資料庫（使用內建 https 模組）。
  * 遊戲規則與資料在 shared/game-rules.js（前端與伺服器共用）。伺服器是唯一計算與保存數值的地方。
- * 測試用環境變數：ACCOUNT_PER_IP=0 → 不限制同一 IP 建立多個帳號（正式環境不要設定）。
+ * 測試用環境變數：ACCOUNT_PER_IP=0 → 不限制同一網路建立帳號的數量與間隔（預設最多 3 個、每 2 天 1 個；正式環境不要設定）。
  */
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), crypto = require('crypto')
 const PORT = process.env.PORT || 3000
@@ -22,7 +22,7 @@ const GM_PASSWORD = process.env.GM_PASSWORD || ''
 const isGMKey = (k) => GM_NAMES.includes(k)
 
 // ===== 測試用開關 =====
-//   ACCOUNT_PER_IP=0  關閉「同一個網路 2 天內只能建立一個帳號」限制（僅供測試；正式環境不要設定，未設定時照常限制）
+//   ACCOUNT_PER_IP=0  關閉「同一個網路最多 3 個帳號、每 2 天最多建立 1 個」限制（僅供測試；正式環境不要設定，未設定時照常限制）
 const ACCOUNT_PER_IP_OFF = process.env.ACCOUNT_PER_IP === '0'
 
 // ===== Supabase 雲端資料庫設定 =====
@@ -230,13 +230,25 @@ function ipNetwork(ip) {
   if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join('.')
   return g.slice(0, 4).map((x) => x.toString(16)).join(':') + '::/64'
 }
-// db.ipAccounts：網路 → { key: 帳號, at: 建立時間 }，只在 48 小時內有效；舊格式（只有帳號名稱、沒有時間）視為已過期
-const IP_ACCOUNT_MS = 48 * 3600000
-const ipAccountValid = (rec, t) => !!rec && typeof rec === 'object' && Number.isFinite(rec.at) && t - rec.at < IP_ACCOUNT_MS
-// 清掉過期紀錄，避免資料一直變大（每小時一次，建立帳號時也會順便清）
+// db.ipAccounts：網路 → [{ key: 帳號, at: 建立時間 }, …]（依建立時間由舊到新）。每個網路最多 3 個帳號，且每 48 小時最多建立 1 個
+const IP_ACCOUNT_MAX = 3, IP_ACCOUNT_MS = 48 * 3600000
+// 讀取某網路的紀錄並統一成陣列。相容舊資料：單一物件 { key, at } → 單元素陣列；字串（只有帳號名稱）→ at: 0（算進總數，但不擋 2 天間隔）
+function ipAccountList(v) {
+  return (Array.isArray(v) ? v : [v])
+    .map((r) => (typeof r === 'string' ? { key: r, at: 0 } : r))
+    .filter((r) => r && typeof r.key === 'string')
+    .map((r) => ({ key: r.key, at: Number.isFinite(r.at) ? r.at : 0 }))
+    .sort((a, b) => a.at - b.at)
+}
+// 移除帳號已不存在的紀錄，陣列空了就刪掉該網路（每小時一次，建立帳號時也會先清）。不可依時間刪除，否則 3 個的上限會失效
 function cleanIpAccounts() {
-  const t = now(), recs = db.ipAccounts || {}
-  for (const net of Object.keys(recs)) if (!ipAccountValid(recs[net], t)) { delete recs[net]; dirty = true }
+  const recs = db.ipAccounts || {}
+  for (const net of Object.keys(recs)) {
+    const list = ipAccountList(recs[net]).filter((r) => Object.hasOwn(db.players, r.key))
+    if (Array.isArray(recs[net]) && list.length === recs[net].length) continue   // 沒有變動
+    if (list.length) recs[net] = list; else delete recs[net]
+    dirty = true
+  }
 }
 setInterval(cleanIpAccounts, 3600000)
 // 【第一階段】同一道號在同一 IP 連續輸錯密碼 5 次 → 鎖 5 分鐘（防止別人一直猜密碼）
@@ -518,6 +530,8 @@ function renamePlayer(old, name) {
   pl.name = name
   for (const a of db.auctions) { if (a.seller === old) a.seller = key; if (a.bidder === old) a.bidder = key }
   if (db.mutes && db.mutes[old] && key !== old) { db.mutes[key] = db.mutes[old]; delete db.mutes[old] }
+  // 【同網路建帳號限制】紀錄跟著改名，否則會被當成帳號已不存在而少算
+  if (key !== old && db.ipAccounts) for (const net of Object.keys(db.ipAccounts)) db.ipAccounts[net] = ipAccountList(db.ipAccounts[net]).map((r) => (r.key === old ? { key, at: r.at } : r))
   for (const [t, s] of sessions) if (s.key === old) revokeSession(t)
   positions.delete(old)
   dirty = true; posDirty = true
@@ -1836,16 +1850,18 @@ async function handle(req, res) {
         if (!Object.hasOwn(db.players, key) || db.players[key] !== pl || hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       } else if (!pl) {
         if (pw.length < 6) return json(res, 400, { error: '建立新角色時，密碼至少 6 字元' })   // 舊帳號仍可用原本的 4 字密碼登入
-        // 同一個網路 48 小時內只能建立一個帳號（db.ipAccounts 隨存檔上雲端）；之前建的帳號若已不存在則可重建
+        // 同一個網路最多 3 個帳號，且每 48 小時最多建立 1 個（db.ipAccounts 隨存檔上雲端）；已不存在的帳號不計
         // 測試開關：ACCOUNT_PER_IP=0 時完全跳過此限制（不檢查、也不記錄 db.ipAccounts）
         const net = ACCOUNT_PER_IP_OFF ? '' : ipNetwork(clientIp(req))
         db.ipAccounts = db.ipAccounts || {}
-        cleanIpAccounts()   // 先清掉過期紀錄，剩下的都還在 48 小時內
-        const prev = net && Object.hasOwn(db.ipAccounts, net) ? db.ipAccounts[net] : null
-        if (prev && Object.hasOwn(db.players, prev.key)) return json(res, 403, { error: '這個網路 2 天內已建立過帳號，請稍後再試。' })
+        cleanIpAccounts()   // 先移除帳號已不存在的紀錄，並把舊格式轉成陣列
+        const made = net && Object.hasOwn(db.ipAccounts, net) ? db.ipAccounts[net] : []
+        if (made.length >= IP_ACCOUNT_MAX) return json(res, 403, { error: `這個網路最多只能建立 ${IP_ACCOUNT_MAX} 個帳號。` })
+        const waitMs = made.length ? made[made.length - 1].at + IP_ACCOUNT_MS - now() : 0   // 距離最新一筆滿 48 小時還要多久
+        if (waitMs > 0) return json(res, 403, { error: `這個網路 2 天內只能建立 1 個帳號，請在 ${Math.ceil(waitMs / 3600000)} 小時後再試。` })
         const salt = crypto.randomBytes(16).toString('hex')
         pl = db.players[key] = { name, salt, hash: hashPw(pw, salt), save: null, mail: [], created: now() }; created = true; dirty = true
-        if (net) db.ipAccounts[net] = { key, at: now() }
+        if (net) db.ipAccounts[net] = [...made, { key, at: now() }]
       } else if (hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       loginFails.delete(failKey)
       const token = issueToken(key)
