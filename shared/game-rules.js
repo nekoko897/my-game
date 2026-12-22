@@ -954,7 +954,7 @@
   const craftLevels = (s, r) => (s.life?.[recipeKinds[r.id]]?.lv || 1) - 1
   const caveLv = (s) => (s.cave && CAVE_LEVELS[s.cave.lv]) || null
   // 閉關每小時得到的修為：本層所需修為 × 洞府效率 × (1 + 悟性、宗門與裝備加成)；不吃丹藥、符籙的暫時增益（避免離線十二小時都吃到）
-  const caveSecFrac = (s) => { const L = caveLv(s); return L ? L.sec * (1 + sectBonus(s, 'cultivate') + statBonus(s, 'insight')) : 0 }   // 每小時得到幾層的修為
+  const caveSecFrac = (s) => { const L = caveLv(s); return L ? casualXp(s, L.sec * (1 + sectBonus(s, 'cultivate') + statBonus(s, 'insight'))) : 0 }   // 每小時得到幾層的修為（休閒模式 ×0.9，介面顯示的速率也一致）
   const caveSecRate = (s) => required(s) * caveSecFrac(s)
   const caveSecCost = (s) => (s.gm ? 0 : Math.round(40 * Math.pow(1.5, s.realm)))   // 閉關每小時消耗的靈石
   const recipeBatch = r => r.refine ? 50 : CAVE_BATCH
@@ -2147,6 +2147,28 @@
   const required = (s) => Math.round(100 * Math.pow(1.6, s.realm) * (1 + s.layer * 0.25))
   const xpSlow = (s) => XP_SLOW_BASE * (1 + (s.realm * MAX_LAYER + s.layer - 1) * XP_SLOW_PER_LEVEL)
   const xpGain = (s, n) => Math.round(n / xpSlow(s) * 100) / 100
+  /* 【休閒模式】s.casual = { on: 是否開啟, at: 上次切換時間（0 = 從未切換）}
+   *   deathMul 死亡懲罰倍率、xpMul 打怪與閉關修為倍率、cdMs 切換冷卻（毫秒） */
+  const CASUAL = { deathMul: 0.5, xpMul: 0.9, cdMs: 24 * 3600000 }
+  const cleanCasual = (v) => {
+    const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {}
+    return { on: o.on === true, at: Number.isFinite(o.at) && o.at > 0 ? Math.floor(o.at) : 0 }
+  }
+  const casualOn = (s) => !!(s && s.casual && s.casual.on === true)
+  // 剩餘冷卻毫秒，0 表示可以切換；從未切換過不受限制
+  const casualCdLeft = (s, now = Date.now()) => {
+    const at = cleanCasual(s && s.casual).at
+    return at ? Math.min(CASUAL.cdMs, Math.max(0, at + CASUAL.cdMs - now)) : 0
+  }
+  // 打怪、閉關修為套用休閒模式倍率（丹藥、任務、奇遇不經過這裡）；不做四捨五入，由呼叫端處理
+  const casualXp = (s, n) => (casualOn(s) ? n * CASUAL.xpMul : n)
+  // 死亡扣修為：一般 10%，休閒模式減半；回傳日誌用的文字
+  const DEATH_XP_LOSS = 0.1
+  function deathXpLoss(s) {
+    const on = casualOn(s), pct = DEATH_XP_LOSS * (on ? CASUAL.deathMul : 1)
+    s.xp = Math.floor(s.xp * (1 - pct))
+    return `損失 ${Math.round(pct * 100)}% 修為${on ? '（休閒模式）' : ''}`
+  }
   const usableSkills = (s) => SKILLS.filter((k) => k.grade === 'basic' || (s.sect && k.sect === s.sect && (k.grade === 'sect' || (s.learned || {})[k.id])))
   // 買入後可換裝、轉宗，統一按全宗門與各部位的最高折扣限制回售價。
   const bestDiscountBySlot = new Map()
@@ -2392,7 +2414,7 @@
       if (s.xp >= req) { s.secluded = false; log(out, '修為已至圓滿，你緩緩出關，準備衝擊瓶頸。', 'gold') }
       else if (!s.gm && s.stones < secludeCost(s)) { s.secluded = false; log(out, '靈石耗盡，無以維持洞府靈陣，你被迫出關。', 'danger') }
       else {
-        s.xp = Math.min(req, s.xp + req * 0.03 / xpSlow(s) * (1 + cultivateBonus(s)))
+        s.xp = Math.min(req, s.xp + casualXp(s, req * 0.03 / xpSlow(s) * (1 + cultivateBonus(s))))
         if (!s.gm) s.stones -= secludeCost(s)
       }
     }
@@ -3590,7 +3612,7 @@
     return { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, debuffs: {}, adv: cleanAdv(null), karma: 0, breakBonus: 0, cooldowns: {},
-      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
+      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, casual: cleanCasual(null), acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
   }
   const N = (c) => c.charCodeAt(0) - 97
   // 第一階段以前的存檔把靈寵、任務、功法、屬性、裝備編碼在 inventory 的 zq 開頭欄位裡，這裡解開成正式欄位
@@ -3654,6 +3676,7 @@
     s.cave = cleanCave(s.cave, s)
     s.look = cleanLook(s.look)
     s.sectWin = cleanSectWin(s.sectWin)   // 宗門爭鋒冠軍紀錄
+    s.casual = cleanCasual(s.casual)   // 【休閒模式】
     // 【停用回合制秘境】舊存檔若還在回合制戰鬥或秘境中，一律清掉
     s.battle = null; s.selectedLocation = null
     return s
@@ -3665,6 +3688,7 @@
     for (const k of STATE_KEYS) o[k] = s[k]
     o.cave = s.cave || null
     o.look = s.look || null
+    o.casual = cleanCasual(s.casual)   // 【休閒模式】
     o.debuffs = s.debuffs || {}
     o.karma = clampKarma(s.karma)
     o.adv = advPublic(s)   // 【奇遇】pending 附上標題、內文、選項（已依圈數換算）供前端直接顯示
@@ -3694,13 +3718,13 @@
     const m = battleMon(s)
     log(out, `不敵「${m ? m.name : '妖獸'}」，你身受重傷，狼狽撤退。`, 'danger')
     s.hp = Math.max(1, Math.round(maxHp(s) * 0.2))
-    s.xp = Math.floor(s.xp * 0.9)
+    const lossText = deathXpLoss(s)
     s.selectedLocation = null; s.battle = null
-    log(out, '傷重撤出秘境：損失 10% 修為，門票作廢，再次進入須重新購票。', 'danger')
+    log(out, `傷重撤出秘境：${lossText}，門票作廢，再次進入須重新購票。`, 'danger')
   }
   function victory(s, out) {
     const m = battleMon(s)
-    const exp = xpGain(s, m.exp * (1 + sectBonus(s, 'exp')))
+    const exp = xpGain(s, casualXp(s, m.exp * (1 + sectBonus(s, 'exp'))))
     s.xp = Math.min(required(s), s.xp + exp)
     const loot = rollLoot(s, m)
     loot.forEach((l) => addItem(s, l.item, l.qty))
@@ -3750,12 +3774,12 @@
   function fieldDefeat(s, out) {
     log(out, '你在野外不敵妖獸，身受重傷，被傳送陣送回主城。', 'danger')
     s.hp = Math.max(1, Math.round(maxHp(s) * 0.2))
-    s.xp = Math.floor(s.xp * 0.9)
+    const lossText = deathXpLoss(s)
     s.selectedLocation = null
-    log(out, '傷重撤出秘境：損失 10% 修為，門票作廢，再次進入須重新購票。', 'danger')
+    log(out, `傷重撤出秘境：${lossText}，門票作廢，再次進入須重新購票。`, 'danger')
   }
   function fieldKill(s, def, loot, out) {
-    const exp = xpGain(s, def.exp * (1 + sectBonus(s, 'exp') + cultivateBonus(s) + sectWarExp(s)))   // 【停用修煉】原本加修煉速度的悟性、丹藥、裝備，改成加打怪修為；再加宗門爭鋒冠軍加成
+    const exp = xpGain(s, casualXp(s, def.exp * (1 + sectBonus(s, 'exp') + cultivateBonus(s) + sectWarExp(s))))   // 【停用修煉】原本加修煉速度的悟性、丹藥、裝備，改成加打怪修為；再加宗門爭鋒冠軍加成
     s.xp = Math.min(required(s), s.xp + exp)
     loot.forEach((l) => addItem(s, l.item, l.qty))
     log(out, `擊敗「${def.name}」，獲得 ${exp} 點修為${loot.length ? `，拾取 ${lootText(loot)}` : ''}。`, 'success')
@@ -3833,6 +3857,19 @@
     setTitle(s, { title }) {
       if (title !== '' && !titlesOf(s).includes(title)) fail('尚未獲得這個稱號')
       s.title = title
+    },
+    // 【休閒模式】開關：只能在主城切換，每 24 小時一次（第一次不受限制）
+    setCasual(s, { on } = {}, out, ctx) {
+      ctx = ctx || {}
+      const now = Number.isFinite(ctx.now) ? ctx.now : Date.now()
+      if (typeof on !== 'boolean') fail('休閒模式設定不正確。')
+      if (ctx.map !== 'town') fail('只能在主城切換休閒模式。')
+      if (casualOn(s) === on) fail(on ? '休閒模式已經開啟了。' : '休閒模式已經關閉了。')
+      const left = casualCdLeft(s, now)
+      if (left > 0) fail(`休閒模式 24 小時內只能切換一次，還要 ${Math.ceil(left / 3600000)} 小時。`)
+      s.casual = { on, at: now }
+      log(out, on ? '已開啟休閒模式：死亡只損失 5% 修為，打怪與閉關獲得的修為減少 10%。24 小時後才能再次切換。'
+        : '已關閉休閒模式：死亡懲罰與修為獲得恢復正常。24 小時後才能再次切換。', 'gold')
     },
     // 【奇遇】選擇選項：檢查並扣除花費、依權重擲出結果並套用
     advChoose(s, { choice } = {}, out, ctx) {
@@ -4322,7 +4359,7 @@
     return out
   }
 
-  const API = { ADV, ADV_EVENTS, advRoll, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
