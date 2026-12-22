@@ -98,6 +98,12 @@
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
     on('hello', (d) => { hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; setNet(true); refreshNet('all') })
     on('pos', (d) => townSetPlayers(d))
+    on('adv', ({ pending, state: sv }) => {
+      if (es !== net.es) return
+      applyServerState({ ...sv, adv: { ...(sv?.adv || state.adv), pending } })
+      adventureUI()
+      render()
+    })
     on('mon', (d) => townSetMobs(d))
     on('hit', (d) => fieldHit(d))
     on('corpse', d => { if (typeof corpseAdd === 'function') corpseAdd(d) })

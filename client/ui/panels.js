@@ -212,7 +212,7 @@
     let html = ''
     switch (view) {
       case 'character':
-        html = '<dl>' + ATTRIBUTES.map((a) => `
+        html = `<p class="card">善惡值　${state.karma ?? 0}　${esc(R.karmaText?.(state.karma ?? 0) || '')}</p><dl>` + ATTRIBUTES.map((a) => `
           <div class="attr">
             <div class="attr-head"><dt>${a.label}</dt><dd>${a.value + statPts(a.stat)}${statPts(a.stat) ? ` <span class="xs" style="color:var(--accent)">(+${statPts(a.stat)})</span>` : ''}</dd></div>
             <div class="mini-track" aria-hidden="true"><div style="width:${Math.min(100, a.value + statPts(a.stat))}%"></div></div>
@@ -977,7 +977,7 @@
 
   // 圖鑑只在紀錄或稱號變動時跟著常駐介面更新。
   let codexBook = 'm', codexEntry = '', codexSnapshot, codexMonsters, codexLoading = false
-  const codexVersion = () => JSON.stringify([state.title, state.codex])
+  const codexVersion = () => JSON.stringify([state.title, state.codex, state.karma])
   const codexNames = { m: '妖獸', g: '採集', c: '煉製' }
   const codexSpecies = new Map(R.CODEX_MON.map(mon => [mon.name, mon]))
 
@@ -1008,9 +1008,9 @@
 
   function renderCodex() {
     codexSnapshot = codexVersion()
-    const stats = R.codexStats(state), titles = R.codexTitles(state)
+    const stats = R.codexStats(state), titles = (R.titlesOf || R.codexTitles)(state)
     const title = titles.length ? `<label>稱號 <select id="codexTitle"><option value="">不顯示</option>${titles.map(t =>
-      `<option ${state.title === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : '集滿任一組圖鑑即可獲得稱號'
+      `<option ${state.title === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '收集圖鑑或累積善惡值可獲得稱號'
     const tabs = Object.entries(codexNames).map(([book, name]) =>
       `<button class="small-btn" data-book="${book}" aria-pressed="${book === codexBook}">${name}<br>已登錄 ${stats[book].join('／')}</button>`).join('')
     const counts = state.codex?.[codexBook] || {}
