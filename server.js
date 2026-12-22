@@ -681,6 +681,26 @@ MAPS.cave = {
   theme: { g1: '#5f8f4a', g2: '#628f4c' }, bg: 'img/cave.jpg', occ: 'img/cave-occ.png',
   deco: { portals: [{ x: CAVE_MAP.exit.x, y: CAVE_MAP.exit.y, name: '主城・雲頂仙京', to: 'town', ax: CAVE_EXIT.x, ay: CAVE_EXIT.y, kind: 's' }], cave: CAVE_MAP.spots },
 }
+// 【洞府自由佈置】每位玩家一份洞府地圖：以 MAPS.cave 為底，碰撞與設施依該玩家的佈局產生；依佈局內容快取，佈局改變才重算
+const caveMapCache = new Map()   // key -> { sig, map }
+function caveMapFor(key) {
+  const s = db.players[key] ? getSave(key) : null
+  if (!s || typeof R.caveLayoutOf !== 'function' || typeof R.caveGrid !== 'function') return MAPS.cave   // 規則端尚未提供時沿用預設洞府
+  const layout = R.caveLayoutOf(s) || []
+  const sig = JSON.stringify(layout)
+  const hit = caveMapCache.get(key)
+  if (hit && hit.sig === sig) return hit.map
+  const rows = R.caveGrid(layout)
+  const map = Object.assign({}, MAPS.cave, {
+    rows: Array.isArray(rows) && rows.length ? rows : MAPS.cave.rows,
+    npcs: typeof R.caveNpcs === 'function' ? R.caveNpcs(layout) : MAPS.cave.npcs,
+    caveLayout: layout,   // 給前端畫洞府物件
+  })
+  caveMapCache.set(key, { sig, map })
+  return map
+}
+// 玩家目前所在地圖：洞府用他自己的那一份，其餘地圖照舊
+const mapOfPos = (key, me) => (me && me.m === 'cave' ? caveMapFor(key) : MAPS[me && me.m])
 
 let LOCS = []
 // 【野外世界】妖獸出生點：從傳點走得到、離傳點與中央 5 格以上的空地（中央可能是湖，所以從第一個傳點開始找）
@@ -924,7 +944,7 @@ function makeTowerField(map) {   // 試煉塔樓層只生成一隻 BOSS，站在
   const b = map.tower.bossAt, def = map.loc.monsters[0], x = b.x + 0.5, y = b.y + 0.5
   return { mons: [{ i: 0, t: 0, x, y, sx: x, sy: y, hp: def.hp, st: 0, tg: null, cd: 1, wt: 1e9, wx: x, wy: y, rs: 0, dmg: {} }], acc: 0 }
 }
-const mapInfo = (m) => ({ id: m.id, name: m.name, w: m.rows[0].length, h: m.rows.length, rows: m.rows, npcs: m.npcs, speed: MOVE_SPEED, r: MOVE_R, theme: m.theme, types: m.types || null, deco: m.deco || null, bg: m.bg || null, occ: m.occ || null, world: m.world || null, tower: m.tower ? { floor: m.tower.floor } : null, trib: !!m.trib, war: isWarMap(m.id) })   // war：本週宗門爭鋒爭奪地圖；trib：渡劫台旗標，前端據此畫紅圈預警、落雷、暗色與倒數條
+const mapInfo = (m) => ({ id: m.id, name: m.name, w: m.rows[0].length, h: m.rows.length, rows: m.rows, npcs: m.npcs, speed: MOVE_SPEED, r: MOVE_R, theme: m.theme, types: m.types || null, deco: m.deco || null, bg: m.bg || null, occ: m.occ || null, world: m.world || null, tower: m.tower ? { floor: m.tower.floor } : null, trib: !!m.trib, war: isWarMap(m.id), caveLayout: m.cave ? (m.caveLayout || null) : undefined })   // caveLayout：洞府佈局（只有洞府帶）；war：本週宗門爭鋒爭奪地圖；trib：渡劫台旗標，前端據此畫紅圈預警、落雷、暗色與倒數條
 const tileBlocked = (m, x, y) => {
   const tx = Math.floor(x), ty = Math.floor(y)
   if (tx < 0 || ty < 0 || ty >= m.rows.length || tx >= m.rows[0].length) return true
@@ -1644,12 +1664,12 @@ async function handle(req, res) {
     if (wasOnline && hadPos) {
       // 同帳號雙開：沿用目前連線的地圖與座標，不把原本視窗拉回主城
       const me = positions.get(key)
-      here = { map: mapInfo(MAPS[me.m] || MAPS.town), x: me.x, y: me.y }
+      here = { map: mapInfo(mapOfPos(key, me) || MAPS.town), x: me.x, y: me.y }
     } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
       delete me.gather
       const tr = tribs.get(key)
       if (tr) { delete me.corpses; me.m = 'trib'; me.x = tr.x; me.y = tr.y; here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
-      else if (sv.cave && sv.cave.sec) { delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(MAPS.cave), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府
+      else if (sv.cave && sv.cave.sec) { delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(caveMapFor(key)), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
       else { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
       me.t = Date.now(); posDirty = true }
     send(res, 'hello', { town: townInfo(), here, pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
@@ -1754,6 +1774,16 @@ async function handle(req, res) {
       if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
       dirty = true
       if (before !== s.realm + '|' + s.layer + '|' + s.sect) broadcast('presence', presence())
+      if (type === 'caveLayout' && !error) {
+        // 【洞府自由佈置】佈局存好後重算本人的洞府地圖並推送；若原本站的位置被物件蓋住，送回洞府出生點
+        caveMapCache.delete(key)
+        const cm = caveMapFor(key), ev = { map: mapInfo(cm) }
+        if (at && at.m === 'cave' && mapCollide(cm, at.x, at.y)) {
+          at.x = MAPS.cave.spawn.x; at.y = MAPS.cave.spawn.y; at.t = Date.now(); delete at.gather; posDirty = true
+          ev.x = at.x; ev.y = at.y
+        }
+        sendTo(key, 'caveMap', ev)
+      }
       return json(res, 200, { ok: !error, error, logs, state: R.publicSave(s) })
     }
     if (p === '/api/mail/ack') {
@@ -1939,7 +1969,7 @@ async function handle(req, res) {
     }
     if (p === '/api/gather') return json(res, 200, gather(key, ensurePos(key), b))
     if (p === '/api/move') {
-      const me = ensurePos(key), map = MAPS[me.m] || MAPS.town, t = Date.now()
+      const me = ensurePos(key), map = mapOfPos(key, me) || MAPS.town, t = Date.now()   // 洞府用自己的碰撞
       if (limited(key, 'move', 80)) return json(res, 200, { ok: true, x: me.x, y: me.y })
       const ok = updatePosition(me, map, Number(b.x), Number(b.y), b.f, t)
       if (ok === null) return json(res, 400, { error: '座標無效' })
@@ -2007,7 +2037,7 @@ async function handle(req, res) {
       leaveTower(key, me.m)
       delete me.gather
       delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; me.t = Date.now(); me.f = 'u'; posDirty = true
-      return json(res, 200, { ok: true, map: mapInfo(MAPS.cave), x: me.x, y: me.y, state: R.publicSave(s) })
+      return json(res, 200, { ok: true, map: mapInfo(caveMapFor(key)), x: me.x, y: me.y, state: R.publicSave(s) })   // 用自己的洞府佈局
     }
     if (p === '/api/trib/start') {   // 【渡劫】進入雷劫：檢查條件、記錄狀態、把玩家移到渡劫台
       if (limited(key, 'tribstart', 1000)) return json(res, 429, { error: '操作太頻繁' })
