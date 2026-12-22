@@ -2,6 +2,7 @@
  * 啟動：node server.js   → 開啟 http://localhost:3000
  * 資料存於 Supabase 雲端資料庫（使用內建 https 模組）。
  * 遊戲規則與資料在 shared/game-rules.js（前端與伺服器共用）。伺服器是唯一計算與保存數值的地方。
+ * REPORTS_KEY 工作室看板讀取玩家回報用的金鑰；未設定時停用
  * 測試用環境變數：ACCOUNT_PER_IP=0 → 不限制同一網路建立帳號的數量與間隔（預設最多 3 個、每 2 天 1 個；正式環境不要設定）。
  */
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), crypto = require('crypto')
@@ -20,6 +21,7 @@ const ITEM_DEFS = R.ITEMS
 const GM_NAMES = ['gm']
 const GM_PASSWORD = process.env.GM_PASSWORD || ''
 const isGMKey = (k) => GM_NAMES.includes(k)
+const REPORTS_KEY = String(process.env.REPORTS_KEY || '').trim()   // 工作室看板讀取玩家回報用的金鑰；未設定時停用
 
 // ===== 測試用開關 =====
 //   ACCOUNT_PER_IP=0  關閉「同一個網路最多 3 個帳號、每 2 天最多建立 1 個」限制（僅供測試；正式環境不要設定，未設定時照常限制）
@@ -254,6 +256,21 @@ setInterval(cleanIpAccounts, 3600000)
 // 【第一階段】同一道號在同一 IP 連續輸錯密碼 5 次 → 鎖 5 分鐘（防止別人一直猜密碼）
 const LOGIN_MAX_FAIL = 5, LOGIN_LOCK_MS = 5 * 60000
 const loginFails = new Map()   // 道號小寫與 IP → { n, until }
+// 【工作室看板】檢查 x-reports-key 金鑰；同一 IP 連續錯 5 次鎖 10 分鐘。通過回傳 true，否則已送出錯誤回應並回傳 false
+const REPORTS_LOCK_MS = 10 * 60000
+const reportsFails = new Map()   // IP → { n, until }
+function checkReportsKey(req, res) {
+  if (!REPORTS_KEY) { json(res, 404, { error: '找不到' }); return false }
+  const ip = clientIp(req), f = reportsFails.get(ip) || { n: 0, until: 0 }
+  if (f.until > now()) { json(res, 429, { error: '金鑰錯誤次數過多，請稍後再試' }); return false }
+  const got = Buffer.from(String(req.headers['x-reports-key'] || '')), want = Buffer.from(REPORTS_KEY)
+  if (got.length === want.length && crypto.timingSafeEqual(got, want)) { reportsFails.delete(ip); return true }
+  f.n++
+  if (f.n >= LOGIN_MAX_FAIL) { f.n = 0; f.until = now() + REPORTS_LOCK_MS; console.log(`[回報看板] 金鑰連錯 ${LOGIN_MAX_FAIL} 次，鎖定 10 分鐘（IP ${ip}）`) }
+  reportsFails.set(ip, f)
+  json(res, 403, { error: '金鑰錯誤' })
+  return false
+}
 
 /* ---------- 聊天管理 ----------
  * 所有玩家聊天（含密語）都記錄在 db.chatLog（保留最近 CHAT_LOG_MAX 則，隨資料庫一起存雲端），GM 分頁可查詢。
@@ -1769,6 +1786,24 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x')
   const p = url.pathname
   if (p.startsWith('/hd2d/')) { res.writeHead(404); return res.end('Not found') }
+
+  // 【工作室看板】伺服器對伺服器呼叫：用專用金鑰驗證，不需玩家登入，也不加 CORS 標頭
+  if (req.method === 'GET' && p === '/api/reports/feed') {
+    if (!checkReportsKey(req, res)) return
+    res.setHeader('Cache-Control', 'no-store')
+    // 只挑必要欄位（不含帳號 key），依時間新到舊
+    const reports = (db.reports || []).map(({ id, t, from, type, text, ctx, done }) => ({ id, t, from, type, text, ctx, done: !!done })).reverse().sort((a, b) => b.t - a.t)
+    return json(res, 200, { ok: true, reports })
+  }
+  if (req.method === 'POST' && p === '/api/reports/mark') {
+    if (!checkReportsKey(req, res)) return
+    const b = (await body(req)) || {}
+    if (typeof b.done !== 'boolean') return json(res, 400, { error: 'done 必須是 true 或 false' })
+    const r = (db.reports || []).find((x) => x.id === b.id)
+    if (!r) return json(res, 404, { error: '找不到這筆回報' })
+    r.done = b.done; dirty = true
+    return json(res, 200, { ok: true })
+  }
 
   if (req.method === 'GET' && p === '/api/codex') {
     res.setHeader('Cache-Control', 'private, no-store')
