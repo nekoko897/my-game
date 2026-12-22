@@ -89,6 +89,8 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
   & #phXp { display:block; height:3px; background:#ffc853 }
   & #phMap { display:block; width:100%; height:100%; border:var(--rim); border-radius:50%; overflow:hidden; padding:0; background:#261a12; opacity:.9 }
   & #phMap canvas { display:block; width:100%; height:100% }
+  & #phMap span.war { left:0; width:100% }
+  & #phMap span.war::after { content:"⚔ 爭奪中"; display:block; background:#982222; color:white; font-weight:bold }
   & #phMap span { position:absolute; bottom:0; left:8%; width:84%; font:11px/17px sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#ffedbb; background:#291606dd; border-radius:9px }
   & #phMenu {
     display:grid; grid-template-columns:repeat(2,40px); gap:4px; z-index:6;

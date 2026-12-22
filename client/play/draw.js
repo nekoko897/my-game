@@ -266,8 +266,10 @@
     }
     ctx.font = 'bold 12px sans-serif'
     const edge = (town.miniRect ? town.miniRect.x : W - townSafe.r) - townSafe.l
-    const location = locationLabel(ctx, m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, edge - (fullscreenButton.hidden ? (m.id === 'town' ? 100 : 12) : (m.id === 'town' ? 190 : 110)))
-    const left = location.w + 14
+    const badge = m.war ? '⚔ 爭奪中' : ''
+    const badgeWidth = badge ? Math.ceil(ctx.measureText(badge).width) + 12 : 0
+    const location = locationLabel(ctx, m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, edge - badgeWidth - (fullscreenButton.hidden ? (m.id === 'town' ? 100 : 12) : (m.id === 'town' ? 190 : 110)))
+    const left = location.w + badgeWidth + 14
     if (hd.button) {
       const room = edge - left - 8
       const offset = town.cv.offsetLeft
@@ -294,6 +296,11 @@
     ctx.strokeStyle = '#e9a442'; ctx.lineWidth = 1; ctx.stroke()
     ctx.fillStyle = '#3b2112'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
     ctx.fillText(location.label, 13, 16)
+    if (badge) {
+      ctx.fillStyle = '#982222'
+      ctx.beginPath(); ctx.roundRect(location.w + 9, 5, badgeWidth, 24, 6); ctx.fill()
+      ctx.fillStyle = '#fff'; ctx.fillText(badge, location.w + 15, 16)
+    }
     ctx.restore()
     if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
     tribHud(ctx, m, W, H)   // 【渡劫】雷劫條、結束大字
@@ -669,6 +676,7 @@
       ctx.fillStyle = '#271b12'
       ctx.fillRect(0,0,96,96)
       if (town.mapLabel.textContent !== m.name) town.mapLabel.textContent = m.name
+      if (town.mapLabel.classList.contains('war') !== !!m.war) town.mapLabel.classList.toggle('war', !!m.war)
       ctx.save()
     } else {
       town.miniRect = { x:ox, y:oy, w:mw, h:mh }

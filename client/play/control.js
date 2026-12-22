@@ -377,6 +377,19 @@
   }
   window.addEventListener('resize', () => { if (state.nav === 'town') townMount(); else syncPhoneUi() })
 
+  // 台灣時間週一零時換週，1970 年元旦為週四。
+  const sectWarWeek = () => Math.floor((Date.now() + 80 * 3600000) / 604800000)
+  const warTipSeen = new Map()
+  function checkWarTip(map) {
+    const week = sectWarWeek(), key = 'sectWarTip:' + map.id
+    if (warTipSeen.get(key) === week) return
+    warTipSeen.set(key, week)
+    try {
+      if (localStorage.getItem(key) === String(week)) return
+      localStorage.setItem(key, String(week))
+    } catch (e) {} // 停用儲存時仍在本次遊戲內去重
+    roTip('這裡是本週宗門爭鋒的爭奪地圖，擊殺妖獸可為宗門賺積分！')
+  }
   let aggroMap, aggroName
   const aggroSeen = new Set()
   function checkAggroTip(map) {
@@ -513,6 +526,7 @@
     gatherMapSync(m && isOnline() && inFieldMap() && !m.tower && !m.trib ? m : null)   // 試煉塔、渡劫台不能採集
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
     checkAggroTip(m)
+    if (m.war && !$('aggroTip')) checkWarTip(m)
     corpseExpire(t)
     // 移動（客戶端預測，伺服器會再驗證）
     const talking = townStoryOpen()
