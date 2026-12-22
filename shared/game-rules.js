@@ -535,7 +535,8 @@
    *     lv:    洞府等級 1–5（CAVE_LEVELS）
    *     plots: [{ seed, at } | null]          靈田：種子、播種時間（伺服器時間 ms）
    *     pens:  [{ cub, at } | null]           獸欄：靈獸、開始餵食的時間（0 = 餓著，要先餵食才會產出）
-   *     jobs:  { dan|qi|fu: { r, n, at, end, stones } | null }   丹房／煉器台／符案正在煉製的東西
+   *     jobs:  { dan|qi|fu: [{ r, n, fate, at, end, stones, mats, aura? } | null] }   丹房／煉器台／符案各爐位正在煉製的東西（長度 = 爐位數）
+   *     queue: { dan|qi|fu: [{ r, n, fate, ms, stones, mats, aura? }] }   煉製排程（最多 CAVE_QUEUE_MAX 筆，排入時已扣材料與靈石；ms = 所需毫秒）
    *     sec:   null | { start, t, gain, paid, owe }             閉關：開始時間、已結算到的時間、累計修為、已扣靈石、未滿 1 的靈石零頭
    *     bank:  蘊藏的修為（以「幾層」計）：本層修為滿了還在閉關，多出的修為先蘊藏起來，突破後自動灌注到下一層
    *   }
@@ -546,13 +547,14 @@
   const CAVE_SEC_MAX_H = 12      // 閉關一次最長幾小時，離線也算
   const CAVE_BATCH = 10          // 一爐最多煉幾份
   const CAVE_BANK_MAX = 5        // 蘊藏修為上限（最多存幾層的量）
-  //   plots 靈田塊數｜pens 獸欄座數｜sec 閉關每小時得到「本層所需修為」的幾成｜craft 煉製成功率加成｜speed 煉製時間倍率｜cost 擴建到這一級的花費
+  const CAVE_QUEUE_MAX = 3       // 每個設施最多排程幾筆
+  //   plots 靈田塊數｜pens 獸欄座數｜slots 每個煉製設施的爐位數｜sec 閉關每小時得到「本層所需修為」的幾成｜craft 煉製成功率加成｜speed 煉製時間倍率｜cost 擴建到這一級的花費
   const CAVE_LEVELS = [null,
-    { name: '簡陋洞府', plots: 2, pens: 1, sec: 0.30, craft: 0, speed: 1 },
-    { name: '清幽洞府', plots: 3, pens: 2, sec: 0.38, craft: 0.03, speed: 0.95, cost: { stones: 8000 } },
-    { name: '靈氣洞天', plots: 4, pens: 2, sec: 0.46, craft: 0.06, speed: 0.9, cost: { stones: 20000, realm: 1, mats: { spiritJade: 5 } } },
-    { name: '洞天福地', plots: 5, pens: 3, sec: 0.55, craft: 0.09, speed: 0.85, cost: { stones: 50000, realm: 2, mats: { spiritJade: 10, starIron: 2 } } },
-    { name: '仙府秘境', plots: 6, pens: 4, sec: 0.65, craft: 0.12, speed: 0.8, cost: { stones: 120000, realm: 3, mats: { spiritJade: 20, ancientRelic: 1 } } },
+    { name: '簡陋洞府', plots: 2, pens: 1, slots: 1, sec: 0.30, craft: 0, speed: 1 },
+    { name: '清幽洞府', plots: 3, pens: 2, slots: 1, sec: 0.38, craft: 0.03, speed: 0.95, cost: { stones: 8000 } },
+    { name: '靈氣洞天', plots: 4, pens: 2, slots: 2, sec: 0.46, craft: 0.06, speed: 0.9, cost: { stones: 20000, realm: 1, mats: { spiritJade: 5 } } },
+    { name: '洞天福地', plots: 5, pens: 3, slots: 2, sec: 0.55, craft: 0.09, speed: 0.85, cost: { stones: 50000, realm: 2, mats: { spiritJade: 10, starIron: 2 } } },
+    { name: '仙府秘境', plots: 6, pens: 4, slots: 3, sec: 0.65, craft: 0.12, speed: 0.8, cost: { stones: 120000, realm: 3, mats: { spiritJade: 20, ancientRelic: 1 } } },
   ]
   const CAVE_MAX_LV = CAVE_LEVELS.length - 1
 
@@ -977,43 +979,140 @@
     const h = Math.floor(min / 60), m = min % 60
     return h ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分鐘`
   }
-  const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: null, qi: null, fu: null }, sec: null, bank: 0, layout: null })
-  function fitCave(c) {
+  const caveSlots = (s) => { const L = caveLv(s); return L ? L.slots : 0 }   // 目前洞府等級每個設施的爐位數
+  const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: [null], qi: [null], fu: [null] }, queue: { dan: [], qi: [], fu: [] }, sec: null, bank: 0, layout: null })
+  function fitCave(c, s) {
     const L = CAVE_LEVELS[c.lv]
     while (c.plots.length < L.plots) c.plots.push(null)
     while (c.pens.length < L.pens) c.pens.push(null)
+    fitJobs(c, s)
   }
-  // 存檔檢查：去掉不存在的作物、靈獸、配方，修正長度
-  function cleanCave(c) {
+  // 退回一份工作（爐中或排程）實際付出的材料與靈石
+  function caveRefund(s, fac, job) {
+    const r = caveRecipe(fac, job.r)
+    const mats = job.mats || batchMats(legacyMats[r.id] || r.mats, job.n)
+    if (!job.mats && job.aura) mats[job.aura] = auraCost(r, job.aura) * job.n
+    for (const [m, k] of Object.entries(mats)) addItem(s, m, k)
+    s.stones += job.stones || 0
+  }
+  // 爐位與排程的形狀：舊格式（單一工作或 null）轉成陣列，長度依爐位數補 null 或截斷。
+  // 同版本存檔讀取時不跑 migrate，所以 advance、洞府動作與 publicSave 也會呼叫；已是正確形狀時不做任何事。
+  // 沒有傳 s 就無處退料，超出上限的排程會先保留。
+  function fitJobs(c, s) {
+    const L = CAVE_LEVELS[c.lv]
+    if (!L) return
+    if (!c.jobs || typeof c.jobs !== 'object') c.jobs = {}
+    if (!c.queue || typeof c.queue !== 'object') c.queue = {}
+    for (const f of Object.keys(CAVE_FACS)) {
+      if (!Array.isArray(c.jobs[f])) c.jobs[f] = [c.jobs[f] || null]
+      if (!Array.isArray(c.queue[f])) c.queue[f] = []
+      const jobs = c.jobs[f], queue = c.queue[f]
+      // 截掉的工作移到排程最前面，只需再煉剩下的時間（以存檔最後結算的時間計）
+      const cut = jobs.splice(L.slots).filter(Boolean).map(({ at, end, ...job }) => ({ ...job, ms: Math.max(0, end - Math.max(at, (s && s.t) || at)) }))
+      queue.unshift(...cut)
+      while (jobs.length < L.slots) jobs.push(null)
+      if (s) while (queue.length > CAVE_QUEUE_MAX) caveRefund(s, f, queue.pop())
+    }
+  }
+  // 檢查一筆工作，不合格回傳 null；queued = 排程中的工作（有 ms，沒有 at、end）
+  function cleanJob(f, j, queued) {
+    const fin = (v) => typeof v === 'number' && isFinite(v)
+    const r = j && caveRecipe(f, j.r)
+    if (!r || !(j.n >= 1) || !(queued ? fin(j.ms) && j.ms >= 0 : fin(j.end) && fin(j.at))) return null
+    const n = Math.min(recipeBatch(r), Math.floor(j.n))
+    const job = { r: j.r, n, ...(queued ? { ms: j.ms } : { at: j.at, end: j.end }), stones: Math.max(0, Number(j.stones) || 0) }
+    // 保留開爐時的實付材料，改版後仍可原數退回。
+    if (j.mats && typeof j.mats === 'object' && !Array.isArray(j.mats)) {
+      const entries = Object.entries(j.mats)
+      if (entries.length && entries.length <= 8 && entries.every(([id, count]) =>
+        Object.prototype.hasOwnProperty.call(ITEMS, id) && Number.isInteger(count) && count > 0 && count <= 5000)) job.mats = j.mats
+    }
+    if (ITEMS[r.item].equip && AURAS.includes(j.aura)) job.aura = j.aura
+    if (j.fate) job.fate = cleanJobFate(j.fate)
+    return job
+  }
+  // 存檔檢查：去掉不存在的作物、靈獸、配方，修正長度（傳入 s 時，超出上限的排程會退回材料與靈石）
+  function cleanCave(c, s) {
     if (!c || typeof c !== 'object') return null
     const fin = (v) => typeof v === 'number' && isFinite(v)
     const lv = Math.min(CAVE_MAX_LV, Math.max(1, Math.floor(Number(c.lv) || 1))), L = CAVE_LEVELS[lv]
     const plots = (Array.isArray(c.plots) ? c.plots : []).slice(0, L.plots).map((x) => (x && CAVE_CROPS[x.seed] && fin(x.at) ? { seed: x.seed, at: x.at } : null))
     const pens = (Array.isArray(c.pens) ? c.pens : []).slice(0, L.pens).map((x) => (x && CAVE_BEASTS[x.cub] && fin(x.at) ? { cub: x.cub, at: Math.max(0, x.at) } : null))
-    const jobs = {}
+    const jobs = {}, queue = {}
     for (const f of Object.keys(CAVE_FACS)) {
-      const j = c.jobs && c.jobs[f]
-      const r = j && caveRecipe(f, j.r)
-      jobs[f] = null
-      if (!r || !fin(j.end) || !fin(j.at) || !(j.n >= 1)) continue
-      const n = Math.min(recipeBatch(r), Math.floor(j.n))
-      const job = { r: j.r, n, at: j.at, end: j.end, stones: Math.max(0, Number(j.stones) || 0) }
-      // 保留開爐時的實付材料，改版後仍可原數退回。
-      if (j.mats && typeof j.mats === 'object' && !Array.isArray(j.mats)) {
-        const entries = Object.entries(j.mats)
-        if (entries.length && entries.length <= 8 && entries.every(([id, count]) =>
-          Object.prototype.hasOwnProperty.call(ITEMS, id) && Number.isInteger(count) && count > 0 && count <= 5000)) job.mats = j.mats
-      }
-      if (ITEMS[r.item].equip && AURAS.includes(j.aura)) job.aura = j.aura
-      if (j.fate) job.fate = cleanJobFate(j.fate)
-      jobs[f] = job
+      const js = c.jobs && c.jobs[f], q = c.queue && c.queue[f]
+      jobs[f] = (Array.isArray(js) ? js : [js]).map((j) => cleanJob(f, j, false))   // 舊格式是單一工作或 null
+      queue[f] = (Array.isArray(q) ? q : []).map((j) => cleanJob(f, j, true)).filter(Boolean)
     }
     const sc = c.sec, sec = sc && fin(sc.start) && fin(sc.t) ? { start: sc.start, t: sc.t, gain: Number(sc.gain) || 0, paid: Number(sc.paid) || 0, owe: Number(sc.owe) || 0 } : null
     // 洞府佈置：不是有效陣列或檢查不通過就清成 null（= 用預設佈局）
     const layout = Array.isArray(c.layout) && caveLayoutCheck(c.layout).ok ? caveLayoutClean(c.layout) : null
-    const out = { lv, plots, pens, jobs, sec, bank: Math.min(CAVE_BANK_MAX, Math.max(0, Number(c.bank) || 0)), layout }
-    fitCave(out)
+    const out = { lv, plots, pens, jobs, queue, sec, bank: Math.min(CAVE_BANK_MAX, Math.max(0, Number(c.bank) || 0)), layout }
+    fitCave(out, s)
     return out
+  }
+  // 清空爐位，並從排程取出下一項開爐（at = 開爐時間）
+  function caveNext(c, fac, slot, at) {
+    const q = c.queue[fac].shift()
+    if (!q) { c.jobs[fac][slot] = null; return }
+    const { ms, ...job } = q
+    c.jobs[fac][slot] = { ...job, at, end: at + ms }
+  }
+  // 空爐位立刻從排程補上（洞府擴建增加爐位時）
+  function caveFill(c, now) {
+    for (const fac of Object.keys(CAVE_FACS)) c.jobs[fac].forEach((job, i) => { if (!job) caveNext(c, fac, i, now) })
+  }
+  // 出爐：依成功率結算成品、圖鑑與熟練度（自動收取與手動收取共用；不負責清空爐位）
+  function craftFinish(s, fac, job, out) {
+    const F = CAVE_FACS[fac], r = caveRecipe(fac, job.r)
+    const { B, C } = cleanJobFate(job.fate)
+    const bonus = fac === 'qi' ? 0 : C * FATE[fac + 'C'].per
+    if (r.refine) {
+      const chance = craftLevels(s, r) * 0.02 + bonus
+      let extra = 0
+      for (let i = 0; i < job.n; i++) if (Math.random() < chance) extra++
+      addItem(s, r.item, job.n + extra)
+      codexAdd(s, 'c', r.item, job.n + extra, out)
+      lifeAdd(s, fac, job.n * r.xp, out)
+      log(out, F.name + '精煉成功 ' + job.n + ' 份，額外多得 ' + extra + ' 個，共獲得「' + ITEMS[r.item].name + '」× ' + (job.n + extra) + '。', 'gold')
+      return
+    }
+    const rate = craftRate(s, r, B * FATE[fac + 'B'].per)
+    let ok = 0
+    for (let i = 0; i < job.n; i++) if (Math.random() < rate) ok++
+    if (ok && ITEMS[r.item].equip) grantGear(s, r.item, ok * r.qty, job.aura, out, C)
+    let produced = ok
+    if (bonus) for (let i = 0; i < ok; i++) if (Math.random() < bonus) produced++
+    if (ok && !ITEMS[r.item].equip) addItem(s, r.item, produced * r.qty)
+    if (ok) codexAdd(s, 'c', r.item, produced * r.qty, out)
+    // 只在收爐時計算實際份數，失敗份數給兩成熟練度。
+    const xp = 10 * r.lv + Math.ceil(r.min / 5)
+    lifeAdd(s, fac, ok * xp + (job.n - ok) * Math.ceil(xp / 5), out)
+    const def = ITEMS[r.item]
+    if (ok && def.equip) return log(out, F.name + "出爐：成功 " + ok + " / " + job.n + " 份。", "success")
+    log(out, ok ? `${F.name}出爐：成功 ${ok} / ${job.n} 份，獲得 ${def.icon}「${def.name}」× ${produced * r.qty}${ok < job.n ? `（${job.n - ok} 份失敗，材料化為灰燼）` : ''}。` : `${F.name}出爐：${job.n} 份全部失敗，材料化為灰燼……`, ok ? 'gold' : 'danger')
+  }
+  // 煉製結算：煉好的自動收進背包，並接著煉排程的下一項（離線也照算）；回傳這次有出爐的設施
+  function caveCraftSettle(s, now, out) {
+    const done = [], c = s.cave
+    if (!c || !CAVE_LEVELS[c.lv]) return done
+    fitJobs(c, s)
+    for (const fac of Object.keys(CAVE_FACS)) {
+      const jobs = c.jobs[fac]
+      for (;;) {
+        // 多爐位時先處理最早完成的，排程才會依實際時間順序接續
+        let slot = -1
+        jobs.forEach((job, i) => { if (job && job.end <= now && (slot < 0 || job.end < jobs[slot].end)) slot = i })
+        if (slot < 0) break
+        const job = jobs[slot]
+        caveNext(c, fac, slot, job.end)
+        if (!caveRecipe(fac, job.r)) continue   // 配方已移除：略過，避免每次動作都出錯
+        craftFinish(s, fac, job, out)
+        if (!done.includes(fac)) done.push(fac)
+      }
+    }
+    caveFill(c, now)
+    return done
   }
   // 蘊藏的修為灌注到本層（突破後下一次動作就會自動補上）
   function caveFlow(s) {
@@ -1242,7 +1341,8 @@
     return npcs
   }
 
-  const needCave = (s) => { if (!s.cave) fail('你還沒有洞府，請到主城找「洞府管事」購置。'); return s.cave }
+  const needCave = (s) => { if (!s.cave) fail('你還沒有洞府，請到主城找「洞府管事」購置。'); fitJobs(s.cave, s); return s.cave }
+  const caveFac = (p) => { const fac = String(p.fac || ''); if (!Object.hasOwn(CAVE_FACS, fac)) fail('沒有這個設施。'); return fac }
   const atCave = (s, ctx) => { const c = needCave(s); if (!ctx || !ctx.inCave) fail('要回到自己的洞府才能使用這裡的設施。'); return c }
   const pickIdx = (arr, i) => (i == null ? arr.map((_, k) => k) : [Math.floor(Number(i))].filter((k) => k >= 0 && k < arr.length))
   function rollBeast(b) {
@@ -1269,7 +1369,7 @@
       s.cave = newCave()
       log(out, `花費 ${CAVE_BUY} 靈石，購得一處「${CAVE_LEVELS[1].name}」！從此有了自己的修行之所：可閉關、種田、養殖、煉丹、煉器、制符。`, 'gold')
     },
-    caveUpgrade(s, p, out) {
+    caveUpgrade(s, p, out, ctx) {
       const c = needCave(s), next = CAVE_LEVELS[c.lv + 1]
       if (!next) fail('洞府已擴建到最高等級。')
       const cost = next.cost
@@ -1280,8 +1380,9 @@
       s.stones -= cost.stones
       for (const [m, n] of Object.entries(cost.mats || {})) consumeItem(s, m, n)
       c.lv++
-      fitCave(c)
-      log(out, `洞府擴建為「${next.name}」！靈田 ${next.plots} 塊、獸欄 ${next.pens} 座，閉關與煉製效率提升。`, 'gold')
+      fitCave(c, s)
+      caveFill(c, ctx ? ctx.now : Date.now())   // 新增的爐位立刻接上排程
+      log(out, `洞府擴建為「${next.name}」！靈田 ${next.plots} 塊、獸欄 ${next.pens} 座、煉製爐位 ${next.slots} 個，閉關與煉製效率提升。`, 'gold')
     },
     caveShop(s, p, out) {
       const id = String(p.id || ''), def = ITEMS[id]
@@ -1379,9 +1480,9 @@
       log(out, `你將「${(CAVE_BEASTS[pen.cub] || {}).name || '靈獸'}」放歸山林。`)
     },
     caveCraft(s, p, out, ctx) {
-      const c = atCave(s, ctx), fac = String(p.fac || ''), F = CAVE_FACS[fac]
-      if (!F) fail('沒有這個設施。')
-      if (c.jobs[fac]) fail(`${F.name}正在${F.verb}，完成並收取後才能再開爐。`)
+      const c = atCave(s, ctx), fac = caveFac(p), F = CAVE_FACS[fac], queue = c.queue[fac]
+      const slot = c.jobs[fac].findIndex((job) => !job)   // -1 = 沒有空爐位，改排入排程
+      if (slot < 0 && queue.length >= CAVE_QUEUE_MAX) fail('爐位與排程都滿了。')
       const r = caveRecipe(fac, String(p.r || ''))
       if (!r) fail('沒有這個配方。')
       if (r.job && s.life[fac].lv < r.job) fail('此配方需要' + LIFE[fac].name + ' ' + r.job + ' 級。')
@@ -1398,53 +1499,44 @@
       for (const [m, k] of Object.entries(mats)) consumeItem(s, m, k)
       const ms = caveMs(s, r, n)
       const fate = { A: fateLv(s, fac + 'A'), B: fateLv(s, fac + 'B'), C: fateLv(s, fac + 'C') }
-      c.jobs[fac] = { r: r.id, n, fate, at: ctx.now, end: ctx.now + ms, stones, mats, ...(dose ? { aura: p.aura } : {}) }
+      const job = { r: r.id, n, fate, stones, mats, ...(dose ? { aura: p.aura } : {}) }
+      if (slot < 0) {
+        queue.push({ ...job, ms })
+        log(out, `${F.name}爐位已滿，「${ITEMS[r.item].name}」× ${n} 份已排入第 ${queue.length} 順位${stones ? `，耗費 ${stones} 靈石` : ''}，需時 ${fmtDur(ms / 60000)}。`, 'success')
+        return
+      }
+      c.jobs[fac][slot] = { ...job, at: ctx.now, end: ctx.now + ms }
       log(out, `${F.name}開爐${F.verb}：「${ITEMS[r.item].name}」× ${n} 份${stones ? `，耗費 ${stones} 靈石` : ''}，約 ${fmtDur(ms / 60000)}後完成。`, 'success')
     },
     caveClaim(s, p, out, ctx) {
-      const c = atCave(s, ctx), fac = String(p.fac || ''), F = CAVE_FACS[fac], job = F && c.jobs[fac]
+      const c = atCave(s, ctx), fac = caveFac(p), jobs = c.jobs[fac]
+      let slot = p.slot == null ? jobs.findIndex((x) => x && x.end <= ctx.now) : Math.floor(Number(p.slot))
+      // runAction 會先跑 advance，煉好的此時已自動收進背包，不必再報錯
+      if (!(jobs[slot] && jobs[slot].end <= ctx.now) && ctx.caveDone && ctx.caveDone.includes(fac)) return
+      if (p.slot == null && slot < 0) slot = jobs.findIndex(Boolean)
+      const job = jobs[slot]
       if (!job) fail('爐中沒有東西。')
       if (ctx.now < job.end) fail(`還要 ${fmtCd(job.end - ctx.now)} 才完成。`)
-      const r = caveRecipe(fac, job.r)
-      c.jobs[fac] = null
-      const { B, C } = cleanJobFate(job.fate)
-      const bonus = fac === 'qi' ? 0 : C * FATE[fac + 'C'].per
-      if (r.refine) {
-        const chance = craftLevels(s, r) * 0.02 + bonus
-        let extra = 0
-        for (let i = 0; i < job.n; i++) if (Math.random() < chance) extra++
-        addItem(s, r.item, job.n + extra)
-        codexAdd(s, 'c', r.item, job.n + extra, out)
-        lifeAdd(s, fac, job.n * r.xp, out)
-        log(out, F.name + '精煉成功 ' + job.n + ' 份，額外多得 ' + extra + ' 個，共獲得「' + ITEMS[r.item].name + '」× ' + (job.n + extra) + '。', 'gold')
-        return
-      }
-      const rate = craftRate(s, r, B * FATE[fac + 'B'].per)
-      let ok = 0
-      for (let i = 0; i < job.n; i++) if (Math.random() < rate) ok++
-      if (ok && ITEMS[r.item].equip) grantGear(s, r.item, ok * r.qty, job.aura, out, C)
-      let produced = ok
-      if (bonus) for (let i = 0; i < ok; i++) if (Math.random() < bonus) produced++
-      if (ok && !ITEMS[r.item].equip) addItem(s, r.item, produced * r.qty)
-      if (ok) codexAdd(s, 'c', r.item, produced * r.qty, out)
-      // 只在收爐時計算實際份數，失敗份數給兩成熟練度。
-      const xp = 10 * r.lv + Math.ceil(r.min / 5)
-      lifeAdd(s, fac, ok * xp + (job.n - ok) * Math.ceil(xp / 5), out)
-      const def = ITEMS[r.item]
-      if (ok && def.equip) return log(out, F.name + "出爐：成功 " + ok + " / " + job.n + " 份。", "success")
-      log(out, ok ? `${F.name}出爐：成功 ${ok} / ${job.n} 份，獲得 ${def.icon}「${def.name}」× ${produced * r.qty}${ok < job.n ? `（${job.n - ok} 份失敗，材料化為灰燼）` : ''}。` : `${F.name}出爐：${job.n} 份全部失敗，材料化為灰燼……`, ok ? 'gold' : 'danger')
+      caveNext(c, fac, slot, job.end)
+      craftFinish(s, fac, job, out)
     },
-    caveCancel(s, p, out, ctx) {   // 中途熄爐：材料與靈石全數退回
-      const c = atCave(s, ctx), fac = String(p.fac || ''), F = CAVE_FACS[fac], job = F && c.jobs[fac]
+    caveCancel(s, p, out, ctx) {   // 中途熄爐：材料與靈石全數退回，並接著煉排程的下一項
+      const c = atCave(s, ctx), fac = caveFac(p), jobs = c.jobs[fac]
+      let slot = p.slot == null ? jobs.findIndex((x) => x && x.end > ctx.now) : Math.floor(Number(p.slot))
+      if (p.slot == null && slot < 0) slot = jobs.findIndex(Boolean)
+      const job = jobs[slot]
       if (!job) fail('爐中沒有東西。')
       if (ctx.now >= job.end) fail('已經煉好了，直接收取吧。')
-      const r = caveRecipe(fac, job.r)
-      const mats = job.mats || batchMats(legacyMats[r.id] || r.mats, job.n)
-      if (!job.mats && job.aura) mats[job.aura] = auraCost(r, job.aura) * job.n
-      for (const [m, k] of Object.entries(mats)) addItem(s, m, k)
-      s.stones += job.stones || 0
-      c.jobs[fac] = null
-      log(out, `${F.name}熄爐，材料${job.stones ? '與靈石' : ''}已全數取回。`)
+      caveRefund(s, fac, job)
+      caveNext(c, fac, slot, ctx.now)
+      log(out, `${CAVE_FACS[fac].name}熄爐，材料${job.stones ? '與靈石' : ''}已全數取回。`)
+    },
+    caveDequeue(s, p, out, ctx) {   // 取消排程第 i 筆（從 0 起算）：材料與靈石全數退回
+      const c = atCave(s, ctx), fac = caveFac(p), i = p.i == null ? -1 : Math.floor(Number(p.i)), job = c.queue[fac][i]
+      if (!job) fail('沒有這筆排程。')
+      c.queue[fac].splice(i, 1)
+      caveRefund(s, fac, job)
+      log(out, `已取消${CAVE_FACS[fac].name}排程「${ITEMS[caveRecipe(fac, job.r).item].name}」× ${job.n} 份，材料${job.stones ? '與靈石' : ''}已全數取回。`)
     },
   }
 
@@ -2322,8 +2414,11 @@
     }
   }
 
+  // 回傳這次有自動出爐的煉製設施（給 caveClaim 判斷是否剛收過）
   function advance(s, now, out) {
     caveSettle(s, now, out)   // 【洞府】閉關照真實時間結算（離線也算）
+    // 煉製不放進 caveSettle：前端畫面會自行呼叫 caveSettle 預估閉關進度，出爐有隨機結果，只能由 advance 結算
+    const caveDone = caveCraftSettle(s, now, out)
     if (!s.t) s.t = now
     let n = Math.floor((now - s.t) / 1000)
     if (n > 0) {
@@ -2336,6 +2431,7 @@
     advExpire(s, now)   // 【奇遇】過期未選擇的奇遇視同放棄
     // 【善惡】配戴的善惡稱號若已不符合（例如善惡值被改動）就卸下
     if (s.title && KARMA_TITLES.some((t) => t.title === s.title) && !karmaTitlesOf(clampKarma(s.karma)).includes(s.title)) { log(out, `稱號「${s.title}」已不符合目前善惡，已卸下。`, 'danger'); s.title = '' }
+    return caveDone
   }
 
   /* ---------- 宗門爭鋒（每週）：積分規則與冠軍加成 ---------- */
@@ -3555,7 +3651,7 @@
     s.tools = cleanTools(s.tools)
     s.life = cleanLife(s.life)
     s.fate = cleanFate(s)
-    s.cave = cleanCave(s.cave)
+    s.cave = cleanCave(s.cave, s)
     s.look = cleanLook(s.look)
     s.sectWin = cleanSectWin(s.sectWin)   // 宗門爭鋒冠軍紀錄
     // 【停用回合制秘境】舊存檔若還在回合制戰鬥或秘境中，一律清掉
@@ -3565,6 +3661,7 @@
   // 傳給前端的狀態（回合制戰鬥補上妖獸完整資料，方便顯示）
   function publicSave(s) {
     const o = { v: s.v || 0, gm: !!s.gm }
+    if (s.cave) fitJobs(s.cave, s)   // 【洞府】前端一律拿到陣列格式的爐位與排程
     for (const k of STATE_KEYS) o[k] = s[k]
     o.cave = s.cave || null
     o.look = s.look || null
@@ -4214,10 +4311,10 @@
     const fn = Object.prototype.hasOwnProperty.call(ACTIONS, type) && ACTIONS[type]
     if (!fn) fail('未知的操作')
     const out = []
-    advance(save, now, out)
+    const caveDone = advance(save, now, out)
     save.v = (save.v || 0) + 1
     const work = JSON.parse(JSON.stringify(save))
-    try { fn(work, p || {}, out, Object.assign({}, extra || {}, { now })) } catch (e) { e.out = out; throw e }   // 失敗：存檔只保留時間流逝的部分
+    try { fn(work, p || {}, out, Object.assign({}, extra || {}, { now, caveDone })) } catch (e) { e.out = out; throw e }   // 失敗：存檔只保留時間流逝的部分
     autoTools(work, out)
     work.v = save.v + 1
     for (const k of Object.keys(save)) delete save[k]
@@ -4225,7 +4322,7 @@
     return out
   }
 
-  const API = { ADV, ADV_EVENTS, advRoll, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { ADV, ADV_EVENTS, advRoll, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
