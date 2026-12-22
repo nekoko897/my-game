@@ -156,8 +156,45 @@ async function shutdown(sig) {
 process.on('SIGINT', () => shutdown('SIGINT'))
 process.on('SIGTERM', () => shutdown('SIGTERM'))
 
-const sessions = new Map()   // token -> name key
-const clients = new Map()    // token -> { res, key }
+const sessions = new Map()   // 登入憑證 → 帳號與最後使用時間
+const clients = new Map()    // 連線識別碼 → { res, key, token }
+const playerOf = key => Object.hasOwn(db.players, key) ? db.players[key] : undefined
+const reservedNames = new Set(Object.getOwnPropertyNames(Object.prototype).map(n => n.toLowerCase()))
+const SESSION_IDLE = 7 * 86400000
+function revokeSession(token) {
+  sessions.delete(token)
+  for (const [id, c] of clients) if (c.token === token) {
+    clients.delete(id)
+    c.res.end()
+  }
+}
+function sessionKey(token) {
+  const s = sessions.get(token)
+  if (!s) return
+  const t = now()
+  if (t - s.lastUsed > SESSION_IDLE || !Object.hasOwn(db.players, s.key)) {
+    revokeSession(token)
+    return
+  }
+  s.lastUsed = t
+  return s.key
+}
+function issueToken(key) {
+  const token = crypto.randomBytes(24).toString('hex'), t = now()
+  const active = []
+  // 依核發順序淘汰，先排除已過期的憑證
+  for (const [id, s] of sessions) if (s.key === key) {
+    if (t - s.lastUsed > SESSION_IDLE) revokeSession(id)
+    else active.push(id)
+  }
+  while (active.length >= 5) revokeSession(active.shift())
+  sessions.set(token, { key, lastUsed: t })
+  return token
+}
+setInterval(() => {
+  const t = now()
+  for (const [id, s] of sessions) if (t - s.lastUsed > SESSION_IDLE) revokeSession(id)
+}, 3600000)
 const chatHistory = []
 const lastAct = {}           // rate limit: key+action -> ts
 const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a
@@ -170,11 +207,11 @@ setInterval(() => { const t = now(); for (const k of Object.keys(lastAct)) if (t
 function clientIp(req) {
   const h = req.headers
   const xff = String(h['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean)
-  return String(h['cf-connecting-ip'] || h['true-client-ip'] || xff[xff.length - 1] || req.socket.remoteAddress || '')
+  return String((process.env.TRUST_CF === '1' && h['cf-connecting-ip']) || xff[xff.length - 1] || req.socket.remoteAddress || '')
 }
-// 【第一階段】同一個道號連續輸錯密碼 5 次 → 鎖 5 分鐘（防止別人一直猜密碼）
+// 【第一階段】同一道號在同一 IP 連續輸錯密碼 5 次 → 鎖 5 分鐘（防止別人一直猜密碼）
 const LOGIN_MAX_FAIL = 5, LOGIN_LOCK_MS = 5 * 60000
-const loginFails = new Map()   // 道號小寫 -> { n, until }
+const loginFails = new Map()   // 道號小寫與 IP → { n, until }
 
 /* ---------- 聊天管理 ----------
  * 所有玩家聊天（含密語）都記錄在 db.chatLog（保留最近 CHAT_LOG_MAX 則，隨資料庫一起存雲端），GM 分頁可查詢。
@@ -192,7 +229,7 @@ function hashPw(pw, salt) { return crypto.scryptSync(pw, salt, 32).toString('hex
 function setPassword(key, pw, keepToken) {
   const pl = db.players[key], salt = crypto.randomBytes(16).toString('hex')
   pl.salt = salt; pl.hash = hashPw(pw, salt); dirty = true
-  for (const [t, k] of sessions) if (k === key && t !== keepToken) sessions.delete(t)
+  for (const [t, s] of sessions) if (s.key === key && t !== keepToken) revokeSession(t)
 }
 function onlineKeys() { return [...new Set([...clients.values()].map((c) => c.key))] }
 function presence() {
@@ -217,7 +254,7 @@ function sysChat(text) { const m = { from: '天道', text, sys: true, t: now() }
 // 【第二階段】在這裡「直接入帳」到伺服器存檔，再通知前端顯示訊息；前端不再自己加減數值。
 // pl.mail 只保留通知文字（玩家離線時，下次登入會看到），最多 50 則。
 function mail(key, m) {
-  const p = db.players[key]; if (!p) return
+  const p = playerOf(key); if (!p) return
   const s = getSave(key)
   if (m.kind === 'stones') s.stones = Math.max(0, s.stones + (Number(m.amount) || 0))
   else if (m.kind === 'item' && R.ITEMS[m.item]) s.inventory[m.item] = (s.inventory[m.item] || 0) + (Number(m.qty) || 1)
@@ -266,7 +303,7 @@ function getSave(key) {
 }
 const NPC_PREFIX = 'npc_'
 const isNpc = (k) => typeof k === 'string' && k.startsWith(NPC_PREFIX)
-const nameOf = (k) => (db.players[k] || {}).name || (isNpc(k) ? k.slice(NPC_PREFIX.length) : k)
+const nameOf = (k) => (playerOf(k) || {}).name || (isNpc(k) ? k.slice(NPC_PREFIX.length) : k)
 // 拍賣最低加價：目前基準價格的 10%，無條件進位，至少 1 靈石
 const auctionMinInc = (price) => Math.max(1, Math.ceil(price * 0.1))
 const pubAuctions = () => db.auctions.map((a) => ({ id: a.id, seller: nameOf(a.seller), item: a.item, qty: a.qty, start: a.start, current: a.current, bidder: a.bidder ? nameOf(a.bidder) : null, inc: auctionMinInc(a.bidder ? a.current : a.start), endsAt: a.endsAt }))
@@ -277,7 +314,7 @@ const boss = { name: '九幽魔蛟', maxHp: 50000, hp: 50000, alive: true, respa
 // 世界王掉落由伺服器判定（客戶端不再自己擲）：每次出手各擲一次，境界須達 BOSS_LOOT_MIN_REALM（0 煉氣…3 元嬰）才有機會
 const BOSS_LOOT_MIN_REALM = R.BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT = R.BOSS_PET_LOOT   // 機率在 shared/game-rules.js
 const bossMaxHpNow = () => Math.min(500000, 30000 + 20000 * Math.max(1, onlineKeys().length))   // 重生時依在線人數調整血量
-function topDamage(n) { return Object.entries(boss.damage).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, d]) => ({ name: (db.players[k] || {}).name || k, dmg: d })) }
+function topDamage(n) { return Object.entries(boss.damage).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, d]) => ({ name: (playerOf(k) || {}).name || k, dmg: d })) }
 function atkRange(s) { const base = 8 + (s.realm || 0) * 10 + (s.layer || 1) * 2, v = Math.round(base * 0.3); return [Math.max(1, base - v), base + v] }
 function killBoss() {
   boss.alive = false; boss.respawnAt = now() + 120000
@@ -296,7 +333,7 @@ function killBoss() {
       mail(key, { kind: 'item', item: 'divineFeed', qty: 1, text: '你是傷害第一，另獲神級寵物飼料。' })
     }
   }
-  sysChat(`「${boss.name}」被眾修士合力擊殺！最後一擊：${(db.players[boss.lastHit] || {}).name || '?'}，傷害第一：${top ? top.name : '?'}。`)
+  sysChat(`「${boss.name}」被眾修士合力擊殺！最後一擊：${(playerOf(boss.lastHit) || {}).name || '?'}，傷害第一：${top ? top.name : '?'}。`)
   broadcast('boss', pubBoss())
 }
 setInterval(() => {
@@ -427,13 +464,13 @@ function repairBrokenName(key, name, pw) {
 }
 // 把帳號 old（db.players 的鍵）改成新道號 name：搬移帳號、拍賣、禁言；該帳號所有裝置登出，要用新道號＋原密碼重新登入
 function renamePlayer(old, name) {
-  const key = name.toLowerCase(), pl = db.players[old]
+  const key = name.toLowerCase(), pl = playerOf(old)
   if (!pl) return null
   if (key !== old) { delete db.players[old]; db.players[key] = pl }
   pl.name = name
   for (const a of db.auctions) { if (a.seller === old) a.seller = key; if (a.bidder === old) a.bidder = key }
   if (db.mutes && db.mutes[old] && key !== old) { db.mutes[key] = db.mutes[old]; delete db.mutes[old] }
-  for (const [t, k] of [...sessions]) if (k === old) { const c = clients.get(t); if (c && c.res) try { c.res.end() } catch (e) {} sessions.delete(t); clients.delete(t) }
+  for (const [t, s] of sessions) if (s.key === old) revokeSession(t)
   positions.delete(old)
   dirty = true; posDirty = true
   return pl
@@ -716,14 +753,14 @@ function genField(loc, idx) {
 /* ---------- 【試煉塔】9 層，每層一張地圖、一隻守關 BOSS；打完第 N 層才能進第 N+1 層 ----------
  * 樓層地圖與 BOSS 設定在 tower.js。進度存在 db.players[key].tower = { best: 已通關的最高層 }，由伺服器判定，前端改不了。
  * BOSS 還沒設定（boss: null）的樓層，BOSS 位置放「試煉石碑」，走過去觸碰即通關；設定 BOSS 後石碑自動消失，改成要擊敗 BOSS。 */
-const towerBest = (key) => ((db.players[key] || {}).tower || {}).best || 0
+const towerBest = (key) => ((playerOf(key) || {}).tower || {}).best || 0
 const towerInfo = (key) => ({ best: towerBest(key), floors: TOWER.FLOORS.map((f) => ({ floor: f.floor, id: f.id, realm: f.realm, boss: f.boss ? f.boss.name : null, advice: f.advice || '' })) })   // 【試煉塔 BOSS】含建議
 // 換圖、攻擊與擊殺結算都會統一更新版本並標記存檔。
 function storyProgress(s, ev, logs) {
   return typeof R.storyEvent === 'function' && R.storyEvent(s, ev, logs)
 }
 function towerClear(key, floor, s, logs) {
-  const p = db.players[key]; if (!p) return
+  const p = playerOf(key); if (!p) return
   const t = p.tower || (p.tower = { best: 0 })
   // 擊敗守關妖獸時才傳入存檔與紀錄，重打也計入劇情。
   if (s && floor <= t.best + 1) storyProgress(s, { t: 'tower', floor }, logs)
@@ -775,7 +812,7 @@ function towerBossTick(mapId, map, m, def, players, dt) {
   const ai = m.ai || (m.ai = { gcd: 1.5, cds: skills.map((s) => (s.cd || 6) * (0.3 + Math.random() * 0.5)), cast: null, rageUsed: false, touch: {}, walk: 1 + Math.random() * 2, walkTo: null, walkLeft: 0, sync: 0 })
   // 血量依人數增加：有人加入就按比例補血；有人離開不降（避免出去再進來洗血）
   if (!m.maxHp) m.maxHp = def.hp
-  const want = Math.round(def.hp * (1 + (TOWER.TEAM_HP != null ? TOWER.TEAM_HP : 0.6) * Math.max(0, players.length - 1)))
+  const want = Math.round(def.hp * (1 + (TOWER.TEAM_HP != null ? TOWER.TEAM_HP : 0.6) * Math.max(0, players.filter(([, p]) => !isAway(p, t)).length - 1)))
   if (want > m.maxHp) { m.hp = m.hp * want / m.maxHp; m.maxHp = want }
   // 10 分鐘時限＋每秒同步血量上限與剩餘時間
   const limitMs = (TOWER.TIME_LIMIT || 600) * 1000
@@ -889,10 +926,15 @@ function isAway(p, t) {
 }
 function updatePosition(me, map, nx, ny, facing, t) {
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null
-  const dt = Math.min(1000, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35
+  const dt = Math.min(250, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35
   const d = Math.hypot(nx - me.x, ny - me.y)
   me.t = t
   if (d > maxD || mapCollide(map, nx, ny)) return false
+  // 終點已檢查，沿途每隔 0.3 格再檢查一次
+  for (let step = 0.3; step < d; step += 0.3) {
+    const ratio = step / d
+    if (mapCollide(map, me.x + (nx - me.x) * ratio, me.y + (ny - me.y) * ratio)) return false
+  }
   if (d > 0.001) { posDirty = true; markActive(me, t) }
   me.x = nx; me.y = ny
   if (me.gather && Math.hypot(nx - me.gather.x, ny - me.gather.y) > GATHER_MOVE_SLACK) delete me.gather
@@ -1214,7 +1256,7 @@ function tribStatus(key, tr, t) {   // 每秒送一次倒數
   sendTo(key, 'trib', { left: Math.max(0, Math.ceil((tr.end - t) / 1000)), wave: tr.wave, waves: tr.waves, hits: tr.hits })
 }
 function tribFinish(key, ok, reason) {   // 結算並送回主城
-  const tr = tribs.get(key); if (!tr || !db.players[key]) { tribs.delete(key); return }
+  const tr = tribs.get(key); if (!tr || !Object.hasOwn(db.players, key)) { tribs.delete(key); return }
   tribs.delete(key)
   const s = getSave(key), logs = []
   R.advance(s, now(), logs)
@@ -1272,7 +1314,7 @@ function tribTick(t) {   // 由遊戲迴圈每 0.1 秒呼叫
   if (!tribs.size) return
   const online = new Set(onlineKeys())
   for (const [key, tr] of [...tribs]) {
-    if (!db.players[key]) { tribs.delete(key); continue }
+    if (!Object.hasOwn(db.players, key)) { tribs.delete(key); continue }
     const me = positions.get(key)
     if (!online.has(key) || !me) {   // 斷線：10 秒內重新連線可繼續，超過算失敗
       if (t - tr.seen > 10000) tribFinish(key, false, '渡劫途中神識離體過久，雷劫失敗。')
@@ -1384,17 +1426,31 @@ async function handle(req, res) {
   if (p.startsWith('/hd2d/')) { res.writeHead(404); return res.end('Not found') }
 
   if (req.method === 'GET' && p === '/api/codex') {
-    res.setHeader('Cache-Control', 'public, max-age=3600')
-    return json(res, 200, { ok: true, mon: codexMon })
+    res.setHeader('Cache-Control', 'private, no-store')
+    const token = /^Bearer (\S+)$/i.exec(req.headers.authorization || '')?.[1] || url.searchParams.get('token')
+    const key = sessionKey(token)
+    if (!key) return json(res, 401, { error: '請先登入' })
+    const kills = db.players[key].save?.codex?.m
+    const mon = Object.create(null)
+    for (const [name, info] of Object.entries(codexMon)) {
+      mon[name] = kills?.[name] >= R.CODEX_DETAIL ? info : { ...info, loot: null }
+    }
+    return json(res, 200, { ok: true, mon })
   }
   if (req.method === 'GET' && p === '/api/stream') {
-    const token = url.searchParams.get('token'), key = sessions.get(token)
+    const token = url.searchParams.get('token'), key = sessionKey(token)
     if (!key) { res.writeHead(401); return res.end() }
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     const wasOnline = onlineKeys().includes(key)
     const hadPos = positions.has(key)
-    clients.set(token + Math.random(), { res, key })
-    const cid = [...clients.entries()].find(([, c]) => c.res === res)[0]
+    const cid = Symbol()
+    clients.set(cid, { res, key, token })
+    const streams = [...clients].filter(([, c]) => c.key === key)
+    if (streams.length > 3) {
+      const [oldId, oldest] = streams[0]
+      clients.delete(oldId)
+      oldest.res.end()
+    }
     let here = null
     if (wasOnline && hadPos) {
       // 同帳號雙開：沿用目前連線的地圖與座標，不把原本視窗拉回主城
@@ -1413,8 +1469,8 @@ async function handle(req, res) {
     req.on('close', () => {
       clearInterval(hb); clients.delete(cid)
       const me = positions.get(key)
-      if (me?.gather?.token === token) delete me.gather
-      if (!onlineKeys().includes(key)) { positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
+      if (me?.gather?.token === token && ![...clients.values()].some(c => c.token === token)) delete me.gather
+      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
     })
     return
   }
@@ -1428,16 +1484,19 @@ async function handle(req, res) {
       if (name.length < 2) return json(res, 400, { error: '道號需 2–12 字' })
       if (pw.length < 4) return json(res, 400, { error: '密碼至少 4 字元' })
       const key = name.toLowerCase()
-      const lf = loginFails.get(key)
+      const failKey = key + '\0' + clientIp(req)
+      const lf = loginFails.get(failKey)
       if (lf && lf.until > now()) return json(res, 429, { error: `密碼錯誤次數過多，請 ${Math.ceil((lf.until - now()) / 60000)} 分鐘後再試` })
       const failLogin = () => {
-        const f = loginFails.get(key) || { n: 0, until: 0 }
+        const f = loginFails.get(failKey) || { n: 0, until: 0 }
         f.n++
         if (f.n >= LOGIN_MAX_FAIL) { f.n = 0; f.until = now() + LOGIN_LOCK_MS; console.log(`[登入] ${key} 密碼連錯 ${LOGIN_MAX_FAIL} 次，鎖定 5 分鐘（IP ${clientIp(req)}）`) }
-        loginFails.set(key, f)
+        loginFails.set(failKey, f)
         return json(res, 403, { error: '密碼錯誤' })
       }
-      let pl = db.players[key], created = false
+      let pl = playerOf(key)
+      if (!pl && reservedNames.has(key)) return json(res, 400, { error: '道號不可使用保留名稱' })
+      let created = false
       if (isGMKey(key)) {
         if (!GM_PASSWORD) return json(res, 403, { error: '伺服器尚未設定 GM_PASSWORD，GM 帳號停用' })
         if (pw !== GM_PASSWORD) return failLogin()
@@ -1446,14 +1505,14 @@ async function handle(req, res) {
         return failLogin()   // 【修正亂碼道號】有對應的亂碼舊帳號但密碼不對：不要另外開新帳號
       } else if (pl) {
         // 【修正亂碼道號】以前收資料的 bug 讓少數道號變成「貓���者」；用正確道號＋原密碼登入時，自動把舊帳號改回正確道號
-        if (!db.players[key] || db.players[key] !== pl || hashPw(pw, pl.salt) !== pl.hash) return failLogin()
+        if (!Object.hasOwn(db.players, key) || db.players[key] !== pl || hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       } else if (!pl) {
         if (pw.length < 6) return json(res, 400, { error: '建立新角色時，密碼至少 6 字元' })   // 舊帳號仍可用原本的 4 字密碼登入
         const salt = crypto.randomBytes(16).toString('hex')
         pl = db.players[key] = { name, salt, hash: hashPw(pw, salt), save: null, mail: [], created: now() }; created = true; dirty = true
       } else if (hashPw(pw, pl.salt) !== pl.hash) return failLogin()
-      loginFails.delete(key)
-      const token = crypto.randomBytes(24).toString('hex'); sessions.set(token, key)
+      loginFails.delete(failKey)
+      const token = issueToken(key)
       // 不在線時：不補算離線時間，戰鬥、門票、閉關狀態重設（與舊版重新整理頁面時的行為相同）；已在線（同帳號雙開）時不重設這些狀態
       const sv = getSave(key)
       if (!onlineKeys().includes(key)) { sv.t = now(); sv.battle = null; sv.selectedLocation = null; sv.secluded = false }
@@ -1461,7 +1520,7 @@ async function handle(req, res) {
       sv.v = (sv.v || 0) + 1; dirty = true
       return json(res, 200, { token, name: pl.name, created, gm: isGMKey(key), save: R.publicSave(sv), mail: pl.mail || [] })
     }
-    const key = sessions.get(b.token)
+    const key = sessionKey(b.token)
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
     const pl = db.players[key]
 
@@ -1503,7 +1562,8 @@ async function handle(req, res) {
     }
     if (p === '/api/mail/ack') {
       // 傳書在送出時已入帳，這裡只是清掉已讀的通知
-      const ids = new Set((b.ids || []).map(Number))
+      if (!Array.isArray(b.ids)) return json(res, 400, { error: 'ids 必須是陣列' })
+      const ids = new Set(b.ids.map(Number))
       pl.mail = (pl.mail || []).filter((m) => !ids.has(m.id)); dirty = true
       return json(res, 200, { ok: true })
     }
@@ -1511,7 +1571,7 @@ async function handle(req, res) {
       // GM 專用：發送靈石／道具給指定玩家（離線也可，下次登入時由傳書自動入帳）
       if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
       if (limited(key, 'gmsend', 300)) return json(res, 429, { error: '操作太快' })
-      const tk = cleanName(b.target).toLowerCase(), tp = db.players[tk]
+      const tk = cleanName(b.target).toLowerCase(), tp = playerOf(tk)
       if (!tp || isNpc(tk)) return json(res, 404, { error: '找不到此道號的玩家' })
       const stones = num(b.stones, 0, 1e9)
       const item = String(b.item || ''), qty = num(b.qty || 1, 1, 99999)
@@ -1536,7 +1596,7 @@ async function handle(req, res) {
       if (!stones && !item) return json(res, 400, { error: '請至少填寫靈石或選擇道具' })
       if (item && !(/^[A-Za-z]{1,24}$/.test(item) && ITEM_DEFS[item])) return json(res, 400, { error: '無此道具' })
       const reason = String(b.text || '').trim().replace(/[<>]/g, '').slice(0, 60), note = reason ? `（${reason}）` : ''
-      const targets = Object.keys(db.players).filter((k) => db.players[k] && !isNpc(k) && !isGMKey(k))
+      const targets = Object.keys(db.players).filter((k) => Object.hasOwn(db.players, k) && !isNpc(k) && !isGMKey(k))
       const onlineSet = new Set(onlineKeys())
       let online = 0
       for (const tk of targets) {
@@ -1594,12 +1654,13 @@ async function handle(req, res) {
       if (limited(key, 'pw', 1500)) return json(res, 429, { error: '操作太頻繁，請稍後再試' })
       if (isGMKey(key)) return json(res, 400, { error: 'GM 帳號的密碼由伺服器環境變數 GM_PASSWORD 設定' })
       const oldPw = String(b.old || ''), newPw = String(b.pw || '')
-      const lf = loginFails.get(key)
+      const failKey = key + '\0' + clientIp(req)
+      const lf = loginFails.get(failKey)
       if (lf && lf.until > now()) return json(res, 429, { error: `密碼錯誤次數過多，請 ${Math.ceil((lf.until - now()) / 60000)} 分鐘後再試` })
       if (hashPw(oldPw, pl.salt) !== pl.hash) {
-        const f = loginFails.get(key) || { n: 0, until: 0 }
+        const f = loginFails.get(failKey) || { n: 0, until: 0 }
         f.n++; if (f.n >= LOGIN_MAX_FAIL) { f.n = 0; f.until = now() + LOGIN_LOCK_MS }
-        loginFails.set(key, f)
+        loginFails.set(failKey, f)
         return json(res, 403, { error: '舊密碼錯誤' })
       }
       if (newPw.length < 6 || newPw.length > 64) return json(res, 400, { error: '新密碼需 6–64 字元' })
@@ -1612,13 +1673,13 @@ async function handle(req, res) {
       // GM 專用：重設玩家密碼（玩家忘記密碼時使用）。密碼只以雜湊保存，無法查看原密碼。
       if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
       if (limited(key, 'gmpw', 1000)) return json(res, 429, { error: '操作太頻繁' })
-      const tk = cleanName(b.target).toLowerCase(), tp = db.players[tk]
+      const tk = cleanName(b.target).toLowerCase(), tp = playerOf(tk)
       if (!tp || isNpc(tk)) return json(res, 404, { error: '找不到此道號的玩家' })
       if (isGMKey(tk)) return json(res, 400, { error: '不能重設 GM 帳號的密碼' })
       const newPw = String(b.pw || '')
       if (newPw.length < 6 || newPw.length > 64) return json(res, 400, { error: '新密碼需 6–64 字元' })
       setPassword(tk, newPw, null)   // 該玩家所有裝置都會被登出，需用新密碼重新登入
-      loginFails.delete(tk)          // 順便解除登入鎖定
+      for (const id of loginFails.keys()) if (id.startsWith(tk + '\0')) loginFails.delete(id)          // 順便解除登入鎖定
       db.gmLog = db.gmLog || []
       db.gmLog.push({ t: now(), gm: key, to: tk, resetPw: true })   // 只記錄動作，不記錄密碼
       if (db.gmLog.length > 500) db.gmLog.shift()
@@ -1637,12 +1698,12 @@ async function handle(req, res) {
       // GM 專用：幫玩家改道號（key = 目前帳號的鍵，可以含亂碼，由上面的列表帶入）。玩家會被登出，改用新道號＋原密碼登入
       if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
       if (limited(key, 'gmrename', 1000)) return json(res, 429, { error: '操作太頻繁' })
-      const old = String(b.key || ''), tp = db.players[old], name = cleanName(b.name), nk = name.toLowerCase()
+      const old = String(b.key || ''), tp = playerOf(old), name = cleanName(b.name), nk = name.toLowerCase()
       if (!tp || isNpc(old)) return json(res, 404, { error: '找不到這個帳號' })
       if (isGMKey(old) || isGMKey(nk)) return json(res, 400, { error: '不能更改 GM 帳號' })
       if (name.length < 2) return json(res, 400, { error: '新道號需 2–12 字' })
-      if (name.includes('\ufffd') || nk.startsWith(NPC_PREFIX)) return json(res, 400, { error: '新道號含有不允許的字' })
-      if (nk !== old && db.players[nk]) return json(res, 400, { error: `道號「${db.players[nk].name}」已經有人使用` })
+      if (name.includes('\ufffd') || reservedNames.has(nk) || nk.startsWith(NPC_PREFIX)) return json(res, 400, { error: '新道號含有不允許的字' })
+      if (nk !== old && Object.hasOwn(db.players, nk)) return json(res, 400, { error: `道號「${db.players[nk].name}」已經有人使用` })
       const from = tp.name
       renamePlayer(old, name)
       db.gmLog = db.gmLog || []
@@ -1654,7 +1715,7 @@ async function handle(req, res) {
     if (p === '/api/gm/mute') {
       // GM 專用：禁言／解除禁言。minutes = 0 代表解除；上限 525600（一年，視為永久）
       if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
-      const tk = cleanName(b.target).toLowerCase(), tp = db.players[tk]
+      const tk = cleanName(b.target).toLowerCase(), tp = playerOf(tk)
       if (!tp || isNpc(tk)) return json(res, 404, { error: '找不到此道號的玩家' })
       if (isGMKey(tk)) return json(res, 400, { error: '不能禁言 GM' })
       const minutes = num(b.minutes, 0, 525600)
@@ -1867,7 +1928,7 @@ async function handle(req, res) {
       if (limited(key, 'chat', 1000)) return json(res, 429, { error: '說話太快了' })
       if (b.to) {
         const tk = String(b.to).toLowerCase()
-        if (!db.players[tk] || !onlineKeys().includes(tk)) return json(res, 404, { error: '對方不在線上' })
+        if (!Object.hasOwn(db.players, tk) || !onlineKeys().includes(tk)) return json(res, 404, { error: '對方不在線上' })
         chat({ from: pl.name, fromKey: key, to: db.players[tk].name, toKey: tk, text, raw })
       } else chat({ from: pl.name, fromKey: key, text, raw })
       return json(res, 200, { ok: true })
@@ -1921,7 +1982,7 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, amount, state: R.publicSave(ps) })
     }
     if (p === '/api/pvp') {
-      const tk = String(b.target || '').toLowerCase(), tp = db.players[tk]
+      const tk = String(b.target || '').toLowerCase(), tp = playerOf(tk)
       if (!tp || tk === key || !onlineKeys().includes(tk)) return json(res, 400, { error: '對手不在線上' })
       delete positions.get(key)?.gather
       if (limited(key, 'pvp', 30000)) return json(res, 429, { error: '切磋冷卻中（30 秒）' })
