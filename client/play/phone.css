@@ -216,3 +216,53 @@ body:has(#townWrap.phoneUi) {
   &:has(#bag-modal:not(.hidden)) #townWrap::after { content:""; position:absolute; inset:0; z-index:10 }
   & :is(#help-modal,#bag-modal,#lookWin .look-foot,[role=alertdialog],dialog.wood) button { min-height:36px; min-width:36px }
 }
+
+/* 【洞府佈置】佈置按鈕與編輯工具列：沿用 HUD 的暖木卷軸按鈕外觀 */
+:is(#caveEditBtn,#caveEditBox button) {
+  box-sizing:border-box; min-height:36px; padding:4px 12px; margin:0;
+  background:#ffe6ba; color:#4a2c17; border:2px solid #753611; border-radius:0;
+  border-image:url(/hd2d/art/ui-btn.png) 24 fill / 12px;
+  font:bold 13px/1.2 sans-serif; letter-spacing:normal; white-space:nowrap; cursor:pointer;
+  text-shadow:none; box-shadow:none; touch-action:manipulation;
+}
+:is(#caveEditBtn,#caveEditBox button):disabled { opacity:.45; filter:grayscale(.5); cursor:default }
+/* 桌機：畫面上方、右側功能列（約 76px 寬）的左邊，避開置中的導航列與左上狀態框 */
+#caveEditBtn { position:absolute; top:8px; right:84px; z-index:12; pointer-events:auto }
+/* 手機橫向：放在右上小地圖 #phTR 的左邊；導航列出現時往下讓開 */
+#townWrap.phoneUi #caveEditBtn { top:var(--st); right:calc(var(--sr) + var(--map-size) + 8px); font-size:12px; padding:4px 10px }
+#townWrap.phoneUi:has(#navBar:not([hidden])) #caveEditBtn { top:calc(var(--st) + 40px) }
+
+/* 編輯模式全畫面視窗 */
+#caveEditBox {
+  position:fixed; inset:0; margin:0; width:100%; height:100%; max-width:none; max-height:none;
+  box-sizing:border-box; border:0; padding:0; background:#1e130a; color:#ffe6ba;
+  display:none; flex-direction:column; overflow:hidden;
+}
+#caveEditBox[open] { display:flex }
+#caveEditBox .caveEditMsg {
+  flex:none; width:fit-content; max-width:calc(100% - 16px); box-sizing:border-box; margin:4px auto;
+  padding:3px 12px; border-radius:8px; text-align:center; font:bold 14px/20px sans-serif;
+  color:#ffe08a; background:#3a2412; border:1px solid #b97824; overflow-wrap:anywhere;
+}
+#caveEditBox .caveEditMsg.bad { color:#fff; background:#b3261a; border-color:#ffb3a8; box-shadow:0 0 10px #ff4a3a88 }
+/* 地圖區：等比縮小放進剩下的空間 */
+#caveEditBox section { flex:1; min-height:0; min-width:0; display:grid; place-items:center; grid-template:100% / 100%; padding:0 6px; box-sizing:border-box }
+#caveEditBox canvas { width:auto; height:auto; max-width:100%; max-height:100%; touch-action:none }
+/* 工具列：第一排操作、第二排物件清單，只換行不橫向捲動 */
+#caveEditBox .caveEditBar {
+  flex:none; display:flex; flex-direction:column; gap:5px; overflow:hidden;
+  padding:6px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  background:#3a2412; border-top:2px solid #b97824;
+}
+#caveEditBox .caveEditRow { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; min-width:0 }
+#caveEditBox .caveEditList { overflow-x:hidden; overflow-y:auto; max-height:92px; padding:4px; margin:-4px 0 }
+#caveEditBox .caveEditSave { min-width:104px; font-size:15px; background:#ffcf69; color:#462007; border-image:url(/hd2d/art/ui-btn-gold.png) 24 fill / 12px }
+#caveEditBox .caveEditList button { font-weight:normal }
+#caveEditBox .caveEditList button.on { font-weight:bold; outline:3px solid #ffd23f; outline-offset:1px; box-shadow:0 0 10px #ffcc33 }
+@media (max-height:500px) {
+  #caveEditBox .caveEditMsg { margin:2px auto; padding:1px 10px; font-size:12px; line-height:18px }
+  #caveEditBox .caveEditBar { gap:4px; padding-top:4px; padding-bottom:max(4px,env(safe-area-inset-bottom)) }
+  #caveEditBox button { font-size:12px; padding:3px 9px }
+  #caveEditBox .caveEditSave { font-size:13px; min-width:84px }
+  #caveEditBox .caveEditList { max-height:86px }
+}
