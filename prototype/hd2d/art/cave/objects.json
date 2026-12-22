@@ -1,0 +1,104 @@
+{
+  "ground": "cave-ground.png",
+  "tile": 32,
+  "objects": {
+    "sec": {
+      "file": "obj-sec.png",
+      "w": 2,
+      "h": 2,
+      "px": 64,
+      "py": 64
+    },
+    "dan": {
+      "file": "obj-dan.png",
+      "w": 2,
+      "h": 2,
+      "px": 64,
+      "py": 84
+    },
+    "qi": {
+      "file": "obj-qi.png",
+      "w": 3,
+      "h": 2,
+      "px": 96,
+      "py": 96
+    },
+    "fu": {
+      "file": "obj-fu.png",
+      "w": 3,
+      "h": 2,
+      "px": 96,
+      "py": 72
+    },
+    "home": {
+      "file": "obj-home.png",
+      "w": 1,
+      "h": 1,
+      "px": 32,
+      "py": 54
+    },
+    "plot": {
+      "file": "obj-plot.png",
+      "w": 3,
+      "h": 2,
+      "px": 96,
+      "py": 64
+    },
+    "pen": {
+      "file": "obj-pen.png",
+      "w": 4,
+      "h": 2,
+      "px": 128,
+      "py": 68
+    },
+    "sakura": {
+      "file": "obj-sakura.png",
+      "w": 2,
+      "h": 2,
+      "px": 64,
+      "py": 80
+    },
+    "pine": {
+      "file": "obj-pine.png",
+      "w": 1,
+      "h": 1,
+      "px": 32,
+      "py": 60
+    },
+    "lamp": {
+      "file": "obj-lamp.png",
+      "w": 1,
+      "h": 1,
+      "px": 32,
+      "py": 54
+    },
+    "bamboo": {
+      "file": "obj-bamboo.png",
+      "w": 1,
+      "h": 2,
+      "px": 32,
+      "py": 84
+    },
+    "rock": {
+      "file": "obj-rock.png",
+      "w": 1,
+      "h": 1,
+      "px": 32,
+      "py": 32
+    },
+    "pond": {
+      "file": "obj-pond.png",
+      "w": 5,
+      "h": 4,
+      "px": 160,
+      "py": 128
+    },
+    "path": {
+      "file": "obj-path.png",
+      "w": 1,
+      "h": 1,
+      "px": 32,
+      "py": 32
+    }
+  }
+}
