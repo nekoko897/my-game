@@ -1880,6 +1880,57 @@
     const base = s.layer === MAX_LAYER ? 0.55 - s.realm * 0.05 : 0.92 - s.layer * 0.03
     return Math.min(0.9, Math.max(0.2, Math.min(0.95, base)) + sectBonus(s, 'breakthrough') + statBonus(s, 'luck') + (s.breakBonus || 0))
   }
+
+  /* ---------- 【渡劫】大境界突破（第 9 層 → 下一境界）改為雷劫小關卡 ---------- */
+  // 索引 = 目前境界 s.realm（0 煉氣 … 5 渡劫）；secs 需撐過的秒數、every 每波間隔秒數
+  // aoe：鎖定玩家位置的一發（r 半徑、tele 紅圈預警秒數）；rain：玩家周圍 5 格內隨機落雷 count 發
+  // dmg：每被擊中一次扣「最大氣血 × dmg」，再乘上 (1 − 減傷)
+  const TRIB = Array.from({ length: 6 }, (_, realm) => ({
+    secs: 30 + 6 * realm,
+    every: 2.0,
+    aoe: { r: 1.6, tele: Math.round((1.2 - 0.05 * realm) * 100) / 100 },
+    rain: { count: 3 + realm, r: 1.2, tele: Math.round((1.3 - 0.05 * realm) * 100) / 100 },
+    dmg: 0.18,
+  }))
+  // 是否處於需要渡劫的大境界瓶頸（大乘已是最高境界，不再渡劫）
+  const tribNeeded = (s) => s.layer === MAX_LAYER && s.realm < REALMS.length - 1
+  // 進入雷劫前的條件檢查，不符合直接 fail
+  const tribCheck = (s) => {
+    if (s.xp < required(s)) fail('修為尚未圓滿。')
+    if (s.layer !== MAX_LAYER) fail('尚未到達大境界瓶頸。')
+    if (s.realm >= REALMS.length - 1) fail('已臻大乘圓滿。')
+  }
+  // 雷劫減傷：突破加持（丹藥／靈符）＋裝備與宗門的突破加成（與 chance 同來源，不含基礎機率），上限 60%
+  const tribGuard = (s) => Math.min(0.6, Math.max(0, (s.breakBonus || 0) + sectBonus(s, 'breakthrough')))
+  // 被天雷擊中一次的傷害，至少 1
+  const tribHit = (s) => {
+    const t = TRIB[Math.min(TRIB.length - 1, Math.max(0, s.realm))]
+    return Math.max(1, Math.round(maxHp(s) * t.dmg * (1 - tribGuard(s))))
+  }
+  // 雷劫結算：ok = 是否撐過；out 為 log 陣列（可省略）
+  const tribResult = (s, ok, out) => {
+    if (s.breakBonus) { s.breakBonus = 0; log(out, '突破加持之力已消耗。') }
+    if (ok) {
+      const oldHp = maxHp(s), oldMp = maxMp(s)
+      s.xp = 0
+      storyEvent(s, { t: 'break' }, out)
+      s.realm = Math.min(REALMS.length - 1, s.realm + 1); s.layer = 1
+      log(out, `天降異象，霞光萬道！你渡過雷劫，成功踏入${REALMS[s.realm]}期！`, 'gold')
+      s.hp = Math.min(maxHp(s), s.hp + Math.max(0, maxHp(s) - oldHp))
+      s.mp = Math.min(maxMp(s), s.mp + Math.max(0, maxMp(s) - oldMp))
+      if (s.cave && s.cave.bank > 0) { const x0 = s.xp; caveFlow(s); if (s.xp > x0) log(out, `洞府蘊藏的修為灌注而下，修為 +${Math.round(s.xp - x0)}。`, 'gold') }   // 【洞府】
+    } else {
+      s.xp = Math.floor(s.xp * 0.5)
+      s.hp = Math.max(1, Math.round(maxHp(s) * 0.3))
+      log(out, '雷劫加身，渡劫失敗……損失一半修為。', 'danger')
+      if (s.layer >= 7 && Math.random() < 0.3) {   // 與一般突破失敗相同的跌落邏輯
+        s.layer--
+        s.xp = Math.min(s.xp, required(s)); s.hp = Math.min(s.hp, maxHp(s))
+        log(out, `瓶頸反噬，境界跌落至${REALMS[s.realm]}期第${NUM[s.layer - 1]}層！`, 'danger')
+      }
+    }
+    return s
+  }
   const secludeCost = (s) => SECLUDE_COST + Math.floor(lv(s) / 4)
   const ticketCost = (s, loc) => (s.gm ? 0 : Math.max(0, loc.ticket || 0))
   const bossAtkCost = (s) => Math.round(10 * mpRatio(s))
@@ -2365,6 +2416,7 @@
 
     breakthrough(s, p, out) {
       if (s.xp < required(s)) fail('修為尚未圓滿。')
+      if (tribNeeded(s)) fail('大境界突破需要渡劫，請到突破面板點「渡劫」。')   // 【渡劫】大境界改走雷劫（GM 亦同）
       const ok = Math.random() < chance(s)
       const oldHp = maxHp(s), oldMp = maxMp(s)
       if (s.breakBonus) { s.breakBonus = 0; log(out, '突破加持之力已消耗。') }
@@ -2756,7 +2808,7 @@
     return out
   }
 
-  const API = { CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
