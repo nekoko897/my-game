@@ -2772,6 +2772,591 @@
           { p: 10, text: '你三拜起身，洞門微開一縫，一株九葉仙芝自門縫中緩緩飄了出來。', reward: { items: { nineLeafZhi: 1 }, karma: 10 } },
         ] },
       ] },
+
+    // ═════════ 第二批（奇遇 4） ═════════
+    // ───────── 通用（任意圈） ─────────
+    { id: 'lostPouch', ring: [0, 0], src: ['gather', 'walk'], title: '路遺錦袋',
+      text: '草叢間落著一只繡有姓氏的錦袋，入手沉甸，袋口禁制早已鬆脫。遠處一名年輕修士正滿頭大汗地沿路翻找，神色焦急，幾乎要哭出聲來。',
+      choices: [
+        { label: '物歸原主', outcomes: [
+          { p: 75, text: '年輕修士接過錦袋連連作揖，說這是師門採買的公款，硬要分你一份謝禮。', reward: { stones: 80, karma: 15 } },
+          { p: 19, text: '修士身無長物，便將隨身丹藥塞進你手裡，一再道謝後才匆匆趕回師門。', reward: { items: { '@mana': 1 }, karma: 15 } },
+          { p: 6, text: '修士的師尊循跡而來，讚你拾金不昧，以兩枚仙玉相贈，結下一段善緣。', reward: { jade: 2, karma: 15 } },
+        ] },
+        { label: '據為己有', outcomes: [
+          { p: 70, text: '你將錦袋納入懷中，若無其事地與那修士擦肩而過，身後傳來他絕望的啜泣。', reward: { stones: 180, karma: -15 } },
+          { p: 30, text: '錦袋內暗藏追魂印，失主的師兄循印追來，一掌將你打得氣血翻湧。', reward: { hpPct: -0.2, stones: 60, karma: -15 } },
+        ] },
+      ] },
+    { id: 'drunkImmortal', ring: [0, 0], src: ['walk'], title: '醉臥酒仙',
+      text: '一名衣衫襤褸的邋遢道人橫臥路中，抱著朱紅酒葫蘆鼾聲如雷。你正欲繞行，他忽然睜開一隻眼，嘿嘿笑道：「小子，敢不敢喝老道一口酒？」',
+      choices: [
+        { label: '仰頭痛飲', outcomes: [
+          { p: 50, text: '酒液如火線入喉，丹田轟然一熱，你長嘯一聲，周身真氣比往日雄渾許多。', reward: { buff: { stat: 'atk', value: 0.15, sec: 600 } } },
+          { p: 25, text: '一口酒下肚，你在醉夢中隨道人遨遊四海，醒來時修為竟已悄然精進。', reward: { xpPct: 0.03 } },
+          { p: 25, text: '酒勁排山倒海而來，你踉蹌幾步栽倒在地，醒來時頭痛欲裂、手腳發軟。', reward: { buff: { stat: 'def', value: -0.12, sec: 300 } } },
+        ] },
+        { label: '買酒回敬道人', cost: { stones: 60 }, outcomes: [
+          { p: 60, text: '道人喝得眉開眼笑，隨口指點了你幾句吐納關竅，竟字字珠璣，令你茅塞頓開。', reward: { xpPct: 0.03 } },
+          { p: 34, text: '道人咂咂嘴，從破袖裡摸出一枚丹藥丟給你，翻個身又呼呼大睡過去。', reward: { items: { '@xp': 1 } } },
+          { p: 6, text: '道人醉眼惺忪，隨手撕下一頁墊酒罈的舊紙給你，細看竟是上古功法殘頁！', reward: { items: { canye: 1 } } },
+        ] },
+        { label: '跨過道人離開', outcomes: [
+          { p: 100, text: '你搖搖頭邁步離去，走出百步回頭一望，道人已不見蹤影，唯餘滿地酒香。', reward: {} },
+        ] },
+      ] },
+    { id: 'rainTemple', ring: [0, 0], src: ['walk'], title: '破廟孤魂',
+      text: '驟雨傾盆，你躲入一座荒廢破廟。燭火無風自燃，一道白衣女鬼自樑上幽幽飄落，並未害人，只垂淚求你將一封家書送回故里，好讓她安心轉世。',
+      choices: [
+        { label: '代送家書', outcomes: [
+          { p: 72, text: '你將家書送到她年邁雙親手中，歸途上清風拂面，懷中多了一袋她生前的積蓄。', reward: { stones: 100, karma: 20 } },
+          { p: 22, text: '家書送達之際，女鬼的身影在月下盈盈一拜，化作點點螢光，你的心境為之澄明。', reward: { xpPct: 0.02, karma: 20 } },
+          { p: 6, text: '女鬼臨別前指點你掘開廟中神像底座，下頭竟藏著一枚殘破的上古玉簡。', reward: { items: { jadeSlip: 1 }, karma: 20 } },
+        ] },
+        { label: '煉化魂魄', outcomes: [
+          { p: 65, text: '你掐訣將女鬼煉作一縷陰氣納入丹田，淒厲哭聲繞樑三日，久久不散。', reward: { xpPct: 0.04, karma: -30 } },
+          { p: 35, text: '女鬼怨氣沖天，臨滅前化作厲鬼撲來，陰寒之氣深入骨髓，令你元氣大傷。', reward: { hpPct: -0.25, buff: { stat: 'atk', value: -0.1, sec: 300 }, karma: -30 } },
+        ] },
+        { label: '冒雨離去', outcomes: [
+          { p: 100, text: '人鬼殊途，你不願沾染因果，拉緊衣襟衝入雨幕，身後只餘一聲幽幽嘆息。', reward: {} },
+        ] },
+      ] },
+    { id: 'swordGrave', ring: [0, 0], src: ['kill', 'walk'], title: '斷劍孤塚',
+      text: '荒草間立著一座無碑孤塚，塚前斜插一柄鏽跡斑斑的斷劍。你剛走近，劍身便嗡鳴震顫，一道凌厲劍意沖天而起，似在質問來者可敢一戰。',
+      choices: [
+        { label: '接下劍意', outcomes: [
+          { p: 48, text: '你與劍意纏鬥百招，終在刀光劍影間窺得一線真意，出手比往日更添鋒芒。', reward: { buff: { stat: 'atk', value: 0.2, sec: 600 } } },
+          { p: 45, text: '劍意凌厲無匹，你勉力接下三劍便已遍體鱗傷，只得抱拳認輸退下。', reward: { hpPct: -0.25 } },
+          { p: 7, text: '劍意忽然收斂，斷劍應聲碎裂，劍柄中滑落一頁記載劍訣的泛黃殘頁。', reward: { items: { canye: 1 } } },
+        ] },
+        { label: '拔草掃墓', outcomes: [
+          { p: 85, text: '你除盡荒草、拭去劍上塵土，劍鳴漸歇，一縷溫和劍氣環身護持而來。', reward: { buff: { stat: 'def', value: 0.12, sec: 600 } } },
+          { p: 15, text: '清理塚前亂石時，你挖出一小罈前人供奉的靈石，權當是劍主的謝意。', reward: { stones: 110 } },
+        ] },
+      ] },
+    { id: 'blindSeer', ring: [0, 0], src: ['walk'], title: '盲眼相師',
+      text: '三岔路口支著一方褪色布幡，上書「一卦定乾坤」。盲眼相師側耳聽見你的腳步，忽然皺眉道：「閣下眉間氣機紊亂，吉凶只在一念，可願卜上一卦？」',
+      choices: [
+        { label: '付錢問卦', cost: { stones: 80 }, outcomes: [
+          { p: 45, text: '相師指向東南方，你依言而去，果然在枯井中尋得一袋無主靈石。', reward: { stones: 160 } },
+          { p: 35, text: '相師為你點破心中迷障，你豁然開朗，此後斬妖悟道皆事半功倍。', reward: { buff: { stat: 'cultivate', value: 0.25, sec: 600 } } },
+          { p: 14, text: '相師掐指良久，只吐出一句「天機不可洩漏」，便收起銅錢不再言語。', reward: {} },
+          { p: 6, text: '三枚銅錢齊齊立起，相師大驚失色，連忙奉上三枚仙玉，只求與你結個善緣。', reward: { jade: 3 } },
+        ] },
+        { label: '我命由我不由天', outcomes: [
+          { p: 80, text: '相師聞言一怔，隨即撫掌大笑。你大步離去，心中豪氣頓生、道心更堅。', reward: { xpPct: 0.01 } },
+          { p: 20, text: '你昂首而去，沒走幾步便被石頭絆了一跤，身後隱約傳來相師的竊笑。', reward: { hpPct: -0.05 } },
+        ] },
+      ] },
+    { id: 'heartMirror', ring: [0, 0], src: ['kill', 'walk'], title: '古鏡心魔',
+      text: '一面半埋土中的青銅古鏡映出你的身影，鏡中之人卻忽然勾起嘴角，露出一抹你從未有過的陰冷笑意，隨即提劍邁步，竟要從鏡中走出來。',
+      choices: [
+        { label: '直面心魔', outcomes: [
+          { p: 50, text: '你與心魔激戰良久，終於一劍將其斬碎，念頭通達，修為水漲船高。', reward: { xpPct: 0.04 } },
+          { p: 45, text: '心魔對你的招式瞭若指掌，你險些迷失神智，咬破舌尖才掙脫出來。', reward: { hpPct: -0.2, buff: { stat: 'atk', value: -0.1, sec: 300 } } },
+          { p: 5, text: '心魔潰散，古鏡隨之碎裂，鏡背夾層中掉出兩枚溫潤無瑕的仙玉。', reward: { jade: 2 } },
+        ] },
+        { label: '一掌擊碎古鏡', outcomes: [
+          { p: 70, text: '鏡面應聲碎裂，陰笑戛然而止，你從鏡框上拆下幾塊鑲嵌的靈石。', reward: { stones: 90 } },
+          { p: 30, text: '碎片四濺劃破你的手臂，每一塊碎片裡，都有一個你在無聲冷笑。', reward: { hpPct: -0.12 } },
+        ] },
+      ] },
+    { id: 'twoRivals', ring: [0, 0], src: ['kill', 'walk'], title: '鷸蚌相爭',
+      text: '前方靈光迸射，兩名修士為一株靈藥打得難解難分，皆已傷痕累累，嘴裡還互罵對方背信棄義。兩人的靈力都快見底，誰也沒有留意到你。',
+      choices: [
+        { label: '出面調停', outcomes: [
+          { p: 65, text: '你居中說和，二人才知是遭人挑撥，羞愧之餘平分靈藥，也分了你一份。', reward: { items: { '@herb': 3 }, karma: 15 } },
+          { p: 30, text: '二人殺紅了眼，連你也一併打了進去，好不容易勸開時，你已挨了幾掌。', reward: { hpPct: -0.15, karma: 15 } },
+          { p: 5, text: '二人握手言和後同謝於你，將爭奪之地掘出的殘破玉簡贈予你作紀念。', reward: { items: { jadeSlip: 1 }, karma: 15 } },
+        ] },
+        { label: '坐收漁利', outcomes: [
+          { p: 62, text: '待二人力竭倒地，你施施然現身，將靈藥與靈石一併笑納，揚長而去。', reward: { stones: 140, items: { '@herb': 2 }, karma: -20 } },
+          { p: 38, text: '二人見你趁火打劫，竟當場聯手反擊，你灰頭土臉地逃出數里才甩開追兵。', reward: { hpPct: -0.25, karma: -10 } },
+        ] },
+        { label: '悄然退走', outcomes: [
+          { p: 100, text: '旁人恩怨與你無關，你收斂氣息悄悄退走，身後的打鬥聲漸漸遠去。', reward: {} },
+        ] },
+      ] },
+    { id: 'treeSpirit', ring: [0, 0], src: ['gather'], title: '古木求情',
+      text: '你正欲動手採集，身旁一株參天古木忽然簌簌作響，樹皮上浮現一張蒼老面孔，顫聲哀求：「老朽修行千載方得靈智，望仙長手下留情……」',
+      choices: [
+        { label: '以靈力滋養古木', outcomes: [
+          { p: 70, text: '古木枝葉重煥生機，感激地抖落幾截自然脫落的靈枝，又從根下捧出靈藥。', reward: { items: { '@wood': 2, '@herb': 2 }, karma: 15 } },
+          { p: 24, text: '古木垂下枝條輕撫你的頭頂，一縷草木清氣入體，新傷舊患盡數平復。', reward: { hpPct: 0.5, karma: 15 } },
+          { p: 6, text: '古木自樹心吐出一枚包裹千年的珍稀靈材，說是昔年一位仙人所遺之物。', reward: { items: { '@rare': 1 }, karma: 15 } },
+        ] },
+        { label: '伐木取材', outcomes: [
+          { p: 75, text: '斧落之處汁液如血，古木哀鳴著轟然倒下，你得了滿懷上好的靈木。', reward: { items: { '@wood': 5 }, karma: -20 } },
+          { p: 25, text: '古木垂死掙扎，粗大根鬚破土抽來，你挨了幾記重擊才將它徹底伐倒。', reward: { hpPct: -0.2, items: { '@wood': 4 }, karma: -20 } },
+        ] },
+      ] },
+    { id: 'treasureMouse', ring: [0, 0], src: ['gather'], title: '尋寶靈鼠',
+      text: '一隻圓滾滾的金毛小鼠從土裡鑽出，鼻尖抽動，兩隻前爪比劃著朝你吱吱直叫，隨即往前跑幾步又回頭張望，似乎想帶你去什麼地方。',
+      choices: [
+        { label: '跟上靈鼠', outcomes: [
+          { p: 58, text: '靈鼠帶你鑽進一處隱蔽岩縫，裡面堆著牠多年的珍藏，慷慨地分了你一些礦石。', reward: { items: { '@ore': 3 } } },
+          { p: 35, text: '靈鼠左拐右繞，竟把你引到馬蜂窩前，自己抱著肚子笑得滿地打滾。', reward: { hpPct: -0.1 } },
+          { p: 7, text: '靈鼠刨開老樹根，興奮地叼出一塊寶光隱隱的稀世靈材，得意地直拍肚皮。', reward: { items: { '@rare': 1 } } },
+        ] },
+        { label: '餵些靈石碎屑', cost: { stones: 40 }, outcomes: [
+          { p: 80, text: '靈鼠吃得腮幫子鼓鼓，心滿意足地從頰囊裡吐出幾塊礦石作為回禮。', reward: { items: { '@ore': 3 } } },
+          { p: 20, text: '靈鼠吃飽便鑽進土裡沒了蹤影，片刻後地面拱起，頂出一株帶泥的靈藥。', reward: { items: { '@herb': 2 } } },
+        ] },
+      ] },
+    { id: 'almsMonk', ring: [0, 0], src: ['walk'], title: '化緣老僧',
+      text: '一名芒鞋老僧托著缺口瓦缽立於道旁，身後跟著十餘名骨瘦如柴的孤兒。老僧合十道：「施主，貧僧不為己求，只為這些孩子討一口飯吃。」',
+      choices: [
+        { label: '慷慨布施', cost: { stones: 100 }, outcomes: [
+          { p: 62, text: '孩子們捧著熱粥向你叩首，老僧低誦經文為你祈福，你頓覺靈台一片清明。', reward: { xpPct: 0.02, karma: 25 } },
+          { p: 31, text: '老僧口宣佛號，一道金光沒入你的體內，周身如披金甲，邪祟難侵。', reward: { buff: { stat: 'def', value: 0.15, sec: 600 }, karma: 25 } },
+          { p: 7, text: '老僧將瓦缽翻轉，三枚仙玉叮噹落入你掌心，抬頭時一行人已杳然無蹤。', reward: { jade: 3, karma: 25 } },
+        ] },
+        { label: '搶走瓦缽', outcomes: [
+          { p: 40, text: '你奪過瓦缽倒出其中的碎靈石，孤兒們嚎啕大哭，老僧只是閉目長嘆。', reward: { stones: 100, karma: -30 } },
+          { p: 60, text: '你的手剛碰到瓦缽，便覺重如山嶽，老僧袖袍輕拂，已將你震飛數丈。', reward: { hpPct: -0.3, karma: -30 } },
+        ] },
+        { label: '合十還禮離去', outcomes: [
+          { p: 100, text: '你囊中羞澀，合十還了一禮。老僧並不強求，含笑目送你漸行漸遠。', reward: {} },
+        ] },
+      ] },
+
+    // ───────── 第 1～2 圈（森林、山谷） ─────────
+    { id: 'cliffWoodcutter', ring: [1, 2], src: ['gather', 'walk'], title: '懸崖樵夫',
+      text: '山崖下傳來微弱呼救，一名樵夫失足墜落，半途掛在一棵歪脖子松樹上，樹根已鬆動大半。崖壁濕滑，你如今的身法也未必有十足把握。',
+      choices: [
+        { label: '攀崖救人', outcomes: [
+          { p: 70, text: '你攀著藤蔓將樵夫背上崖頂，他千恩萬謝，把整捆上好的青楊木都送給了你。', reward: { items: { woodA: 5 }, karma: 20 } },
+          { p: 24, text: '松樹轟然斷裂，你護著樵夫一路滑落谷底，摔得滿身青紫，所幸人已平安。', reward: { hpPct: -0.2, karma: 20 } },
+          { p: 6, text: '救人時你瞥見崖縫中一抹溫潤碧光，順手一掏，竟是塊天然孕育的靈玉。', reward: { items: { spiritJade: 1 }, karma: 20 } },
+        ] },
+        { label: '先談好酬勞', outcomes: [
+          { p: 100, text: '樵夫哭著答應交出全部家當，你這才垂下繩索，他上來後看你的眼神冷如寒冰。', reward: { stones: 130, karma: -10 } },
+        ] },
+        { label: '去喚山民相助', outcomes: [
+          { p: 100, text: '你奔至山下喚來村民，眾人合力將樵夫拉了上來，樵夫遞給你一包乾糧傷藥。', reward: { items: { hpPill: 1 }, karma: 5 } },
+        ] },
+      ] },
+    { id: 'monkeyWine', ring: [1, 2], src: ['gather', 'walk'], title: '猴兒酒',
+      text: '循著一陣醉人果香，你在老樹洞中發現一汪琥珀色酒液，正是山中靈猴採百果釀成的猴兒酒。樹梢上，幾隻醉醺醺的猴子正東倒西歪地打盹。',
+      choices: [
+        { label: '偷喝幾口', outcomes: [
+          { p: 60, text: '酒液甘醇綿長，百果靈氣在腹中化開，你舒服得直瞇眼，修為也長了一分。', reward: { hpPct: 0.3, xpPct: 0.03 } },
+          { p: 40, text: '猴王驟然驚醒，一聲尖嘯，漫天野果石塊劈頭砸來，你抱頭鼠竄而去。', reward: { hpPct: -0.15 } },
+        ] },
+        { label: '以朱果換酒', cost: { item: { id: 'zhuguo', n: 2 } }, outcomes: [
+          { p: 82, text: '猴王捧著朱果樂得直翻跟斗，大方地請你痛飲一番，又送你幾株野靈草。', reward: { xpPct: 0.04, items: { spiritGrass: 3 } } },
+          { p: 12, text: '群猴與你勾肩搭背共飲至日落，你渾身燥熱，只覺有使不完的力氣。', reward: { buff: { stat: 'atk', value: 0.2, sec: 600 } } },
+          { p: 6, text: '猴王從樹洞深處翻出兩枚墊酒罈的石頭送你，擦淨一看，竟是仙玉！', reward: { jade: 2 } },
+        ] },
+      ] },
+    { id: 'herbGirl', ring: [1, 2], src: ['gather'], title: '採藥女童',
+      text: '一名七八歲的女童背著比她還高的竹簍，雙手被荊棘劃得鮮血淋漓，仍在石縫間翻找靈草。她怯生生地告訴你，娘親重病在床，只差幾株靈草救命。',
+      choices: [
+        { label: '贈她靈草', cost: { item: { id: 'spiritGrass', n: 3 } }, outcomes: [
+          { p: 76, text: '女童破涕為笑，將脖子上掛的一串古舊銅錢塞給你，說是爹爹留下的。', reward: { stones: 90, karma: 20 } },
+          { p: 18, text: '女童的娘親病癒後，連夜為你熬製了幾枚家傳丹藥，託人輾轉送到你手中。', reward: { items: { foundation: 1 }, karma: 20 } },
+          { p: 6, text: '女童回贈一塊撿來的「漂亮石板」，你定睛一看，竟是一枚破損的玉簡。', reward: { items: { jadeSlip: 1 }, karma: 20 } },
+        ] },
+        { label: '搶走她的竹簍', outcomes: [
+          { p: 100, text: '你一把奪過竹簍，女童追著你跑了好遠，直到摔倒在地，哭聲仍隨風傳來。', reward: { items: { spiritGrass: 5 }, karma: -25 } },
+        ] },
+        { label: '指點藥草所在', outcomes: [
+          { p: 100, text: '你為她指了一處靈草茂盛的向陽坡，女童用力點頭，蹦蹦跳跳地跑遠了。', reward: { karma: 5 } },
+        ] },
+      ] },
+    { id: 'batCave', ring: [1, 2], src: ['kill', 'walk'], title: '蝠洞幽光',
+      text: '山腹裂開一道窄縫，陰風裹著腥氣撲面而來，洞頂密密麻麻倒掛著無數夜蝠。洞穴盡頭卻有一點幽光忽明忽滅，像是什麼寶物正在呼吸。',
+      choices: [
+        { label: '屏息潛入', outcomes: [
+          { p: 50, text: '你躡手躡腳走到盡頭，幽光原是一片發光礦脈，你敲下幾塊玄鐵悄然退出。', reward: { items: { blackIron: 3 } } },
+          { p: 43, text: '腳下碎石一響，萬千夜蝠轟然驚飛，你被抓咬得渾身是傷，狼狽衝出洞外。', reward: { hpPct: -0.2, items: { batWing: 2 } } },
+          { p: 7, text: '幽光來自一塊嵌在石筍裡的靈玉，握在掌心溫潤如水，寒意頓消。', reward: { items: { spiritJade: 1 } } },
+        ] },
+        { label: '在洞口點火薰煙', outcomes: [
+          { p: 75, text: '濃煙滾滾灌入洞中，夜蝠成片墜落，你在洞口撿了一大把完整的蝠翼。', reward: { items: { batWing: 5 } } },
+          { p: 25, text: '風向忽轉，濃煙倒灌而出，你被薰得涕淚橫流，半晌睜不開眼。', reward: { buff: { stat: 'atk', value: -0.1, sec: 240 } } },
+        ] },
+      ] },
+    { id: 'oldMine', ring: [1, 2], src: ['gather', 'walk'], title: '廢棄礦坑',
+      text: '半塌的木架撐著一條幽深礦道，石壁上還掛著生鏽的礦燈。坑口木牌寫著「內有凶險，擅入者死」，字跡卻像是有人故意用來嚇退旁人的。',
+      choices: [
+        { label: '深入礦道', outcomes: [
+          { p: 58, text: '礦道盡頭果然還有餘礦，前人立牌只為獨占，你揮鎬敲下滿滿一袋礦石。', reward: { items: { pigIron: 5, blackIron: 1 } } },
+          { p: 35, text: '頭頂木架吱呀一聲轟然坍塌，你灰頭土臉地爬出碎石堆，額角血流不止。', reward: { hpPct: -0.25 } },
+          { p: 7, text: '你在礦工休憩的石室裡找到一只鐵匣，匣中藏著兩枚被遺忘多年的仙玉。', reward: { jade: 2 } },
+        ] },
+        { label: '只撿坑口煤渣', outcomes: [
+          { p: 100, text: '你信了木牌上的警告，只在坑口撿拾散落的赤炭與鐵渣，倒也不算白來。', reward: { items: { forgeCoal: 4, pigIron: 1 } } },
+        ] },
+      ] },
+    { id: 'riverBride', ring: [1, 2], src: ['walk'], title: '河神娶親',
+      text: '河畔鑼鼓喧天，巫祝正將一名披紅蓋頭的少女推上木筏，說要獻給河神換取風調雨順。你運起靈目一看，河裡哪有什麼神明，不過是一條成精的鯉魚。',
+      choices: [
+        { label: '揭穿巫祝', outcomes: [
+          { p: 68, text: '你一劍逼出鯉魚精，巫祝當場癱軟。村民退還歷年供奉，分出一份酬謝你。', reward: { stones: 110, karma: 25 } },
+          { p: 32, text: '鯉魚精惱羞成怒掀起巨浪，你在水中苦戰良久方才將牠斬殺，渾身濕透帶傷。', reward: { hpPct: -0.2, items: { beastBlood: 2 }, karma: 25 } },
+        ] },
+        { label: '向巫祝索要封口費', outcomes: [
+          { p: 100, text: '巫祝陪著笑塞給你一大袋供奉錢。木筏漂向河心，少女的哭聲漸漸沉入水底。', reward: { stones: 220, karma: -35 } },
+        ] },
+        { label: '不管閒事', outcomes: [
+          { p: 100, text: '你壓低斗笠快步走過，鑼鼓聲在身後越來越響，卻始終蓋不住那細細的哭聲。', reward: { karma: -5 } },
+        ] },
+      ] },
+
+    // ───────── 第 3 圈 ─────────
+    { id: 'puppetHall', ring: [3, 3], src: ['kill', 'walk'], title: '機關傀儡殿',
+      text: '岩壁後藏著一座石殿，數十具岩甲傀儡分列兩旁，眼窩中靈光將熄未熄。殿中石台刻著一道未解的機關棋盤，旁書：「解者得寶，誤者受罰。」',
+      choices: [
+        { label: '破解機關棋盤', outcomes: [
+          { p: 50, text: '你凝神推演，機關咔嗒一聲應手而開，一具傀儡主動剖開胸甲獻上核心。', reward: { items: { golemCore: 2 } } },
+          { p: 43, text: '最後一步落錯，滿殿傀儡齊齊睜眼，石拳如雨砸落，你拚死才衝出殿門。', reward: { hpPct: -0.3 } },
+          { p: 7, text: '棋盤化開，露出夾層裡的一頁機關秘錄，竟是與上古功法同源的殘頁。', reward: { items: { canye: 1 } } },
+        ] },
+        { label: '拆一具殘破傀儡', outcomes: [
+          { p: 75, text: '你挑了具靈光已滅的傀儡，敲敲打打拆出尚能使用的核心，又刮下些靈砂。', reward: { items: { golemCore: 1, spiritSand: 1 } } },
+          { p: 25, text: '那傀儡竟只是假寐，抬臂便是一記重拳，把你從殿內直接轟到了殿外。', reward: { hpPct: -0.2 } },
+        ] },
+      ] },
+    { id: 'redSnakeDen', ring: [3, 3], src: ['kill', 'gather'], title: '赤鱗蛇窟',
+      text: '焦黑石縫間盤踞著一窩赤鱗火蛇，窟底散落著歷年吞噬修士後留下的儲物袋。蛇群正值蛻皮，行動遲緩，此刻或許是千載難逢的下手良機。',
+      choices: [
+        { label: '殺入蛇窟', outcomes: [
+          { p: 55, text: '你劍走龍蛇斬殺數條火蛇，剖取蛇膽，又從窟底翻出幾只殘破儲物袋。', reward: { stones: 100, items: { snakeGall: 2 } } },
+          { p: 45, text: '一條老蛇自背後竄出咬中你的小腿，火毒攻心，你只得封住穴道倉皇撤離。', reward: { hpPct: -0.25, buff: { stat: 'def', value: -0.1, sec: 300 } } },
+        ] },
+        { label: '撿拾窟口蛇蛻', outcomes: [
+          { p: 100, text: '你耐心守在窟外，待蛇群蛻皮遊走後，拾得幾張完好的赤鱗皮，毫髮無傷。', reward: { items: { skinC: 2 } } },
+        ] },
+      ] },
+    { id: 'swordSmith', ring: [3, 3], src: ['gather', 'walk'], title: '地火鑄劍師',
+      text: '地火裂口旁，一名赤膊老匠正揮錘鑄劍，火星四濺。他頭也不抬地喝道：「小子，爐火正到要緊處，靈砂卻不夠了，肯幫把手便少不了你的好處！」',
+      choices: [
+        { label: '奉上靈砂', cost: { item: { id: 'spiritSand', n: 2 } }, outcomes: [
+          { p: 78, text: '劍成之時龍吟震谷，老匠開懷大笑，將爐邊剩下的百煉精鋼與靈石都送了你。', reward: { stones: 100, items: { steelIngot: 2 } } },
+          { p: 15, text: '老匠以新劍為你演示一套劍路，你看得如痴如醉，出招更添三分凌厲。', reward: { buff: { stat: 'atk', value: 0.2, sec: 600 } } },
+          { p: 7, text: '劍胚淬火時析出一枚赤紅晶石，老匠隨手拋給你：「此物於我無用！」', reward: { items: { fireCrystal: 1 } } },
+        ] },
+        { label: '幫忙拉風箱', outcomes: [
+          { p: 65, text: '你揮汗如雨地拉了半日風箱，老匠滿意地點點頭，付了一份豐厚工錢。', reward: { stones: 90 } },
+          { p: 35, text: '一股地火猛然竄起，你躲避不及被燎傷手臂，老匠直罵你笨手笨腳。', reward: { hpPct: -0.15, stones: 40 } },
+        ] },
+      ] },
+    { id: 'poisonWell', ring: [3, 3], src: ['walk'], title: '毒井疑雲',
+      text: '荒鎮上家家戶戶臥病在床，你查出井中被人投了蝕骨毒，鎮外還藏著一名邪修，正等眾人斷氣後收取魂魄。他見行跡敗露，竟開價要你裝作不知。',
+      choices: [
+        { label: '擒邪修、解井毒', outcomes: [
+          { p: 62, text: '你擊敗邪修逼出解藥，全鎮得救，鎮民湊了一袋靈石，跪送你直到十里之外。', reward: { stones: 160, karma: 30 } },
+          { p: 33, text: '邪修臨死前噴出一口毒霧，你雖奪得解藥救下鎮民，自己也中毒不輕。', reward: { hpPct: -0.25, karma: 30 } },
+          { p: 5, text: '你在邪修懷中搜出一頁殘破功法，顯然是他自某處古墓盜來的贓物。', reward: { items: { canye: 1 }, karma: 30 } },
+        ] },
+        { label: '收下封口費', outcomes: [
+          { p: 75, text: '你掂了掂沉甸甸的靈石袋轉身離去，當夜荒鎮上空，飄起了數百點幽藍魂火。', reward: { stones: 300, karma: -40 } },
+          { p: 25, text: '靈石袋上早已抹了劇毒，邪修陰笑著遁走，你運功逼毒，折騰了大半日。', reward: { stones: 150, hpPct: -0.25, karma: -40 } },
+        ] },
+      ] },
+    { id: 'wantedMan', ring: [3, 3], src: ['kill', 'walk'], title: '懸賞逃犯',
+      text: '一名滿身血污的男子跌跌撞撞撲到你跟前，正是城中懸賞的滅門兇徒。他卻取出一枚留影石，嘶聲道真兇另有其人，身後追兵的火把已越來越近。',
+      choices: [
+        { label: '信他一回，助其脫身', outcomes: [
+          { p: 66, text: '你引開追兵，數日後真相大白，沉冤得雪的他登門拜謝，奉上厚禮。', reward: { stones: 200, karma: 25 } },
+          { p: 29, text: '追兵將你當作同黨一陣猛攻，你負傷甩開他們，總算替他爭得一線生機。', reward: { hpPct: -0.2, karma: 25 } },
+          { p: 5, text: '男子竟是沒落世家的少主，將藏在髮簪中的三枚仙玉盡數贈予你報恩。', reward: { jade: 3, karma: 25 } },
+        ] },
+        { label: '明知有冤仍綁去領賞', outcomes: [
+          { p: 100, text: '你捏碎留影石，將他五花大綁交了出去。賞金入袋，他臨刑前卻始終盯著你。', reward: { stones: 280, karma: -30 } },
+        ] },
+        { label: '閃身避開', outcomes: [
+          { p: 100, text: '真假難辨，你縱身躍上樹梢隱去身形，看著火把長龍從腳下呼嘯而過。', reward: {} },
+        ] },
+      ] },
+    { id: 'flameButterfly', ring: [3, 3], src: ['gather', 'walk'], title: '焰蝶花海',
+      text: '赤土盡頭竟有一片隨風搖曳的火色花海，走近才發現，那是成千上萬隻焰蝶棲在火蓮之上。蝶翼每次開合都灑下點點星火，美得令人屏息。',
+      choices: [
+        { label: '靜坐花海悟道', outcomes: [
+          { p: 68, text: '焰蝶繞著你翩翩起舞，你在生滅明暗的火光中，悟得幾分離火真意。', reward: { xpPct: 0.03 } },
+          { p: 32, text: '你一時看得入神，星火悄然落上衣袍，待回過神來，背後已燒出個大洞。', reward: { hpPct: -0.12 } },
+        ] },
+        { label: '闖入花海採蓮', outcomes: [
+          { p: 55, text: '你以真氣護體疾行其中，摘得兩朵火蓮，身後焰蝶驚飛，如漫天流霞。', reward: { items: { fireLotus: 2 } } },
+          { p: 38, text: '焰蝶受驚聚成一道火龍捲席捲而來，你連滾帶爬逃出花海，鬚髮皆焦。', reward: { hpPct: -0.25 } },
+          { p: 7, text: '花海中央蝶群散開，露出一枚被萬蝶日夜溫養的離火晶，灼灼生輝。', reward: { items: { fireCrystal: 1 } } },
+        ] },
+      ] },
+
+    // ───────── 第 4 圈（雪原） ─────────
+    { id: 'snowMaiden', ring: [4, 4], src: ['walk'], title: '風雪琴音',
+      text: '暴風雪中忽聞琴音清冷，一名素衣雪女端坐冰台撫琴，十指過處雪花凝成蝶形。她抬眸輕問：「此曲名為《寒江》，千年來無人聽完，君可願駐足？」',
+      choices: [
+        { label: '聽完一曲', outcomes: [
+          { p: 58, text: '琴音如寒江流過心頭，洗去浮躁塵念，曲終人散時，你的修為已更上層樓。', reward: { xpPct: 0.04 } },
+          { p: 36, text: '琴音越來越冷，你竟不知不覺被凍成半個雪人，奮力掙脫時四肢已然麻木。', reward: { hpPct: -0.2, buff: { stat: 'atk', value: -0.1, sec: 300 } } },
+          { p: 6, text: '雪女展顏一笑，冰淚落在琴弦上，化作三枚仙玉滾到你腳邊，琴音自此而絕。', reward: { jade: 3 } },
+        ] },
+        { label: '以歌相和', outcomes: [
+          { p: 65, text: '你的歌聲雖然粗獷，卻逗得雪女掩口輕笑，臨別贈你一朵凝霜的雪蓮。', reward: { items: { snowLotus: 2 } } },
+          { p: 35, text: '雪女聽得蹙起眉頭，袖袍一揮，漫天風雪便將你連人帶歌捲出了三里之外。', reward: { hpPct: -0.12 } },
+        ] },
+      ] },
+    { id: 'iceFishing', ring: [4, 4], src: ['gather', 'walk'], title: '寒湖獨釣',
+      text: '冰封湖面上鑿著一個圓孔，旁邊插著一根無主的玉竹釣竿，魚線繃得筆直，正被水下某物一點一點往深處拖去。冰面隱隱傳來龜裂之聲。',
+      choices: [
+        { label: '奮力起竿', outcomes: [
+          { p: 52, text: '你大喝一聲，竟釣起一只沉湖多年的木箱，箱中寒鐵礦與靈石安然無恙。', reward: { stones: 90, items: { coldIronOre: 2 } } },
+          { p: 41, text: '冰面轟然碎裂，你連人帶竿栽進刺骨湖水，掙扎上岸時已凍得嘴唇發紫。', reward: { hpPct: -0.25 } },
+          { p: 7, text: '鉤上掛著一塊寒氣逼人的烏黑鐵精，正是湖底千年凝成的玄冰鐵精！', reward: { items: { iceIronEssence: 1 } } },
+        ] },
+        { label: '剪斷魚線', outcomes: [
+          { p: 85, text: '魚線一斷，湖底傳來一聲如釋重負的低鳴，幾株雪蓮順著冰孔浮了上來。', reward: { items: { snowLotus: 1 } } },
+          { p: 15, text: '湖底靜默片刻，一股溫和水氣自冰孔湧出，將你周身傷勢撫平大半。', reward: { hpPct: 0.5 } },
+        ] },
+      ] },
+    { id: 'avalanche', ring: [4, 4], src: ['kill', 'walk'], title: '雪崩將至',
+      text: '頭頂雪峰傳來沉悶轟響，白浪正排山倒海般傾瀉而下。山腰處一隊採藥人渾然未覺，仍在低頭挖掘雪蓮，而你腳下便有一處足以藏身的岩洞。',
+      choices: [
+        { label: '衝上去示警救人', outcomes: [
+          { p: 60, text: '你連拖帶拽將眾人推入岩洞，白浪從洞口呼嘯而過，採藥人含淚獻上雪蓮。', reward: { items: { snowLotus: 2 }, karma: 30 } },
+          { p: 35, text: '你救下最後一人時已被雪浪吞沒，眾人徒手挖了半日，才將你從雪中刨出。', reward: { hpPct: -0.3, karma: 30 } },
+          { p: 5, text: '雪崩過後山壁裸露，採藥人在新裂的岩縫中挖得一塊玄冰鐵精，執意贈你。', reward: { items: { iceIronEssence: 1 }, karma: 30 } },
+        ] },
+        { label: '獨自躲進岩洞', outcomes: [
+          { p: 100, text: '天地間只剩轟鳴。風雪止息後你走出岩洞，山腰上已是一片死寂的潔白。', reward: { karma: -5 } },
+        ] },
+        { label: '待雪崩後搜刮行囊', outcomes: [
+          { p: 100, text: '你從雪堆中翻出採藥人的行囊，對那隻露在雪外、仍微微顫動的手視而不見。', reward: { stones: 120, items: { snowLotus: 2 }, karma: -35 } },
+        ] },
+      ] },
+    { id: 'frozenShip', ring: [4, 4], src: ['walk'], title: '冰川古船',
+      text: '千仞冰川之中，赫然嵌著一艘巨大的古老飛舟，船帆仍保持著鼓滿的姿態，彷彿在航行途中瞬間凍結。船舷裂開一道口子，恰好容一人通過。',
+      choices: [
+        { label: '登船搜尋', outcomes: [
+          { p: 55, text: '貨艙中堆滿了凍硬的箱籠，你撬開其中一只，裡頭是整袋未曾動用的靈石。', reward: { stones: 220 } },
+          { p: 37, text: '船上禁制猶存，冰錐自四面八方激射而來，你破窗躍出，血灑雪地。', reward: { hpPct: -0.25, buff: { stat: 'def', value: -0.1, sec: 300 } } },
+          { p: 8, text: '船長室的案上攤著一本凍結的航海日誌，其中夾著一枚破損的上古玉簡。', reward: { items: { jadeSlip: 1 } } },
+        ] },
+        { label: '拆取船身寒木', outcomes: [
+          { p: 100, text: '船身以寒松木製成，千年不腐。你就地拆下幾塊尚稱完整的船板，滿載而歸。', reward: { items: { woodD: 3 } } },
+        ] },
+      ] },
+    { id: 'snowApe', ring: [4, 4], src: ['kill', 'gather'], title: '雪猿求藥',
+      text: '一頭丈高的白毛雪猿攔在路中央，你正要拔劍，牠卻噗通跪下，小心翼翼地捧出懷中一隻高燒不退的幼猿，指著你的行囊，不住地叩頭。',
+      choices: [
+        { label: '以雪蓮救治幼猿', cost: { item: { id: 'snowLotus', n: 1 } }, outcomes: [
+          { p: 78, text: '幼猿退了燒，在你懷裡打起呼嚕。雪猿自洞中搬來一堆寒鐵礦，憨笑著推給你。', reward: { items: { coldIronOre: 3 }, karma: 20 } },
+          { p: 16, text: '雪猿扛起你在雪峰間縱躍如飛，將牠珍藏的冰蠶絲塞進你手裡，這才依依道別。', reward: { items: { iceSilk: 1 }, karma: 20 } },
+          { p: 6, text: '雪猿捶胸長嘯，自冰窟深處取出一塊烏光沉沉的玄冰鐵精，鄭重放在你掌心。', reward: { items: { iceIronEssence: 1 }, karma: 20 } },
+        ] },
+        { label: '趁機偷襲', outcomes: [
+          { p: 60, text: '雪猿至死仍以身軀護住幼崽，你剝下霜毛皮、剖出妖丹，風雪聲宛如嗚咽。', reward: { items: { skinD: 2, demonCore: 1 }, karma: -30 } },
+          { p: 40, text: '雪猿暴怒，一掌將你拍進雪堆，隨後抱著幼猿消失在茫茫風雪之中。', reward: { hpPct: -0.3, karma: -20 } },
+        ] },
+        { label: '搖頭離開', outcomes: [
+          { p: 100, text: '你攤開空空的雙手，雪猿眼中的光芒黯淡下去，抱緊幼猿默默讓開了道路。', reward: {} },
+        ] },
+      ] },
+
+    // ───────── 第 5 圈（雷域） ─────────
+    { id: 'thunderTree', ring: [5, 5], src: ['gather'], title: '雷擊神木',
+      text: '焦土中央矗立著一株通體漆黑的桃木，百道天雷輪番劈落，它卻在焦枯處不斷抽出嫩芽。若能取得一截木心，便是煉製雷屬法器的無上靈材。',
+      choices: [
+        { label: '趁雷歇取木心', outcomes: [
+          { p: 52, text: '你掐準兩道天雷的間隙，迅速削下幾截雷紋桃木，轉身便有雷霆劈在原地。', reward: { items: { woodE: 3 } } },
+          { p: 41, text: '天雷毫無預兆地提前落下，你被劈得頭髮倒豎、口吐黑煙，直挺挺倒飛出去。', reward: { hpPct: -0.3 } },
+          { p: 7, text: '劍光一閃，你取得一截仍在脈動的雷擊木心，絲絲電弧在木紋間流淌不息。', reward: { items: { thunderWood: 1 } } },
+        ] },
+        { label: '樹下觀雷', outcomes: [
+          { p: 70, text: '毀滅與新生在你眼前往復交替，你若有所悟，枯榮之道已在心中種下一粒種子。', reward: { xpPct: 0.03 } },
+          { p: 30, text: '你只覺耳中轟鳴不絕，盯著雷光看得久了，眼前盡是揮之不去的白斑。', reward: { buff: { stat: 'atk', value: -0.08, sec: 240 } } },
+        ] },
+      ] },
+    { id: 'tribulation', ring: [5, 5], src: ['kill', 'walk'], title: '渡劫之人',
+      text: '劫雲壓頂，一名白髮修士正苦苦支撐最後三道天劫，護身法寶盡碎，氣息搖搖欲墜。他嘶聲高喊：「哪位道友助我一臂之力，老朽必有厚報！」',
+      choices: [
+        { label: '為其護法', outcomes: [
+          { p: 56, text: '你替他擋下餘波，劫雲終散，老修士渡劫功成，仰天大笑，贈你重金答謝。', reward: { stones: 260, karma: 25 } },
+          { p: 38, text: '天劫將你一併視作渡劫之人，雷光貫體，你重傷倒地，所幸老修士安然無恙。', reward: { hpPct: -0.3, xpPct: 0.02, karma: 25 } },
+          { p: 6, text: '最後一道劫雷凝而不散，化作一枚晶瑩雷晶，老修士含笑將它推到你面前。', reward: { items: { thunderCrystal: 1 }, karma: 25 } },
+        ] },
+        { label: '趁虛偷襲奪寶', outcomes: [
+          { p: 55, text: '你一劍刺入他的後心，老修士難以置信地回頭望你，隨即在雷光中化作飛灰。', reward: { stones: 320, karma: -40 } },
+          { p: 45, text: '天道似有所感，劫雷驟然轉向朝你劈來，你抱著半只儲物袋焦頭爛額地逃走。', reward: { stones: 120, hpPct: -0.35, karma: -40 } },
+        ] },
+        { label: '遠遠避開', outcomes: [
+          { p: 100, text: '天劫豈是兒戲，你化作遁光遠遠避開，身後雷聲如鼓，不知那人生死如何。', reward: {} },
+        ] },
+      ] },
+    { id: 'thunderDrum', ring: [5, 5], src: ['walk'], title: '夔皮雷鼓',
+      text: '孤峰之巔擺著一面丈許大鼓，鼓皮青黑，據說乃上古夔牛之皮所製。鼓旁石刻寫道：「一擊驚風雨，三擊動鬼神，非大毅力者不可擊之。」',
+      choices: [
+        { label: '連擊三響', outcomes: [
+          { p: 45, text: '三聲鼓響震徹雲霄，雷霆應和，你渾身熱血沸騰，戰意直衝九天。', reward: { buff: { stat: 'atk', value: 0.25, sec: 600 } } },
+          { p: 48, text: '第三槌尚未落下，鼓音反震便令你五臟移位，一口鮮血噴在了鼓面上。', reward: { hpPct: -0.3 } },
+          { p: 7, text: '三響過後，鼓身緩緩升起，底座中滾出三枚仙玉，像是前輩留給勇者的獎賞。', reward: { jade: 3 } },
+        ] },
+        { label: '輕擊一響', outcomes: [
+          { p: 100, text: '低沉鼓聲盪開雲霧，一道雷力在你周身流轉護持，久久沒有散去。', reward: { buff: { stat: 'def', value: 0.12, sec: 600 } } },
+        ] },
+      ] },
+    { id: 'heroSouls', ring: [5, 5], src: ['kill', 'walk'], title: '雷域英靈',
+      text: '雷光劃過，荒原上浮現出無數披甲虛影，仍在重演千年前抵禦魔潮的死戰。為首將軍的殘魂望向你，沉聲問道：「後來者，城……守住了嗎？」',
+      choices: [
+        { label: '告訴他：守住了', outcomes: [
+          { p: 64, text: '將軍放聲大笑，千軍齊齊卸甲。虛影散盡之處，留下滿地斑駁的雷紋銅甲片。', reward: { items: { thunderCopper: 3 }, karma: 15 } },
+          { p: 30, text: '將軍解下戰袍虛影披在你肩上：「往後，便拜託你們了。」戰意如潮湧入胸膛。', reward: { buff: { stat: 'atk', value: 0.18, sec: 600 }, karma: 15 } },
+          { p: 6, text: '將軍欣慰闔眼，手中兵書化為實體落下，雖只餘一頁，仍透著凜然戰意。', reward: { items: { canye: 1 }, karma: 15 } },
+        ] },
+        { label: '以秘法收攝英魂', outcomes: [
+          { p: 60, text: '你祭出法訣強行煉化英魂，精純魂力湧入識海，耳畔是千軍萬馬的怒吼。', reward: { xpPct: 0.05, karma: -35 } },
+          { p: 40, text: '將軍怒目圓睜，一槍穿雲而至，千軍鐵蹄自你身上踏過，留下滿身青紫。', reward: { hpPct: -0.35, karma: -35 } },
+        ] },
+      ] },
+    { id: 'dragonMolt', ring: [5, 5], src: ['gather', 'walk'], title: '雷蛟蛻皮',
+      text: '沼澤深處，一條百丈雷蛟正痛苦地在岩石間翻滾蛻皮，舊鱗片片剝落，電光四溢。此刻牠最為虛弱，卻也最為暴躁，稍有驚動便是雷霆之怒。',
+      choices: [
+        { label: '潛近撿拾蛻皮', outcomes: [
+          { p: 54, text: '你屏住呼吸匍匐而行，趁雷蛟翻身時捲走幾張帶著雷紋的舊皮，全身而退。', reward: { items: { skinE: 3 } } },
+          { p: 41, text: '你不慎踩碎一片枯鱗，雷蛟怒吼一聲，尾巴裹著電光將你橫掃出數十丈外。', reward: { hpPct: -0.3 } },
+          { p: 5, text: '舊皮之中竟夾著一片完整的蛟龍鱗，青光流轉，堅硬得連飛劍都難傷分毫。', reward: { items: { dragonScale: 1 } } },
+        ] },
+        { label: '遠遠觀摩', outcomes: [
+          { p: 100, text: '你伏在遠處看牠褪盡舊軀、騰雲而起，對破繭重生之理多了一分體會。', reward: { xpPct: 0.02 } },
+        ] },
+      ] },
+
+    // ───────── 第 6 圈（火山） ─────────
+    { id: 'lavaTurtle', ring: [6, 6], src: ['kill', 'walk'], title: '負山火龜',
+      text: '腳下的山丘忽然緩緩移動，你這才驚覺自己正站在一隻巨大火龜的背上。龜殼縫隙間結滿晶亮礦石，老龜慢悠悠地回過頭，用磨盤大的眼睛打量你。',
+      choices: [
+        { label: '替牠敲去背上礦瘤', outcomes: [
+          { p: 63, text: '老龜舒服得直哼哼，任由你把敲下來的熔金石統統帶走，還馱了你一程。', reward: { items: { moltenGold: 2 } } },
+          { p: 30, text: '你一鎬敲中牠的癢處，老龜渾身一抖，將你甩進滾燙的火山灰裡。', reward: { hpPct: -0.2 } },
+          { p: 7, text: '最大的礦瘤中裹著一塊星光點點的隕鐵，老龜眨眨眼，示意你儘管拿走。', reward: { items: { starIron: 1 } } },
+        ] },
+        { label: '在龜背打坐', outcomes: [
+          { p: 80, text: '龜息悠長，地火溫厚，你隨著它的吐納運轉周天，修為穩穩增進了一截。', reward: { xpPct: 0.03 } },
+          { p: 20, text: '老龜竟沉入熔岩湖泡起了澡，你跳得雖快，鞋底仍被燒了個精光。', reward: { hpPct: -0.15 } },
+        ] },
+      ] },
+    { id: 'madAlchemist', ring: [6, 6], src: ['walk'], title: '丹癡藥人',
+      text: '火山腹地的丹房裡，一名雙目赤紅的丹師正守著爐火狂笑，牆邊鐵籠關著數名試藥的「藥人」，個個面色青紫。丹師招手道：「來得正好，新丹出爐了！」',
+      choices: [
+        { label: '砸爐救人', outcomes: [
+          { p: 58, text: '你一劍劈開丹爐，趁亂放出所有藥人，又從丹師的櫃中取走不義之財。', reward: { stones: 260, karma: 30 } },
+          { p: 36, text: '丹爐轟然炸裂，烈焰吞沒丹房，你以身護住藥人衝了出來，後背一片焦灼。', reward: { hpPct: -0.3, karma: 30 } },
+          { p: 6, text: '爐灰之中滾出一枚完好無損的凝元丹，獲救的藥人們一致要你收下。', reward: { items: { ningyuan: 1 }, karma: 30 } },
+        ] },
+        { label: '替丹師抓人換丹', outcomes: [
+          { p: 100, text: '你將兩名過路散修騙入丹房，丹師拋來兩枚洗髓丹，鐵籠隨即哐噹一聲落鎖。', reward: { items: { xisui: 2 }, karma: -40 } },
+        ] },
+        { label: '試服新丹', outcomes: [
+          { p: 45, text: '丹藥雖來路不正，藥力卻著實霸道，你渾身筋骨噼啪作響，修為暴漲一截。', reward: { xpPct: 0.05 } },
+          { p: 55, text: '腹中如吞炭火，你面色由紅轉青再轉紫，丹師在旁興奮地振筆疾書。', reward: { hpPct: -0.3, buff: { stat: 'def', value: -0.15, sec: 300 } } },
+        ] },
+      ] },
+    { id: 'fireChild', ring: [6, 6], src: ['gather', 'walk'], title: '火靈童子',
+      text: '一個渾身冒著小火苗的胖娃娃蹲在岩石後抽噎，原是剛化形的地火精靈，與家人走散了。他吸著鼻子拉住你的衣角，衣角立刻燒出一個小洞。',
+      choices: [
+        { label: '送他回地火深處', outcomes: [
+          { p: 70, text: '火靈一家圍著你又唱又跳，將幾塊熔金石搓得圓滾滾的，塞滿你的行囊。', reward: { items: { moltenGold: 2 }, karma: 20 } },
+          { p: 24, text: '地火深處酷熱難當，你被烤得頭昏眼花，胖娃娃在你臉上親了一口，更燙了。', reward: { hpPct: -0.15, items: { lavaCore: 1 }, karma: 20 } },
+          { p: 6, text: '火靈族長取出珍藏的赤金鳳羽，插在你的髮間，胖娃娃拍著小手直叫好看。', reward: { items: { phoenixFeather: 1 }, karma: 20 } },
+        ] },
+        { label: '煉化成火種', outcomes: [
+          { p: 65, text: '娃娃的哭聲在法訣中漸漸微弱，化作一縷精純離火，融入了你的丹田。', reward: { xpPct: 0.05, karma: -35 } },
+          { p: 35, text: '地底傳來撕心裂肺的怒吼，熔岩巨掌破土拍下，火靈一族對你恨之入骨。', reward: { hpPct: -0.35, karma: -35 } },
+        ] },
+      ] },
+    { id: 'volcanoMiners', ring: [6, 6], src: ['kill', 'gather'], title: '礦奴之困',
+      text: '地面劇烈震顫，火山即將噴發。礦洞中數十名礦奴仍被鐵鍊鎖著，監工卻只顧往飛舟上搬運熔金石，還衝你喊道：「幫忙搬貨，分你三成！」',
+      choices: [
+        { label: '斬斷鐵鍊救礦奴', outcomes: [
+          { p: 62, text: '你劍斷百鍊，領著眾人逃出生天。礦奴們將藏在鞋底的靈石湊成一捧謝你。', reward: { stones: 180, karma: 35 } },
+          { p: 38, text: '熔岩已湧至洞口，你撐起護罩讓眾人先走，自己最後一個衝出，渾身灼傷。', reward: { hpPct: -0.3, stones: 80, karma: 35 } },
+        ] },
+        { label: '幫監工搬貨', outcomes: [
+          { p: 78, text: '飛舟滿載而起，你分得一份熔金石與靈石。下方礦洞，轉眼便被火海淹沒。', reward: { stones: 200, items: { moltenGold: 2 }, karma: -35 } },
+          { p: 22, text: '飛舟超載墜落半山，你摔得七葷八素，只從殘骸裡扒拉出一塊熔金石。', reward: { hpPct: -0.25, items: { moltenGold: 1 }, karma: -35 } },
+        ] },
+      ] },
+    { id: 'runningGinseng', ring: [6, 6], src: ['gather'], title: '赤陽參娃',
+      text: '你剛撥開火山灰，便見一株赤陽參長出小手小腳，扭頭看了你一眼，撒腿就跑。它身後跟著一串小參苗，跑得跌跌撞撞，頭頂的紅果叮噹作響。',
+      choices: [
+        { label: '拔腿就追', outcomes: [
+          { p: 55, text: '你追了三座山頭，參娃累得癱倒，乖乖抖落幾段參鬚，央求你就此放過。', reward: { items: { sunGinseng: 2 } } },
+          { p: 45, text: '參娃靈活地鑽進岩縫，你一頭撞上滾燙石壁，額頭登時腫起一個大包。', reward: { hpPct: -0.15 } },
+        ] },
+        { label: '繫紅繩設陷阱', cost: { stones: 80 }, outcomes: [
+          { p: 82, text: '老辦法果然管用，參娃被紅繩纏了個結實，你剪下參鬚後便鬆繩放了它。', reward: { items: { sunGinseng: 2 } } },
+          { p: 12, text: '紅繩只套住一株小參苗，它淚眼汪汪地望著你，你嘆口氣，只取了一段參鬚。', reward: { items: { sunGinseng: 1 } } },
+          { p: 6, text: '參娃為了脫身，指點你挖開腳下灰土，裡頭竟埋著一塊天外星辰鐵。', reward: { items: { starIron: 1 } } },
+        ] },
+      ] },
+
+    // ───────── 第 7 圈（仙境） ─────────
+    { id: 'cloudWhale', ring: [7, 7], src: ['walk'], title: '雲海鯤影',
+      text: '雲海翻湧，一頭遮天蔽日的巨鯤破雲而出，背上隱約可見亭台樓閣的殘影。牠自你頭頂緩緩游過，長鳴悠遠，似在邀人同遊九萬里長空。',
+      choices: [
+        { label: '縱身躍上鯤背', outcomes: [
+          { p: 54, text: '你立於鯤背俯瞰萬里河山，胸中塊壘盡消，心境與修為俱是更進一步。', reward: { xpPct: 0.04 } },
+          { p: 39, text: '巨鯤猛然翻身潛入雲底，你自萬丈高空墜落，撞斷三棵仙松才止住去勢。', reward: { hpPct: -0.3 } },
+          { p: 7, text: '你在鯤背的殘破樓閣中尋得四枚仙玉，匾額上依稀可辨「逍遙」二字。', reward: { jade: 4 } },
+        ] },
+        { label: '以長嘯應和', outcomes: [
+          { p: 100, text: '巨鯤似是聽懂了你的嘯聲，噴出漫天靈雨，沐浴其中，悟道之速倍增。', reward: { hpPct: 0.4, buff: { stat: 'cultivate', value: 0.2, sec: 600 } } },
+        ] },
+      ] },
+    { id: 'fallenFairy', ring: [7, 7], src: ['kill', 'walk'], title: '謫仙墜塵',
+      text: '一名羽衣染血的謫仙自雲端墜落，仙骨盡斷，懷中緊緊護著一盞將熄的魂燈。天際數道黑氣正急速逼近，她虛弱地說：「求你……護住這盞燈。」',
+      choices: [
+        { label: '挺身護燈', outcomes: [
+          { p: 60, text: '你與黑氣苦戰至天明，魂燈重燃，謫仙恢復些許仙力，以靈石厚贈相謝。', reward: { stones: 280, karma: 35 } },
+          { p: 34, text: '黑氣蝕體，你半跪在地仍未退後一步，直到援兵趕至，謫仙為你深深一拜。', reward: { hpPct: -0.3, xpPct: 0.03, karma: 35 } },
+          { p: 6, text: '魂燈大放光明，燈焰中凝出一塊輕若無物的九天玄金，緩緩落入你的掌心。', reward: { items: { skyGold: 1 }, karma: 35 } },
+        ] },
+        { label: '奪燈獻給黑氣', outcomes: [
+          { p: 65, text: '黑氣中傳來沙啞怪笑，一袋靈石拋落腳邊。謫仙眼中的光，比魂燈熄得更早。', reward: { stones: 360, karma: -45 } },
+          { p: 35, text: '黑氣吞了魂燈，順道也咬了你一口，陰毒入骨，令你周身真氣滯澀難行。', reward: { stones: 150, hpPct: -0.25, buff: { stat: 'atk', value: -0.12, sec: 300 }, karma: -45 } },
+        ] },
+      ] },
+    { id: 'jadeRabbit', ring: [7, 7], src: ['gather'], title: '玉兔搗藥',
+      text: '月華如水的林間，一隻玉兔正抱著玉杵賣力搗藥，耳朵一抖一抖。牠見你手中提著藥鋤，眼睛一亮，將玉杵往你跟前一推，示意你來替班。',
+      choices: [
+        { label: '接過玉杵搗藥', outcomes: [
+          { p: 68, text: '你搗得腰痠背痛，玉兔嘗了嘗藥粉，滿意地點頭，分你一株九葉仙芝。', reward: { items: { nineLeafZhi: 1 } } },
+          { p: 25, text: '你力道過猛，一杵將玉臼敲出裂縫，玉兔氣得連蹬你好幾腳，腳腳見紅。', reward: { hpPct: -0.15 } },
+          { p: 7, text: '藥粉凝成一枚渾圓丹丸，玉兔大方地推給你，竟是珍稀無比的凝元丹！', reward: { items: { ningyuan: 1 } } },
+        ] },
+        { label: '奉上仙芝入藥', cost: { item: { id: 'nineLeafZhi', n: 1 } }, outcomes: [
+          { p: 92, text: '玉兔喜得原地蹦跳，搗好靈藥後分你一碗，飲下只覺通體舒泰、靈光乍現。', reward: { hpPct: 1, xpPct: 0.05 } },
+          { p: 8, text: '玉兔感動得紅了眼眶，從月影裡刨出五枚仙玉，一枚一枚數進你的手心。', reward: { jade: 5 } },
+        ] },
+      ] },
+    { id: 'heartStair', ring: [7, 7], src: ['walk'], title: '問心天梯',
+      text: '九百九十九級白玉階懸於虛空，每一級都映出你過往的一幕。階前石碑僅刻四字：「問心無愧」。階旁另有一條雲中小徑，似可直達頂端。',
+      choices: [
+        { label: '逐級而上，直面過往', outcomes: [
+          { p: 60, text: '你一步一叩問，悔過往之失、守來日之善，登頂時天光灑落，道心圓融。', reward: { xpPct: 0.04, karma: 15 } },
+          { p: 34, text: '行至半途，舊日心結化作千鈞重擔，你力竭滾落階下，卻已看清自己幾分。', reward: { hpPct: -0.2, karma: 10 } },
+          { p: 6, text: '階頂玉台上靜置著一頁功法殘頁，墨跡猶新，彷彿一直在等你前來。', reward: { items: { canye: 1 }, karma: 15 } },
+        ] },
+        { label: '抄小徑登頂', outcomes: [
+          { p: 50, text: '你避過重重考驗登上階頂，取走玉台上供奉的靈石，石碑卻無聲裂開一道縫。', reward: { stones: 240, karma: -15 } },
+          { p: 50, text: '小徑行至半途忽然消散，你一腳踏空，耳邊傳來一聲意味深長的輕笑。', reward: { hpPct: -0.3, karma: -10 } },
+        ] },
+      ] },
+    { id: 'voidRift', ring: [7, 7], src: ['kill', 'gather'], title: '虛空裂隙',
+      text: '半空中無聲綻開一道漆黑裂隙，邊緣流淌著七彩霞光，不時有奇異碎礦從中飄落。裂隙正緩緩癒合，深處似乎有什麼東西，也在注視著你。',
+      choices: [
+        { label: '探手入裂隙', outcomes: [
+          { p: 53, text: '你抓住一把冰涼之物猛然抽手，攤開一看，竟是幾塊星光流轉的星隕礦。', reward: { items: { starOre: 3 } } },
+          { p: 40, text: '裂隙深處有東西反握住你的手，你拚盡全力掙脫，整條手臂已血肉模糊。', reward: { hpPct: -0.3, buff: { stat: 'atk', value: -0.1, sec: 300 } } },
+          { p: 7, text: '你撈出一塊沉甸甸的星辰鐵，裂隙隨即合攏，彷彿從未在世間出現過。', reward: { items: { starIron: 1 } } },
+        ] },
+        { label: '以靈石布陣封印', cost: { stones: 100 }, outcomes: [
+          { p: 88, text: '陣成之際裂隙緩緩閉合，逸散的虛空之力化作精純靈氣，盡數歸你所有。', reward: { xpPct: 0.04 } },
+          { p: 12, text: '裂隙被陣法強行壓合，吐出兩塊星隕礦，叮噹滾落在你布下的陣眼旁。', reward: { items: { starOre: 2 } } },
+        ] },
+      ] },
   ]
   const advEvent = (id) => ADV_EVENTS.find((e) => e.id === id) || null
   const advRingOk = (ev, ring) => ev.ring[0] === 0 || (ring >= ev.ring[0] && ring <= ev.ring[1])
