@@ -1833,7 +1833,7 @@
     }
   }
 
-  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look']
+  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -2123,12 +2123,51 @@
     autoTools(s, out)
   }
 
+  /* ---------- 宗門爭鋒（每週）：積分規則與冠軍加成 ---------- */
+  // 積分與結算由伺服器處理，這裡只放共用設定與冠軍加成的計算
+  const SECT_WAR = {
+    maps: 3,                 // 每週爭奪地圖數
+    rings: [2, 5],           // 爭奪地圖從第 2～5 圈的野外地圖中挑
+    killPts: 'ring',         // 在爭奪地圖擊殺一隻妖獸 = 該圖圈數 分（文件說明用）
+    towerPts: 10,            // 本週第一次擊敗試煉塔第 N 層 BOSS = 10×N 分（每層每週一次）
+    bossPts: 30,             // 魔蛟被擊殺時，傷害 ≥1% 的參與者各 30 分
+    winExp: 0.05,            // 冠軍宗門全員下週打怪修為 +5%
+    winDays: 7,              // 冠軍加成持續天數
+    memberContribution: 100, // 個人本週 ≥ memberMin 分的成員結算時獲得的宗門貢獻
+    memberMin: 50,
+    // 個人積分前 10 名獎勵
+    topRewards: [{ stones: 3000, jade: 5 }, { stones: 2000, jade: 3 }, { stones: 2000, jade: 3 }]
+      .concat(Array.from({ length: 7 }, () => ({ stones: 1000, jade: 1 }))),
+  }
+  // 清理存檔中的冠軍紀錄：until 必須是數字、sect 必須是存在的宗門，否則為 null
+  function cleanSectWin(w) {
+    if (!w || typeof w !== 'object' || Array.isArray(w)) return null
+    if (typeof w.until !== 'number' || !isFinite(w.until)) return null
+    if (!SECTS.some((x) => x.id === w.sect)) return null
+    return { until: w.until, sect: w.sect }
+  }
+  // 冠軍加成剩餘毫秒數；無效（沒有紀錄、過期、換了宗門）時回傳 0
+  function sectWarLeft(s) {
+    const w = s && s.sectWin
+    if (!w || !s.sect || s.sect !== w.sect) return 0
+    return Math.max(0, w.until - (s.t || Date.now()))
+  }
+  // 冠軍宗門成員的打怪修為加成
+  function sectWarExp(s) { return sectWarLeft(s) > 0 ? SECT_WAR.winExp : 0 }
+  // 角色頁、宗門頁顯示用文字；無效時回傳空字串
+  function sectWarText(s) {
+    const left = sectWarLeft(s)
+    if (!(left > 0)) return ''
+    const h = Math.ceil(left / 3600000), d = Math.floor(h / 24)
+    return '宗門爭鋒冠軍：打怪修為 +' + Math.round(SECT_WAR.winExp * 100) + '%（剩 ' + d + ' 天 ' + (h % 24) + ' 小時）'
+  }
+
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
   function newSave() {
     return { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, breakBonus: 0, cooldowns: {},
-      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
+      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
   }
   const N = (c) => c.charCodeAt(0) - 97
   // 第一階段以前的存檔把靈寵、任務、功法、屬性、裝備編碼在 inventory 的 zq 開頭欄位裡，這裡解開成正式欄位
@@ -2188,6 +2227,7 @@
     s.fate = cleanFate(s)
     s.cave = cleanCave(s.cave)
     s.look = cleanLook(s.look)
+    s.sectWin = cleanSectWin(s.sectWin)   // 宗門爭鋒冠軍紀錄
     // 【停用回合制秘境】舊存檔若還在回合制戰鬥或秘境中，一律清掉
     s.battle = null; s.selectedLocation = null
     return s
@@ -2285,7 +2325,7 @@
     log(out, '傷重撤出秘境：損失 10% 修為，門票作廢，再次進入須重新購票。', 'danger')
   }
   function fieldKill(s, def, loot, out) {
-    const exp = xpGain(s, def.exp * (1 + sectBonus(s, 'exp') + cultivateBonus(s)))   // 【停用修煉】原本加修煉速度的悟性、丹藥、裝備，改成加打怪修為
+    const exp = xpGain(s, def.exp * (1 + sectBonus(s, 'exp') + cultivateBonus(s) + sectWarExp(s)))   // 【停用修煉】原本加修煉速度的悟性、丹藥、裝備，改成加打怪修為；再加宗門爭鋒冠軍加成
     s.xp = Math.min(required(s), s.xp + exp)
     loot.forEach((l) => addItem(s, l.item, l.qty))
     log(out, `擊敗「${def.name}」，獲得 ${exp} 點修為${loot.length ? `，拾取 ${lootText(loot)}` : ''}。`, 'success')
@@ -2815,7 +2855,7 @@
     return out
   }
 
-  const API = { CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
+  const API = { SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveSecStop, cleanCave, newCave, fmtDur }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
