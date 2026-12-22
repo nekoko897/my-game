@@ -510,7 +510,7 @@
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
     const m = town.map
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
-    gatherMapSync(m && isOnline() && inFieldMap() && !m.tower ? m : null)
+    gatherMapSync(m && isOnline() && inFieldMap() && !m.tower && !m.trib ? m : null)   // 試煉塔、渡劫台不能採集
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
     checkAggroTip(m)
     corpseExpire(t)
@@ -577,7 +577,7 @@
     // 最近的 NPC
     let best = null, bd = 1.8
     for (const n of m.npcs) { const d = Math.hypot(n.x - town.me.x, n.y - town.me.y); if (d < bd) { bd = d; best = n } }
-    if (!best && !town.warping) best = gatherNear(t)
+    if (!best && !town.warping && !m.trib) best = gatherNear(t)   // 【渡劫】渡劫台不能採集
     if (best !== town.near) {
       town.near = best
       const el = town.wrap.querySelector('#townPrompt')
@@ -585,7 +585,7 @@
       const resource = best?.resource
       const action = resource && esc(R.LIFE[resource.kind].name)
       const gatherLabel = resource && (townPhone() ? action : action + '「' + esc(resource.name) + '」')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${m.trib ? '⚡ 地上出現紅圈立刻離開！氣血不足就服用丹藥' : town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
     }
     if (townPhone()) {
       const prompt = town.wrap.querySelector('#townPrompt')

@@ -197,7 +197,8 @@
     const deco = m.deco || {}
     if (deco.zones) townZones(ctx, deco.zones)
     for (const p of deco.portals || []) townPortal(ctx, p)
-    if (town.map && town.map.tower) towerDrawWarn(ctx)   // 【試煉塔 BOSS】地上的紅色預警範圍
+    if (m.trib) tribDrawGround(ctx, cx, cy, W, H)   // 【渡劫】雷雨天色：地面壓暗
+    if (m.tower || m.trib) towerDrawWarn(ctx)   // 【試煉塔 BOSS／渡劫】地上的紅色預警範圍
     if (!hasTownArt) for (const b of deco.buildings || []) if (b.x * TS < cx + W + 64 && (b.x + b.w) * TS > cx - 64 && b.y * TS < cy + H + 64 && (b.y + b.h) * TS > cy - 64) townBuilding(ctx, b)
     // 依 y 排序畫 NPC 與玩家
     if (m.id === 'cave') caveDrawGround(ctx, m)   // 【洞府】作物、靈獸
@@ -237,6 +238,7 @@
     navDrawPortal(ctx)   // 【世界地圖】導航的下一個傳點亮金光
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
     SkillFX.drawWorld(ctx)
+    if (m.trib) tribDrawBolts(ctx)   // 【渡劫】落雷
     townDrawFx(ctx)
     if (deco.zones) townZoneLabels(ctx, deco.zones)
     ctx.restore()
@@ -254,10 +256,12 @@
     return locationCache = { text, limit, label, w:width() }
   }
   function townHud(ctx, m, cx, cy, W, H) {
+    if (m.trib) tribDrawFlash(ctx, W, H)   // 【渡劫】偶爾的雷光
     townPortalArrows(ctx, m, cx, cy, W, H)   // 【野外世界】
     townMinimap(ctx, m, W)
     if (townPhone()) {
       if (m.tower) towerDrawTimer(ctx, W)
+      tribHud(ctx, m, W, H)   // 【渡劫】雷劫條、結束大字
       return
     }
     ctx.font = 'bold 12px sans-serif'
@@ -292,6 +296,7 @@
     ctx.fillText(location.label, 13, 16)
     ctx.restore()
     if (m.tower) towerDrawTimer(ctx, W)   // 【試煉塔 BOSS】10 分鐘倒數
+    tribHud(ctx, m, W, H)   // 【渡劫】雷劫條、結束大字
   }
 
   /* ---- Tile 素材（亮色像素風）：每種地形一個繪製函式，畫好後快取成 32×32 小畫布重複使用 ----

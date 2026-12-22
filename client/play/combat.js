@@ -2,6 +2,7 @@
   /* ---------- 野外即時戰鬥 ---------- */
   async function fieldEnter(id) {
     if (!isOnline()) return addLog('需要登入連線才能進入野外。', 'danger')
+    if (town.curMap === 'trib') return tribQuit()   // 【渡劫】渡劫中要去別處＝放棄渡劫，先確認
     const r = await api('enter', { map: id })
     if (!r.ok) { addLog(r.error || '無法進入野外。', 'danger'); return renderInfo() }
     applyServerState(r.state)
@@ -33,6 +34,7 @@
     town.me.x = x; town.me.y = y; town.lastSent = ''; town.barSig = ''; town.near = undefined
   }
   async function fieldLeave() {
+    if (town.curMap === 'trib') return tribQuit()   // 【渡劫】回城＝放棄渡劫，要先確認
     gatherStop()
     const r = await api('enter', { map: 'town' })
     if (r.ok) { applyServerState(r.state); for (const [t, tone] of r.logs || []) addLog(t, tone); const fromCave = town.curMap === 'cave'; toTown(r.map, r.x, r.y); roReset(); addLog(fromCave ? '走出洞府，回到主城。' : '施展遁術，回到主城。') }
@@ -309,8 +311,10 @@
 
   // 方向牌會避開任務欄，將倒數區納入任務欄的透明上邊框。
   let towerSpace
+  // 畫面上方是否有倒數（試煉塔的 10 分鐘倒數，或渡劫的雷劫條）
+  const towerTimerShown = () => !!town.map?.trib || !!(town.map?.tower && tb.left != null && tb.leftMap === town.curMap)
   function reserveTowerSpace() {
-    if (towerSpace || !towerHud || tb.left == null || tb.leftMap !== town.curMap) return
+    if (towerSpace || !towerHud || !towerTimerShown()) return
     const style = towerSpace = document.createElement('style')
     style.textContent = `#townWrap.orpg.phoneUi #phTask.phoneSlot {
       display:block; box-sizing:content-box; top:${towerHud.status.bottom}px; border-top:30px solid transparent;
@@ -318,7 +322,7 @@
     }`
     document.head.appendChild(style)
     requestAnimationFrame(function checkTowerSpace() {
-      if (townPhone() && town.map?.tower && tb.left != null && tb.leftMap === town.curMap)
+      if (townPhone() && towerTimerShown())
         return requestAnimationFrame(checkTowerSpace)
       style.remove()
       towerSpace = null
@@ -486,14 +490,14 @@
       const k = Math.max(0, Math.min(1, (now - w.start) / (w.end - w.start)))
       ctx.save()
       for (const a of w.at) {
-        const x = a.x * TS, y = a.y * TS, r = a.r * TS
+        const x = a.x * TS, y = a.y * TS, r = a.r * TS, sq = w.circle ? 1 : 0.6   // 【渡劫】伺服器用圓形判定，畫正圓才準
         ctx.globalAlpha = 0.18; ctx.fillStyle = w.rage ? '#ff1a1a' : '#ff3b3b'
-        ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2); ctx.fill()          // 整個範圍
+        ctx.beginPath(); ctx.ellipse(x, y, r, r * sq, 0, 0, Math.PI * 2); ctx.fill()          // 整個範圍
         ctx.globalAlpha = 0.3 + 0.25 * k
-        ctx.beginPath(); ctx.ellipse(x, y, r * k, r * k * 0.6, 0, 0, Math.PI * 2); ctx.fill()  // 由內往外填滿 = 還剩多久生效
+        ctx.beginPath(); ctx.ellipse(x, y, r * k, r * k * sq, 0, 0, Math.PI * 2); ctx.fill()  // 由內往外填滿 = 還剩多久生效
         ctx.globalAlpha = 0.95; ctx.strokeStyle = w.rage ? '#ff2a2a' : '#ff5a5a'; ctx.lineWidth = w.rage ? 4 : 3
         ctx.setLineDash([10, 6]); ctx.lineDashOffset = -now / 40
-        ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
+        ctx.beginPath(); ctx.ellipse(x, y, r, r * sq, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
       }
       if (w.line) {
         const L = w.line, x1 = L.x1 * TS, y1 = L.y1 * TS, x2 = L.x2 * TS, y2 = L.y2 * TS, ww = L.w * TS * 2
@@ -515,6 +519,7 @@
   const TB_WAVE = { 火: '#ff8a3c', 岩: '#c99a5b', 土: '#c99a5b', 冰: '#bdf0ff', 水: '#6fd3f5', 潮: '#6fd3f5', 雷: '#fff27a', 光: '#fff6c8', 聖: '#ffe08a', 金: '#ffe08a', 木: '#8fe36a', 藤: '#8fe36a', 花: '#ffb3d1', 毒: '#9be04a', 風: '#c8f7e8', 刀: '#ffffff', 刃: '#ffffff', 血: '#ff5a5a' }
   function towerBossCast(d) {   // BOSS 開始施法
     if (!town.map || d.m !== town.curMap) return
+    if (d.i === -1 || town.map.trib) return tribCast(d)   // 【渡劫】場上沒有 BOSS（i = -1）
     const now = performance.now(), s = tbState(d.i)
     s.windStart = now
     s.wind = now + d.dur
@@ -524,6 +529,7 @@
   }
   function towerBossFx(d) {   // 技能生效
     if (!town.map || d.m !== town.curMap) return
+    if (d.i === -1 || town.map.trib) return tribFx(d)   // 【渡劫】落雷
     const s = tbState(d.i), boss = () => tbBossTop(d.i), sk = tbSkill(d.fx, d.rage ? 3 : 2), sc = d.rage ? 2 : 1.6
     const pt = (a) => ({ x: a.x * TS, y: a.y * TS - 8 })
     const wc = TB_WAVE[d.fx] || '#c08aff', t0 = performance.now()
@@ -546,4 +552,228 @@
     for (let j = 0; j < 10; j++) { const k = j / 10 * Math.PI * 2; SkillFX.strike('world', tbSkill('光', 3), p, { x: p.x + Math.cos(k) * 70, y: p.y + Math.sin(k) * 45 }, { scale: 1.6, art: 1 }) }
     SkillFX.shake(6, 400)
     tb.st = {}; tb.warns = []
+  }
+
+  /* ---------- 【渡劫】渡劫台：雷劫倒數條、暗色雷雨氛圍、落雷特效、成功／失敗大字 ----------
+   * 伺服器事件：bcast（i = -1）＝落雷預警紅圈；bfx（i = -1）＝落雷；hit＝被擊中；trib＝每秒倒數，結束時 { done, ok }
+   * 結束時伺服器先送 defeat 把人送回主城（沿用 fieldDefeat），再送 trib { done:true, ok }。
+   * net.js 目前沒有註冊 'trib' 事件，這裡自己掛到 SSE 連線上（重連後 net.es 會換新，所以定時檢查）。 */
+  const trib = { left: null, leftAt: 0, wave: 0, waves: 0, hits: 0, bolts: [], flashAt: -Infinity, nextFlash: 0, banner: null, busy: false, doneAt: 0 }
+  const tribReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false }
+  function tribHook() {   // 把 'trib' 事件掛到目前的串流連線（每條連線只掛一次）
+    const es = net.es
+    if (!es || es.__tribHooked) return
+    es.__tribHooked = true
+    es.addEventListener('trib', (e) => { try { tribUpdate(JSON.parse(e.data)) } catch (err) {} })
+  }
+  setInterval(tribHook, 1000)
+  function tribConfirm(message) {   // 沿用面板確認框（wood 對話框）的樣式，標題固定為「渡劫」
+    const dialog = document.createElement('dialog')
+    if (!dialog.showModal) return Promise.resolve(window.confirm(message))
+    dialog.className = 'wood'
+    dialog.setAttribute('aria-label', message)
+    dialog.innerHTML = '<h2>⚡ 渡劫</h2><p style="line-height:1.8"></p><form method="dialog" class="actions"><button value="ok" class="btn-gold" autofocus>確定</button><button value="cancel">取消</button></form>'
+    dialog.querySelector('p').textContent = message
+    dialog.addEventListener('keydown', e => e.stopPropagation())   // 對話框開著時不觸發遊戲快捷鍵
+    document.body.appendChild(dialog)
+    town.resetStick?.(); town.keys = {}; town.pad = {}   // 停下移動，避免確認時角色還在走
+    return new Promise(resolve => {
+      dialog.onclose = () => { dialog.remove(); resolve(dialog.returnValue === 'ok') }
+      dialog.showModal()
+    })
+  }
+  async function tribEnter() {   // 介面部「渡劫」按鈕呼叫
+    if (!isOnline()) return addLog('需要登入連線才能渡劫。', 'danger')
+    if (town.curMap === 'trib') return roTip('你正在渡劫中')
+    if (trib.busy) return
+    const list = R.TRIB || [], def = list[Math.min(list.length - 1, Math.max(0, state.realm || 0))]
+    const secs = def ? def.secs : '?'
+    trib.busy = true
+    try {
+      if (!await tribConfirm(`渡劫需撐過 ${secs} 秒天雷。地上出現紅圈時要立刻離開；被擊中會扣大量氣血，可以服用丹藥。氣血歸零或中途離開都算失敗，會損失一半修為。準備好了嗎？`)) return
+      tribHook()
+      gatherStop()
+      const r = await api('trib/start', {})
+      if (r.state) applyServerState(r.state)
+      for (const [t, tone] of r.logs || []) addLog(t, tone)
+      if (!r.ok) { addLog(r.error || '無法渡劫。', 'danger'); return renderInfo() }
+      roReset()
+      const m = r.mapInfo
+      town.map = m; town.curMap = m.id || 'trib'; town.players = {}; town.mobs = {}; town.fx = []; town.inited = true
+      town.me.x = r.x; town.me.y = r.y; town.me.f = 'u'; town.lastSent = ''; town.barSig = ''; town.near = undefined; town.path = null; town.target = null
+      town.big = true; state.lastNav = state.nav; state.nav = 'town'; state.townPanel = null; town.panelNpc = null
+      tb.warns = []; tb.waves = []
+      Object.assign(trib, { left: r.secs, leftAt: performance.now(), wave: 0, waves: 0, hits: 0, bolts: [], banner: null, nextFlash: performance.now() + 2000 })
+      addLog(`⚡ 踏上「${m.name || '渡劫台'}」，天雷滾滾而來！撐過 ${r.secs} 秒即可突破。`, 'gold')
+      renderNav(); renderInfo()
+    } finally { trib.busy = false }
+  }
+  async function tribQuit() {   // 渡劫中按回城（B）：確認後放棄，算失敗
+    if (trib.busy) return
+    trib.busy = true
+    try {
+      if (!await tribConfirm('現在離開等於放棄渡劫（算失敗），確定嗎？')) return
+      if (town.curMap !== 'trib') return
+      const r = await api('trib/quit', {})
+      if (!r.ok) addLog(r.error || '無法放棄渡劫。', 'danger')   // 成功時伺服器會送 defeat 把人送回主城
+    } finally { trib.busy = false }
+  }
+  function tribUpdate(d) {   // 伺服器 'trib' 事件
+    if (d.done) {
+      const now = performance.now()
+      if (now - trib.doneAt < 1500) return   // 同一次結束只處理一次（避免重複註冊時跑兩遍）
+      trib.doneAt = now
+      trib.left = null; trib.bolts = []; tb.warns = []; tb.waves = []
+      trib.banner = { ok: !!d.ok, start: now }
+      if (d.ok) SkillFX.shake(3, 300)
+      return
+    }
+    trib.left = d.left; trib.leftAt = performance.now()
+    trib.wave = d.wave; trib.waves = d.waves; trib.hits = d.hits
+  }
+  function tribCast(d) {   // 落雷預警：地上畫紅圈（正圓，與伺服器判定一致）
+    const now = performance.now()
+    if (d.at && d.at.length) tb.warns.push({ start: now, end: now + d.dur, at: d.at, rage: d.rage, circle: true })
+    if (d.kind === 'aoe' && d.name) SkillFX.callout('world', () => ({ x: town.me.x * TS, y: town.me.y * TS - 78 }), d.name, d.rage ? '#ff4a3a' : '#d6c4ff')
+    if (d.rage && d.kind === 'aoe') SkillFX.shake(2, 300)
+  }
+  function tribFx(d) {   // 落雷：每個圈各一道從天而降的閃電＋地面衝擊光圈
+    const t0 = performance.now()
+    for (const [j, a] of (d.at || []).entries()) trib.bolts.push(tribBolt(a, t0 + j * 45))
+    SkillFX.shake(d.kind === 'aoe' ? 3 : 1.5, 180)
+  }
+  function tribBolt(a, start) {   // 預先算好鋸齒折線與分岔，整段動畫形狀不跳動
+    const bx = a.x * TS, by = a.y * TS, height = 9 * TS, n = 10
+    const topX = bx + (Math.random() - 0.5) * 40
+    const pts = [{ x: topX, y: by - height }]
+    for (let i = 1; i < n; i++) {
+      const e = i / n, jit = 18 * (1 - e * 0.6)
+      pts.push({ x: topX + (bx - topX) * e + (Math.random() - 0.5) * 2 * jit, y: by - height * (1 - e) })
+    }
+    pts.push({ x: bx, y: by })
+    const forks = []
+    for (let f = 0; f < 2; f++) {   // 兩條小分岔，往斜下方延伸
+      const at = 2 + Math.floor(Math.random() * (n - 5)), dir = Math.random() < 0.5 ? -1 : 1
+      const fp = [pts[at]]
+      for (let i = 1; i <= 3; i++) fp.push({ x: fp[i - 1].x + dir * (8 + Math.random() * 12), y: fp[i - 1].y + 14 + Math.random() * 10 })
+      forks.push(fp)
+    }
+    return { x: bx, y: by, r: a.r * TS, start, dur: 560, pts, forks }
+  }
+  const TRIB_GROW = 90, TRIB_HOLD = 280   // 閃電劈到地面的時間、閃爍停留時間（毫秒）
+  function tribPath(ctx, pts, count) {
+    ctx.beginPath()
+    for (let i = 0; i < count && i < pts.length; i++) { if (i) ctx.lineTo(pts[i].x, pts[i].y); else ctx.moveTo(pts[i].x, pts[i].y) }
+    ctx.stroke()
+  }
+  function tribDrawGround(ctx, cx, cy, W, H) {   // 畫在地面之上、角色與紅圈之下：整體壓暗成深藍紫
+    ctx.save()
+    ctx.fillStyle = 'rgba(18,14,48,.38)'
+    ctx.fillRect(cx - 4, cy - 4, W + 8, H + 8)
+    ctx.restore()
+  }
+  function tribDrawBolts(ctx) {   // 世界座標：落雷與地面衝擊
+    if (!trib.bolts.length) return
+    const now = performance.now()
+    trib.bolts = trib.bolts.filter((b) => now < b.start + b.dur)
+    ctx.save()
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+    for (const b of trib.bolts) {
+      const t = now - b.start
+      if (t < 0) continue
+      if (t >= TRIB_GROW) {   // 地面衝擊：閃電劈到後才出現
+        const k = (t - TRIB_GROW) / (b.dur - TRIB_GROW)
+        const gr = b.r * (0.9 + 0.3 * k)
+        const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, gr)
+        g.addColorStop(0, `rgba(255,255,255,${0.75 * (1 - k)})`)
+        g.addColorStop(0.35, `rgba(200,170,255,${0.45 * (1 - k)})`)
+        g.addColorStop(1, 'rgba(140,90,255,0)')
+        ctx.globalAlpha = 1; ctx.fillStyle = g
+        ctx.beginPath(); ctx.arc(b.x, b.y, gr, 0, Math.PI * 2); ctx.fill()
+        ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#e6d8ff'; ctx.lineWidth = 5 * (1 - k) + 1
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (0.3 + 0.9 * k), 0, Math.PI * 2); ctx.stroke()
+      }
+      // 閃電本體：由上往下長出，打到地面後閃爍再淡出
+      const fade = TRIB_GROW + TRIB_HOLD
+      if (t >= fade + 120) continue
+      const count = t < TRIB_GROW ? Math.max(2, Math.ceil(b.pts.length * t / TRIB_GROW)) : b.pts.length
+      const alpha = t < TRIB_GROW ? 1 : t < fade ? (Math.floor(t / 45) % 2 ? 0.6 : 1) : 1 - (t - fade) / 120
+      for (const [w, col, al] of [[11, '#8a5cff', 0.35], [5, '#d9c8ff', 0.9], [2, '#ffffff', 1]]) {
+        ctx.globalAlpha = alpha * al; ctx.strokeStyle = col; ctx.lineWidth = w
+        tribPath(ctx, b.pts, count)
+        if (t >= TRIB_GROW) { ctx.lineWidth = w * 0.5; for (const f of b.forks) tribPath(ctx, f, f.length) }
+      }
+    }
+    ctx.restore()
+  }
+  function tribDrawFlash(ctx, W, H) {   // 畫面座標：每 3～5 秒一下很短的白色閃光（100 毫秒、不刺眼）
+    const now = performance.now()
+    if (!trib.nextFlash) trib.nextFlash = now + 3000
+    if (now >= trib.nextFlash) { trib.flashAt = now; trib.nextFlash = now + 3000 + Math.random() * 2000 }
+    const t = now - trib.flashAt
+    if (t >= 100 || tribReduce.matches) return
+    ctx.save()
+    ctx.globalAlpha = 0.16 * (1 - t / 100)
+    ctx.fillStyle = '#f4f0ff'
+    ctx.fillRect(0, 0, W, H)
+    ctx.restore()
+  }
+  function tribDrawBar(ctx, W) {   // 畫面上方中央的雷劫條
+    const now = performance.now()
+    const left = trib.left == null ? null : Math.max(0, Math.ceil(trib.left - (now - trib.leftAt) / 1000))
+    const txt = `⚡ 雷劫 剩餘 ${left == null ? '—' : left} 秒｜第 ${trib.wave}／${trib.waves || '?'} 波｜被擊中 ${trib.hits} 次`
+    const urgent = left != null && left <= 5, blink = urgent && Math.floor(now / 300) % 2
+    const phone = townPhone(), size = phone ? 13 : 15
+    ctx.save()
+    ctx.font = `bold ${size}px sans-serif`
+    const w = Math.ceil(ctx.measureText(txt).width) + 24, h = size + 13
+    let x = W / 2, y = Math.max(19, townSafe.t + 6 + h / 2)
+    if (phone) {
+      if (towerHud) {   // 手機：放在左上狀態框（血條）與右上小地圖之間；放不下就放到狀態框下面
+        const { status, map } = towerHud
+        if (map.left - status.right - 12 >= w) { x = (status.right + map.left) / 2; y = Math.max(status.top, townSafe.t + 4) + h / 2 }
+        else { x = Math.max(status.left + w / 2, Math.min(W - w / 2 - 4, W / 2)); y = status.bottom + 4 + h / 2 }
+      } else y = Math.max(8, townSafe.t) + 58 + h / 2
+    }
+    x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, x))
+    ctx.fillStyle = urgent ? (blink ? '#b0201a' : '#5c0d12') : 'rgba(28,18,64,.88)'
+    ctx.strokeStyle = urgent ? '#ffd0a0' : '#b89cff'; ctx.lineWidth = 2
+    ctx.beginPath(); ctx.roundRect(Math.round(x - w / 2), Math.round(y - h / 2), w, h, h / 2); ctx.fill(); ctx.stroke()
+    ctx.fillStyle = urgent ? (blink ? '#ffffff' : '#ff8a80') : '#f1eaff'
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.fillText(txt, Math.round(x), Math.round(y) + 1)
+    ctx.restore()
+  }
+  function tribDrawBanner(ctx, W, H) {   // 結束大字：成功金色、失敗灰紅，持續 2 秒
+    const b = trib.banner
+    if (!b) return
+    const t = performance.now() - b.start
+    if (t >= 2000) { trib.banner = null; return }
+    const pop = t < 220 ? 0.6 + 0.4 * (t / 220) + 0.12 * Math.sin(t / 220 * Math.PI) : 1
+    const alpha = t > 1600 ? 1 - (t - 1600) / 400 : Math.min(1, t / 120)
+    const size = Math.round((townPhone() ? 34 : 48) * pop), x = W / 2, y = H * 0.36
+    const txt = b.ok ? '渡劫成功！' : '渡劫失敗'
+    ctx.save()
+    ctx.globalAlpha = alpha
+    if (b.ok) {   // 金色光暈
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, size * 3)
+      gr.addColorStop(0, 'rgba(255,220,120,.45)'); gr.addColorStop(1, 'rgba(255,200,80,0)')
+      ctx.fillStyle = gr; ctx.fillRect(x - size * 3, y - size * 3, size * 6, size * 6)
+    }
+    ctx.font = `900 ${size}px serif`
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'
+    ctx.lineWidth = Math.max(4, size / 8)
+    ctx.strokeStyle = b.ok ? '#5a2a06' : '#2a1414'
+    ctx.strokeText(txt, x, y)
+    if (b.ok) {
+      const g = ctx.createLinearGradient(0, y - size / 2, 0, y + size / 2)
+      g.addColorStop(0, '#fff6c0'); g.addColorStop(0.5, '#ffd257'); g.addColorStop(1, '#e09a1c')
+      ctx.fillStyle = g; ctx.shadowColor = 'rgba(255,210,90,.9)'; ctx.shadowBlur = 18
+    } else { ctx.fillStyle = '#b89a9a'; ctx.shadowColor = 'rgba(150,30,30,.8)'; ctx.shadowBlur = 12 }
+    ctx.fillText(txt, x, y)
+    ctx.restore()
+  }
+  function tribHud(ctx, m, W, H) {   // townHud 最後呼叫：雷劫條＋結束大字（大字回主城後也要顯示）
+    if (m && m.trib) tribDrawBar(ctx, W)
+    tribDrawBanner(ctx, W, H)
   }
