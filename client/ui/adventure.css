@@ -1,0 +1,45 @@
+﻿#advWindow, #advMini {
+  position: fixed;
+  z-index: 75;
+  left: 50%;
+  color: #482713;
+  background: linear-gradient(100deg,#dfb477,#fff0ce 16%,#f8dfaf 85%,#dfb477);
+  border: 3px solid #79441f;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 2px #e3ad61, 0 6px 24px #24120588;
+}
+#advWindow {
+  top: 50%;
+  transform: translate(-50%,-50%);
+  box-sizing: border-box;
+  width: min(440px,92vw);
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow: auto;
+  touch-action: pan-y;
+  padding: 12px 18px;
+  border-block: 7px ridge #955729;
+  overflow-wrap: anywhere;
+}
+#advWindow header { display:flex; align-items:center; gap:8px }
+#advWindow strong { flex:1; font-size:18px }
+#advWindow time { color:#922e16; white-space:nowrap; font-variant-numeric:tabular-nums }
+#advWindow article { margin:10px 0; line-height:1.6; white-space:pre-wrap }
+#advWindow footer { display:grid; gap:6px }
+#advWindow button, #advMini { min-height:38px; padding:5px 12px; cursor:pointer; font:inherit; white-space:normal }
+#advWindow button {
+  background:linear-gradient(#8a512b,#593019);
+  color:#fff1cb;
+  border:1px solid #663414;
+  border-radius:6px;
+}
+#advWindow button:hover:enabled { filter:brightness(1.2) }
+#advWindow button:disabled { background:#625f59; color:#eee; cursor:default }
+#advWindow article div { background:#412412; padding:6px 10px }
+#advWindow .gain { color:#ffda72 }
+#advWindow .loss { color:#ff9285 }
+#advMini { top:max(5px,env(safe-area-inset-top)); transform:translateX(-50%) }
+@media (max-height:420px) {
+  #advWindow { padding:6px 12px }
+  #advWindow article { margin:5px 0; font-size:14px }
+}
