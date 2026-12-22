@@ -2,6 +2,7 @@
  * 啟動：node server.js   → 開啟 http://localhost:3000
  * 資料存於 Supabase 雲端資料庫（使用內建 https 模組）。
  * 遊戲規則與資料在 shared/game-rules.js（前端與伺服器共用）。伺服器是唯一計算與保存數值的地方。
+ * 測試用環境變數：ACCOUNT_PER_IP=0 → 不限制同一 IP 建立多個帳號（正式環境不要設定）。
  */
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), crypto = require('crypto')
 const PORT = process.env.PORT || 3000
@@ -19,6 +20,10 @@ const ITEM_DEFS = R.ITEMS
 const GM_NAMES = ['gm']
 const GM_PASSWORD = process.env.GM_PASSWORD || ''
 const isGMKey = (k) => GM_NAMES.includes(k)
+
+// ===== 測試用開關 =====
+//   ACCOUNT_PER_IP=0  關閉「一個 IP 只能建立一個帳號」限制（僅供測試；正式環境不要設定，未設定時照常限制）
+const ACCOUNT_PER_IP_OFF = process.env.ACCOUNT_PER_IP === '0'
 
 // ===== Supabase 雲端資料庫設定 =====
 // 【第一階段】金鑰不再寫死在程式碼，一律從環境變數讀（Render → Environment）：
@@ -1688,7 +1693,8 @@ async function handle(req, res) {
       } else if (!pl) {
         if (pw.length < 6) return json(res, 400, { error: '建立新角色時，密碼至少 6 字元' })   // 舊帳號仍可用原本的 4 字密碼登入
         // 一個 IP 只能建立一個帳號（db.ipAccounts 隨存檔上雲端）；之前建的帳號若已不存在則可重建
-        const ip = clientIp(req)
+        // 測試開關：ACCOUNT_PER_IP=0 時完全跳過此限制（不檢查、也不記錄 db.ipAccounts）
+        const ip = ACCOUNT_PER_IP_OFF ? '' : clientIp(req)
         db.ipAccounts = db.ipAccounts || {}
         const prev = ip && Object.hasOwn(db.ipAccounts, ip) ? db.ipAccounts[ip] : null
         if (prev && Object.hasOwn(db.players, prev)) return json(res, 403, { error: '這個網路已經建立過帳號，每個網路只能建立一個帳號。' })
