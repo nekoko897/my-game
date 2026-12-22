@@ -326,11 +326,65 @@
   const bossLogPush = (t) => { net.bossLog.unshift(t); if (net.bossLog.length > 6) net.bossLog.pop() }
   // 目前能否向世界王出手（回傳不能的原因，可以則回傳空字串）
   // skill 有值 = 以攻伐功法出手：靈力與冷卻已在 castSkill 扣除，傷害倍率為 mult；失敗時退還
+  /* ---------- 切磋邀請：發起 → 對方接受／拒絕 → 伺服器推播結果 ---------- */
   async function challengePlayer(name) {
     const r = await api('pvp', { target: name })
-    if (!r.ok) { addLog(r.error, 'danger'); return }
-    applyServerState(r.state); render()
+    if (!r.ok) { addLog(r.error || '無法發出切磋邀請。', 'danger'); return }
+    if (r.invited) { addLog(`已向「${name}」發出切磋邀請，等待對方回應（30 秒）。`, 'gold'); return }
+    // 相容舊版伺服器：直接回傳結果
+    if (r.state) { applyServerState(r.state); render() }
     addLog(r.win ? `你與「${name}」切磋，獲勝！` : `你與「${name}」切磋，惜敗。`, r.win ? 'success' : 'danger')
+  }
+  // 被邀請：跳出接受／拒絕小視窗，30 秒沒回應自動關閉
+  function duelInviteShow(d) {
+    if (!d || d.id == null) return
+    const old = document.getElementById('duelInvite'); if (old) old.remove()
+    const realm = (REALMS[d.realm] ? `${REALMS[d.realm]}期` : '') + (d.layer ? `第${NUM[d.layer - 1] || d.layer}層` : '')
+    const box = document.createElement('div')
+    box.id = 'duelInvite'
+    box.className = 'wood'
+    box.setAttribute('role', 'alertdialog')
+    box.setAttribute('aria-label', '切磋邀請')
+    // 固定在畫面上方中央；手機橫向時寬度收窄、按鈕夠大好按
+    box.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;width:min(92vw,360px);max-height:90vh;overflow:auto;padding:12px 14px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.5)'
+    box.innerHTML = `<p class="xs" style="line-height:1.7;margin:0 0 10px"></p>
+      <p class="xs muted" style="margin:0 0 8px" data-duel-left>30 秒內未回應將自動拒絕</p>
+      <div style="display:flex;gap:10px">
+        <button type="button" class="btn btn-gold" data-duel-accept style="flex:1;min-height:44px">接受</button>
+        <button type="button" class="btn btn-ghost" data-duel-decline style="flex:1;min-height:44px">拒絕</button>
+      </div>`
+    box.querySelector('p').textContent = `「${d.from}」（${realm}）向你發起切磋，輸的一方會損失 5% 靈石（最多 300）。`
+    box.addEventListener('keydown', (e) => e.stopPropagation())
+    let left = 30, done = false
+    const close = () => { done = true; clearInterval(timer); box.remove() }
+    const timer = setInterval(() => {
+      if (!box.isConnected) { clearInterval(timer); return }
+      left--
+      const el = box.querySelector('[data-duel-left]'); if (el) el.textContent = `${left} 秒內未回應將自動拒絕`
+      if (left <= 0) { close(); addLog(`未回應「${d.from}」的切磋邀請，已自動關閉。`, 'normal') }
+    }, 1000)
+    const reply = async (path) => {
+      if (done) return
+      close()
+      const r = await api(path, { id: d.id })
+      if (!r || !r.ok) { addLog((r && r.error) || '切磋邀請已失效。', 'danger'); return }
+      if (r.state) { applyServerState(r.state); render() }
+      if (path === 'pvp/decline') addLog(`你婉拒了「${d.from}」的切磋。`, 'normal')
+    }
+    box.querySelector('[data-duel-accept]').addEventListener('click', () => reply('pvp/accept'))
+    box.querySelector('[data-duel-decline]').addEventListener('click', () => reply('pvp/decline'))
+    document.body.appendChild(box)
+  }
+  // 切磋結果（雙方都會收到）
+  function duelResultShow(d) {
+    if (!d) return
+    if (d.state) { applyServerState(d.state); render() }
+    const who = d.opponent ? `「${d.opponent}」` : '對手'
+    const loot = d.loot ? `，${d.win ? '獲得' : '損失'} ${Number(d.loot).toLocaleString()} 靈石` : ''
+    addLog(d.win ? `你與${who}切磋，獲勝${loot}！` : `你與${who}切磋，惜敗${loot}。`, d.win ? 'success' : 'danger')
+  }
+  function duelDeclinedShow(d) {
+    addLog(`「${(d && d.opponent) || '對方'}」婉拒了切磋。`, 'normal')
   }
 
   // 沿用同款均價與商店基準價的建議公式

@@ -544,74 +544,29 @@
         </li>`).join('')}</ul>
       <p class="xs muted" style="line-height:1.7;margin-top:10px">原本的十處秘境（落霞谷、迷霧沼澤、萬妖山脈……）都還在，分布在對應境界的那一圈，進出不再需要門票。迷路了可以按右側「回城」（B）。</p>`
   }
+  // 秘境面板：回合制戰鬥已移除，每張地圖只保留「進入野外（即時戰鬥）」按鈕（卡片本身不可點）
   function renderRealm() {
-    if (state.battle) return renderBattle()
-    return renderWorldGuide()   // 【野外世界】秘境已併入野外，不再賣門票（以下舊門票畫面保留但不再使用）
-    if (state.selectedLocation) {
-      const loc = LOCATIONS.find((l) => l.id === state.selectedLocation)
-      const monsters = loc.monsters.map((m) => `
-        <li class="card row">
-          <div class="cluster">
-            <div class="monster-icon">${m.icon}</div>
-            <div class="col">
-              <span class="bold">${m.name}</span>
-              <span class="xs muted">氣血 ${m.hp} · 攻擊 ${m.atkMin}-${m.atkMax} · 修為 +${m.exp}</span>
-            </div>
-          </div>
-          <button type="button" class="small-btn" data-monster="${m.id}">挑戰</button>
-        </li>`).join('')
-      return `
-        <button type="button" class="small-btn" data-back-location style="margin-bottom:12px">← 返回秘境列表</button>
-        <p class="xs muted" style="margin-bottom:4px">${loc.desc}</p>
-        <p class="xs" style="margin-bottom:10px;color:var(--accent)">🎫 已持門票，離開秘境後再次進入需重新購票。</p>
-        <button type="button" class="btn btn-gold" data-field-enter="${loc.id}" style="width:100%;margin-bottom:12px">⚔ 進入野外（即時戰鬥）</button>
-        <p class="xs muted" style="margin-bottom:8px">或選擇下方妖獸進行回合制挑戰：</p>
-        <ul class="stack">${monsters}</ul>`
-    }
+    // 舊存檔若仍有回合制戰鬥，只提供「離開」
+    const old = state.battle ? `
+      <div class="card row" style="margin-bottom:12px;border-color:var(--destructive)">
+        <span class="xs">舊的回合制戰鬥已關閉</span>
+        <button type="button" class="small-btn" data-leave-loc style="min-height:40px;min-width:64px">離開</button>
+      </div>` : ''
     const cards = LOCATIONS.map((loc) => {
       const open = state.realm >= loc.reqRealm
       return `
-        <li class="card location-card ${open ? '' : 'locked'}" ${open ? `data-location="${loc.id}"` : ''}>
+        <li class="card ${open ? '' : 'locked'}">
           <div class="row" style="align-items:flex-start">
             <div class="col">
               <span class="bold">${loc.icon} ${loc.name}</span>
               <span class="xs muted" style="margin-top:4px">${loc.desc}</span>
             </div>
-            <span class="xs" style="color:${open ? (state.stones >= ticketCost(loc) ? 'var(--primary)' : 'var(--destructive)') : 'var(--muted-fg)'};white-space:nowrap">${open ? (ticketCost(loc) ? `🎫 門票 ${ticketCost(loc).toLocaleString()} 靈石` : '免費入內') : `${REALMS[loc.reqRealm]}期可入`}</span>
+            <span class="xs" style="color:${open ? 'var(--primary)' : 'var(--muted-fg)'};white-space:nowrap">需${REALMS[loc.reqRealm]}期</span>
           </div>
+          <button type="button" class="btn btn-gold" data-field-enter="${loc.id}" style="width:100%;margin-top:8px;min-height:40px">⚔ 進入野外（即時戰鬥）</button>
         </li>`
     }).join('')
-    return `<p class="xs muted" style="line-height:1.7;margin-bottom:10px">進入秘境需先以靈石購買門票；離開秘境後再次進入須重新購票。</p><ul class="stack">${cards}</ul>`
-  }
-
-  function renderBattle() {
-    const b = state.battle
-    const hpPct = Math.max(0, Math.min(100, (state.hp / maxHp()) * 100))
-    const mPct = Math.max(0, Math.min(100, (b.monsterHp / b.monster.hp) * 100))
-    return `
-      <div class="battle">
-        <div class="battle-row">
-          <div class="combatant">
-            <div class="avatar" style="width:64px;height:64px"><img src="./img/cultivator.png" alt="" onerror="this.outerHTML='&lt;div class=&quot;avatar-fallback&quot;&gt;仙&lt;/div&gt;'" /></div>
-            <span class="bold xs">${esc(pname())}</span>
-            <div class="track" style="width:110px"><div class="fill" style="background:var(--destructive);width:${hpPct}%"></div></div>
-            <span class="xs muted num">${state.hp}/${maxHp()}</span>
-          </div>
-          <span class="xs muted serif">VS</span>
-          <div class="combatant">
-            <div class="monster-icon" style="width:64px;height:64px;font-size:32px">${b.monster.icon}</div>
-            <span class="bold xs">${b.monster.name}</span>
-            <div class="track" style="width:110px"><div class="fill" style="background:var(--primary);width:${mPct}%"></div></div>
-            <span class="xs muted num">${b.monsterHp}/${b.monster.hp}</span>
-          </div>
-        </div>
-        ${activePet() ? `<p class="xs muted" style="text-align:center">出戰靈寵：${petTpl(activePet()).icon} ${petTpl(activePet()).name}（${realmText(activePet().realm, activePet().layer)} · 攻擊 ${petAtk(activePet())}）</p>` : ''}
-        <div class="actions" style="margin-top:14px">
-          <button type="button" class="btn btn-gold" data-attack>攻擊</button>
-          <button type="button" class="btn btn-ghost" data-flee>逃跑</button>
-        </div>
-        <ol class="battle-log xs muted">${b.log.map((l) => `<li>${l}</li>`).join('')}</ol>
-      </div>`
+    return `${old}${renderWorldGuide()}<ul class="stack" style="margin-top:12px">${cards}</ul>`
   }
 
   // 同步或購買會重繪面板，依商品保留數量及送出狀態。
