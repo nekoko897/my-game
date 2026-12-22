@@ -64,6 +64,10 @@ BATCH8 = {
 }
 
 BATCH9 = {
+    "thunderbeast": {"max_scale": 0.51, "attack": (0, 0, -4, 0)},
+    "thunderspirit": {"lift": 22, "air": {1: 4, 2: 6, 3: 2, 5: 8, 6: 14, 7: 5}},
+    "thunderspider": {"attack": (0, 0, -5, 0)},
+    "stormjiao": {"lift": 16, "air": {1: 3, 2: 5, 3: 2, 5: 5, 6: 8, 7: 3, 8: 5}},
     "eel": {"lift": 20, "air": {1: 3, 2: 5, 3: 2, 5: 5, 7: 3}},
     "thunderpython": {"attack": (0, -4, -6, 0)},
     "stormwolf": {"air": {4: 7, 6: 7, 9: 10, 10: 15}, "attack": (0, -4, -6, 0)},
@@ -184,6 +188,7 @@ def build(name, config):
     targets = [96] * 8 + [96 + d for d in config.get("attack", (0,) * 4)]
     scale = min(min((foot-3)/f.height, (x-4)/c, (188-x)/(f.width-c))
                 for f, c, x, foot in zip(frames, centers, targets, feet))
+    scale = min(scale, config.get("max_scale", scale))
     sheet = Image.new("RGBA", (768, 432))
     for i, (frame, center, target) in enumerate(zip(frames, centers, targets)):
         size = tuple(round(n * scale) for n in frame.size)
