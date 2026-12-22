@@ -17,7 +17,7 @@
   const ORPG_HUD = `
     <div class="phoneSlot" id="phTL">
       <button type="button" id="phFace" aria-label="角色"></button>
-      <section id="phStats"><header><b id="phName"></b><span id="phRealm"></span></header>
+      <section id="phStats"><header><b id="phName"></b><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i><span id="phRealm"></span></header>
         <div class="meter" aria-label="氣血" style="--fill:#c03935"></div>
         <div class="meter" aria-label="靈力" style="--fill:#217bc3"></div>
         <div><i id="phXp"></i></div></section>
@@ -33,7 +33,7 @@
     </div>
     <dialog id="phEditor" aria-label="快捷列設定"></dialog>
     <div class="phoneSlot" id="phChat"></div><div class="phoneSlot" id="phTip" role="status"></div>
-    <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
+    <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"><div class="nameRow"><span></span><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i></div><span class="sectRow"></span></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
       <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
@@ -59,6 +59,17 @@
     town.mapLabel = map.querySelector('span')
     town.phoneMeters = w.querySelectorAll('#phStats .meter')
     face.onclick = () => orpgOpen('character')
+    // 【休閒模式】圖示：滑鼠移上由 title 顯示，觸控長按則跳提示
+    for (const icon of w.querySelectorAll('.casualIcon')) {
+      let hold = 0
+      icon.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse') return
+        clearTimeout(hold)
+        hold = setTimeout(() => roTip('休閒模式'), 450)
+      })
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) icon.addEventListener(type, () => clearTimeout(hold))
+      icon.addEventListener('contextmenu', e => e.preventDefault())
+    }
     map.onclick = () => wmToggle(true, 'region')
     for (const b of menu.children) b.setAttribute('aria-label', b.querySelector('span').textContent)
     hd.button.setAttribute('aria-label', '畫面')
@@ -265,7 +276,10 @@
       face.style.marginTop = (7 - top * 180 / 96) + '%'
       face.sourceSheet = sheet
     }
-    w.querySelector('#orpgName').replaceChildren(...[pname(), $('sectBadge').textContent].map(textContent => Object.assign(document.createElement('span'), { textContent })))
+    // 只改文字、不重建節點，圖示的滑鼠提示才不會一直被中斷
+    w.querySelector('#orpgName .nameRow span').textContent = pname()
+    w.querySelector('#orpgName .sectRow').textContent = $('sectBadge').textContent
+    for (const icon of w.querySelectorAll('.casualIcon')) icon.hidden = !R.casualOn(state)   // 【休閒模式】
     w.querySelector('#orpgRealm').textContent = $('realmLine').textContent
     const secOn = state.cave && state.cave.sec, xpv = secOn ? caveEst().xp : state.xp   // 【洞府】閉關中：修為條即時推算
     w.querySelector('#orpgXp').style.width = Math.min(100, xpv / req * 100) + '%'
