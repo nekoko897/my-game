@@ -223,9 +223,21 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
       if (p.seed === '@') p.seed = ($('caveSeed') || {}).value || ''
       if (p.cub === '@') p.cub = ($('caveCub') || {}).value || ''
       cvAct.disabled = true
-      return act(cvAct.dataset.caveAct, p).then((r) => {   // 開始閉關：走到石室的蒲團上坐下
-        const q = town.map && town.map.deco && town.map.deco.cave && town.map.deco.cave.fac.sec
-        if (r && r.ok && p.on === true && inCave() && q) roGo(q.x, q.y + 0.3)
+      return act(cvAct.dataset.caveAct, p).then((r) => {
+        if (!r || !r.ok || p.on !== true || !inCave() || !town.map) return
+        const q = cavePositions(town.map)?.fac.sec
+        if (!q) return
+        if (!Array.isArray(town.map.caveLayout)) { roGo(q.x, q.y + 0.3); return }
+        // 蒲團不可踩，優先走到下方，受阻時再試其他相鄰格。
+        const { w, h } = R.CAVE_OBJ.sec
+        const x = q.x - w / 2, y = q.y - h / 2
+        const walk = (a, b) => !townCollide(a, b) && roGo(a, b)
+        for (let i = 0.5; i < w; i++) {
+          if (walk(x + i, y + h + 0.5) || walk(x + i, y - 0.5)) return
+        }
+        for (let i = 0.5; i < h; i++) {
+          if (walk(x - 0.5, y + i) || walk(x + w + 0.5, y + i)) return
+        }
       })
     }
     const twBtn = e.target.closest('[data-tower-enter]'); if (twBtn) return fieldEnter(twBtn.dataset.towerEnter)   // 【試煉塔】

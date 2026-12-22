@@ -412,6 +412,7 @@
     return html + '</ul>'
   }
   async function caveGo() {
+    if (town.curMap === 'trib') return tribQuit()
     if (!isOnline()) return addLog('需要登入連線。', 'danger')
     if (town.casting) return
     const r = await api('cave', {})
@@ -429,9 +430,23 @@
     town.roMap = town.curMap
     town.big = true; state.nav = 'town'
   }
+  // 靈田與獸欄各依佈局順序對應存檔，設施特效以物件中心定位。
+  function cavePositions(m) {
+    if (!Array.isArray(m.caveLayout)) return m.deco && m.deco.cave
+    const plots = [], pens = [], fac = {}
+    for (const { t, x, y } of m.caveLayout) {
+      const d = R.CAVE_OBJ[t]
+      if (!d || !d.fac) continue
+      const { w, h } = d
+      if (t === 'plot') plots.push({ x, y, w, h })
+      else if (t === 'pen') pens.push({ x, y, w, h })
+      else fac[d.fac] = { x: x + w / 2, y: y + h / 2 }
+    }
+    return { plots, pens, fac }
+  }
   // 洞府地圖上的動態畫面：作物、靈獸、爐火、閉關光環、設施名牌
   function caveDrawGround(ctx, m) {
-    const sp = m.deco && m.deco.cave, c = state.cave
+    const sp = cavePositions(m), c = state.cave
     if (!sp || !c) return
     const now = serverNow(), t = (town.lastT || 0) / 1000
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
@@ -471,7 +486,7 @@
     ctx.restore()
   }
   function caveDrawTop(ctx, m) {
-    const sp = m.deco && m.deco.cave, c = state.cave
+    const sp = cavePositions(m), c = state.cave
     if (!sp) return
     const now = serverNow(), t = (town.lastT || 0) / 1000
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
