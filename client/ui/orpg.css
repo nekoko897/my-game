@@ -628,3 +628,14 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 .codexSprite.loaded { font-size:0 }
 .codexSprite.loaded img { visibility:visible }
 .codexDetail { grid-column:1/-1; padding:8px; background:#ffedbd; border-left:3px solid #ab6924; overflow-wrap:anywhere }
+
+#sectWar { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; line-height:1.7; overflow-wrap:anywhere }
+#sectWar h3 { font-size:1.12em; margin-bottom:6px }
+#sectWar h4 { margin-top:6px }
+.warRank { display:grid; grid-template-columns:1fr auto; padding:4px 0 }
+.warRank > div { grid-column:1/-1; background:#92795033; border-radius:4px; overflow:hidden }
+.warRank > div > div { height:5px; background:var(--primary) }
+#sectWar .warMine { background:#422e16; color:#ffda75; padding:5px 7px; border-radius:5px }
+#sectWar .warMine > div > div { background:#ffda75 }
+.warPlayer { display:grid; grid-template-columns:1.5em 1fr 1fr minmax(0,.9fr); gap:4px; padding:4px 0; border-bottom:1px solid #92795033 }
+.warPlayer span:last-child { text-align:right }
