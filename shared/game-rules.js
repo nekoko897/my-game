@@ -1084,10 +1084,13 @@
   ]
   // 可佈置區：第 1～38 欄 × 第 6～24 列，加上洞口內第 19～21 欄 × 第 2～5 列
   const caveInArea = (x, y) => (x >= 1 && x <= 38 && y >= 6 && y <= 24) || (x >= 19 && x <= 21 && y >= 2 && y <= 5)
-  // 傳送陣前的保留區（不能放物件）：第 19～21 欄 × 第 23～24 列
-  const caveKeepClear = (x, y) => x >= 19 && x <= 21 && y >= 23 && y <= 24
-  // 該格可不可以放物件
-  const caveEditable = (x, y) => Number.isInteger(x) && Number.isInteger(y) && caveInArea(x, y) && !caveKeepClear(x, y)
+  // 傳送陣前方到出生點的保留區（只能鋪可走的石板路）：第 19～21 欄 × 第 21～24 列
+  // 出生點是 cave.json 的 spawn [20.5, 22.6]，也就是格子 (20,22)，必須在保留區內，否則玩家進洞府會卡在物件裡
+  const caveKeepClear = (x, y) => x >= 19 && x <= 21 && y >= 21 && y <= 24
+  const CAVE_KEEP_CELLS = []   // 保留區的所有格子 [x, y]
+  for (let y = 0; y < CAVE_H; y++) for (let x = 0; x < CAVE_W; x++) if (caveKeepClear(x, y)) CAVE_KEEP_CELLS.push([x, y])
+  // 該格可不可以佈置；保留區可以鋪石板路，其他物件由 caveLayoutCheck 擋下
+  const caveEditable = (x, y) => Number.isInteger(x) && Number.isInteger(y) && caveInArea(x, y)
   // 固定格局：可佈置區全部清成 '.'，其他照原樣
   const CAVE_BASE = CAVE_RAW_ROWS.map((row, y) => row.split('').map((ch, x) => (caveInArea(x, y) ? '.' : ch)).join(''))
 
@@ -1143,10 +1146,11 @@
 
   // 只留 t、x、y 的乾淨複本
   const caveLayoutClean = (layout) => layout.map((o) => ({ t: o.t, x: o.x, y: o.y }))
-  // 取得目前佈局：存檔有就用存檔的，否則用預設佈局的複本
+  // 取得目前佈局：存檔有且通過檢查就用存檔的，否則用預設佈局的複本
+  // 同版本（fmt 相同）的存檔讀取時不會跑 migrate，所以這裡也要檢查，不合新規則的舊佈局才不會繼續卡住玩家
   const caveLayoutOf = (s) => {
     const l = s && s.cave && s.cave.layout
-    return Array.isArray(l) && l.length ? l : caveLayoutClean(CAVE_DEFAULT_LAYOUT)
+    return Array.isArray(l) && caveLayoutCheck(l).ok ? l : caveLayoutClean(CAVE_DEFAULT_LAYOUT)
   }
 
   // 檢查佈局 → { ok, error, bad: [出問題的索引] }
@@ -1168,6 +1172,14 @@
       if (!d.removable && list.length !== d.max) return no(`${d.name}的數量必須是 ${d.max} 個（目前 ${list.length} 個）。`, list)
       if (d.removable && list.length > d.max) return no(`${d.name}最多只能放 ${d.max} 個。`, list.slice(d.max))
     }
+    // 出生點與傳送陣前方必須可走：不可走的物件只要有一格壓到保留區就不行（先於重疊檢查，提示才明確）
+    // 只比對保留區的格子（座標來自玩家，不能拿來當迴圈起點，極大值會跑不完）
+    const blockers = []
+    layout.forEach((o, i) => {
+      const d = CAVE_OBJ[o.t]
+      if (!d.walk && CAVE_KEEP_CELLS.some(([x, y]) => x >= o.x && x < o.x + d.w && y >= o.y && y < o.y + d.h)) blockers.push(i)
+    })
+    if (blockers.length) return no('傳送陣前方要留空。', blockers)
     // 範圍與重疊：occ[y][x] = 占據這格的物件索引
     const occ = Array.from({ length: CAVE_H }, () => new Array(CAVE_W).fill(-1))
     for (let i = 0; i < layout.length; i++) {
@@ -1180,7 +1192,7 @@
       }
     }
     // 路線：從傳送陣前保留區出發（四方向），只走沒被不可走物件擋住的格子
-    const open = (x, y) => x >= 0 && y >= 0 && x < CAVE_W && y < CAVE_H && (caveEditable(x, y) || caveKeepClear(x, y)) &&
+    const open = (x, y) => x >= 0 && y >= 0 && x < CAVE_W && y < CAVE_H && caveEditable(x, y) &&
       (occ[y][x] < 0 || CAVE_OBJ[layout[occ[y][x]].t].walk)
     const seen = Array.from({ length: CAVE_H }, () => new Array(CAVE_W).fill(false))
     const queue = []
