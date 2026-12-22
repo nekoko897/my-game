@@ -495,6 +495,7 @@
   window.addEventListener('pointerup', () => { if (!townPhone()) town.pad.atk = false })
 
   function townInteract() {
+    if (caveEditor) return
     if (townStoryOpen()) return
     resetTownTouches()
     const n = town.near; if (!n) return
@@ -509,6 +510,7 @@
   }
 
   function townFrame(t) {
+    if (caveEditor && (state.nav !== 'town' || town.map?.id !== 'cave')) caveEditor.close()
     if (state.nav !== 'town' || !town.cv) {
       town.cancelSkillDrag?.()
       town.resetStick?.()
@@ -523,6 +525,7 @@
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
     const m = town.map
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
+    if (caveEditor) return
     gatherMapSync(m && isOnline() && inFieldMap() && !m.tower && !m.trib ? m : null)   // 試煉塔、渡劫台不能採集
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
     checkAggroTip(m)

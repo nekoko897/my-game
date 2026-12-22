@@ -1,4 +1,4 @@
-// 地圖、建築、人物、妖獸繪製
+﻿// 地圖、建築、人物、妖獸繪製
   // 圖集與索引都可用才切圖，缺少素材時保留道具圖示。
   let gatherArt = null
   async function gatherArtLoad() {
@@ -148,6 +148,7 @@
   }
   function townDraw(t = town.lastT, dt = 0) {
     const cv = town.cv, m = town.map, ctx = cv.getContext('2d')
+    const furnished = caveArtReady(m)
     const changing = town.zoom !== town.zoomTo
     if (changing) {
       town.zoom += (town.zoomTo - town.zoom) * (1 - Math.exp(-dt / (townPinch ? 0.035 : 0.15)))
@@ -185,7 +186,9 @@
     const x0 = Math.max(0, Math.floor(cx / TS)), x1 = Math.min(m.w - 1, Math.ceil((cx + W) / TS))
     const y0 = Math.max(0, Math.floor(cy / TS)), y1 = Math.min(m.h - 1, Math.ceil((cy + H) / TS))
     const hasTownArt = m.id === 'town' && townMapBackground.complete && townMapBackground.naturalWidth > 0   // 只有主城貼整張圖，秘境仍用地磚
-    if (hasTownArt) {
+    if (furnished) {
+      caveBase(ctx, m.caveLayout)
+    } else if (hasTownArt) {
       // 將整張主城美術圖縮放至伺服器地圖尺寸（原圖 16px＝1 格，放大 2 倍）；關閉平滑讓像素風保持銳利
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(townMapBackground, 0, 0, m.w * TS, m.h * TS)
@@ -194,21 +197,26 @@
       // 圖片尚未載入或路徑錯誤時，沿用原本程式繪製的地磚
       if (!townDrawMapBg(ctx, m)) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) townTile(ctx, m.rows[y][x], x, y)   // 【試煉塔】有背景圖就貼圖
     }
-    const deco = m.deco || {}
+    const deco = furnished ? {} : m.deco || {}
     if (deco.zones) townZones(ctx, deco.zones)
     for (const p of deco.portals || []) townPortal(ctx, p)
     if (m.trib) tribDrawGround(ctx, cx, cy, W, H)   // 【渡劫】雷雨天色：地面壓暗
     if (m.tower || m.trib) towerDrawWarn(ctx)   // 【試煉塔 BOSS／渡劫】地上的紅色預警範圍
     if (!hasTownArt) for (const b of deco.buildings || []) if (b.x * TS < cx + W + 64 && (b.x + b.w) * TS > cx - 64 && b.y * TS < cy + H + 64 && (b.y + b.h) * TS > cy - 64) townBuilding(ctx, b)
     // 依 y 排序畫 NPC 與玩家
-    if (m.id === 'cave') caveDrawGround(ctx, m)   // 【洞府】作物、靈獸
+    if (m.id === 'cave' && !furnished) caveDrawGround(ctx, m)
     const acts = [], npcTime = performance.now()
+    if (furnished) {
+      caveObjects(ctx, m.caveLayout, acts)
+      // 作物與靈獸要蓋在田地與獸欄上
+      acts.push({ y: m.h + 1, f: () => caveDrawGround(ctx, m) })
+    }
     for (const n of m.npcs) {
       if (n.obj) continue
       if (n.id === 'exit') townDrawNpc(ctx, n, npcTime)   // 地面法陣先於所有角色
       else acts.push({ y: n.y, f: () => townDrawNpc(ctx, n, npcTime) })
     }
-    if (!hasTownArt) for (let y = y0; y <= Math.min(m.h - 1, y1 + 1); y++) for (let x = x0; x <= x1; x++) if (m.rows[y][x] === '#') { const tx = x, ty = y; acts.push({ y: ty + 0.9, f: () => townTree(ctx, tx, ty) }) }
+    if (!hasTownArt && !furnished) for (let y = y0; y <= Math.min(m.h - 1, y1 + 1); y++) for (let x = x0; x <= x1; x++) if (m.rows[y][x] === '#') { const tx = x, ty = y; acts.push({ y: ty + 0.9, f: () => townTree(ctx, tx, ty) }) }
     for (const pr of deco.props || []) if (pr.x * TS > cx - 64 && pr.x * TS < cx + W + 64 && pr.y * TS > cy - 64 && pr.y * TS < cy + H + 64) acts.push({ y: pr.y, f: () => townProp(ctx, pr) })
     for (const n of gatherNodes) {
       if (n.ready > npcTime || n.x < x0 - 1 || n.x > x1 + 2 || n.y < y0 || n.y > y1 + 3) continue
@@ -1150,3 +1158,259 @@
   }
 
 
+
+// 洞府素材整批就緒才切換，避免半張地圖缺圖。
+let caveArt, caveEditor, caveRetry = 0, caveButton
+async function loadCaveArt() {
+  caveRetry = Infinity
+  const root = '/hd2d/art/cave/'
+  async function picture(file) {
+    const img = new Image()
+    img.src = root + file
+    await img.decode()
+    return img
+  }
+  try {
+    const manifest = await (await fetch(root + 'objects.json')).json()
+    const entries = await Promise.all(Object.entries(manifest.objects).map(async ([id, o]) => [id, await picture(o.file)]))
+    caveArt = { ground: await picture(manifest.ground), images: Object.fromEntries(entries) }
+  } catch {
+    caveRetry = Date.now() + 15000
+  }
+}
+function caveArtReady(m) {
+  const here = m.id === 'cave' && Array.isArray(m.caveLayout)
+  if (here && Date.now() >= caveRetry) loadCaveArt()
+  const ready = !!(here && caveArt && R.CAVE_OBJ && m.caveLayout.every(o => caveArt.images[o.t] && R.CAVE_OBJ[o.t]))
+  if (ready && !caveButton) {
+    caveButton = document.createElement('button')
+    caveButton.className = 'btn'
+    caveButton.textContent = '🛠 佈置洞府'
+    caveButton.style.cssText = 'position:absolute;right:12px;top:54px;z-index:12;min-height:36px;pointer-events:auto'
+    caveButton.onclick = caveEditStart
+  }
+  if (caveButton) {
+    if (ready && caveButton.parentNode !== town.wrap) town.wrap.append(caveButton)
+    caveButton.style.display = ready ? '' : 'none'
+  }
+  return ready
+}
+function caveRect(o) {
+  const img = caveArt.images[o.t], { w, h } = R.CAVE_OBJ[o.t]
+  return [(o.x + w / 2) * TS - img.naturalWidth / 2, (o.y + h) * TS - img.naturalHeight]
+}
+function caveBase(ctx, layout) {
+  ctx.drawImage(caveArt.ground, 0, 0)
+  for (const o of layout) if (o.t === 'path') ctx.drawImage(caveArt.images.path, ...caveRect(o))
+}
+function caveObjects(ctx, layout, acts) {
+  for (const o of layout) if (o.t !== 'path') {
+    acts.push({ y: o.y + R.CAVE_OBJ[o.t].h, f: () => ctx.drawImage(caveArt.images[o.t], ...caveRect(o)) })
+  }
+}
+
+// 每次重連後將新地圖套用到目前洞府，保留未指定的座標。
+function caveMapHook() {
+  const es = net.es
+  if (!es || es.__caveMap) return
+  es.__caveMap = true
+  es.addEventListener('caveMap', e => {
+    const { map, x, y } = JSON.parse(e.data)
+    if (town.curMap !== 'cave' || map?.id !== 'cave') return
+    roReset()
+    town.map = map
+    town.me.x = x ?? town.me.x
+    town.me.y = y ?? town.me.y
+    town.near = undefined
+    town.lastSent = town.barSig = ''
+  })
+}
+setInterval(caveMapHook, 1000)
+
+function caveEditStart() {
+  if (caveEditor) return
+  if (!town.map || !caveArtReady(town.map) || !R.caveLayoutCheck || !R.caveEditable) return alert('洞府美術載入中')
+  caveMapHook()
+  closeTownPanel()
+  roReset()
+  town.resetStick?.()
+  town.keys = {}
+  town.pad = {}
+  const layout = town.map.caveLayout.map(({ t, x, y }) => ({ t, x, y }))
+  const types = R.CAVE_OBJ
+  let selected, drag, paving = false, busy = false
+  const box = document.createElement('dialog')
+  box.style.cssText = 'position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;border:0;padding:0;background:#101c21;color:#fff;display:flex;flex-direction:column;overflow:hidden'
+  box.innerHTML = '<div style="text-align:center;line-height:26px;font-size:14px"></div><section style="flex:1;min-height:0;display:grid;place-items:center;grid-template:100% / 100%"><canvas width="1280" height="896" style="width:auto;height:auto;max-width:100%;max-height:100%;touch-action:none"></canvas></section><div style="display:flex;gap:5px;overflow-x:auto;padding:4px 8px max(4px,env(safe-area-inset-bottom))"></div>'
+  const msg = box.firstChild, bar = box.lastChild, cv = box.querySelector('canvas'), ctx = cv.getContext('2d')
+  function button(label, fn) {
+    const b = document.createElement('button')
+    b.className = 'btn'
+    b.style.cssText = 'min-height:38px;flex:none;white-space:nowrap;padding:4px 10px'
+    b.textContent = label
+    b.onclick = () => { if (!busy && !drag) fn() }
+    bar.append(b)
+    return b
+  }
+  function close() {
+    if (busy) return
+    box.close()
+    box.remove()
+    window.removeEventListener('keydown', key, true)
+    caveEditor = null
+    roReset()
+  }
+  function key(e) {
+    e.stopImmediatePropagation()
+    if (e.key === 'Escape') { e.preventDefault(); close() }
+  }
+  async function save(reset) {
+    if (reset ? !confirm('確定恢復洞府預設佈置？') : !R.caveLayoutCheck(layout).ok) return
+    busy = true
+    msg.textContent = '儲存中…'
+    caveMapHook()
+    let result
+    try { result = await act('caveLayout', { layout: reset ? null : layout }) }
+    catch { result = null }
+    busy = false
+    if (result?.ok) close()
+    else msg.textContent = result?.error || '儲存失敗，請再試一次'
+  }
+  const saveBtn = button('儲存', () => save(false))
+  button('取消', close)
+  const remove = button('收起', () => {
+    if (!types[selected?.t]?.removable || types[selected.t].fac) return
+    layout.splice(layout.indexOf(selected), 1)
+    selected = null
+    paving = false
+    paint()
+  })
+  button('恢復預設', () => save(true))
+  const count = t => layout.filter(o => o.t === t).length
+  const catalog = []
+  for (const [t, def] of Object.entries(types)) {
+    if (!def.removable || def.fac || !caveArt.images[t]) continue
+    const b = button('', () => {
+      if (t === 'path') paving = !paving
+      else {
+        paving = false
+        selected = { t, x: Math.floor((40 - def.w) / 2), y: Math.floor((28 - def.h) / 2) }
+        layout.push(selected)
+      }
+      paint()
+    })
+    catalog.push({ t, def, b })
+  }
+  function paint() {
+    const check = R.caveLayoutCheck(layout)
+    saveBtn.disabled = !check.ok
+    remove.disabled = !types[selected?.t]?.removable || !!types[selected?.t]?.fac
+    msg.style.color = check.ok ? '#f6dfa3' : '#ff8888'
+    msg.textContent = check.error || (paving ? '拖過空地鋪路，再按石板路結束' : '拖曳物件佈置洞府')
+    for (const { t, def, b } of catalog) {
+      const n = count(t)
+      b.textContent = def.name + ' ' + n + '/' + def.max
+      b.disabled = n >= def.max && !(t === 'path' && paving)
+      b.style.color = t === 'path' && paving ? '#ffcc55' : ''
+    }
+    caveBase(ctx, layout)
+    const acts = []
+    caveObjects(ctx, layout, acts)
+    acts.sort((a,b) => a.y - b.y).forEach(a => a.f())
+    ctx.strokeStyle = '#ffffff44'
+    ctx.fillStyle = '#0009'
+    for (let y = 0; y < 28; y++) for (let x = 0; x < 40; x++) {
+      if (!R.caveEditable(x,y)) ctx.fillRect(x*TS,y*TS,TS,TS)
+      ctx.strokeRect(x*TS,y*TS,TS,TS)
+    }
+    layout.forEach((o,i) => {
+      const bad = check.bad?.includes(i) || (!check.ok && selected === o)
+      if (!bad && selected !== o) return
+      const r = [o.x*TS,o.y*TS,types[o.t].w*TS,types[o.t].h*TS]
+      ctx.fillStyle = bad ? '#ff001177' : '#ffdf5533'
+      ctx.strokeStyle = bad ? '#ff2535' : '#ffe278'
+      ctx.fillRect(...r)
+      ctx.lineWidth = 4
+      ctx.strokeRect(...r)
+      ctx.lineWidth = 1
+    })
+  }
+  function point(e) {
+    const r = cv.getBoundingClientRect()
+    return { x: (e.clientX-r.left)*40/r.width, y: (e.clientY-r.top)*28/r.height }
+  }
+  function hit(x,y, sprite = false) {
+    let best, bottom = -Infinity, overhang, front = -Infinity
+    for (const o of layout) {
+      const { w,h } = types[o.t]
+      const depth = o.t === 'path' ? -1 : o.y+h
+      if (depth >= bottom && x >= o.x && x < o.x+w && y >= o.y && y < o.y+h) {
+        if (sprite && selected === o) return o
+        best = o
+        bottom = depth
+      }
+      if (sprite && depth >= front && x >= o.x && x < o.x+w && y < o.y && y*TS >= caveRect(o)[1]) {
+        overhang = o
+        front = depth
+      }
+    }
+    return best || overhang
+  }
+  function pave(x,y) {
+    if (x < 0 || y < 0 || x >= 40 || y >= 28 || !R.caveEditable(x,y) || hit(x,y) || count('path') >= types.path.max) return
+    selected = { t:'path', x, y }
+    layout.push(selected)
+  }
+  cv.onpointerdown = e => {
+    if (busy || drag || e.button !== 0) return
+    const { x,y } = point(e)
+    selected = hit(x,y,!paving)
+    const road = paving && (!selected || selected.t === 'path')
+    if (road || selected) {
+      cv.setPointerCapture(e.pointerId)
+      drag = { id:e.pointerId, road, x, y, dx:x-selected?.x, dy:y-selected?.y }
+      if (road) pave(Math.floor(x),Math.floor(y))
+      else paving = false
+    }
+    paint()
+  }
+  cv.onpointermove = e => {
+    if (drag?.id !== e.pointerId) return
+    const { x,y } = point(e)
+    if (drag.road) {
+      // 快速滑動時補齊兩次指標事件之間的格子
+      const dx = x-drag.x, dy = y-drag.y
+      let col = Math.floor(drag.x), row = Math.floor(drag.y)
+      const sx = Math.sign(dx), sy = Math.sign(dy)
+      while (Number.isFinite(dx) && Number.isFinite(dy) && (col !== Math.floor(x) || row !== Math.floor(y))) {
+        const tx = col === Math.floor(x) ? Infinity : (col + (sx > 0 ? 1 : 0) - drag.x) / dx
+        const ty = row === Math.floor(y) ? Infinity : (row + (sy > 0 ? 1 : 0) - drag.y) / dy
+        if (tx <= ty) col += sx
+        if (ty <= tx) row += sy
+        pave(col,row)
+      }
+      drag.x = x
+      drag.y = y
+    } else {
+      const { w,h } = types[selected.t]
+      selected.x = Math.max(0,Math.min(40-w,Math.round(x-drag.dx)))
+      selected.y = Math.max(0,Math.min(28-h,Math.round(y-drag.dy)))
+    }
+    paint()
+  }
+  cv.onpointerup = e => {
+    if (drag?.id !== e.pointerId) return
+    cv.onpointermove(e)
+    drag = null
+  }
+  cv.onlostpointercapture = cv.onpointercancel = e => {
+    if (drag?.id === e.pointerId) drag = null
+  }
+  caveEditor = { close }
+  window.addEventListener('keydown', key, true)
+  box.oncancel = e => { e.preventDefault(); close() }
+  document.body.append(box)
+  box.showModal()
+  paint()
+}
+window.caveEditStart = caveEditStart
