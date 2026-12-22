@@ -967,7 +967,42 @@ function isAway(p, t) {
   // 主動操作後保留三秒反擊時間，野外另防分頁凍結而漏送離開通知。
   return (p.awayReq !== 0 && idle > 3000) || (!!MAPS[p.m]?.world && idle > 10000)
 }
-function updatePosition(me, map, nx, ny, facing, t) {
+/* ---------- 【奇遇】野外觸發 ----------
+ * 只在一般野外地圖觸發：MAPS 裡只有 world.json 產生的野外地圖帶 world（含圈數 ring 1～7）；
+ * 原本的 10 張舊秘境已在 loadGameData 併入各圈，同樣帶 world.ring。主城、洞府、渡劫台、試煉塔都沒有 world，
+ * 本週宗門爭鋒的爭奪地圖雖是野外地圖，但屬特殊玩法，也不觸發。
+ * 萬一某張野外地圖缺 ring：依它的境界推算（第 1 圈＝煉氣期＝realm 0，所以圈數＝realm＋1），再不行就當第 1 圈。 */
+function advRingOf(map) {
+  if (!map || !map.world || map.tower || map.trib || map.cave || isWarMap(map.id)) return 0
+  const r = Number(map.world.ring)
+  if (Number.isInteger(r) && r >= 1 && r <= 7) return r
+  const realm = Number(map.world.realm)
+  return Number.isFinite(realm) ? Math.min(7, Math.max(1, Math.floor(realm) + 1)) : 1
+}
+// 擲一次奇遇；出現事件就標記存檔並用 SSE 推 'adv' 給該玩家，讓前端立刻跳出視窗（同時只會有一個 pending、每日上限由規則端控管）
+function advTry(key, s, src, ring) {
+  if (!ring || !s || typeof R.advRoll !== 'function') return null   // 規則端尚未提供時不動作
+  let pending = null
+  try { pending = R.advRoll(s, src, ring, now()) } catch (e) { if (!e.game) throw e; return null }
+  if (!pending) return null
+  s.v = (s.v || 0) + 1; dirty = true
+  sendTo(key, 'adv', { pending, state: R.publicSave(s) })
+  return pending
+}
+// 走動奇遇：只累積正常移動的距離（傳送、換地圖、被拉回都不經過 updatePosition 的成功路徑，所以不算），每滿 walkTiles 格擲一次
+function advWalk(key, me, map, d) {
+  const tiles = R.ADV && Number(R.ADV.walkTiles)
+  if (!key || !(tiles > 0) || !(d > 0.001)) return
+  const ring = advRingOf(map)
+  if (!ring) return
+  me.walk = (me.walk || 0) + d
+  while (me.walk >= tiles) {
+    me.walk -= tiles
+    const s = getSave(key)
+    if (advTry(key, s, 'walk', ring)) { me.walk = 0; break }   // 已有事件就不必再擲
+  }
+}
+function updatePosition(me, map, nx, ny, facing, t, key) {   // key：玩家道號（給走動奇遇用，可省略）
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null
   const dt = Math.min(500, Math.max(50, t - me.t)), maxD = MOVE_SPEED * dt / 1000 * 1.35 + 0.35   // dt 上限 500ms：容許網路延遲，避免正常走路被拉回
   const d = Math.hypot(nx - me.x, ny - me.y)
@@ -980,6 +1015,7 @@ function updatePosition(me, map, nx, ny, facing, t) {
   }
   if (d > 0.001) { posDirty = true; markActive(me, t) }
   me.x = nx; me.y = ny
+  if (key) advWalk(key, me, map, d)   // 【奇遇】走動累積
   if (me.gather && Math.hypot(nx - me.gather.x, ny - me.gather.y) > GATHER_MOVE_SLACK) delete me.gather
   if (['u', 'd', 'l', 'r'].includes(facing)) me.f = facing
   return true
@@ -1158,7 +1194,7 @@ function gather(key, me, b) {
   const map = MAPS[m], node = corpse ? body : nodesOf(map)[i]
   if (!node) return fail('沒有這個採集點。')
   if (start) {
-    if (!updatePosition(me, map, b.x, b.y, b.f, t)) return fail('位置無效，請重新靠近採集點。')
+    if (!updatePosition(me, map, b.x, b.y, b.f, t, key)) return fail('位置無效，請重新靠近採集點。')
   } else {
     // 同步消耗開始紀錄，避免雙開或重送時重複發獎。
     delete me.gather
@@ -1185,6 +1221,7 @@ function gather(key, me, b) {
   const remaining = corpse ? { left: 0, max: 1, wait: 0, reset: 0, gone: true } : consumeNode(key, m, i, t, point)
   me.gatherUntil = t + 1000   // 保留連續採集之間的短暫空檔
   s.v++; dirty = true
+  advTry(key, s, 'gather', advRingOf(map))   // 【奇遇】採集（含伐木、剝皮）成功後擲一次
   return { ok: true, ...reward, i, ...remaining, logs, state: R.publicSave(s) }
 }
 
@@ -1417,6 +1454,7 @@ function killMon(map, f, m) {
     if (swPts > 0) out.push([`⚔ 宗門爭鋒 +${swPts} 積分`, 'gold'])
     s.v++; dirty = true
     sendTo(k, 'kill', { name: def.name, exp, loot: mine, logs: out, state: R.publicSave(s) })
+    advTry(k, s, 'kill', advRingOf(map))   // 【奇遇】每位分到擊殺的玩家各擲一次（試煉塔沒有 world，不會觸發）
   }
 }
 // 妖獸打中玩家：伺服器扣氣血；氣血歸零就重傷、送回主城
@@ -1771,7 +1809,7 @@ async function handle(req, res) {
       const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect
       let logs, error = null
       const at = positions.get(key)
-      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : 'town' }) }   // 【洞府】設施只有人在洞府裡才能用
+      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : 'town' }) }   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
       if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
       dirty = true
@@ -1973,7 +2011,7 @@ async function handle(req, res) {
     if (p === '/api/move') {
       const me = ensurePos(key), map = mapOfPos(key, me) || MAPS.town, t = Date.now()   // 洞府用自己的碰撞
       if (limited(key, 'move', 80)) return json(res, 200, { ok: true, x: me.x, y: me.y })
-      const ok = updatePosition(me, map, Number(b.x), Number(b.y), b.f, t)
+      const ok = updatePosition(me, map, Number(b.x), Number(b.y), b.f, t, key)
       if (ok === null) return json(res, 400, { error: '座標無效' })
       if (ok) {
         // 詠唱中只要曾經離開起點超過容許距離，就標記為已中斷（避免走出去再走回來仍可施放）
@@ -2093,7 +2131,7 @@ async function handle(req, res) {
       else if ((s.cooldowns[k.id] || 0) > 0) err = `「${k.name}」冷卻中。`
       else if (s.mp < k.cost) err = '靈力不足。'
       if (err) return json(res, 200, { ok: false, error: err, state: R.publicSave(s) })
-      updatePosition(me, map, b.x, b.y, b.f, Date.now())
+      updatePosition(me, map, b.x, b.y, b.f, Date.now(), key)
       const ms = Math.round((k.cast || 0) * 1000)
       delete me.gather
       casting.set(key, { skill: k.id, end: now() + ms, x: me.x, y: me.y, m: me.m })
