@@ -963,7 +963,9 @@
       html += `<div>出沒地圖　${esc(data.maps.join('、'))}</div>
         <div>氣血 ${esc(data.hp)}　攻擊 ${esc(data.atkMin)}～${esc(data.atkMax)}　修為 ${esc(data.exp)}</div>`
     }
-    if (count < R.CODEX_DETAIL) return html + `<div>再擊敗 ${R.CODEX_DETAIL - count} 隻解鎖掉落資訊</div>`
+    // 伺服器只回傳擊敗數達門檻的掉落資訊，其餘為 null，一律顯示解鎖提示。
+    if (count < R.CODEX_DETAIL || (data && !Array.isArray(data.loot)))
+      return html + `<div>再擊敗 ${Math.max(R.CODEX_DETAIL - count, 1)} 隻解鎖掉落資訊</div>`
     if (!data) return html
     return html + '<b>掉落資訊</b>' + (data.loot.map(l =>
       `<div class="lifeRow">${esc(ITEMS[l.item]?.name || l.item)}<span>${Number((l.chance * 100).toFixed(6))}%</span></div>`
@@ -1018,10 +1020,15 @@
     codexEntry = entry && entry !== codexEntry ? entry : ''
     renderInfo()
     $('infoBody').querySelector('.codexDetail')?.scrollIntoView({ block: 'nearest' })
-    if (!codexEntry || codexBook !== 'm' || codexMonsters || codexLoading) return
+    // 已有資料時，若本機擊敗數已達門檻但快取的掉落仍是 null，就重新抓一次。
+    const cached = codexMonsters?.[codexEntry]
+    const stale = cached && !Array.isArray(cached.loot) && (state.codex?.m?.[codexEntry] || 0) >= R.CODEX_DETAIL
+    if (!codexEntry || codexBook !== 'm' || (codexMonsters && !stale) || codexLoading) return
+    // 詳細資料需要登入憑證；離線（沒有 token）時不發請求，保留本機圖鑑。
+    if (!net.token) return
     codexLoading = true
     try {
-      const res = await fetch('/api/codex')
+      const res = await fetch('/api/codex?token=' + encodeURIComponent(net.token))
       const data = res.ok && await res.json()
       if (data.ok && data.mon) codexMonsters = data.mon
     } catch {
