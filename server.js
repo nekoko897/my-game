@@ -22,7 +22,7 @@ const GM_PASSWORD = process.env.GM_PASSWORD || ''
 const isGMKey = (k) => GM_NAMES.includes(k)
 
 // ===== 測試用開關 =====
-//   ACCOUNT_PER_IP=0  關閉「一個 IP 只能建立一個帳號」限制（僅供測試；正式環境不要設定，未設定時照常限制）
+//   ACCOUNT_PER_IP=0  關閉「同一個網路 2 天內只能建立一個帳號」限制（僅供測試；正式環境不要設定，未設定時照常限制）
 const ACCOUNT_PER_IP_OFF = process.env.ACCOUNT_PER_IP === '0'
 
 // ===== Supabase 雲端資料庫設定 =====
@@ -214,6 +214,31 @@ function clientIp(req) {
   const xff = String(h['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean)
   return String((process.env.TRUST_CF === '1' && h['cf-connecting-ip']) || xff[xff.length - 1] || req.socket.remoteAddress || '')
 }
+// 【同網路建帳號限制】把 IP 轉成「網路」識別：IPv4 用完整位址；IPv6 只取前 64 位元（前 4 組），同一台裝置換位址仍算同一個網路
+function ipNetwork(ip) {
+  let s = String(ip || '').trim().toLowerCase().replace(/^\[|\].*$/g, '').replace(/%.*$/, '')
+  if (!s.includes(':')) return s
+  // 結尾夾帶 IPv4 的寫法（例如 ::ffff:1.2.3.4）先換成兩組十六進位
+  s = s.replace(/:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/, (_, a, b, c, d) => `:${(a * 256 + +b).toString(16)}:${(c * 256 + +d).toString(16)}`)
+  const halves = s.split('::')
+  const head = halves[0] ? halves[0].split(':') : [], tail = halves[1] ? halves[1].split(':') : []
+  const gap = 8 - head.length - tail.length
+  const parts = halves.length === 2 && gap > 0 ? [...head, ...Array(gap).fill('0'), ...tail] : head
+  if (halves.length > 2 || parts.length !== 8 || !parts.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return s   // 格式不明：整串比對
+  const g = parts.map((x) => parseInt(x, 16))
+  // ::ffff:a.b.c.d 其實是 IPv4，還原後照 IPv4 比對（否則所有 IPv4 會被當成同一個網路）
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join('.')
+  return g.slice(0, 4).map((x) => x.toString(16)).join(':') + '::/64'
+}
+// db.ipAccounts：網路 → { key: 帳號, at: 建立時間 }，只在 48 小時內有效；舊格式（只有帳號名稱、沒有時間）視為已過期
+const IP_ACCOUNT_MS = 48 * 3600000
+const ipAccountValid = (rec, t) => !!rec && typeof rec === 'object' && Number.isFinite(rec.at) && t - rec.at < IP_ACCOUNT_MS
+// 清掉過期紀錄，避免資料一直變大（每小時一次，建立帳號時也會順便清）
+function cleanIpAccounts() {
+  const t = now(), recs = db.ipAccounts || {}
+  for (const net of Object.keys(recs)) if (!ipAccountValid(recs[net], t)) { delete recs[net]; dirty = true }
+}
+setInterval(cleanIpAccounts, 3600000)
 // 【第一階段】同一道號在同一 IP 連續輸錯密碼 5 次 → 鎖 5 分鐘（防止別人一直猜密碼）
 const LOGIN_MAX_FAIL = 5, LOGIN_LOCK_MS = 5 * 60000
 const loginFails = new Map()   // 道號小寫與 IP → { n, until }
@@ -1757,15 +1782,16 @@ async function handle(req, res) {
         if (!Object.hasOwn(db.players, key) || db.players[key] !== pl || hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       } else if (!pl) {
         if (pw.length < 6) return json(res, 400, { error: '建立新角色時，密碼至少 6 字元' })   // 舊帳號仍可用原本的 4 字密碼登入
-        // 一個 IP 只能建立一個帳號（db.ipAccounts 隨存檔上雲端）；之前建的帳號若已不存在則可重建
+        // 同一個網路 48 小時內只能建立一個帳號（db.ipAccounts 隨存檔上雲端）；之前建的帳號若已不存在則可重建
         // 測試開關：ACCOUNT_PER_IP=0 時完全跳過此限制（不檢查、也不記錄 db.ipAccounts）
-        const ip = ACCOUNT_PER_IP_OFF ? '' : clientIp(req)
+        const net = ACCOUNT_PER_IP_OFF ? '' : ipNetwork(clientIp(req))
         db.ipAccounts = db.ipAccounts || {}
-        const prev = ip && Object.hasOwn(db.ipAccounts, ip) ? db.ipAccounts[ip] : null
-        if (prev && Object.hasOwn(db.players, prev)) return json(res, 403, { error: '這個網路已經建立過帳號，每個網路只能建立一個帳號。' })
+        cleanIpAccounts()   // 先清掉過期紀錄，剩下的都還在 48 小時內
+        const prev = net && Object.hasOwn(db.ipAccounts, net) ? db.ipAccounts[net] : null
+        if (prev && Object.hasOwn(db.players, prev.key)) return json(res, 403, { error: '這個網路 2 天內已建立過帳號，請稍後再試。' })
         const salt = crypto.randomBytes(16).toString('hex')
         pl = db.players[key] = { name, salt, hash: hashPw(pw, salt), save: null, mail: [], created: now() }; created = true; dirty = true
-        if (ip) db.ipAccounts[ip] = key
+        if (net) db.ipAccounts[net] = { key, at: now() }
       } else if (hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       loginFails.delete(failKey)
       const token = issueToken(key)
