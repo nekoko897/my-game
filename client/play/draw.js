@@ -1184,9 +1184,10 @@ function caveArtReady(m) {
   const ready = !!(here && caveArt && R.CAVE_OBJ && m.caveLayout.every(o => caveArt.images[o.t] && R.CAVE_OBJ[o.t]))
   if (ready && !caveButton) {
     caveButton = document.createElement('button')
-    caveButton.className = 'btn'
+    // 外觀與位置見 phone.css 的 #caveEditBtn（暖木按鈕，放在右側功能列／小地圖左邊）
+    caveButton.id = 'caveEditBtn'
+    caveButton.type = 'button'
     caveButton.textContent = '🛠 佈置洞府'
-    caveButton.style.cssText = 'position:absolute;right:12px;top:54px;z-index:12;min-height:36px;pointer-events:auto'
     caveButton.onclick = caveEditStart
   }
   if (caveButton) {
@@ -1240,16 +1241,17 @@ function caveEditStart() {
   const types = R.CAVE_OBJ
   let selected, drag, paving = false, busy = false
   const box = document.createElement('dialog')
-  box.style.cssText = 'position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;border:0;padding:0;background:#101c21;color:#fff;display:flex;flex-direction:column;overflow:hidden'
-  box.innerHTML = '<div style="text-align:center;line-height:26px;font-size:14px"></div><section style="flex:1;min-height:0;display:grid;place-items:center;grid-template:100% / 100%"><canvas width="1280" height="896" style="width:auto;height:auto;max-width:100%;max-height:100%;touch-action:none"></canvas></section><div style="display:flex;gap:5px;overflow-x:auto;padding:4px 8px max(4px,env(safe-area-inset-bottom))"></div>'
-  const msg = box.firstChild, bar = box.lastChild, cv = box.querySelector('canvas'), ctx = cv.getContext('2d')
-  function button(label, fn) {
+  // 外觀見 phone.css 的 #caveEditBox：上方提示、中間地圖（等比縮放）、下方兩排工具列
+  box.id = 'caveEditBox'
+  box.innerHTML = '<div class="caveEditMsg"></div><section><canvas width="1280" height="896"></canvas></section><div class="caveEditBar"><div class="caveEditRow caveEditOps"></div><div class="caveEditRow caveEditList"></div></div>'
+  const msg = box.firstChild, cv = box.querySelector('canvas'), ctx = cv.getContext('2d')
+  const opsRow = box.querySelector('.caveEditOps'), listRow = box.querySelector('.caveEditList')
+  function button(label, fn, row = opsRow) {
     const b = document.createElement('button')
-    b.className = 'btn'
-    b.style.cssText = 'min-height:38px;flex:none;white-space:nowrap;padding:4px 10px'
+    b.type = 'button'
     b.textContent = label
     b.onclick = () => { if (!busy && !drag) fn() }
-    bar.append(b)
+    row.append(b)
     return b
   }
   function close() {
@@ -1268,15 +1270,20 @@ function caveEditStart() {
     if (reset ? !confirm('確定恢復洞府預設佈置？') : !R.caveLayoutCheck(layout).ok) return
     busy = true
     msg.textContent = '儲存中…'
+    msg.classList.remove('bad')
     caveMapHook()
     let result
     try { result = await act('caveLayout', { layout: reset ? null : layout }) }
     catch { result = null }
     busy = false
     if (result?.ok) close()
-    else msg.textContent = result?.error || '儲存失敗，請再試一次'
+    else {
+      msg.textContent = result?.error || '儲存失敗，請再試一次'
+      msg.classList.add('bad')
+    }
   }
   const saveBtn = button('儲存', () => save(false))
+  saveBtn.className = 'caveEditSave'   // 主要按鈕：金色醒目
   button('取消', close)
   const remove = button('收起', () => {
     if (!types[selected?.t]?.removable || types[selected.t].fac) return
@@ -1298,20 +1305,21 @@ function caveEditStart() {
         layout.push(selected)
       }
       paint()
-    })
+    }, listRow)
     catalog.push({ t, def, b })
   }
   function paint() {
     const check = R.caveLayoutCheck(layout)
     saveBtn.disabled = !check.ok
     remove.disabled = !types[selected?.t]?.removable || !!types[selected?.t]?.fac
-    msg.style.color = check.ok ? '#f6dfa3' : '#ff8888'
+    msg.classList.toggle('bad', !check.ok)   // 錯誤原因改用紅底白字提示
     msg.textContent = check.error || (paving ? '拖過空地鋪路，再按石板路結束' : '拖曳物件佈置洞府')
     for (const { t, def, b } of catalog) {
       const n = count(t)
       b.textContent = def.name + ' ' + n + '/' + def.max
       b.disabled = n >= def.max && !(t === 'path' && paving)
-      b.style.color = t === 'path' && paving ? '#ffcc55' : ''
+      // 鋪路中或目前選中的物件種類，清單按鈕加上金色外框
+      b.classList.toggle('on', t === 'path' ? paving : selected?.t === t)
     }
     caveBase(ctx, layout)
     const acts = []
