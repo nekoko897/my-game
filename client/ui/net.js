@@ -112,6 +112,9 @@
     on('chat', (m) => { net.chat.push(m); if (net.chat.length > 80) net.chat.shift(); refreshNet('chat') })
     on('auctions', (d) => { net.auctions = d; refreshNet('auctions') })
     on('boss', (d) => { net.boss = d; refreshNet('boss') })
+    on('duelInvite', (d) => duelInviteShow(d))       // 【切磋】收到邀請
+    on('duelResult', (d) => duelResultShow(d))       // 【切磋】結果
+    on('duelDeclined', (d) => duelDeclinedShow(d))   // 【切磋】對方婉拒
     on('mail', (d) => { if (d.state) applyServerState(d.state); applyMail(d.mail) })
     es.onerror = () => {
       setNet(false)

@@ -91,11 +91,12 @@
     if ((state.cooldowns[skill.id] || 0) > 0 || state.mp < skill.cost) return
     if ((skill.req || 0) > state.realm) { addLog(`「${skill.name}」需達到${REALMS[skill.req]}期方能施展。`, 'danger'); return }
     const isDmg = skill.effects.some((e) => e.t === 'dmg')
-    const bossMode = !state.battle && infoView() === 'boss' && net.boss && net.boss.alive
-    const fieldMode = !state.battle && state.nav === 'town' && inFieldMap()
+    // 回合制戰鬥已移除：攻伐功法只能在野外或對世界王施展
+    const bossMode = infoView() === 'boss' && net.boss && net.boss.alive
+    const fieldMode = state.nav === 'town' && inFieldMap()
     if (isDmg && bossMode) return attackBoss(skill)
     if (isDmg && fieldMode) return roUseSkill(skill)   // 【RO 操作】選目標／選位置、詠唱
-    if (isDmg && !state.battle) { addLog(`「${skill.name}」是攻伐功法，需在秘境戰鬥、野外，或在「魔蛟」分頁對世界王施展。`, 'danger'); return }
+    if (isDmg) { addLog(`「${skill.name}」是攻伐功法，需在野外，或在「魔蛟」分頁對世界王施展。`, 'danger'); return }
     const before = { hp: state.hp, mp: state.mp, v: state.v }
     return act('cast', { skill: skill.id }).then((r) => { if (r && r.ok !== false && !r.error) fxSkillCast(skill, r, before); return r })   // 【招式動畫】
   }
@@ -151,10 +152,6 @@
   const buySectItem = (item) => act('sectBuy', { item })
   const buySectSkill = (id) => act('sectSkill', { id })
 
-  /* ---------- 秘境（門票、回合制戰鬥）---------- */
-  const enterLocation = (id) => act('enterLoc', { id })
+  /* ---------- 秘境（回合制戰鬥已移除，只保留舊存檔的「離開」）---------- */
   const backToLocations = () => act('leaveLoc')
-  const startBattle = (monster) => act('battleStart', { mon: monster.id })
-  const attackMonster = () => { const hp0 = state.hp; return act('battleAttack').then((r) => { if (r && r.ok !== false && !r.error) fxBattleHit(hp0, r); return r }) }   // 【招式動畫】
-  const fleeBattle = () => act('battleFlee')
 

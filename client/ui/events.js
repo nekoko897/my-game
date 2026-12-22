@@ -273,21 +273,8 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     }
     const feBtn = e.target.closest('[data-field-enter]')
     if (feBtn) return fieldEnter(feBtn.dataset.fieldEnter)
-    const locBtn = e.target.closest('[data-location]')
-    if (locBtn) return enterLocation(locBtn.dataset.location)
-    const backBtn = e.target.closest('[data-back-location]')
-    if (backBtn) return backToLocations()
-    const challengeBtn = e.target.closest('[data-monster]')
-    if (challengeBtn) {
-      const loc = LOCATIONS.find((l) => l.id === state.selectedLocation)
-      const mon = loc && loc.monsters.find((m) => m.id === challengeBtn.dataset.monster)
-      if (mon) startBattle(mon)
-      return
-    }
-    const atkBtn = e.target.closest('[data-attack]')
-    if (atkBtn) return attackMonster()
-    const fleeBtn = e.target.closest('[data-flee]')
-    if (fleeBtn) return fleeBattle()
+    // 回合制戰鬥已移除：只剩舊存檔的「離開」按鈕
+    if (e.target.closest('[data-leave-loc]')) return backToLocations()
     const sectEl = e.target.closest('[data-sect]')
     if (sectEl) return joinSect(sectEl.dataset.sect)
     const bagSlot = e.target.closest('[data-bag-slot]')
