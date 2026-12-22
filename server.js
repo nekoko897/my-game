@@ -707,22 +707,41 @@ MAPS.cave = {
   deco: { portals: [{ x: CAVE_MAP.exit.x, y: CAVE_MAP.exit.y, name: '主城・雲頂仙京', to: 'town', ax: CAVE_EXIT.x, ay: CAVE_EXIT.y, kind: 's' }], cave: CAVE_MAP.spots },
 }
 // 【洞府自由佈置】每位玩家一份洞府地圖：以 MAPS.cave 為底，碰撞與設施依該玩家的佈局產生；依佈局內容快取，佈局改變才重算
-const caveMapCache = new Map()   // key -> { sig, map }
+const caveMapCache = new Map()   // key -> { ref, map, idle }；ref＝存檔裡的佈局陣列參照（每次存佈局都會換成新陣列；null＝預設佈局）
 function caveMapFor(key) {
   const s = db.players[key] ? getSave(key) : null
   if (!s || typeof R.caveLayoutOf !== 'function' || typeof R.caveGrid !== 'function') return MAPS.cave   // 規則端尚未提供時沿用預設洞府
+  const ref = (s.cave && s.cave.layout) || null, hit = caveMapCache.get(key)
+  if (hit && hit.ref === ref) return hit.map   // 每次移動都會查，只比參照、不序列化
   const layout = R.caveLayoutOf(s) || []
-  const sig = JSON.stringify(layout)
-  const hit = caveMapCache.get(key)
-  if (hit && hit.sig === sig) return hit.map
   const rows = R.caveGrid(layout)
   const map = Object.assign({}, MAPS.cave, {
     rows: Array.isArray(rows) && rows.length ? rows : MAPS.cave.rows,
     npcs: typeof R.caveNpcs === 'function' ? R.caveNpcs(layout) : MAPS.cave.npcs,
     caveLayout: layout,   // 給前端畫洞府物件
   })
-  caveMapCache.set(key, { sig, map })
+  caveMapCache.set(key, { ref, map, idle: false })
   return map
+}
+// 玩家離線 1～2 分鐘後清掉他的洞府快取（第一次掃到先標記，下一次仍離線才刪）
+setInterval(() => {
+  const online = new Set(onlineKeys())
+  for (const [key, c] of caveMapCache) {
+    if (online.has(key)) c.idle = false
+    else if (c.idle) caveMapCache.delete(key)
+    else c.idle = true
+  }
+}, 60000)
+// 進洞府時站的位置：出生點可走就用出生點；被物件擋住時，從傳送陣前方做 BFS，取走得到且離出生點最近的格子
+function caveSpawnOf(map) {
+  const sp = MAPS.cave.spawn
+  if (!mapCollide(map, sp.x, sp.y)) return { x: sp.x, y: sp.y }
+  let best = null, bd = Infinity
+  for (const [tx, ty] of reachableTiles(map.rows, { x: CAVE_MAP.exit.x, y: CAVE_MAP.exit.y - 1 })) {
+    const x = tx + 0.5, y = ty + 0.5, d = Math.hypot(x - sp.x, y - sp.y)
+    if (d < bd && !mapCollide(map, x, y)) { bd = d; best = { x, y } }
+  }
+  return best || { x: sp.x, y: sp.y }
 }
 // 玩家目前所在地圖：洞府用他自己的那一份，其餘地圖照舊
 const mapOfPos = (key, me) => (me && me.m === 'cave' ? caveMapFor(key) : MAPS[me && me.m])
@@ -1270,8 +1289,10 @@ function worldInfoBase() {
 
 /* ---------- 每週宗門爭鋒 ----------
  * 設定在 shared/game-rules.js 的 R.SECT_WAR；資料存在 db.sectWar（跟著存檔上雲端）：
- *   { week: 'YYYY-Www'（台灣時間 ISO 週）, maps: [地圖 id], score: { 宗門id: 分 }, pts: { 道號小寫: 分 },
- *     tower: { 道號小寫: [本週已計分樓層] }, who: { 道號小寫: 計分時所屬宗門 }, last: 上週結算結果 | null }
+ *   { week: 'YYYY-Www'（台灣時間 ISO 週）, maps: [地圖 id], score: { 宗門id: 分 }, pts: { '道號小寫|宗門id': 分 },
+ *     fmt: 2, tower: { 道號小寫: [本週已計分樓層] }, last: 上週結算結果 | null }
+ * 個人積分依「玩家＋宗門」分開記；排名與獎勵只看玩家目前宗門的那一份。
+ * 舊格式（pts 以道號為鍵、另有 who 記宗門）由 swUpgrade 轉換。
  * 每分鐘檢查一次週數，換週時先結算舊週、再開新週。 */
 const SW_DEFAULT = { maps: 3, rings: [1, 3], towerPts: 5, bossPts: 20, winExp: 0.05, winDays: 7, memberContribution: 50, memberMin: 30, topRewards: [] }
 const swCfg = () => Object.assign({}, SW_DEFAULT, R.SECT_WAR || {})
@@ -1301,10 +1322,26 @@ function pickWarMaps(week) {
   return pool.slice(0, Math.max(1, Number(c.maps) || 3))
 }
 const isWarMap = (id) => !!(db.sectWar && Array.isArray(db.sectWar.maps) && db.sectWar.maps.includes(id))
-function swTop(sw, n) {
-  return Object.entries(sw.pts || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, n)
-    .map(([k, v]) => ({ key: k, name: nameOf(k), sect: (sw.who || {})[k] || ((playerOf(k) || {}).save || {}).sect || '', pts: v }))
+const swKey = (key, sect) => key + '|' + sect
+const swPtsOf = (sw, key, sect) => (sect && (sw.pts || {})[swKey(key, sect)]) || 0
+// 舊資料轉成新格式：本週已累積的分數記到當時所屬宗門名下
+function swUpgrade(sw) {
+  if (!sw || sw.fmt === 2) return
+  const pts = {}
+  for (const [k, v] of Object.entries(sw.pts || {})) {
+    const sect = (sw.who || {})[k] || ((playerOf(k) || {}).save || {}).sect
+    if (sect) pts[swKey(k, sect)] = v
+  }
+  sw.pts = pts; sw.fmt = 2; delete sw.who
+  dirty = true
 }
+// 所有有效的個人積分（仍在該宗門的人才算），高到低；道號可能含「|」，所以從最後一個「|」切開
+function swMembers(sw) {
+  return Object.entries(sw.pts || {}).map(([id, v]) => { const i = id.lastIndexOf('|'); return { key: id.slice(0, i), sect: id.slice(i + 1), pts: v } })
+    .filter((e) => { const p = playerOf(e.key); return e.pts > 0 && p && p.save && p.save.sect === e.sect })
+    .sort((a, b) => b.pts - a.pts)
+}
+const swTop = (sw, n) => swMembers(sw).slice(0, n).map((e) => ({ key: e.key, name: nameOf(e.key), sect: e.sect, pts: e.pts }))
 // 第 r 名（1 起算）的獎勵：支援 [{stones, jade}]、[[靈石, 仙玉]]、[{ rank, … }]、[{ from, to, … }] 幾種寫法
 function swRankReward(r) {
   const list = swCfg().topRewards
@@ -1317,16 +1354,16 @@ function swRankReward(r) {
 }
 // 結算舊的一週
 function settleSectWar(sw) {
-  const c = swCfg(), t = now()
+  const c = swCfg(), t = now(), min = Number(c.memberMin) || 0
   let winner = null, best = 0
   for (const [id, v] of Object.entries(sw.score || {})) if (v > best) { best = v; winner = id }   // 同分取先達到（先寫入）的宗門
-  // 冠軍宗門全員（不論是否在線）下週打怪修為加成
+  // 冠軍宗門中，本週替該宗門拿到 memberMin 分以上的成員（不論是否在線）下週打怪修為加成
   if (winner) {
     const until = t + (Number(c.winDays) || 7) * DAY_MS
     for (const k of Object.keys(db.players)) {
       if (isNpc(k) || !db.players[k] || !db.players[k].save || db.players[k].save.sect !== winner) continue
       const s = getSave(k)   // 先補齊／轉換存檔格式，再寫入，避免被轉換蓋掉
-      if (s.sect !== winner) continue
+      if (s.sect !== winner || swPtsOf(sw, k, winner) < min) continue
       s.sectWin = { until, sect: winner }; s.v = (s.v || 0) + 1
       sendTo(k, 'mail', { mail: [], state: R.publicSave(s) })   // 在線者即時更新狀態
     }
@@ -1337,16 +1374,15 @@ function settleSectWar(sw) {
     if (!p || !p.save || p.save.sect !== e.sect || !rw || (!rw.stones && !rw.jade)) return
     mail(e.key, { kind: 'reward', stones: rw.stones, jade: rw.jade, text: `⚔ 宗門爭鋒 ${sw.week} 個人第 ${i + 1} 名（${e.pts} 積分），獲得 ${rw.stones} 靈石、${rw.jade} 仙玉。` })
   })
-  const min = Number(c.memberMin) || 0, add = Number(c.memberContribution) || 0
-  if (add > 0) for (const [k, v] of Object.entries(sw.pts || {})) {   // 本週積分達標者加宗門貢獻（仍在同一宗門才給）
-    const p = playerOf(k), sect = (sw.who || {})[k]
-    if (v < min || v <= 0 || !p || !p.save || !sect || p.save.sect !== sect) continue
+  const add = Number(c.memberContribution) || 0
+  if (add > 0) for (const { key: k, pts: v } of swMembers(sw)) {   // 本週積分達標者加宗門貢獻（仍在同一宗門才給）
+    if (v < min) continue
     mail(k, { kind: 'contribution', amount: add, text: `⚔ 宗門爭鋒 ${sw.week}：你本週貢獻 ${v} 積分，宗門貢獻 +${add}。` })
   }
   const last = { week: sw.week, winner, score: Object.assign({}, sw.score || {}), top: top.map(({ name, sect, pts }) => ({ name, sect, pts })) }
   const medal = ['🥇', '🥈', '🥉']
   const podium = Object.entries(sw.score || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v], i) => `${medal[i]}${sectName(id)} ${v} 分`).join('、')
-  if (winner) sysChat(`⚔ 宗門爭鋒 ${sw.week} 結算：冠軍「${sectName(winner)}」！全員 ${Number(c.winDays) || 7} 天內打怪修為 +${Math.round((Number(c.winExp) || 0) * 100)}%。前三名：${podium}`)
+  if (winner) sysChat(`⚔ 宗門爭鋒 ${sw.week} 結算：冠軍「${sectName(winner)}」！本週積分達 ${min} 的成員 ${Number(c.winDays) || 7} 天內打怪修為 +${Math.round((Number(c.winExp) || 0) * 100)}%。前三名：${podium}`)
   else sysChat(`⚔ 宗門爭鋒 ${sw.week} 結算：本週無宗門得分，冠軍從缺。`)
   dirty = true
   return last
@@ -1354,7 +1390,7 @@ function settleSectWar(sw) {
 // 開新的一週
 function openSectWar(week, last, announce) {
   const maps = pickWarMaps(week)
-  db.sectWar = { week, maps, score: {}, pts: {}, tower: {}, who: {}, last: last || null }
+  db.sectWar = { week, maps, score: {}, pts: {}, fmt: 2, tower: {}, last: last || null }
   dirty = true
   if (announce) sysChat(`⚔ 本週宗門爭鋒開始！爭奪地圖：${maps.map((id) => (MAPS[id] || {}).name || id).join('、')}`)
 }
@@ -1363,6 +1399,7 @@ function sectWarTick() {
   if (!cloudReady) return
   const { week } = twWeek(now())
   const sw = db.sectWar
+  swUpgrade(sw)
   if (sw && sw.week === week && Array.isArray(sw.maps)) return
   if (sw && sw.week && sw.week !== week) {
     let last = sw.last || null
@@ -1374,14 +1411,14 @@ setInterval(() => { try { sectWarTick() } catch (e) { console.error('宗門爭�
 // 加積分：玩家必須有宗門；同時加到個人與宗門。回傳實際加的分數
 function sectWarAdd(key, n) {
   n = Math.floor(Number(n) || 0)
-  if (n <= 0 || !Object.hasOwn(db.players, key)) return 0
+  if (n <= 0 || !Object.hasOwn(db.players, key) || isGMKey(key)) return 0   // GM 不計分
   sectWarTick()
   const sw = db.sectWar, s = getSave(key)
   if (!sw || !s.sect || !(R.SECTS || []).some((x) => x.id === s.sect)) return 0
-  sw.pts = sw.pts || {}; sw.score = sw.score || {}; sw.who = sw.who || {}
-  sw.pts[key] = (sw.pts[key] || 0) + n
+  sw.pts = sw.pts || {}; sw.score = sw.score || {}
+  const id = swKey(key, s.sect)
+  sw.pts[id] = (sw.pts[id] || 0) + n
   sw.score[s.sect] = (sw.score[s.sect] || 0) + n
-  sw.who[key] = s.sect
   dirty = true
   return n
 }
@@ -1405,7 +1442,7 @@ function sectWarInfo(key) {
     ok: true, week: sw.week || w.week, endsAt: w.end,
     maps: (sw.maps || []).map((id) => ({ id, name: (MAPS[id] || {}).name || id, ring: ((MAPS[id] || {}).world || {}).ring || 0 })),
     score: (R.SECTS || []).map((x) => ({ sect: x.id, name: x.name, pts: (sw.score || {})[x.id] || 0 })).sort((a, b) => b.pts - a.pts),
-    me: { pts: (sw.pts || {})[key] || 0, sect: s.sect || '' },
+    me: { pts: swPtsOf(sw, key, s.sect), sect: s.sect || '' },
     top: swTop(sw, 10).map(({ name, sect, pts }) => ({ name, sect, pts })),
     last: sw.last || null,
   }
@@ -1447,9 +1484,13 @@ function stepMon(map, m, tx, ty, speed, dt) {
   if (!mapCollide(map, m.x + dx, m.y, MON_R)) m.x += dx
   if (!mapCollide(map, m.x, m.y + dy, MON_R)) m.y += dy
 }
+// 【宗門爭鋒】【試煉塔】計分與推進塔層的個人傷害門檻（占比）
+const SHARE_WAR = 0.2, SHARE_TOWER = 0.1
 function killMon(map, f, m) {
   const def = map.loc.monsters[m.t]
   m.st = 2; m.rs = 10 + Math.random() * 6; m.tg = null
+  // 有效傷害（rec.e，不含溢傷）的占比；分母取「總有效傷害」與「最大血量」較大者：BOSS 回過血、或有人離層被清掉紀錄時都不會灌高別人的占比
+  const effBase = Math.max(m.maxHp || def.hp || 1, Object.values(m.dmg).reduce((a, x) => a + x.e, 0))
   const entries = Object.entries(m.dmg).filter(([k]) => onlineKeys().includes(k) && (positions.get(k) || {}).m === map.id)
   m.dmg = {}
   if (!entries.length) return
@@ -1460,11 +1501,14 @@ function killMon(map, f, m) {
   const lm = 1 + R.sectBonus(getSave(top), 'loot')   // 掉落加成依傷害第一者的存檔計算
   const loot = []
   for (const e of def.loot) if (Math.random() < e.chance * lm && R.ITEMS[e.item]) loot.push({ item: e.item, qty: rint(e.min, e.max) })
-  for (const [k] of entries) {
-    const s = getSave(k), out = []
+  for (const [k, rec] of entries) {
+    const s = getSave(k), out = [], scored = rec.e / effBase >= (map.tower ? SHARE_TOWER : SHARE_WAR) - 1e-9
     R.advance(s, now(), out)
     const mine = k === top ? loot : []
-    if (map.tower) towerClear(k, map.tower.floor, s, out)
+    if (map.tower) {   // 未達傷害門檻：不推進塔層、不計積分
+      if (scored) towerClear(k, map.tower.floor, s, out)
+      else out.push([`你對守關 BOSS 的傷害不足 ${Math.round(SHARE_TOWER * 100)}%，本次不計通關。`, 'danger'])
+    }
     // 【試煉塔】BOSS 修為依個人傷害比例分配：exp × max(0.1, 個人傷害 ÷ 最大血量)，上限為全額（第一次通關也照比例）
     let kdef = def
     if (map.tower) {
@@ -1473,8 +1517,8 @@ function killMon(map, f, m) {
       kdef = Object.assign({}, def, { exp: Math.floor((def.exp || 0) * ratio) })
     }
     const exp = R.fieldKill(s, kdef, mine, out)
-    // 【宗門爭鋒】爭奪地圖擊殺妖獸 +圈數分；試煉塔守關 BOSS 本週每層首次 +towerPts × 層數
-    const swPts = map.tower ? (map.tower.boss ? sectWarTower(k, map.tower.floor) : 0)
+    // 【宗門爭鋒】爭奪地圖擊殺妖獸 +圈數分；試煉塔守關 BOSS 本週每層首次 +towerPts × 層數；都要達到傷害門檻
+    const swPts = !scored ? 0 : map.tower ? (map.tower.boss ? sectWarTower(k, map.tower.floor) : 0)
       : isWarMap(map.id) && map.world ? sectWarAdd(k, map.world.ring) : 0
     if (swPts > 0) out.push([`⚔ 宗門爭鋒 +${swPts} 積分`, 'gold'])
     s.v++; dirty = true
@@ -1503,7 +1547,7 @@ function monHit(key, def, raw) {
  * 地圖 'trib'（渡劫台）：48×32 格，可走範圍是橢圓 ((x-23.5)/22)²+((y-15.5)/14)² ≤ 1（x、y 為格子編號），出生點格 (24,20)。
  * 沒有 NPC、妖獸、傳送陣，不能採集；多人可同時在場，但每個人的雷劫各自獨立，落雷只鎖定自己、事件只送給自己。
  * 流程沿用試煉塔 BOSS 的「bcast 預警 → 時間到判定位置 → bfx 特效」，命中扣 R.tribHit(s) 氣血，送 'hit' 事件。
- * 撐到時間結束 → R.tribResult(s, true)；氣血歸零、離開渡劫台、斷線超過 10 秒、主動放棄 → R.tribResult(s, false)。結束一律送回主城。
+ * 撐到時間結束且所有落雷都結算完 → R.tribResult(s, true)；斷線期間倒數暫停；氣血歸零、離開渡劫台、斷線超過 10 秒、主動放棄 → R.tribResult(s, false)。結束一律送回主城。
  * 雷劫狀態只存在記憶體（tribs），伺服器重啟就清空、不結算；玩家位置本來也不存檔，重新登入會在主城。 */
 const TRIB_W = 48, TRIB_H = 32
 const tribInTile = (x, y) => ((x - 23.5) / 22) ** 2 + ((y - 15.5) / 14) ** 2 <= 1   // 格子編號是否在可走橢圓內
@@ -1513,7 +1557,8 @@ MAPS.trib = {
   rows: Array.from({ length: TRIB_H }, (_, y) => Array.from({ length: TRIB_W }, (_, x) => (tribInTile(x, y) ? '.' : 'B')).join('')),
   spawn: { x: 24.5, y: 20.5 }, bg: '/hd2d/art/trib-arena.jpg', theme: { g1: '#2a2f3a', g2: '#2d3340' },
 }
-const tribs = new Map()   // 道號 -> { realm, start, end, nextWave, wave, waves, hits, casts, hitWaves, syncAt, seen, x, y }
+const tribs = new Map()   // 道號 -> { realm, start, end, nextWave, wave, waves, hits, casts, hitWaves, syncAt, seen, last, off, x, y }（last：上次檢查時間；off：斷線中，重連後要補處理）
+const TRIB_LOCKED = '渡劫中無法離開，請按放棄'
 const TRIB_NAMES = ['天雷', '紫霄神雷', '九霄雷劫']
 const TRIB_FIRST = 1000   // 進場後第一波落雷的延遲（毫秒），讓前端有時間切換地圖
 const tribDef = (realm) => R.TRIB[Math.min(R.TRIB.length - 1, Math.max(0, realm))]
@@ -1563,36 +1608,45 @@ function tribResolve(key, tr, me, c) {   // 預警結束：用伺服器記錄的
   sendTo(key, 'bfx', { m: 'trib', i: -1, kind: c.kind, fx: '雷', rage: c.rage, at: c.at, line: null, from: c.from, to: null, heal: 0, guard: 0 })
   if (tr.hitWaves.has(c.wave) || !c.at.some((a) => Math.hypot(me.x - a.x, me.y - a.y) <= a.r)) return
   tr.hitWaves.add(c.wave); tr.hits++
-  setTimeout(() => {   // 等動畫打到才扣血（與試煉塔相同）
-    if (tribs.get(key) !== tr) return
-    const s = getSave(key), out = []
-    R.advance(s, now(), out)
-    const dmg = R.tribHit(s)
-    s.hp = Math.max(0, s.hp - dmg)
-    s.v = (s.v || 0) + 1; dirty = true
-    out.push([`「${c.name}」轟然劈落，你受到 ${dmg} 點傷害！`, 'danger'])
-    sendTo(key, 'hit', { name: c.name, icon: '⚡', dmg, hp: s.hp, v: s.v, logs: out })
-    if (s.hp <= 0) tribFinish(key, false, '你被天雷擊倒，肉身崩毀……')
-  }, 250)
+  // 命中當下立即扣血，不延遲：避免最後一擊還沒扣就先結算成功
+  const s = getSave(key), out = []
+  R.advance(s, now(), out)
+  const dmg = R.tribHit(s)
+  s.hp = Math.max(0, s.hp - dmg)
+  s.v = (s.v || 0) + 1; dirty = true
+  out.push([`「${c.name}」轟然劈落，你受到 ${dmg} 點傷害！`, 'danger'])
+  sendTo(key, 'hit', { name: c.name, icon: '⚡', dmg, hp: s.hp, v: s.v, logs: out })
+  if (s.hp <= 0) tribFinish(key, false, '你被天雷擊倒，肉身崩毀……')
 }
 function tribTick(t) {   // 由遊戲迴圈每 0.1 秒呼叫
   if (!tribs.size) return
   const online = new Set(onlineKeys())
   for (const [key, tr] of [...tribs]) {
     if (!Object.hasOwn(db.players, key)) { tribs.delete(key); continue }
-    const me = positions.get(key)
-    if (!online.has(key) || !me) {   // 斷線：10 秒內重新連線可繼續，超過算失敗
+    const me = positions.get(key), gap = Math.max(0, t - tr.last)
+    tr.last = t
+    if (!online.has(key) || !me) {   // 斷線：倒數暫停，10 秒內重新連線可繼續，超過算失敗
+      tr.off = true
+      tr.end += gap; tr.nextWave += gap
+      for (const c of tr.casts) c.due += gap
       if (t - tr.seen > 10000) tribFinish(key, false, '渡劫途中神識離體過久，雷劫失敗。')
       continue
     }
     tr.seen = t
     if (me.m !== 'trib') { tribFinish(key, false, '你中途離開渡劫台，雷劫失敗。'); continue }
     tr.x = me.x; tr.y = me.y
+    if (tr.off) {   // 剛重連：下一波至少隔 1 秒；還沒落下的紅圈重送一次，讓重新整理後的畫面也看得到
+      tr.off = false
+      tr.nextWave = Math.max(tr.nextWave, t + 1000)
+      for (const c of tr.casts) if (c.due > t) sendTo(key, 'bcast', { m: 'trib', i: -1, name: c.name, kind: c.kind, fx: '雷', rage: c.rage, dur: Math.round(c.due - t), at: c.at, line: null, from: c.from })
+    }
     // 先結算到期的預警圈
     const due = tr.casts.filter((c) => c.due <= t)
-    if (due.length) { tr.casts = tr.casts.filter((c) => c.due > t); for (const c of due) tribResolve(key, tr, me, c) }
-    if (t >= tr.end) { tribFinish(key, true); continue }
-    if (tr.wave < tr.waves && t >= tr.nextWave) { tribCast(key, tr, me, t); tr.nextWave += tribDef(tr.realm).every * 1000 }
+    if (due.length) { tr.casts = tr.casts.filter((c) => c.due > t); for (const c of due) { tribResolve(key, tr, me, c); if (tribs.get(key) !== tr) break } }
+    if (tribs.get(key) !== tr) continue   // 已被天雷擊倒並結算
+    // 成功條件：時間到、每一波都放完、而且沒有未落下的紅圈
+    if (t >= tr.end && tr.wave >= tr.waves && !tr.casts.length) { tribFinish(key, true); continue }
+    if (tr.wave < tr.waves && t >= tr.nextWave) { tribCast(key, tr, me, t); tr.nextWave = Math.max(tr.nextWave + tribDef(tr.realm).every * 1000, t + 1000) }
     if (t >= tr.syncAt) { tr.syncAt += 1000; if (tr.syncAt < t) tr.syncAt = t + 1000; tribStatus(key, tr, t) }
   }
 }
@@ -1633,7 +1687,7 @@ setInterval(() => {
       } else {
         m.tg = null
         const away = Math.hypot(m.x - m.sx, m.y - m.sy)
-        if (m.st === 1 || away > LEASH) { m.st = 1; stepMon(map, m, m.sx, m.sy, 4, dt); m.hp = Math.min(def.hp, m.hp + def.hp * 0.05 * dt); if (away < 0.6) { m.st = 0; m.hp = def.hp } }
+        if (m.st === 1 || away > LEASH) { m.st = 1; stepMon(map, m, m.sx, m.sy, 4, dt); m.hp = Math.min(def.hp, m.hp + def.hp * 0.05 * dt); if (away < 0.6) { m.st = 0; m.hp = def.hp; m.dmg = {} } }   // 回滿血時傷害紀錄一併清空
         else {
           m.wt -= dt
           if (m.wt <= 0) {
@@ -1733,8 +1787,8 @@ async function handle(req, res) {
     } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
       delete me.gather
       const tr = tribs.get(key)
-      if (tr) { delete me.corpses; me.m = 'trib'; me.x = tr.x; me.y = tr.y; here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
-      else if (sv.cave && sv.cave.sec) { delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; here = { map: mapInfo(caveMapFor(key)), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
+      if (tr) { tr.off = true; delete me.corpses; me.m = 'trib'; me.x = tr.x; me.y = tr.y; here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
+      else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); delete me.corpses; me.m = 'cave'; me.x = sp.x; me.y = sp.y; here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
       else { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
       me.t = Date.now(); posDirty = true }
     send(res, 'hello', { town: townInfo(), here, pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
@@ -1845,7 +1899,8 @@ async function handle(req, res) {
         caveMapCache.delete(key)
         const cm = caveMapFor(key), ev = { map: mapInfo(cm) }
         if (at && at.m === 'cave' && mapCollide(cm, at.x, at.y)) {
-          at.x = MAPS.cave.spawn.x; at.y = MAPS.cave.spawn.y; at.t = Date.now(); delete at.gather; posDirty = true
+          const sp = caveSpawnOf(cm)
+          at.x = sp.x; at.y = sp.y; at.t = Date.now(); delete at.gather; posDirty = true
           ev.x = at.x; ev.y = at.y
         }
         sendTo(key, 'caveMap', ev)
@@ -2049,6 +2104,7 @@ async function handle(req, res) {
     if (p === '/api/enter') {   // 換地圖：主城 <-> 秘境野外
       const id = String(b.map || ''), map = MAPS[id]
       if (!map) return json(res, 400, { error: '地圖不存在' })
+      if (tribs.has(key)) return json(res, 403, { error: TRIB_LOCKED })   // 【渡劫】
       if (map.cave) return json(res, 403, { error: '請用「洞府」選單傳送回洞府' })
       if (map.trib) return json(res, 403, { error: '渡劫台只能透過渡劫進入' })   // 【渡劫】
       if (limited(key, 'enter', 600)) return json(res, 429, { error: '操作太頻繁' })
@@ -2074,6 +2130,7 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
     if (p === '/api/warp') {   // 【野外世界】踩進傳點：伺服器確認人真的站在傳點上，再送到相連地圖的對應傳點旁
+      if (tribs.has(key)) return json(res, 200, { ok: false, error: TRIB_LOCKED })   // 【渡劫】
       const me = ensurePos(key), cur = MAPS[me.m] || MAPS.town
       const list = (cur.deco && cur.deco.portals) || [], i = Math.floor(Number(b.i))
       const pt = list[i]
@@ -2094,6 +2151,7 @@ async function handle(req, res) {
     if (p === '/api/sectwar') return json(res, 200, sectWarInfo(key))   // 【宗門爭鋒】（POST 帶 token 也可）
     if (p === '/api/worldmap') return json(res, 200, Object.assign({ ok: true }, worldInfo()))   // 【世界地圖】
     if (p === '/api/cave') {   // 【洞府】傳送回自己的洞府（任何地方都能回去；只有自己看得到自己）
+      if (tribs.has(key)) return json(res, 200, { ok: false, error: TRIB_LOCKED })   // 【渡劫】
       const s = getSave(key), me = ensurePos(key)
       if (!s.cave) return json(res, 200, { ok: false, error: '你還沒有洞府，請到主城找「洞府管事」購置。' })
       if (me.m === 'cave') return json(res, 200, { ok: false, error: '你已在洞府中。' })
@@ -2102,11 +2160,13 @@ async function handle(req, res) {
       casting.delete(key)
       leaveTower(key, me.m)
       delete me.gather
-      delete me.corpses; me.m = 'cave'; me.x = MAPS.cave.spawn.x; me.y = MAPS.cave.spawn.y; me.t = Date.now(); me.f = 'u'; posDirty = true
-      return json(res, 200, { ok: true, map: mapInfo(caveMapFor(key)), x: me.x, y: me.y, state: R.publicSave(s) })   // 用自己的洞府佈局
+      const cm = caveMapFor(key), sp = caveSpawnOf(cm)
+      delete me.corpses; me.m = 'cave'; me.x = sp.x; me.y = sp.y; me.t = Date.now(); me.f = 'u'; posDirty = true
+      return json(res, 200, { ok: true, map: mapInfo(cm), x: me.x, y: me.y, state: R.publicSave(s) })   // 用自己的洞府佈局
     }
     if (p === '/api/trib/start') {   // 【渡劫】進入雷劫：檢查條件、記錄狀態、把玩家移到渡劫台
       if (limited(key, 'tribstart', 1000)) return json(res, 429, { error: '操作太頻繁' })
+      if (!onlineKeys().includes(key)) return json(res, 200, { ok: false, error: '請先連線再渡劫' })   // 沒有即時連線就看不到紅圈，也無法判定斷線
       const s = getSave(key), me = ensurePos(key), t = now(), logs = []
       R.advance(s, t, logs)
       s.v = (s.v || 0) + 1; dirty = true
@@ -2123,7 +2183,7 @@ async function handle(req, res) {
       leaveTower(key, me.m)
       delete me.gather
       delete me.corpses; me.m = 'trib'; me.x = MAPS.trib.spawn.x; me.y = MAPS.trib.spawn.y; me.t = Date.now(); me.f = 'u'; markActive(me, t); posDirty = true
-      tribs.set(key, { realm: s.realm, start: t, end: t + def.secs * 1000, nextWave: t + TRIB_FIRST, wave: 0, waves, hits: 0, casts: [], hitWaves: new Set(), syncAt: t, seen: t, x: me.x, y: me.y })
+      tribs.set(key, { realm: s.realm, start: t, end: t + def.secs * 1000, nextWave: t + TRIB_FIRST, wave: 0, waves, hits: 0, casts: [], hitWaves: new Set(), syncAt: t, seen: t, last: t, off: false, x: me.x, y: me.y })
       logs.push([`天雷滾滾，${R.REALMS[s.realm]}期雷劫降臨！撐過 ${def.secs} 秒即可晉入${R.REALMS[s.realm + 1]}期。`, 'gold'])
       return json(res, 200, { ok: true, map: 'trib', x: me.x, y: me.y, secs: def.secs, realm: s.realm, mapInfo: mapInfo(MAPS.trib), logs, state: R.publicSave(s) })
     }
@@ -2207,8 +2267,9 @@ async function handle(req, res) {
       for (const tm of targets) {
         const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * prm.mult * scale * (1 + prm.bonus))) + prm.pet
         const dealt = tm.guardUntil > now() ? Math.max(1, Math.round(dmg * 0.5)) : dmg   // 【試煉塔 BOSS】護體時傷害減半
+        const eff = Math.min(dealt, Math.max(0, tm.hp))   // 有效傷害：最後一擊的溢傷不算，避免補刀灌高占比
         tm.hp -= dealt; tm.tg = key; tm.st = 1
-        const rec = tm.dmg[key] || (tm.dmg[key] = { d: 0 }); rec.d += dmg
+        const rec = tm.dmg[key] || (tm.dmg[key] = { d: 0, e: 0 }); rec.d += dmg; rec.e += eff
         hits.push({ mi: tm.i, dmg: dealt, hp: Math.max(0, Math.ceil(tm.hp)), mx: tm.x, my: tm.y })
         if (skillId && hits.length === 1) storyProgress(s, { t: 'skillHit' }, out)
         if (tm.hp <= 0) killMon(map, fields[me.m], tm)
