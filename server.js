@@ -1594,7 +1594,8 @@ setInterval(() => {
 }, 100)
 
 
-const HD2D_FILE = /^(?:[\w-][\w.-]*\.js|town-data\.json|art\/(?:town\/)?[\w-][\w.-]*\.(?:png|jpg))$/   // 【渡劫】場地圖為 jpg
+// 【渡劫】場地圖為 jpg；【洞府自由佈置】art/cave/ 只開放 png，以及剛好 art/cave/objects.json 這一個 json
+const HD2D_FILE = /^(?:[\w-][\w.-]*\.js|town-data\.json|art\/(?:town\/)?[\w-][\w.-]*\.(?:png|jpg)|art\/cave\/[\w-][\w.-]*\.png|art\/cave\/objects\.json)$/
 function serveHd2d(req, res, rawPath) {
   const missing = () => { res.writeHead(404); res.end('Not found') }
   const file = rawPath.slice('/hd2d/'.length)
@@ -1610,7 +1611,8 @@ function serveHd2d(req, res, rawPath) {
       res.writeHead(304, headers)
       return res.end()
     }
-    headers['Content-Type'] = file === 'town-data.json' ? 'application/json' : MIME[path.extname(file)]
+    // 依副檔名決定：.json（town-data.json、art/cave/objects.json）皆為 application/json; charset=utf-8
+    headers['Content-Type'] = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream'
     res.writeHead(200, headers)
     res.end(buf)
   })
