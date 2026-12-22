@@ -13,13 +13,16 @@
   const wmHere = () => (wm.byId[town.curMap] ? town.curMap : 'town')   // 洞府、試煉塔都算在主城
   const wmRealmTxt = (c) => (c.id === 'town' ? '主城・安全區' : `第 ${c.ring} 圈・${REALMS[c.realm]}期`)
   async function wmLoad() {
-    if (wm.data) return true
+    const week = sectWarWeek()
+    if (wm.data && wm.week === week) return true
     if (wm.loading) return false
     wm.loading = true
     const r = await api('worldmap', {}).catch(() => null)
     wm.loading = false
     if (!r || !r.ok) { roTip('世界地圖載入失敗，請稍後再試'); return false }
     wm.data = r; wm.byId = {}
+    wm.week = week
+    wm.warMaps = new Set(r.warMaps || [])
     for (const c of r.cells) wm.byId[c.id] = c
     wm.atlas = new Image(); wm.atlas.src = './' + r.atlas
     return true
@@ -179,6 +182,15 @@
       const dc = wm.byId[n.to], [fx, fy] = wmToS(dc.gx, dc.gy)
       ctx.font = `${Math.max(18, Math.min(34, cw * 0.22))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('🚩', fx + 4, fy + 2)
     }
+    // 爭奪地圖內框留出選取框的位置
+    for (const id of wm.warMaps) {
+      const c = wmCellOf(id); if (!c) continue
+      const [x, y] = wmToS(c.gx - .5, c.gy - .5)
+      ctx.strokeStyle = '#ff9999'; ctx.lineWidth = 2
+      ctx.strokeRect(x + 3, y + 3, cw - 6, ch - 6)
+      const size = Math.min(16, Math.round(ch * .58))
+      wmLabel(ctx, '⚔', x + size / 2 + 5, y + size / 2 + 3, `bold ${size}px sans-serif`, '#fff', '#aa2020')
+    }
     // 選取、滑過
     for (const [id, col, lw] of [[wm.hover && wm.hover.id, 'rgba(255,255,255,.85)', 2], [wm.sel, '#ffd27a', 3]]) {
       const c = id && wm.byId[id]; if (!c) continue
@@ -250,12 +262,14 @@
     wmLabel(ctx, '你', x, y - 18, 'bold 12px sans-serif', '#ffd27a', 'rgba(10,14,20,.75)')
   }
   // ---- 右側資訊欄 ----
+  const wmWarInfo = c => c && wm.warMaps.has(c.id) ? `<p class="xs" style="color:var(--tone-danger);margin:5px 0">⚔ 本週宗門爭鋒爭奪地圖：在此擊殺妖獸可為宗門賺取 ${c.ring} 分</p>` : ''
   function wmPanel() {
     const el = $('wmInfo'); if (!el || !wm.data) return
     if (wm.tab === 'region') {
       const m = town.map, c = wmCellOf(town.curMap)
       el.innerHTML = `<b style="font-size:15px;color:var(--accent)">${esc((m && m.name) || '')}</b>
         <p class="xs muted" style="margin:4px 0 8px">${c ? wmRealmTxt(c) : town.curMap === 'cave' ? '個人洞府' : m && m.tower ? '試煉塔' : ''}</p>
+        ${wmWarInfo(c)}
         <p class="xs" style="line-height:1.9">點地圖上的位置，角色會自動走過去。</p>
         <ul class="xs" style="list-style:none;padding:0;margin:8px 0 0;line-height:2">
           <li><span style="color:var(--tone-gold)">●</span> 你　<span style="color:var(--tone-gold)">●</span> NPC／設施</li><li><span style="color:var(--tone-purple)">◆</span> 傳點（金色＝導航下一站）</li>
@@ -270,12 +284,13 @@
       : `<div class="actions" style="justify-content:flex-start;gap:6px;margin-top:10px;flex-wrap:wrap"><button type="button" class="small-btn" data-wm-nav="go" style="border-color:var(--accent);color:var(--accent)">🧭 導航到這裡</button><button type="button" class="small-btn" data-wm-nav="auto">▶ 自動前往</button></div>`
     const route = !here ? wmRoute(wmHere(), c.id) : null
     el.innerHTML = `<b style="font-size:16px;color:${c.id === 'town' ? 'var(--tone-gold)' : 'var(--accent)'}">${esc(c.name)}</b>
-      <p class="xs" style="margin:2px 0 0;color:var(--primary)">${wmRealmTxt(c)}</p>${danger}
+      <p class="xs" style="margin:2px 0 0;color:var(--primary)">${wmRealmTxt(c)}</p>${wmWarInfo(c)}${danger}
       ${c.ring > 0 ? `<p class="xs" style="margin:4px 0 0">${c.ring >= 3 ? '妖獸會主動攻擊' : '妖獸不會主動攻擊'}</p>` : ''}
       ${route ? `<p class="xs muted" style="margin-top:4px">從這裡出發要換 ${route.length - 1} 次地圖</p>` : ''}
       ${nav}
       <h4 class="xs" style="margin:12px 0 2px;color:var(--accent);letter-spacing:.15em">妖獸</h4>${mons}
-      <h4 class="xs" style="margin:12px 0 2px;color:var(--accent);letter-spacing:.15em">相連地圖</h4><div>${links}</div>${wmNavHtml()}`
+      <h4 class="xs" style="margin:12px 0 2px;color:var(--accent);letter-spacing:.15em">相連地圖</h4><div>${links}</div>${wmNavHtml()}
+      <p class="xs" style="color:var(--tone-danger)">⚔ 宗門爭鋒爭奪地圖</p>`
   }
   const wmNavHtml = () => (town.nav ? `<div class="card" style="margin-top:12px;padding:8px"><span class="xs">🧭 導航中：前往「${esc(wm.byId[town.nav.to].name)}」</span><div class="actions" style="justify-content:flex-start;gap:6px;margin-top:6px"><button type="button" class="small-btn" data-wm-nav="toggle">${town.nav.auto ? '⏸ 停止自動' : '▶ 自動前往'}</button><button type="button" class="small-btn" data-wm-nav="clear">取消導航</button></div></div>` : '')
   function wmBind(w) {
