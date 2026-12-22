@@ -87,7 +87,7 @@
       </div>`
   }
 
-  /* GM 面板：發送靈石／道具給指定玩家（用於活動、補償）。伺服器會再次驗證 GM 身分，這裡只是介面。 */
+  /* GM 面板：發送獎勵給指定玩家或全服。伺服器會再次驗證 GM 身分。 */
   function renderGM() {
     if (!state.isGM) return '<p class="xs muted">無權限。</p>'
     const rank = { '普通': 0, '精良': 1, '稀有': 2, '史詩': 3 }
@@ -95,6 +95,11 @@
       .sort((a, b) => (rank[a[1].rarity] || 0) - (rank[b[1].rarity] || 0) || String(a[1].name).localeCompare(String(b[1].name)))
       .map(([id, d]) => `<option value="${id}">${esc(d.name || id)}（${d.rarity || '—'}）</option>`).join('')
     const online = net.online.map((p) => `<option value="${esc(p.name)}"></option>`).join('')
+    const contributionField = (id) => `
+        <label class="xs" style="min-width:0">宗門貢獻（可留空）
+          <input id="${id}" class="exchange-input" type="number" min="0" max="10000000" step="1" placeholder="0" style="width:100%;box-sizing:border-box" />
+          <span class="xs muted" style="display:block;white-space:normal">只會加給已加入宗門的玩家</span>
+        </label>`
     return `
       <div class="card stack" style="gap:10px">
         <h3 class="xs muted" style="letter-spacing:.2em">天道傳書 · 發送獎勵／補償</h3>
@@ -106,6 +111,7 @@
         <label class="xs">靈石數量（可留空）
           <input id="gmStones" class="exchange-input" type="number" min="0" max="1000000000" placeholder="0" />
         </label>
+        ${contributionField('gmContribution')}
         <label class="xs">道具（可留空）
           <select id="gmItem" class="exchange-input"><option value="">— 不送道具 —</option>${opts}</select>
         </label>
@@ -121,6 +127,7 @@
         <h3 class="xs muted" style="letter-spacing:.2em">天道傳書 · 全服發放</h3>
         <p class="xs muted">發給目前全服所有玩家；離線玩家下次登入時自動入帳。</p>
         <label class="xs">靈石數量（可留空）<input id="gmBroadcastStones" class="exchange-input" type="number" min="0" max="1000000000" placeholder="0" /></label>
+        ${contributionField('gmBroadcastContribution')}
         <label class="xs">道具（可留空）<select id="gmBroadcastItem" class="exchange-input"><option value="">— 不送道具 —</option>${opts}</select></label>
         <label class="xs">道具數量<input id="gmBroadcastQty" class="exchange-input" type="number" min="1" max="99999" value="1" /></label>
         <label class="xs">傳書備註<input id="gmBroadcastMsg" class="exchange-input" maxlength="60" placeholder="選填" autocomplete="off" /></label>
@@ -131,27 +138,37 @@
     const target = $('gmTarget').value.trim(), stones = Math.floor(Number($('gmStones').value) || 0)
     const item = $('gmItem').value, qty = Math.floor(Number($('gmQty').value) || 1), text = $('gmMsg').value.trim()
     if (!target) return addLog('請輸入玩家道號', 'danger')
-    if (stones <= 0 && !item) return addLog('請至少填寫靈石數量或選擇道具', 'danger')
+    const contributionInput = $('gmContribution')
+    if (!contributionInput.reportValidity()) return
+    const contribution = Number(contributionInput.value)
+    if (stones <= 0 && !item && contribution === 0) return addLog('靈石、道具、宗門貢獻請至少填寫一項', 'danger')
     const parts = []
     if (stones > 0) parts.push(`${stones} 靈石`)
+    if (contribution > 0) parts.push(`${contribution} 宗門貢獻`)
     if (item) parts.push(`${(ITEMS[item] || {}).name || item} × ${qty}`)
     if (!await panelConfirm(`確定發送給「${target}」？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
-    const r = await api('gm/send', { target, stones: Math.max(0, stones), item, qty, text })
+    const r = await api('gm/send', { target, stones: Math.max(0, stones), contribution, item, qty, text })
     if (!r.ok) return addLog(r.error || '發送失敗', 'danger')
     addLog(`已發送給「${r.to}」：${parts.join('、')}（${r.online ? '對方在線，已即時送達' : '對方離線，下次登入入帳'}）`, 'gold')
+    $('gmContribution').value = ''
     $('gmStones').value = ''; $('gmItem').value = ''; $('gmQty').value = '1'; $('gmMsg').value = ''
   }
   async function sendGMBroadcast() {
     const stones = Math.floor(Number($('gmBroadcastStones').value) || 0)
     const item = $('gmBroadcastItem').value, qty = Math.floor(Number($('gmBroadcastQty').value) || 1), text = $('gmBroadcastMsg').value.trim()
-    if (stones <= 0 && !item) return addLog('請至少填寫靈石數量或選擇道具', 'danger')
+    const contributionInput = $('gmBroadcastContribution')
+    if (!contributionInput.reportValidity()) return
+    const contribution = Number(contributionInput.value)
+    if (stones <= 0 && !item && contribution === 0) return addLog('靈石、道具、宗門貢獻請至少填寫一項', 'danger')
     const parts = []
     if (stones > 0) parts.push(`${stones} 靈石`)
+    if (contribution > 0) parts.push(`${contribution} 宗門貢獻`)
     if (item) parts.push(`${(ITEMS[item] || {}).name || item} × ${qty}`)
     if (!await panelConfirm(`確定發放給全服所有玩家？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
-    const r = await api('gm/broadcast', { stones: Math.max(0, stones), item, qty, text })
+    const r = await api('gm/broadcast', { stones: Math.max(0, stones), contribution, item, qty, text })
     if (!r.ok) return addLog(r.error || '全服發放失敗', 'danger')
     addLog(`已全服發放：${parts.join('、')}（共 ${r.count} 人，其中 ${r.online} 人在線已即時送達）`, 'gold')
+    $('gmBroadcastContribution').value = ''
     $('gmBroadcastStones').value = ''; $('gmBroadcastItem').value = ''; $('gmBroadcastQty').value = '1'; $('gmBroadcastMsg').value = ''
   }
 
