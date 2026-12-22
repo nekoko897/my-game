@@ -2501,7 +2501,7 @@
    *           回傳非 null 代表觸發，s.adv.pending 已設定，前端用 publicSave 的 adv.pending 顯示視窗
    *   前端：送出動作 advChoose { choice: 選項索引 } 或 advDismiss
    * ===================================================================== */
-  const ADV = { killChance: 0.015, gatherChance: 0.02, walkTiles: 300, walkChance: 0.1, dailyMax: 5, expireMs: 60000 }
+  const ADV = { killChance: 0.015, gatherChance: 0.02, walkTiles: 300, walkChance: 0.05, dailyMax: 5, expireMs: 60000 }
   const ADV_SRC_CHANCE = { kill: 'killChance', gather: 'gatherChance', walk: 'walkChance' }
   const KARMA_MIN = -1000, KARMA_MAX = 1000
   // 善惡稱號：min 表示善惡值 ≥ min 才符合；max 表示 ≤ max 才符合
