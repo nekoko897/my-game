@@ -215,6 +215,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
       return renderInfo()
     }
     const cvTab = e.target.closest('[data-cave-tab]'); if (cvTab) { state.caveTab = cvTab.dataset.caveTab; return renderInfo() }   // 【洞府】
+    if (e.target.closest('[data-cave-edit]')) return caveEditOpen()   // 【洞府佈置】
     const cvGo = e.target.closest('[data-cave-go]'); if (cvGo) return cvGo.dataset.caveGo === '1' ? caveGo() : fieldLeave()
     const cvAct = e.target.closest('[data-cave-act]')
     if (cvAct) {

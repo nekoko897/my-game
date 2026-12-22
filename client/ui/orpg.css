@@ -510,7 +510,7 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 .lifeItem > div { flex:1 }
 .extraTools summary { cursor:pointer; padding:6px 0; border-top:1px solid var(--border) }
 .lifeRow.locked { color:#756e66; filter:grayscale(1) }
-#infoBody :is([data-cave-tab],[data-cave-act],[data-cave-go]) { min-height:40px; font-size:13px }
+#infoBody :is([data-cave-tab],[data-cave-act],[data-cave-go],[data-cave-edit]) { min-height:40px; font-size:13px }
 
 
 /* 桌面保留原圖集順序，短畫面分欄避開快捷列。 */
@@ -571,7 +571,7 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 
 @media (max-height:450px) and (orientation:landscape) {
   /* 覆蓋城鎮視窗的緊湊按鈕高度。 */
-  :is(#infoBody,#bagModalBody) :is([data-bag-tab],[data-bag-slot],[data-sect-tab],[data-forge],[data-cave-tab],[data-cave-act],[data-cave-go],[data-refine-link],.craftControls button) { min-height:40px !important }
+  :is(#infoBody,#bagModalBody) :is([data-bag-tab],[data-bag-slot],[data-sect-tab],[data-forge],[data-cave-tab],[data-cave-act],[data-cave-go],[data-cave-edit],[data-refine-link],.craftControls button) { min-height:40px !important }
   :is(#infoBody,#bagModalBody):has(.craftControls,.gradeFrame,.lifeCard) button { min-height:40px; font-size:12px }
   :is(#infoBody,#bagModalBody):has(.gradeFrame) .xs { font-size:12px }
 }
