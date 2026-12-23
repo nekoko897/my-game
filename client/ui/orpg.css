@@ -662,3 +662,25 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 #sectWar .warMine > div > div { background:#ffda75 }
 .warPlayer { display:grid; grid-template-columns:1.5em 1fr 1fr minmax(0,.9fr); gap:4px; padding:4px 0; border-bottom:1px solid #92795033 }
 .warPlayer span:last-child { text-align:right }
+
+/* 【背景音樂】喇叭按鈕跟在全螢幕按鈕旁，音量滑桿獨立浮在最上層 */
+#bgmControls { display:flex; gap:2px }
+#bgmControls button {
+  box-sizing:border-box; width:34px; height:32px; padding:0; font:16px/1 sans-serif;
+  color:#4a2c17; background:#ffe6ba; border:2px solid #753611;
+  border-image:url(/hd2d/art/ui-btn.png) 24 fill / 12px; cursor:pointer;
+  touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+body > #bgmControls { position:fixed; top:calc(6px + var(--safe-t)); left:calc(8px + var(--safe-l)); z-index:21 }
+#orpgStatus > #bgmControls { clear:both; justify-content:flex-end; margin-top:2px }
+#townWrap.orpg.phoneUi #phMenu #bgmControls { display:contents }
+#townWrap.orpg.phoneUi #phMenu #bgmControls button { font-size:18px }
+#bgmPanel {
+  position:fixed; z-index:60; box-sizing:border-box; display:flex; align-items:center; gap:8px;
+  width:min(230px,100vw - 16px); min-height:48px; padding:8px 14px;
+  color:#4a2c17; background:#ffe6ba; border:2px solid #713410; border-radius:15px;
+  border-image:url(/hd2d/art/ui-hud.png) 36 fill / 19px; font:bold 13px sans-serif; color-scheme:light;
+  &[hidden] { display:none }
+  & input { flex:1; min-width:0; height:32px; margin:0; accent-color:#b94109; cursor:pointer; touch-action:none }
+  & output { flex:none; width:3em; text-align:right }
+}
