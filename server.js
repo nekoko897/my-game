@@ -688,6 +688,41 @@ function partyApi(key, act, b) {
   return null
 }
 
+/* ---------- 天道公投 ----------
+ * db.polls = [{ id, title, desc, options, votes: { 玩家key: 選項序號 }, start, end, closed, by }]，隨資料庫一起存雲端。
+ * GM 出題，築基期以上每個帳號每則一票（可改票）；期限到由 pollTick 自動結束並公告。 */
+const POLL_KEEP = 20, POLL_ACTIVE_MAX = 3, POLL_MIN_REALM = 1
+// 是否仍可投票（期限已到但還沒輪到定時檢查時，也視為已結束）
+const pollOpen = (poll) => !poll.closed && now() < poll.end
+function pollCounts(poll) {
+  const counts = poll.options.map(() => 0)
+  for (const o of Object.values(poll.votes)) counts[o]++
+  return counts
+}
+// 傳給前端的格式。進行中且尚未投票時 counts 回 null（避免從眾）；GM 永遠看得到
+function pollView(poll, key) {
+  const mine = Object.hasOwn(poll.votes, key) ? poll.votes[key] : null, open = pollOpen(poll)
+  return {
+    id: poll.id, title: poll.title, desc: poll.desc, options: poll.options,
+    counts: !open || mine !== null || isGMKey(key) ? pollCounts(poll) : null, total: Object.keys(poll.votes).length,
+    mine, start: poll.start, end: poll.end, closed: !open,
+  }
+}
+// 進行中的在前，同類依開始時間新到舊
+const pollList = (key) => [...(db.polls || [])].sort((a, b) => pollOpen(b) - pollOpen(a) || b.start - a.start).slice(0, POLL_KEEP).map((poll) => pollView(poll, key))
+// 結束公投並公告票數最高的選項（平手全部列出）
+function closePoll(poll) {
+  poll.closed = true; dirty = true
+  const counts = pollCounts(poll), total = Object.keys(poll.votes).length, top = Math.max(...counts)
+  const result = total
+    ? poll.options.filter((_, i) => counts[i] === top).map((o) => `${o}（${top} 票，${Math.round(top / total * 100)}%）`).join('、')
+    : '無人投票'
+  sysChat(`【天道公投】「${poll.title}」已結束，結果：${result}`)
+  broadcast('poll', { id: poll.id })
+}
+function pollTick() { for (const poll of db.polls || []) if (!poll.closed && now() >= poll.end) closePoll(poll) }
+setInterval(() => { try { pollTick() } catch (e) { console.error('天道公投檢查錯誤：', e && e.stack || e) } }, 60000)
+
 /* ---------- HTTP ---------- */
 const MIME = { '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif', '.mp3': 'audio/mpeg' }
 function body(req) {
@@ -732,6 +767,8 @@ function renamePlayer(old, name) {
   if (db.mutes && db.mutes[old] && key !== old) { db.mutes[key] = db.mutes[old]; delete db.mutes[old] }
   // 【同網路建帳號限制】紀錄跟著改名，否則會被當成帳號已不存在而少算
   if (key !== old && db.ipAccounts) for (const net of Object.keys(db.ipAccounts)) db.ipAccounts[net] = ipAccountList(db.ipAccounts[net]).map((r) => (r.key === old ? { key, at: r.at } : r))
+  // 【天道公投】投票紀錄跟著改名，否則改名後可以重複投票
+  if (key !== old) for (const { votes } of db.polls || []) if (Object.hasOwn(votes, old)) { votes[key] = votes[old]; delete votes[old] }
   // 【宗門爭鋒】個人積分（鍵為「道號|宗門」，道號可能含「|」，從最後一個切開）與試煉塔已計分樓層跟著改名
   if (key !== old && db.sectWar) {
     const { pts, tower } = db.sectWar
@@ -2210,7 +2247,7 @@ async function handle(req, res) {
     if ((p === '/api/act' && b.type !== 'sync') || p.startsWith('/api/party/') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear',
       '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
-      '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/password', '/api/trib/start', '/api/trib/quit',
+      '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
       const me = positions.get(key)
       if (me) markActive(me, now())
@@ -2418,6 +2455,63 @@ async function handle(req, res) {
       sendTo(tk, 'chat', { t: now(), from: '天道', text: minutes > 0 ? `你已被管理員禁言 ${minutes >= 525600 ? '（永久）' : minutes + ' 分鐘'}。` : '你的禁言已被解除。', sys: true })
       console.log(`[GM] ${key} ${minutes > 0 ? '禁言' : '解除禁言'} ${tk}${minutes > 0 ? ` ${minutes} 分鐘` : ''}`)
       return json(res, 200, { ok: true, name: tp.name, mutes: muteList() })
+    }
+    if (p === '/api/poll/list') return json(res, 200, { polls: pollList(key) })
+    if (p === '/api/poll/vote') {
+      // 【天道公投】投票或改票：每個帳號每則一票，再投就覆蓋
+      if (limited(key, 'pollvote', 1000)) return json(res, 429, { error: '操作太快' })
+      if (getSave(key).realm < POLL_MIN_REALM) return json(res, 403, { error: '築基期以上才能投票' })
+      const poll = (db.polls || []).find((x) => x.id === b.id)
+      if (!poll) return json(res, 404, { error: '找不到這則公投' })
+      if (!pollOpen(poll)) return json(res, 400, { error: '這則公投已經結束' })
+      if (!Number.isInteger(b.option) || b.option < 0 || b.option >= poll.options.length) return json(res, 400, { error: '無此選項' })
+      poll.votes[key] = b.option; dirty = true
+      return json(res, 200, { ok: true, poll: pollView(poll, key) })
+    }
+    if (p === '/api/gm/poll/create') {
+      // GM 專用：發起公投
+      if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
+      if (limited(key, 'gmpoll', 1000)) return json(res, 429, { error: '操作太快' })
+      const clean = (v) => filterText(String(v || '').replace(/[<>]/g, '').trim())
+      const title = clean(b.title), desc = clean(b.desc), options = Array.isArray(b.options) ? b.options.map(clean) : []
+      if (title.length < 2 || title.length > 30) return json(res, 400, { error: '題目需 2–30 字' })
+      if (desc.length > 200) return json(res, 400, { error: '說明最多 200 字' })
+      if (options.length < 2 || options.length > 4) return json(res, 400, { error: '選項需 2–4 個' })
+      if (options.some((o) => !o || o.length > 30)) return json(res, 400, { error: '每個選項需 1–30 字' })
+      const days = Number(b.days)
+      if (!Number.isInteger(days) || days < 1 || days > 7) return json(res, 400, { error: '期限需 1–7 天' })
+      pollTick()   // 先結束已到期的，避免佔用名額
+      db.polls = db.polls || []
+      if (db.polls.filter(pollOpen).length >= POLL_ACTIVE_MAX) return json(res, 400, { error: `同時最多 ${POLL_ACTIVE_MAX} 則進行中的公投` })
+      const t = now(), poll = { id: 'p' + db.nextId++, title, desc, options, votes: {}, start: t, end: t + days * 86400000, closed: false, by: pl.name }
+      db.polls.push(poll)
+      // 只保留最近幾則：從最舊的已結束公投開始刪，不刪進行中的（進行中最多 3 則，必定找得到已結束的）
+      while (db.polls.length > POLL_KEEP) db.polls.splice(db.polls.findIndex((x) => x.closed), 1)
+      dirty = true
+      console.log(`[GM] ${key} 發起公投 ${poll.id}：${title}（${days} 天）`)
+      sysChat(`【天道公投】新議題：「${title}」，築基期以上的道友可在「世界」面板投票。`)
+      broadcast('poll', { id: poll.id })
+      return json(res, 200, { ok: true, poll: pollView(poll, key) })
+    }
+    if (p === '/api/gm/poll/close') {
+      // GM 專用：提前結束，照自動結束一樣公告結果
+      if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
+      const poll = (db.polls || []).find((x) => x.id === b.id)
+      if (!poll) return json(res, 404, { error: '找不到這則公投' })
+      if (poll.closed) return json(res, 400, { error: '這則公投已經結束' })
+      closePoll(poll)
+      console.log(`[GM] ${key} 提前結束公投 ${poll.id}：${poll.title}`)
+      return json(res, 200, { ok: true, poll: pollView(poll, key) })
+    }
+    if (p === '/api/gm/poll/delete') {
+      // GM 專用：刪除公投，不公告，只通知前端重新抓清單
+      if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
+      const poll = (db.polls || []).find((x) => x.id === b.id)
+      if (!poll) return json(res, 404, { error: '找不到這則公投' })
+      db.polls = db.polls.filter((x) => x !== poll); dirty = true
+      console.log(`[GM] ${key} 刪除公投 ${poll.id}：${poll.title}`)
+      broadcast('poll', { id: poll.id })
+      return json(res, 200, { ok: true })
     }
     if (p === '/api/nodes') {
       const { m } = ensurePos(key), t = now()
