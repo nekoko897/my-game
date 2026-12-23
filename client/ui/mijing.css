@@ -1,0 +1,48 @@
+/* 【小秘境】入口提示：與原本的提示同一個位置，蓋掉一般操作說明；有其他互動時上下並排 */
+#townWrap.orpg #townPrompt:has(#mijingBtn) {
+  display:flex; flex-direction:column; align-items:center; gap:4px; opacity:1;
+  & > span { display:none }
+}
+#townWrap.orpg.phoneUi #townPrompt.fade:has(#mijingBtn) { opacity:1 }
+
+/* 副本狀態列：不接收點擊，不擋搖桿與攻擊鍵 */
+#townWrap #mijingBar {
+  position:absolute; z-index:2; top:calc(8px + var(--safe-t)); left:50%; transform:translateX(-50%);
+  box-sizing:border-box; width:max-content; max-width:calc(100% - 16px); padding:5px 14px; pointer-events:none;
+  color:#ffedb5; background:rgba(19,17,28,.88); border:1px solid #dfb763; border-radius:10px;
+  font:bold 14px/20px sans-serif; text-align:center; font-variant-numeric:tabular-nums;
+  &[hidden] { display:none }
+  & span { white-space:nowrap }
+  &.urgent { border-color:#ff7a66 }
+  &.urgent span:last-child { color:#ff9285 }
+}
+/* 導航列也在上方中央，出現時往下讓開 */
+#townWrap:has(#navBar:not([hidden])) #mijingBar { top:calc(56px + var(--safe-t)) }
+@media (max-width:1100px) {
+  #townWrap #mijingBar, #townWrap:has(#navBar:not([hidden])) #mijingBar { top:calc(40px + var(--safe-t)) }
+}
+/* 手機橫向：放在左上狀態框與右上小地圖之間 */
+#townWrap.orpg.phoneUi #mijingBar {
+  top:var(--st); left:calc(var(--sl) + 198px); right:calc(var(--sr) + var(--map-size) + 6px);
+  transform:none; width:fit-content; max-width:none; margin:0 auto; padding:3px 8px; font-size:12px; line-height:17px;
+}
+#townWrap.orpg.phoneUi:has(#navBar:not([hidden])) #mijingBar { top:calc(var(--st) + 40px) }
+
+/* 視窗 */
+#mijingDialog {
+  font-size:14px; line-height:1.7;
+  & h2 { outline:none }
+  & p { margin:10px 0 }
+  & .mijingWarn { color:var(--destructive); font-weight:bold }
+  & .mijingWarn:empty { display:none }
+  & .actions { display:flex; justify-content:center; gap:10px; margin-top:12px }
+  & .actions button { min-width:96px; min-height:44px }
+}
+.mijingLoot {
+  list-style:none; margin:0; padding:0; text-align:left;
+  & li { display:flex; align-items:center; gap:10px; min-height:40px; padding:2px 8px; border-top:1px solid var(--border) }
+  & li > span:nth-child(2) { flex:1; min-width:0 }
+  & .itemArt { width:30px }
+  & .itemArt::before { font-size:22px }
+}
+.mijingIcon { flex:none; width:30px; font-size:22px; line-height:30px; text-align:center }
