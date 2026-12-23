@@ -582,9 +582,11 @@
   }
 
   function renderWorldGuide() {   // 【野外世界】秘境引路人：介紹七圈野外
-    const here = town.map && town.map.world
+    const inMijing = /^mj\d/.test(town.curMap)   // 【小秘境】副本沒有世界座標
+    const here = !inMijing && town.map && town.map.world
     return `
       <p class="xs" style="line-height:1.8;margin-bottom:10px">「道友，秘境已與野外連成一片。出主城<b>東、南、西、北</b>四個傳點就是<b>第一圈</b>。第 N 圈有 8×N 張地圖，每張地圖<b>上下左右</b>都有傳點，同一圈可以繞一整圈，也能往<b>外圈</b>（更強）或<b>內圈</b>走。越往外妖獸越強，修為與掉落也越好；境界不足也能闖，但小心性命。」</p>
+      ${inMijing ? '<p class="xs" style="color:var(--accent);margin-bottom:8px">你正在小秘境中</p>' : ''}
       ${here ? `<p class="xs" style="color:var(--accent);margin-bottom:8px">你現在在第 ${here.ring} 圈（${REALMS[here.realm]}期區域），座標 ${here.gx >= 0 ? '東' : '西'} ${Math.abs(here.gx)}・${here.gy >= 0 ? '南' : '北'} ${Math.abs(here.gy)}。</p>` : ''}
       <ul class="stack" style="gap:6px">${REALMS.map((r, i) => `
         <li class="card row" style="padding:8px 10px;${i === state.realm ? 'border-color:var(--accent)' : ''}">
@@ -804,6 +806,7 @@
       if (active?.matches('input') && old.contains(active)) continue
       if (old.innerHTML !== next.innerHTML) old.replaceWith(next)
     }
+    box.querySelectorAll('[data-build-draft]').forEach(updateBuildGain)   // 保留不動的表單也要跟上今日剩餘
   }
 
   // 某座建築目前這一級的兩種需求：靈石與材料
@@ -817,6 +820,15 @@
       const left = Math.max(0, n.need - n.done)
       return { ...n, left, max: Math.max(0, Math.min(Math.floor(n.have), left)) }
     })
+  }
+
+  // 實際會捐出的數量，以及可得的貢獻（不超過今日剩餘）
+  const buildAmount = (need, value) => Math.max(0, Math.min(need.max, Math.floor(Number(value) || 0)))
+  const buildGain = (need, amount) => Math.min(Number(sectBuild.data.left) || 0, R.donateContrib(need.kind, amount, need.item))
+  function updateBuildGain(input) {
+    const form = input.closest('[data-build-donate]'), { buildDonate, kind } = form.dataset
+    const need = sectBuild.data && sectBuildNeeds(buildDonate).find(n => n.kind === kind)
+    if (need) form.querySelector('output').textContent = `可得 ${buildGain(need, buildAmount(need, input.value)).toLocaleString()} 貢獻`
   }
 
   function sectBuildCard(b) {
@@ -834,7 +846,8 @@
       return `<form class="buildDonate" data-build-donate="${b.id}" data-kind="${n.kind}" novalidate>
         <label for="build-${key}">持有${n.label} ${fmt(n.have)}</label>
         <input id="build-${key}" data-build-draft="${key}" class="exchange-input" type="number" inputmode="numeric" min="1" max="${n.max}" value="${value}" ${n.max ? '' : 'disabled'} aria-label="${b.name}${verb}數量">
-        <button type="submit" class="small-btn" ${off}>${verb}</button></form>`
+        <button type="submit" class="small-btn" ${off}>${verb}</button>
+        <output class="num" for="build-${key}">可得 ${fmt(buildGain(n, buildAmount(n, value)))} 貢獻</output></form>`
     }).join('')
     return `<section class="card">
       <div data-build-part="info-${b.id}">
@@ -867,9 +880,13 @@
     const need = sectBuildNeeds(id).find(n => n.kind === kind)
     if (!need) return
     const draft = `${id}-${kind}`, value = sectBuild.draft[draft] ?? need.max
-    const amount = Math.min(need.max, Math.floor(Number(value) || 0))
+    const amount = buildAmount(need, value)
     if (amount < 1) return addLog('請輸入要捐獻的數量。', 'danger')
     const { key } = sectBuild
+    if (!buildGain(need, amount)) {
+      if (!await panelConfirm('這次捐獻不會得到宗門貢獻，確定要捐嗎？')) return
+      if (sectBuild.busy || key !== sectBuild.key) return   // 確認期間已離開分頁
+    }
     sectBuild.busy = true
     updateSectBuild()
     const r = await api('sect/donate', kind === 'stones' ? { id, stones: amount } : { id, item: need.item, qty: amount })
@@ -886,7 +903,9 @@
   }
   $('infoBody').addEventListener('input', e => {
     const key = e.target.dataset.buildDraft
-    if (key) sectBuild.draft[key] = e.target.value
+    if (!key) return
+    sectBuild.draft[key] = e.target.value
+    updateBuildGain(e.target)
   })
   $('infoBody').addEventListener('submit', e => {
     const { buildDonate, kind } = e.target.dataset

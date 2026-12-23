@@ -70,7 +70,8 @@
     const el = dcBuild()
     el.querySelector('#dcMsg').innerHTML = dc.fatal
       ? '連線已被伺服器終止（可能是伺服器重啟或登入已失效）。<br>請重新整理頁面並重新登入。'
-      : '正在嘗試自動重新連線……<br>連線期間你的角色無法同步，野外妖獸仍可能攻擊你。恢復後會回到主城。'
+      : '正在嘗試自動重新連線……<br>連線期間你的角色無法同步，野外妖獸仍可能攻擊你。' +
+        (/^mj\d/.test(town.curMap) ? '60 秒內重新連線會回到小秘境，超過就回到主城。' : '恢復後會回到主城。')   // 【小秘境】副本地圖 id 為 'mj' + 流水號
     el.querySelector('#dcTime').textContent = dc.since ? `已中斷 ${Math.max(1, Math.round((Date.now() - dc.since) / 1000))} 秒` : ''
     el.querySelector('#dcClose').style.display = dc.fatal ? 'none' : ''
   }
@@ -123,7 +124,9 @@
     on('bcast', (d) => towerBossCast(d))   // 【試煉塔 BOSS】開始施法
     on('bfx', (d) => towerBossFx(d))       // 【試煉塔 BOSS】技能生效
     on('bmax', (d) => towerBossMax(d))     // 【試煉塔 BOSS】血量上限與剩餘時間
-    on('warp', (d) => window.applyWarp?.(d))       // 【小秘境】被隊長帶入、結束送回
+    on('mijingAsk', (d) => mijingUI.ask(d))        // 【小秘境】隊長邀請一起進入
+    on('mijingWait', (d) => mijingUI.wait(d))      // 【小秘境】隊友的回覆（隊長收到）
+    on('warp', (d) => { mijingUI.warped(); window.applyWarp?.(d) })   // 【小秘境】開門進入、結束送回
     on('mijing', (d) => mijingUI.status(d))        // 【小秘境】波次、剩餘妖獸與結束時間
     on('mijingDone', (d) => mijingUI.done(d))      // 【小秘境】通關或時間到
     on('cast', (d) => roOtherCast(d))     // 【RO 操作】其他玩家的詠唱條
@@ -242,15 +245,18 @@
       const ended = pollEnded(p)
       const hint = ended ? '' : state.realm < 1 ? '築基期以上才能投票' :
         p.mine == null ? '投票後可查看結果' : '點選其他選項即可改票'
-      const controls = gm ? `<div class="actions">
+      const votes = (index) => {
+        const count = p.counts?.[index] ?? 0
+        const percent = p.total ? Math.round(count * 1000 / p.total) / 10 : 0
+        return `<span>${count} 票（${percent}%）</span><progress max="100" value="${percent}"></progress>`
+      }
+      // 伺服器對 GM 永遠回傳 counts，管理區直接列出票數
+      const controls = gm ? p.options.map((label, index) => `<div class="pollChoice">${esc(label)}${votes(index)}</div>`).join('') + `<div class="actions">
         ${ended ? '' : '<button type="button" class="small-btn" data-poll-action="close">提前結束</button>'}
         <button type="button" class="small-btn" data-poll-action="delete">刪除</button></div>` :
         `<small>${hint}</small>` + p.options.map((label, index) => {
           const chosen = p.mine === index
-          const count = p.counts?.[index] ?? 0
-          const percent = p.total ? Math.round(count * 1000 / p.total) / 10 : 0
-          const result = (ended || p.mine != null) && p.counts ?
-            `<span>${count} 票（${percent}%）</span><progress max="100" value="${percent}"></progress>` : ''
+          const result = (ended || p.mine != null) && p.counts ? votes(index) : ''
           return `<button type="button" class="small-btn pollChoice" data-poll-action="vote" data-option="${index}"
             ${ended || chosen || state.realm < 1 ? 'disabled' : ''}>${esc(label)} ${chosen ? '✓ 你的選擇' : ''}${result}</button>`
         }).join('')
