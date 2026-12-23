@@ -349,3 +349,232 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     els.forEach((el) => { const left = Number(el.dataset.cdUntil) - srvNow(); if (left <= 0) done = true; else el.textContent = fmtCd(left) })
     if (done) refreshSect()
   }, 1000)
+
+  /* =========================================================
+   * 【背景音樂】依場合換曲、淡入淡出、音量與靜音
+   * 曲目表由伺服器 /audio/bgm.json 提供；抓不到或場合沒有曲子時保持安靜。
+   * ========================================================= */
+  ;(function () {
+    const FADE_MS = 1000, STEP_MS = 50, HOLD_MS = 450, RETRY_MS = 30000
+    const audio = new Audio()
+    audio.loop = true
+    audio.preload = 'none'
+    const tracks = new Map()   // 場合 → 曲目
+    let volume = 60, muted = false
+    let unlocked = false       // 玩家互動過才能播放
+    let current = null         // 目前載入的曲目；暫停時保留，回來可接續播放
+    let gain = 0               // 淡入淡出進度 0～1
+    let pending = null         // 尚未完成的 play()
+    let timer = 0, lastStep = 0
+
+    try {
+      const saved = localStorage.getItem('bgmVolume')
+      if (saved !== null && saved !== '' && Number.isFinite(+saved)) volume = Math.max(0, Math.min(100, Math.round(+saved)))
+      muted = localStorage.getItem('bgmMuted') === '1'
+    } catch {}
+    function save() {
+      try {
+        localStorage.setItem('bgmVolume', String(volume))
+        localStorage.setItem('bgmMuted', muted ? '1' : '0')
+      } catch {}
+    }
+
+    /* ---- 場合 ---- */
+    function scene() {
+      try {
+        if (!net.token) return 'login'
+        const map = town.map
+        if (map?.trib) return 'trib'
+        if (map?.tower) return 'tower'
+        // 魔蛟沒有所在地圖，以「正開著魔蛟面板」代表在場；沒有 boss 曲時維持原場合的音樂。
+        if (tracks.has('boss') && net.boss?.alive && infoView() === 'boss') return 'boss'
+        if (town.curMap === 'town' || town.curMap === 'cave') return town.curMap
+        const ring = map?.world?.ring
+        return ring >= 1 && ring <= 7 ? 'ring' + ring : null
+      } catch { return 'login' }   // 全域變數還沒準備好
+    }
+    const silent = () => muted || volume === 0
+    function wanted() {
+      if (!unlocked || silent() || document.hidden) return null
+      const track = tracks.get(scene())
+      return track && Date.now() >= track.retryAt ? track : null
+    }
+
+    /* ---- 播放 ---- */
+    function applyVolume() {
+      audio.volume = Math.max(0, Math.min(1, volume / 100 * (current?.volume ?? 1) * gain))
+    }
+    function start() {
+      const track = current
+      const attempt = pending = Promise.resolve(audio.play())
+      attempt.then(() => { if (pending === attempt) pending = null }, (error) => {
+        if (pending !== attempt) return   // 已暫停或換曲，舊的結果不用理會
+        pending = null
+        if (error?.name === 'NotAllowedError') unlocked = false   // 等下一次互動再試
+        else { track.retryAt = Date.now() + RETRY_MS; current = null }   // 載入失敗：稍後重新載入
+      })
+    }
+    function halt() {
+      pending = null
+      gain = 0
+      audio.pause()
+      applyVolume()
+    }
+    function step() {
+      const now = performance.now()
+      const delta = Math.min(200, now - lastStep) / FADE_MS
+      lastStep = now
+      const want = wanted()
+      if (want && want === current) {
+        if (audio.paused && !pending) { gain = 0; applyVolume(); start() }
+        else if (!pending) gain = Math.min(1, gain + delta)
+      } else {
+        gain = audio.paused || pending ? 0 : Math.max(0, gain - delta)
+        if (gain === 0) {
+          halt()
+          if (want) {
+            current = want
+            audio.src = '/audio/bgm/' + encodeURIComponent(want.id) + '.mp3'
+            applyVolume()
+            start()
+          }
+        }
+      }
+      applyVolume()
+      const settled = want ? want === current && gain === 1 && !audio.paused : gain === 0
+      if (settled) { clearInterval(timer); timer = 0 }
+    }
+    function sync() {
+      if (timer) return
+      const want = wanted()
+      if (want ? want === current && gain === 1 && !audio.paused : audio.paused) return
+      lastStep = performance.now()
+      timer = setInterval(step, STEP_MS)
+      step()
+    }
+    // 手機瀏覽器可能只承認放開手指後的事件，所以一併監聽 pointerup 與 click。
+    for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) {
+      window.addEventListener(type, () => {
+        if (unlocked) return
+        unlocked = true
+        sync()
+      }, true)
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) halt()
+      else sync()
+    })
+
+    /* ---- 喇叭按鈕與音量滑桿 ---- */
+    const box = document.createElement('div')
+    box.id = 'bgmControls'
+    box.innerHTML = `<button type="button" id="bgmMute"></button>
+      <button type="button" id="bgmMore" title="音樂音量" aria-label="音樂音量" aria-expanded="false" aria-controls="bgmPanel">▾</button>`
+    const mute = box.querySelector('#bgmMute'), more = box.querySelector('#bgmMore')
+    const panel = document.createElement('div')
+    panel.id = 'bgmPanel'
+    panel.hidden = true
+    panel.innerHTML = '<span aria-hidden="true">♪</span><input type="range" min="0" max="100" step="1" aria-label="音樂音量"><output></output>'
+    const slider = panel.querySelector('input'), output = panel.querySelector('output')
+    document.body.append(panel)
+
+    function paint() {
+      const label = silent() ? '開啟音樂' : '音樂靜音'
+      mute.textContent = silent() ? '🔇' : '🔊'
+      mute.title = label + '（長按調整音量）'
+      mute.setAttribute('aria-label', label)
+      slider.value = volume
+      output.textContent = volume + '%'
+    }
+    function changed() {
+      save()
+      paint()
+      if (silent()) halt()
+      applyVolume()
+      sync()
+    }
+    function togglePanel(open, anchor) {
+      if (open) {
+        const rect = anchor.getBoundingClientRect()
+        panel.hidden = false
+        panel.style.left = Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, rect.left)) + 'px'
+        panel.style.top = Math.max(8, Math.min(innerHeight - panel.offsetHeight - 8, rect.bottom + 4)) + 'px'
+      } else {
+        slider.blur()   // 焦點留在滑桿上會擋住遊戲快捷鍵
+        panel.hidden = true
+      }
+      more.setAttribute('aria-expanded', String(open))
+    }
+
+    let holdTimer = 0, held = false
+    mute.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return
+      held = false
+      clearTimeout(holdTimer)
+      holdTimer = setTimeout(() => { held = true; togglePanel(true, mute) }, HOLD_MS)
+    })
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) mute.addEventListener(type, () => clearTimeout(holdTimer))
+    box.addEventListener('contextmenu', (e) => e.preventDefault())
+    mute.addEventListener('click', (e) => {
+      if (e.detail) mute.blur()
+      if (held && e.detail) { held = false; return }   // 長按已打開滑桿，不切換靜音
+      if (silent()) { muted = false; if (!volume) volume = 60 }
+      else muted = true
+      changed()
+    })
+    more.addEventListener('click', (e) => {
+      if (e.detail) more.blur()
+      togglePanel(panel.hidden, more)
+    })
+    // 按鈕取得焦點時，Enter 與空白鍵只操作按鈕，不會同時開聊天或普攻。
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation() })
+    slider.addEventListener('input', () => {
+      volume = Math.round(+slider.value)
+      if (volume) muted = false
+      changed()
+    })
+    slider.addEventListener('pointerup', () => slider.blur())
+    panel.addEventListener('keydown', (e) => {
+      e.stopPropagation()
+      if (e.key === 'Escape') togglePanel(false)
+    })
+    document.addEventListener('pointerdown', (e) => {
+      if (!panel.hidden && !panel.contains(e.target) && !box.contains(e.target)) togglePanel(false)
+    }, true)
+
+    // 登入前放在畫面左上角；進遊戲後跟著全螢幕按鈕，上排放不下時改放進左上狀態框。
+    function place() {
+      let home = document.body
+      try {
+        const wrap = town.wrap
+        if (net.token && wrap?.isConnected) {
+          const controls = wrap.querySelector('#displayControls')
+          if (townPhone()) home = controls
+          else {
+            const others = controls.offsetWidth - (box.parentNode === controls ? box.offsetWidth + 4 : 0)
+            const need = Math.max(124, hd.reserved || 0, others + 74)
+            home = hd.room >= need ? controls : wrap.querySelector('#orpgStatus')
+          }
+        }
+      } catch {}
+      if (box.parentNode === home) return
+      togglePanel(false)
+      home.append(box)
+    }
+    window.addEventListener('phoneui', () => queueMicrotask(place))   // 等常駐介面搬完按鈕
+
+    paint()
+    place()
+    setInterval(() => { place(); sync() }, 1000)
+
+    fetch('/audio/bgm.json').then((r) => r.ok ? r.json() : null).then((data) => {
+      if (!Array.isArray(data?.tracks)) return
+      for (const t of data.tracks) {
+        if (!t?.id || !Array.isArray(t.use)) continue
+        const level = Number(t.volume ?? 1)
+        const track = { id: String(t.id), volume: Number.isFinite(level) ? Math.max(0, level) : 1, retryAt: 0 }
+        for (const use of t.use) if (!tracks.has(use)) tracks.set(use, track)
+      }
+      sync()
+    }).catch(() => {})   // 沒有音樂也不影響遊戲
+  })()
