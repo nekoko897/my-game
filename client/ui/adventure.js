@@ -24,11 +24,14 @@ const adventureUI = (() => {
     box.hidden = mini.hidden = true
   }
   function costOf(i) {
-    const { stones, item } = state.adv.pending.choices[i].cost || {}
+    // 規則整理過的 pending 沒有 choices，改由事件表換算圈數倍率與道具代稱
+    const p = state.adv?.pending
+    const choice = p && R.ADV_EVENTS?.find(e => e.id === p.id)?.choices?.[i]
+    const { stones, item } = p?.choices?.[i]?.cost || (R.advCost && choice ? R.advCost(choice, p.ring) : null) || {}
     const parts = []
     if (stones) parts.push('花費 ' + stones + ' 靈石')
-    if (item) parts.push('消耗 ' + (item.name || R.ITEMS[item.id]?.name || item.id) + ' ×' + item.n)
-    const short = (state.stones || 0) < (stones || 0) || !!item && (state.inventory[item.id] || 0) < item.n
+    if (item) parts.push('消耗 ' + (item.name || R.ITEMS?.[item.id]?.name || item.id) + ' ×' + (item.n || 1))
+    const short = (state.stones || 0) < (stones || 0) || !!item && (state.inventory?.[item.id] || 0) < (item.n || 1)
     return { short, text: parts.join('、') + (short ? '（不足）' : '') }
   }
   function update() {
@@ -72,6 +75,8 @@ const adventureUI = (() => {
     })
   }
   async function submit(choice, option) {
+    // 奇遇已不存在就只刷新畫面，不計算花費
+    if (!state.adv?.pending) return update()
     if (busy || result || !active || key(active) !== key(state.adv?.pending) ||
         active.exp <= serverNow() || (option && costOf(choice).short)) return update()
     busy = true
