@@ -98,6 +98,8 @@
   function connectStream() {
     const es = new EventSource('/api/stream?token=' + net.token)
     net.es = es
+    es.addEventListener('hello', loadPolls)
+    es.addEventListener('poll', loadPolls)
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
     on('hello', (d) => { hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; partySet(d.party); setNet(true); refreshNet('all') })
     on('pos', (d) => townSetPlayers(d))
@@ -180,7 +182,90 @@
       return `<li class="row xs"><span><span class="bold" style="font-size:13px">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button><button type="button" class="small-btn" data-pvp="${esc(p.name)}">切磋</button>${partyHas(p.name) ? '' : `<button type="button" class="small-btn" data-party-invite="${esc(p.name)}">組隊</button>`}</span>`}</li>`
     }).join('')
   }
+  let polls = null, pollRequest = 0, pollDeadline = Infinity
+  const pollEnded = p => p.closed || p.end <= serverNow()
+
+  async function loadPolls() {
+    const request = ++pollRequest
+    const r = await api('poll/list', {})
+    if (request !== pollRequest) return
+    if (!Array.isArray(r.polls)) {
+      addLog(r.error || '公投清單載入失敗', 'danger')
+      if (!polls) polls = []
+    } else polls = r.polls
+    updatePolls()
+  }
+
+  function pollTime(p) {
+    if (pollEnded(p)) return '已結束'
+    const minutes = Math.ceil((p.end - serverNow()) / 60000)
+    return `剩餘 ${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分`
+  }
+
+  function updatePolls() {
+    const active = polls.filter(p => !pollEnded(p))
+    pollDeadline = Math.min(Infinity, ...active.map(p => p.end))
+    document.querySelector('[data-orpg="world"]')?.classList.toggle('pollPending', active.some(p => p.mine == null))
+    if ($('worldPolls')) $('worldPolls').innerHTML = pollCards(false)
+    if ($('gmPolls')) $('gmPolls').innerHTML = pollCards(true)
+  }
+
+  setInterval(() => {
+    if (serverNow() >= pollDeadline) {
+      updatePolls()
+      loadPolls()
+    }
+    document.querySelectorAll('[data-poll-time]').forEach(el => {
+      const p = polls[el.dataset.pollTime]
+      if (p) el.textContent = pollTime(p)
+    })
+  }, 1000)
+
+  function pollCards(gm) {
+    if (!polls) return '載入中…'
+    return polls.map((p, i) => {
+      const ended = pollEnded(p)
+      const hint = ended ? '' : state.realm < 1 ? '築基期以上才能投票' :
+        p.mine == null ? '投票後可查看結果' : '點選其他選項即可改票'
+      const controls = gm ? `<div class="actions">
+        ${ended ? '' : '<button type="button" class="small-btn" data-poll-action="close">提前結束</button>'}
+        <button type="button" class="small-btn" data-poll-action="delete">刪除</button></div>` :
+        `<small>${hint}</small>` + p.options.map((label, index) => {
+          const chosen = p.mine === index
+          const count = p.counts?.[index] ?? 0
+          const percent = p.total ? Math.round(count * 1000 / p.total) / 10 : 0
+          const result = (ended || p.mine != null) && p.counts ?
+            `<span>${count} 票（${percent}%）</span><progress max="100" value="${percent}"></progress>` : ''
+          return `<button type="button" class="small-btn pollChoice" data-poll-action="vote" data-option="${index}"
+            ${ended || chosen || state.realm < 1 ? 'disabled' : ''}>${esc(label)} ${chosen ? '✓ 你的選擇' : ''}${result}</button>`
+        }).join('')
+      return `<article class="card stack" data-poll-id="${esc(p.id)}"><strong>${esc(p.title)}</strong>
+        <small><span data-poll-time="${i}">${pollTime(p)}</span> · 共 ${Number(p.total)} 票</small>
+        <p>${esc(p.desc || '')}</p>${controls}</article>`
+    }).join('') || '<p class="xs muted">目前沒有公投。</p>'
+  }
+
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-poll-action]')
+    if (!btn) return
+    const action = btn.dataset.pollAction
+    const p = polls.find(item => String(item.id) === btn.closest('[data-poll-id]').dataset.pollId)
+    if (!p || (action === 'delete' && !await panelConfirm(`確定刪除「${p.title}」？`))) return
+    btn.disabled = true
+    const vote = action === 'vote'
+    const r = vote ? await api('poll/vote', { id: p.id, option: Number(btn.dataset.option) }) :
+      await api('gm/poll/' + action, { id: p.id })
+    btn.disabled = false
+    if (r.error || r.ok === false) addLog(r.error || '公投操作失敗', 'danger')
+    if (vote && r.ok && r.poll) {
+      polls = polls.map(item => item.id === p.id ? r.poll : item)
+      updatePolls()
+    }
+    loadPolls()
+  })
+
   function renderWorld() {
+    loadPolls()
     return `
       <div class="card" style="margin-bottom:12px">
         <h3 class="xs muted" style="letter-spacing:.2em;margin-bottom:8px">線上修士<span id="onlineCount"></span></h3>
@@ -191,7 +276,8 @@
         <input id="chatInput" class="exchange-input" maxlength="100" placeholder="世界頻道發言，/p 隊伍，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" />
         <button type="submit" class="small-btn">發送</button>
       </form>
-      <p class="xs muted" style="margin-top:8px;line-height:1.7">聊天內容（含私訊）會被記錄，管理員可能檢視；不當言論或騷擾可能被禁言。</p>`
+      <p class="xs muted" style="margin-top:8px;line-height:1.7">聊天內容（含私訊）會被記錄，管理員可能檢視；不當言論或騷擾可能被禁言。</p>
+      <section class="pollBox stack"><h3>天道公投</h3><div class="stack" id="worldPolls">${pollCards(false)}</div></section>`
   }
   async function sendChat(raw) {
     let text = raw.trim(), to, party
