@@ -18,16 +18,24 @@
     town.warping = true; town.path = null
     const r = await api('warp', { i })
     if (!r || !r.ok) { if (r && r.error && !r.cd) roTip(r.error); setTimeout(() => { town.warping = false }, 800); return }
-    applyServerState(r.state)
+    setTimeout(() => { town.warping = false }, 600)
+    applyWarp(r)
+  }
+  // 套用換地圖結果（傳點、小秘境進出共用）。r 與 /api/warp 的成功回應同格式：{ map, x, y, logs, state }
+  function applyWarp(r) {
+    if (!r || !r.map) return
+    gatherStop(); town.path = null   // 被動傳送時可能正在採集或移動；詠唱與鎖定由下面的 roReset 清除
+    if (r.state) applyServerState(r.state)
     for (const [t, tone] of r.logs || []) addLog(t, tone)   // 【洞府】走出洞府時的出關訊息
     if (r.map.id === 'town') toTown(r.map, r.x, r.y)
     else { town.map = r.map; town.curMap = r.map.id; town.players = {}; town.mobs = {}; town.fx = []; town.me.x = r.x; town.me.y = r.y; town.lastSent = ''; town.barSig = ''; town.near = undefined }
     roReset(); town.roMap = town.curMap
     const w = r.map.world
-    addLog(w ? `來到「${r.map.name}」——第 ${w.ring} 圈・${REALMS[w.realm]}期區域${w.realm > state.realm ? '，此地妖獸遠比你強大，務必小心！' : '。'}` : `回到「${r.map.name}」。`, w && w.realm > state.realm ? 'danger' : 'gold')
-    setTimeout(() => { town.warping = false }, 600)
+    if (r.map.mijing || /^mj\d/.test(r.map.id)) addLog(`進入小秘境「${r.map.name}」`, 'gold')   // 【小秘境】副本不顯示圈數與境界
+    else addLog(w ? `來到「${r.map.name}」——第 ${w.ring} 圈・${REALMS[w.realm]}期區域${w.realm > state.realm ? '，此地妖獸遠比你強大，務必小心！' : '。'}` : `回到「${r.map.name}」。`, w && w.realm > state.realm ? 'danger' : 'gold')
     render()
   }
+  window.applyWarp = applyWarp   // 供 client/ui 收到小秘境傳送時呼叫
   function toTown(map, x, y) {
     roReset()
     town.map = town.townMap = map; town.curMap = 'town'; town.players = {}; town.mobs = {}; town.fx = []
