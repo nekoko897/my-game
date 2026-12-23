@@ -123,7 +123,10 @@
     on('bcast', (d) => towerBossCast(d))   // 【試煉塔 BOSS】開始施法
     on('bfx', (d) => towerBossFx(d))       // 【試煉塔 BOSS】技能生效
     on('bmax', (d) => towerBossMax(d))     // 【試煉塔 BOSS】血量上限與剩餘時間
-    on('cast', (d) => roOtherCast(d))      // 【RO 操作】其他玩家的詠唱條
+    on('warp', (d) => window.applyWarp?.(d))       // 【小秘境】被隊長帶入、結束送回
+    on('mijing', (d) => mijingUI.status(d))        // 【小秘境】波次、剩餘妖獸與結束時間
+    on('mijingDone', (d) => mijingUI.done(d))      // 【小秘境】通關或時間到
+    on('cast', (d) => roOtherCast(d))     // 【RO 操作】其他玩家的詠唱條
     on('presence', (d) => { net.online = d; setNet(true); refreshNet('presence') })
     on('chat', (m) => { net.chat.push(m); if (net.chat.length > 80) net.chat.shift(); refreshNet('chat') })
     on('auctions', (d) => { net.auctions = d; refreshNet('auctions') })
