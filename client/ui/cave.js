@@ -186,7 +186,8 @@
     const monsters = R.LOCATIONS.filter(l => l.reqRealm === state.realm).flatMap(l => l.monsters || [])
     if (!monsters.length) return ''
     const avg = monsters.reduce((sum, m) => sum + m.exp, 0) / monsters.length
-    const xp = R.xpGain(state, avg * (1 + R.sectBonus(state, 'exp') + R.cultivateBonus(state)))
+    const baseXp = avg * (1 + R.sectBonus(state, 'exp') + R.cultivateBonus(state))
+    const xp = R.xpGain(state, R.casualXp(state, baseXp))
     if (!Number.isFinite(xp) || xp <= 0) return ''
     return `<div>打一隻同境界妖獸約得 ${Math.round(xp)} 修為，閉關 1 小時 ≈ 打 ${Math.round(rate / xp)} 隻妖獸</div>`
   }
@@ -368,7 +369,7 @@
       const r = R.caveRecipe(fac, job.r), done = now >= job.end
       const status = done ? ' <span class="xs" style="color:var(--tone-gold)">出爐中…</span>'
         : ` <span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span><div data-cave-bar="${job.at},${job.end}">${caveBar((now - job.at) / (job.end - job.at))}</div>`
-      const btn = !done ? caveBtn('熄爐', 'caveCancel', { fac, slot: i }, { disabled: !here })
+      const btn = !done ? caveBtn('熄爐', 'caveCancel', { fac, slot: i, end: job.end }, { disabled: !here })
         : caveOverdue(job) ? caveBtn('收取', 'caveClaim', { fac, slot: i }, { disabled: !here, hi: here }) : ''
       html += row(tag, itemArt(r.item), title(job, r) + status, btn)
     }
@@ -376,7 +377,7 @@
     if (!queue.length) return html + '<p class="xs muted">排程空著，開爐時爐位滿了會自動排入</p>'
     return html + '<ul class="furnaceList">' + queue.map((q, i) => {
       const r = R.caveRecipe(fac, q.r)
-      return row(`第 ${i + 1} 順位`, itemArt(r.item), `${title(q, r)} <span class="xs muted">約 ${R.fmtDur(q.ms / 60000)}</span>`, caveBtn('取消', 'caveDequeue', { fac, i }, { disabled: !here }))
+      return row(`第 ${i + 1} 順位`, itemArt(r.item), `${title(q, r)} <span class="xs muted">約 ${R.fmtDur(q.ms / 60000)}</span>`, caveBtn('取消', 'caveDequeue', { fac, i, r: q.r, n: q.n }, { disabled: !here }))
     }).join('') + '</ul>'
   }
   function caveFac(fac) {
