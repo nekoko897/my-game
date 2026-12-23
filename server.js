@@ -520,7 +520,7 @@ function duel(a, b) {
 }
 
 /* ---------- HTTP ---------- */
-const MIME = { '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif' }
+const MIME = { '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif', '.mp3': 'audio/mpeg' }
 function body(req) {
   // 先把收到的位元組全部接起來再一次轉成文字：中文一個字是 3 個位元組，
   // 若逐段轉文字，剛好被切在一個字中間時會變成「�」（例：道號「貓貓者」變成「貓���者」）
@@ -1799,10 +1799,71 @@ function serveHd2d(req, res, rawPath) {
   })
 }
 
+// 【背景音樂】只開放曲目表 /audio/bgm.json 與 /audio/bgm/<檔名>.mp3，其餘 /audio/ 路徑一律 404
+const AUDIO_FILE = /^\/audio\/(?:bgm\.json|bgm\/[a-z0-9][a-z0-9_-]{0,31}\.mp3)$/
+// 解析 Range 標頭：回傳 null＝送整個檔案、false＝範圍不合法（416）、{ start, end }＝部分內容
+function parseRange(value, size) {
+  // 非 bytes 單位、或一次要求多段範圍時，依 HTTP 規範可忽略 Range，直接送整個檔案
+  if (!value || !/^\s*bytes\s*=/i.test(value) || value.includes(',')) return null
+  const m = /^\s*bytes\s*=\s*(\d*)-(\d*)\s*$/i.exec(value)
+  if (!m || (!m[1] && !m[2])) return false
+  let start, end
+  if (!m[1]) {   // bytes=-N：最後 N 個位元組
+    if (Number(m[2]) === 0) return false
+    start = Math.max(0, size - Number(m[2])); end = size - 1
+  } else {
+    start = Number(m[1]); end = m[2] ? Number(m[2]) : Infinity
+    if (end < start) return false
+    end = Math.min(end, size - 1)
+  }
+  return start < size ? { start, end } : false
+}
+function serveAudio(req, res, rawPath) {
+  const missing = () => { res.writeHead(404); res.end('Not found') }
+  const head = req.method === 'HEAD'
+  if ((req.method !== 'GET' && !head) || !AUDIO_FILE.test(rawPath)) return missing()
+
+  const full = path.join(__dirname, rawPath)
+  fs.stat(full, (err, st) => {
+    if (err || !st.isFile()) return missing()
+    const ext = path.extname(full), mp3 = ext === '.mp3'
+    const tag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`
+    const headers = { 'Cache-Control': mp3 ? 'public, max-age=86400' : 'no-cache', ETag: tag }
+    if (mp3) headers['Accept-Ranges'] = 'bytes'
+    const tags = (req.headers['if-none-match'] || '').split(',').map(t => t.trim().replace(/^W\//, ''))
+    if (tags.includes('*') || tags.includes(tag)) { res.writeHead(304, headers); return res.end() }
+
+    // If-Range 與目前版本不符時要送整個檔案，避免新舊檔案的片段混在一起；HEAD 不處理 Range
+    const ifRange = req.headers['if-range']
+    const range = mp3 && !head && (!ifRange || ifRange.trim() === tag) ? parseRange(req.headers.range, st.size) : null
+    if (range === false) {
+      res.writeHead(416, { 'Content-Range': `bytes */${st.size}`, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' })
+      return res.end()
+    }
+    const start = range ? range.start : 0, end = range ? range.end : st.size - 1
+    headers['Content-Type'] = MIME[ext]
+    headers['Content-Length'] = end - start + 1
+    if (range) headers['Content-Range'] = `bytes ${start}-${end}/${st.size}`
+    const status = range ? 206 : 200
+    if (head || st.size === 0) { res.writeHead(status, headers); return res.end() }
+
+    // 串流傳送，不一次讀進記憶體；檔案成功開啟後才送標頭，開檔失敗仍可回 404
+    const stream = fs.createReadStream(full, { start, end })
+    stream.on('error', () => { if (res.headersSent) res.destroy(); else missing() })
+    stream.on('open', () => {
+      if (res.destroyed) return stream.destroy()
+      res.writeHead(status, headers)
+      stream.pipe(res)
+    })
+    res.on('close', () => stream.destroy())   // 玩家中途斷線或切歌時關閉檔案
+  })
+}
+
 async function handle(req, res) {
   // 用原始路徑驗證，避免 URL 正規化消除 .. 或轉換反斜線。
   const rawPath = req.url.split('?', 1)[0]
   if (/^\/hd2d(?:[\/\\%#]|$)/.test(rawPath)) return serveHd2d(req, res, rawPath)
+  if (/^\/audio(?:[\/\\%#]|$)/.test(rawPath)) return serveAudio(req, res, rawPath)
   // 直接比對原始路徑，避免解碼或網址正規化放行其他內容。
   const storyFile = req.method === 'GET' && /^\/content\/story-[a-z0-9-]+\.json$/.test(rawPath)
   if (/^\/content(?:[\/\\%#]|$)/i.test(rawPath) && !storyFile) { res.writeHead(404); return res.end('Not found') }
