@@ -970,7 +970,16 @@
     thunderbeast: { scale: .72, height: 84, radius: 52, shadowScale: 1.15 },
     thunderspirit: { scale: .54, height: 66, radius: 27 },
     thunderspider: { scale: .62, height: 71, radius: 43 },
-    stormjiao: { scale: .68, height: 88, radius: 40 }
+    stormjiao: { scale: .68, height: 88, radius: 40 },
+    // 第 6 圈火域
+    lavagiant: { scale: .74, height: 93, radius: 49, shadowScale: 1.2 },
+    ashwolf: { scale: .62, height: 77, radius: 43 },
+    lavaturtle: { scale: .66, height: 69, radius: 32, shadowScale: 1.1 },
+    firespirit: { scale: .54, height: 66, radius: 28 },
+    firescorpion: { scale: .64, height: 81, radius: 43 },
+    flamedemon: { scale: .64, height: 83, radius: 36 },
+    firecrow: { scale: .62, height: 76, radius: 38 },
+    flamepython: { scale: .66, height: 79, radius: 42 }
   }
   const MOB_BY_NAME = {
     __proto__: null,
@@ -989,7 +998,9 @@
     雪猿: 'snowape', 冰蛇: 'icesnake', 霜鷹: 'frosthawk', 雪鹿: 'snowdeer',
     雪狼: 'snowwolf', 寒蟾: 'coldtoad', 冰晶狐: 'crystalfox', 冰甲熊: 'armorbear',
     電鰻: 'eel', 雷蟒: 'thunderpython', 霆狼: 'stormwolf', 風雷雕: 'windeagle',
-    雷甲獸: 'thunderbeast', 雷精: 'thunderspirit', 雷蛛: 'thunderspider', 暴雨蛟: 'stormjiao'
+    雷甲獸: 'thunderbeast', 雷精: 'thunderspirit', 雷蛛: 'thunderspider', 暴雨蛟: 'stormjiao',
+    熔岩巨人: 'lavagiant', 灰燼狼: 'ashwolf', 熔甲龜: 'lavaturtle', 火靈: 'firespirit',
+    火蠍: 'firescorpion', 炎魔: 'flamedemon', 火鴉: 'firecrow', 赤炎蟒: 'flamepython'
   }
   function mobSheetKey(ty) {
     if (ty.boss) return null
