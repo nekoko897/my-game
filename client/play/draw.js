@@ -1087,8 +1087,8 @@
     天兵傀儡: 'puppetsoldier', 雲龍: 'clouddragon', 雷公: 'thundergod', 玉麒麟: 'jadeqilin'
   }
   function mobSheetKey(ty) {
-    if (ty.boss) return null
-    return MOB_SHEETS[ty.id] ? ty.id : MOB_BY_NAME[ty.name]
+    if (ty.boss && !ty.base) return null
+    return MOB_BY_NAME[ty.base || ty.name] || (MOB_SHEETS[ty.id] ? ty.id : null)
   }
   function mobSheet(ty, key = mobSheetKey(ty)) {
     const s = MOB_SHEETS[key]
@@ -1108,7 +1108,8 @@
       }
       im.src = '/hd2d/art/mon-' + key + '.png'
     }
-    return s.img ? s : null
+    if (!s.img || !ty.base) return s.img ? s : null
+    return { ...s, scale: s.scale * 1.4, height: s.height * 1.4, radius: s.radius * 1.4 }
   }
   function mobImpact(o) {
     const s = o && mobSheet(mobType(o))
@@ -1230,12 +1231,14 @@
   }
   function townMob(ctx, o, isTarget) {
     const ty = mobType(o), px = o.x * TS, py = o.y * TS
-    if (ty.boss && towerBossDraw(ctx, o, ty, isTarget)) return   // 【試煉塔 BOSS】
+    if (ty.boss && !ty.base && towerBossDraw(ctx, o, ty, isTarget)) return   // 【試煉塔 BOSS】
     const key = mobSheetKey(ty)
-    const shadowScale = MOB_SHEETS[key]?.shadowScale || 1
+    const sheet = mobSheet(ty, key)
+    const size = ty.base ? 1.4 : 1
+    const shadowScale = (MOB_SHEETS[key]?.shadowScale || 1) * size
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 8, 11 * shadowScale, 4 * shadowScale, 0, 0, 7); ctx.fill()
     if (isTarget) { ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py + 8, 15, 6, 0, 0, 7); ctx.stroke() }
-    if (!key && !Object.prototype.hasOwnProperty.call(mobImgs, ty.id)) {
+    if (!sheet && !key && ['bat', 'boar', 'croc', 'leech', 'toad', 'wolf'].includes(ty.id) && !Object.prototype.hasOwnProperty.call(mobImgs, ty.id)) {
       mobImgs[ty.id] = undefined
       const im = new Image()
       im.onload = () => {
@@ -1254,7 +1257,6 @@
     }
     const img = mobImgs[ty.id]
     let barY = py - 32, nameY = py - 35
-    const sheet = mobSheet(ty, key)
     o.animated = !!sheet
     if (sheet) {
       drawMobSheet(ctx, o, sheet, performance.now())
@@ -1262,16 +1264,17 @@
       nameY = barY - 3
     } else if (img) {
       const floatY = Math.round(Math.sin(performance.now() / 1000 * 2.5 + o.i * 1.7) * 1.5)
-      const drawY = py + 8 - 46 * MOB_SCALE + floatY
+      const scale = MOB_SCALE * size
+      const drawY = py + 8 - 46 * scale + floatY
       ctx.save(); ctx.imageSmoothingEnabled = false
-      ctx.drawImage(img, px - 24 * MOB_SCALE, drawY, 48 * MOB_SCALE, 48 * MOB_SCALE)
+      ctx.drawImage(img, px - 24 * scale, drawY, 48 * scale, 48 * scale)
       ctx.restore()
-      barY = drawY + img.topPad * MOB_SCALE - 8
+      barY = drawY + img.topPad * scale - 8
       nameY = barY - 3
-    } else { ctx.font = '28px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff'; ctx.fillText(ty.icon, px, py + 4) }
+    } else { ctx.font = `${28 * size}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff'; ctx.fillText(ty.icon, px, py + 4) }
     const w = 34, r = Math.max(0, Math.min(1, o.hp / ty.hp))
     townHealth(ctx, px, barY, w, 5, r, o.st === 1 ? '#e0533d' : '#5cc26a')
-    tagDraw(ctx, tagImage(ty.name, isTarget ? 'target' : 'mob', 10, 10, 14), px, nameY - 5)
+    tagDraw(ctx, tagImage(ty.name, ty.base || isTarget ? 'target' : 'mob', 10, 10, 14), px, nameY - 5)
   }
 
 

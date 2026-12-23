@@ -41,7 +41,9 @@
     town.map = town.townMap = map; town.curMap = 'town'; town.players = {}; town.mobs = {}; town.fx = []
     town.me.x = x; town.me.y = y; town.lastSent = ''; town.barSig = ''; town.near = undefined
   }
+  function inMijing() { return /^mj/.test(town.curMap) || !!town.map?.mijing }
   async function fieldLeave() {
+    if (inMijing() && !window.confirm('離開小秘境後無法返回，今天的次數不會退還。確定要離開嗎？')) return
     if (town.curMap === 'trib') return tribQuit()   // 【渡劫】回城＝放棄渡劫，要先確認
     gatherStop()
     const r = await api('enter', { map: 'town' })
