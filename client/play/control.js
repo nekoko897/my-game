@@ -306,7 +306,7 @@
         </div>
         ${ORPG ? ORPG_HUD : ''}`
       town.wrap = w; w.id = 'townWrap'
-      if (ORPG) { orpgBind(w); wmBind(w); w.querySelector('#navBar').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b || !town.nav) return; const a = b.dataset.nav; if (a === 'auto') { town.nav.auto = !town.nav.auto; if (town.nav.auto) navResetMove(); town.navSig = '' } if (a === 'map') wmToggle(true, 'world'); if (a === 'x') { navClear('🧭 已取消導航。'); town.navSig = '' } }) }   // 【ORPG 介面】選單、聊天、世界地圖、導航列
+      if (ORPG) { orpgBind(w); wmBind(w); w.querySelector('#navBar').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b || !town.nav) return; const a = b.dataset.nav; if (a === 'auto') { if (inMijing()) return roTip('小秘境中無法導航'); town.nav.auto = !town.nav.auto; if (town.nav.auto) navResetMove(); town.navSig = '' } if (a === 'map') wmToggle(true, 'world'); if (a === 'x') { navClear('🧭 已取消導航。'); town.navSig = '' } }) }   // 【ORPG 介面】選單、聊天、世界地圖、導航列
       town.cv = w.querySelector('#townCv')
       town.cv.addEventListener('wheel', townWheel, { passive: false })
       town.cv.addEventListener('mousedown', e => {
@@ -602,7 +602,7 @@
       const resource = best?.resource
       const action = resource && esc(R.LIFE[resource.kind].name)
       const gatherLabel = resource && (townPhone() ? action : action + '「' + esc(resource.name) + '」')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${m.trib ? '⚡ 地上出現紅圈立刻離開！氣血不足就服用丹藥' : town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${inMijing() ? '擊敗所有妖獸與秘境守衛即可通關' : m.trib ? '⚡ 地上出現紅圈立刻離開！氣血不足就服用丹藥' : town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
     }
     if (townPhone()) {
       const prompt = town.wrap.querySelector('#townPrompt')

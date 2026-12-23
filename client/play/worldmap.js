@@ -45,6 +45,7 @@
     town.target = town.goalNpc = town.pending = town.aim = town.path = null
   }
   function navSet(id, auto) {
+    if (inMijing()) return roTip('小秘境中無法導航')
     const c = wmCellOf(id); if (!c) return
     if (id === town.curMap) { town.nav = null; return roTip('你就在這裡') }
     if (auto) navResetMove()
@@ -82,13 +83,13 @@
         bar.hidden = !town.nav
         if (town.nav) {
           const r = wm.byId[town.curMap] ? wmRoute(town.curMap, town.nav.to) : null, left = r ? r.length - 1 : '?'
-          const nxTxt = !nx ? '找不到路線' : !navPortal() ? `先回主城（按 B）` : `下一站「${wm.byId[nx] ? wm.byId[nx].name : '主城'}」`
+          const nxTxt = inMijing() ? '擊敗所有妖獸與秘境守衛即可通關' : !nx ? '找不到路線' : !navPortal() ? `先回主城（按 B）` : `下一站「${wm.byId[nx] ? wm.byId[nx].name : '主城'}」`
           bar.innerHTML = `<span>🧭 前往「<b>${esc(wm.byId[town.nav.to].name)}</b>」・${nxTxt}${r ? `・還有 ${left} 站` : ''}</span>
             <button type="button" class="small-btn" data-nav="auto">${town.nav.auto ? '⏸ 停止自動' : '▶ 自動前往'}</button><button type="button" class="small-btn" data-nav="map">地圖</button><button type="button" class="small-btn" data-nav="x" aria-label="取消導航">✕</button>`
         }
       }
     }
-    if (!town.nav || !town.nav.auto || t - (town.navAt || 0) < 400) return
+    if (inMijing() || !town.nav || !town.nav.auto || t - (town.navAt || 0) < 400) return
     town.navAt = t
     if (town.casting || town.warping || town.target != null || (town.path && town.path.length)) return
     const p = navPortal()
@@ -136,6 +137,7 @@
   const wmToW = (sx, sy) => [wm.cx + (sx - wm.cvW / 2) / wm.zoom, wm.cy + (sy - wm.cvH / 2) / (wm.zoom / 1.4)]
   const wmCellAt = (sx, sy) => { const [x, y] = wmToW(sx, sy), gx = Math.round(x), gy = Math.round(y); return wm.data.cells.find((c) => c.gx === gx && c.gy === gy) || null }
   function wmMeWorld() {   // 自己在世界座標上的位置
+    if (inMijing()) return null
     const c = wmCellOf(wmHere()), m = town.map
     if (!c) return null
     if (c.id !== town.curMap || !m) return { x: c.gx, y: c.gy }
@@ -175,7 +177,7 @@
       ctx.beginPath(); ctx.moveTo(x, y - gate); ctx.lineTo(x + gate, y); ctx.lineTo(x, y + gate); ctx.lineTo(x - gate, y); ctx.closePath(); ctx.fill(); ctx.stroke()
     }
     // 導航路線
-    const n = town.nav, route = n ? wmRoute(wmHere(), n.to) : null
+    const n = town.nav, route = n && !inMijing() ? wmRoute(wmHere(), n.to) : null
     if (route && route.length > 1) {
       ctx.save(); ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = Math.max(2.5, cw * 0.03); ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t / 40; ctx.lineCap = 'round'
       ctx.beginPath(); route.forEach((id, i) => { const c = wm.byId[id], [x, y] = wmToS(c.gx, c.gy); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y) }); ctx.stroke(); ctx.restore()
@@ -268,7 +270,7 @@
     if (wm.tab === 'region') {
       const m = town.map, c = wmCellOf(town.curMap)
       el.innerHTML = `<b style="font-size:15px;color:var(--accent)">${esc((m && m.name) || '')}</b>
-        <p class="xs muted" style="margin:4px 0 8px">${c ? wmRealmTxt(c) : town.curMap === 'cave' ? '個人洞府' : m && m.tower ? '試煉塔' : ''}</p>
+        <p class="xs muted" style="margin:4px 0 8px">${inMijing() ? '你正在小秘境中' : c ? wmRealmTxt(c) : town.curMap === 'cave' ? '個人洞府' : m && m.tower ? '試煉塔' : ''}</p>
         ${wmWarInfo(c)}
         <p class="xs" style="line-height:1.9">點地圖上的位置，角色會自動走過去。</p>
         <ul class="xs" style="list-style:none;padding:0;margin:8px 0 0;line-height:2">
@@ -280,9 +282,9 @@
     const danger = c.realm > state.realm ? `<p class="xs" style="color:var(--tone-danger);margin-top:4px">⚠ 此地是${REALMS[c.realm]}期的區域，妖獸遠比你強大</p>` : ''
     const mons = c.mons.length ? `<ul style="list-style:none;padding:0;margin:4px 0 0">${c.mons.map((o) => `<li class="xs" style="line-height:1.9">${o.i} ${esc(o.n)} <span class="muted">氣血 ${o.hp.toLocaleString()}</span></li>`).join('')}</ul>` : '<p class="xs muted">沒有妖獸，安全區。</p>'
     const links = c.links.map((id) => wm.byId[id]).filter(Boolean).map((o) => `<button type="button" class="small-btn" data-wm-sel="${o.id}" style="margin:2px">${esc(o.name)}</button>`).join('')
-    const nav = here ? '<p class="xs" style="color:var(--tone-gold);margin-top:8px">📍 你在這裡</p>'
+    const nav = inMijing() ? '<p class="xs" style="color:var(--tone-gold)">你正在小秘境中</p>' : here ? '<p class="xs" style="color:var(--tone-gold);margin-top:8px">📍 你在這裡</p>'
       : `<div class="actions" style="justify-content:flex-start;gap:6px;margin-top:10px;flex-wrap:wrap"><button type="button" class="small-btn" data-wm-nav="go" style="border-color:var(--accent);color:var(--accent)">🧭 導航到這裡</button><button type="button" class="small-btn" data-wm-nav="auto">▶ 自動前往</button></div>`
-    const route = !here ? wmRoute(wmHere(), c.id) : null
+    const route = !inMijing() && !here ? wmRoute(wmHere(), c.id) : null
     el.innerHTML = `<b style="font-size:16px;color:${c.id === 'town' ? 'var(--tone-gold)' : 'var(--accent)'}">${esc(c.name)}</b>
       <p class="xs" style="margin:2px 0 0;color:var(--primary)">${wmRealmTxt(c)}</p>${wmWarInfo(c)}${danger}
       ${c.ring > 0 ? `<p class="xs" style="margin:4px 0 0">${c.ring >= 3 ? '妖獸會主動攻擊' : '妖獸不會主動攻擊'}</p>` : ''}
@@ -292,7 +294,7 @@
       <h4 class="xs" style="margin:12px 0 2px;color:var(--accent);letter-spacing:.15em">相連地圖</h4><div>${links}</div>${wmNavHtml()}
       <p class="xs" style="color:var(--tone-danger)">⚔ 宗門爭鋒爭奪地圖</p>`
   }
-  const wmNavHtml = () => (town.nav ? `<div class="card" style="margin-top:12px;padding:8px"><span class="xs">🧭 導航中：前往「${esc(wm.byId[town.nav.to].name)}」</span><div class="actions" style="justify-content:flex-start;gap:6px;margin-top:6px"><button type="button" class="small-btn" data-wm-nav="toggle">${town.nav.auto ? '⏸ 停止自動' : '▶ 自動前往'}</button><button type="button" class="small-btn" data-wm-nav="clear">取消導航</button></div></div>` : '')
+  const wmNavHtml = () => (!inMijing() && town.nav ? `<div class="card" style="margin-top:12px;padding:8px"><span class="xs">🧭 導航中：前往「${esc(wm.byId[town.nav.to].name)}」</span><div class="actions" style="justify-content:flex-start;gap:6px;margin-top:6px"><button type="button" class="small-btn" data-wm-nav="toggle">${town.nav.auto ? '⏸ 停止自動' : '▶ 自動前往'}</button><button type="button" class="small-btn" data-wm-nav="clear">取消導航</button></div></div>` : '')
   function wmBind(w) {
     const cv = w.querySelector('#wmCv')
     const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
