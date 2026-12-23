@@ -146,8 +146,60 @@
   function townAxis(pos, size, span, pad) {
     return size <= span ? (size - span) / 2 : Math.max(0, Math.min(size - span + pad, pos - span / 2))
   }
+  let nearMijingMap = null
+  function updateMijingNear(m) {
+    const p = m?.deco?.mijing
+    const near = p && Math.hypot(town.me.x - p.x, town.me.y - p.y) <= 2.5
+    if (nearMijingMap && (nearMijingMap !== m || !near)) {
+      nearMijingMap = null
+      window.mijingNear?.(null)
+    }
+    if (near && !nearMijingMap) {
+      nearMijingMap = m
+      window.mijingNear?.(p)
+    }
+  }
+
+  function drawMijingGate(ctx, p, time) {
+    ctx.save()
+    ctx.translate(p.x * TS, p.y * TS - 30)
+    ctx.scale(.78, 1)
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 48)
+    glow.addColorStop(0, '#f3edff')
+    glow.addColorStop(.18, '#739aff')
+    glow.addColorStop(.46, '#42118c')
+    glow.addColorStop(.56, '#bd83ff')
+    glow.addColorStop(1, 'rgba(95,80,255,0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(-48, -48, 96, 96)
+    // 石框固定，只有內圈的三道螺旋隨時間轉動
+    ctx.beginPath()
+    ctx.arc(0, 0, 30, 0, Math.PI * 2)
+    ctx.lineWidth = 8
+    ctx.strokeStyle = '#332946'
+    ctx.stroke()
+    ctx.setLineDash([14, Math.PI * 5 - 14])
+    ctx.lineWidth = 5
+    ctx.strokeStyle = '#968bad'
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.rotate((time || 0) * .0006)
+    for (const color of ['#e9dbff', '#8ee5ff', '#bb8aff']) {
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.bezierCurveTo(12, -6, 16, 17, -2, 20)
+      ctx.quadraticCurveTo(-18, 22, -24, 0)
+      ctx.lineWidth = 2.5
+      ctx.strokeStyle = color
+      ctx.stroke()
+      ctx.rotate(Math.PI * 2 / 3)
+    }
+    ctx.restore()
+  }
+
   function townDraw(t = town.lastT, dt = 0) {
     const cv = town.cv, m = town.map, ctx = cv.getContext('2d')
+    updateMijingNear(m)
     const furnished = caveArtReady(m)
     const changing = town.zoom !== town.zoomTo
     if (changing) {
@@ -206,6 +258,8 @@
     // 依 y 排序畫 NPC 與玩家
     if (m.id === 'cave' && !furnished) caveDrawGround(ctx, m)
     const acts = [], npcTime = performance.now()
+    const gate = deco.mijing
+    if (gate) acts.push({ y: gate.y, f: () => drawMijingGate(ctx, gate, t) })
     if (furnished) {
       caveObjects(ctx, m.caveLayout, acts)
       // 作物與靈獸要蓋在田地與獸欄上
@@ -242,6 +296,7 @@
     town.selfTag = null
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
     for (const p of deco.portals || []) if (p.to) townPortalLabel(ctx, p, m)   // 【野外世界】傳點名稱牌（畫在角色與樹之上）
+    if (gate) tagDraw(ctx, tagImage('小秘境・' + gate.name, 'wood', 12, 12, 18, true), gate.x * TS, gate.y * TS - 78)
     if (m.id === 'cave') caveDrawTop(ctx, m)   // 【洞府】爐煙、閉關光環、設施名牌
     navDrawPortal(ctx)   // 【世界地圖】導航的下一個傳點亮金光
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
@@ -704,6 +759,17 @@
       for (const mob of Object.values(town.mobs)) if (mob.st !== 2) ctx.fillRect(ox + mob.x*s - 1, oy + mob.y*s - 1, 3, 3)
     }
     gatherDots(ctx, m, (x, y) => [ox + x * s, oy + y * s], 2.4)
+    const gate = m.deco?.mijing
+    if (gate) {
+      ctx.save()
+      ctx.translate(ox + gate.x * s, oy + gate.y * s)
+      ctx.rotate(Math.PI / 4)
+      ctx.fillStyle = '#fff1ff'
+      ctx.fillRect(-4, -4, 8, 8)
+      ctx.fillStyle = '#932aff'
+      ctx.fillRect(-3, -3, 6, 6)
+      ctx.restore()
+    }
     ctx.fillStyle = '#ffd27a'
     for (const n of m.npcs) {
       const mark = townStoryMark(n), x = ox + n.x * s, y = oy + n.y * s
