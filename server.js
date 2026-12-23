@@ -306,16 +306,18 @@ function send(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.strin
 function broadcast(event, data) { for (const c of clients.values()) send(c.res, event, data) }
 function sendTo(key, event, data) { for (const c of clients.values()) if (c.key === key) send(c.res, event, data) }
 function chat(msg) {
-  msg.t = now(); chatHistory.push(msg); if (chatHistory.length > 60) chatHistory.shift()
-  if (!msg.sys) {   // 記錄到資料庫（含密語），供 GM 查詢
+  msg.t = now()
+  if (!msg.party) { chatHistory.push(msg); if (chatHistory.length > 60) chatHistory.shift() }   // 【組隊】隊伍聊天不進公開紀錄，避免登入時傳給非隊員
+  if (!msg.sys) {   // 記錄到資料庫（含密語、隊伍聊天），供 GM 查詢
     db.chatLog = db.chatLog || []
-    db.chatLog.push({ t: msg.t, from: msg.from, to: msg.to || null, text: msg.text, raw: msg.raw && msg.raw !== msg.text ? msg.raw : undefined })
+    db.chatLog.push({ t: msg.t, from: msg.from, to: msg.party ? '[隊伍]' : msg.to || null, text: msg.text, raw: msg.raw && msg.raw !== msg.text ? msg.raw : undefined })
     if (db.chatLog.length > CHAT_LOG_MAX) db.chatLog.splice(0, db.chatLog.length - CHAT_LOG_MAX)
     dirty = true
   }
-  if (msg.to) { sendTo(msg.toKey, 'chat', stripKeys(msg)); sendTo(msg.fromKey, 'chat', stripKeys(msg)) } else broadcast('chat', stripKeys(msg))
+  if (msg.party) { for (const k of msg.partyKeys) sendTo(k, 'chat', stripKeys(msg)) }
+  else if (msg.to) { sendTo(msg.toKey, 'chat', stripKeys(msg)); sendTo(msg.fromKey, 'chat', stripKeys(msg)) } else broadcast('chat', stripKeys(msg))
 }
-const stripKeys = (m) => ({ t: m.t, from: m.from, to: m.to, text: m.text, sys: m.sys })
+const stripKeys = (m) => ({ t: m.t, from: m.from, to: m.to, text: m.text, sys: m.sys, recruit: m.recruit, party: m.party })   // recruit：招募訊息；party：隊伍聊天
 function sysChat(text) { const m = { from: '天道', text, sys: true, t: now() }; chatHistory.push(m); if (chatHistory.length > 60) chatHistory.shift(); broadcast('chat', m) }
 // 傳書：伺服器發給玩家的東西（拍賣所得、退款、GM 贈送、魔蛟獎勵、切磋輸贏…）。
 // 【第二階段】在這裡「直接入帳」到伺服器存檔，再通知前端顯示訊息；前端不再自己加減數值。
@@ -519,6 +521,173 @@ function duel(a, b) {
   return ha / R.maxHp(a) >= hb / R.maxHp(b)
 }
 
+/* ---------- 【組隊】隊伍、邀請、招募 ----------
+ * 只存在記憶體，伺服器重啟後隊伍解散。數值在 shared/game-rules.js 的 R.PARTY 與 R.partyShare；規則端尚未提供時用下面的預設值。 */
+const PARTY = Object.assign({ max: 4, range: 15, inviteMs: 60000, share: [0, 1, 0.8, 0.7, 0.6] }, R.PARTY)
+const partyShare = (n) => (typeof R.partyShare === 'function' ? R.partyShare(n) : PARTY.share[Math.min(n, PARTY.share.length - 1)])
+const PARTY_OFFLINE_MS = 5 * 60000   // 離線超過這段時間自動離隊
+const parties = new Map()      // 隊伍編號 -> { id, leader, members: [key...], applicants: Set<key> }
+const partyOf = new Map()      // key -> 隊伍編號
+const invites = new Map()      // 被邀請者 key -> Map<邀請者 key, 到期時間>
+const partyOffAt = new Map()   // 離線隊員 key -> 開始離線的時間
+let partySeq = 1
+const partyGet = (key) => parties.get(partyOf.get(key))
+function partyInfo(pt) {
+  if (!pt) return null
+  const online = new Set(onlineKeys())
+  return {
+    leader: nameOf(pt.leader),
+    members: pt.members.map((k) => {
+      const s = getSave(k), on = online.has(k), me = on ? positions.get(k) : null
+      return { name: nameOf(k), realm: s.realm || 0, layer: s.layer || 1, hp: s.hp, maxHp: R.maxHp(s), map: me ? me.m : null, mapName: me ? (MAPS[me.m] || {}).name || '' : '', x: me ? +me.x.toFixed(2) : null, y: me ? +me.y.toFixed(2) : null, online: on }
+    }),
+  }
+}
+function partyPush(pt) { const info = partyInfo(pt); for (const k of pt.members) sendTo(k, 'party', info) }
+function partyJoin(pt, key) {
+  pt.members.push(key); partyOf.set(key, pt.id)
+  invites.delete(key)
+  for (const other of parties.values()) other.applicants.delete(key)   // 已有隊伍，其他申請作廢
+  partyPush(pt)
+}
+function partyCreate(key) {
+  const pt = { id: partySeq++, leader: key, members: [], applicants: new Set() }
+  parties.set(pt.id, pt)
+  partyJoin(pt, key)
+  return pt
+}
+// 離隊（主動離開、被踢、離線過久共用）：隊長離開就交給下一位；只剩 1 人時解散
+function partyRemove(pt, key) {
+  const drop = (k) => { partyOf.delete(k); partyOffAt.delete(k); sendTo(k, 'party', null) }
+  pt.members = pt.members.filter((k) => k !== key)
+  drop(key)
+  if (pt.members.length <= 1) { parties.delete(pt.id); pt.members.forEach(drop); return }
+  if (pt.leader === key) pt.leader = pt.members[0]
+  partyPush(pt)
+}
+// GM 改名：把隊伍資料裡的 key 換成新的
+function partyRename(old, key) {
+  if (key !== old) {
+    const move = (map) => { if (map.has(old)) { map.set(key, map.get(old)); map.delete(old) } }
+    for (const map of [partyOf, partyOffAt, invites, ...invites.values()]) move(map)
+    for (const pt of parties.values()) {
+      if (pt.leader === old) pt.leader = key
+      pt.members = pt.members.map((k) => (k === old ? key : k))
+      if (pt.applicants.delete(old)) pt.applicants.add(key)
+    }
+  }
+  const pt = partyGet(key)
+  if (pt) partyPush(pt)
+}
+// 該玩家的隊伍中「在線、同一張地圖、與妖獸距離在範圍內」的隊員（含自己）；沒有隊伍回傳空陣列
+function partyNear(key, map, mon) {
+  const pt = partyGet(key); if (!pt) return []
+  const online = onlineKeys()
+  return pt.members.filter((k) => {
+    const p = positions.get(k)
+    return p && p.m === map.id && online.includes(k) && Math.hypot(p.x - mon.x, p.y - mon.y) <= PARTY.range
+  })
+}
+// 每 2 秒：清掉過期邀請、處理離線過久的隊員、更新血量與位置
+function partyTick() {
+  const t = now(), online = new Set(onlineKeys())
+  for (const [k, list] of invites) {
+    for (const [from, until] of list) if (until <= t) list.delete(from)
+    if (!list.size) invites.delete(k)
+  }
+  for (const k of [...partyOf.keys()]) {
+    if (online.has(k)) { partyOffAt.delete(k); continue }
+    if (!partyOffAt.has(k)) partyOffAt.set(k, t)
+    else if (t - partyOffAt.get(k) > PARTY_OFFLINE_MS) { const pt = partyGet(k); if (pt) partyRemove(pt, k) }
+  }
+  for (const pt of parties.values()) partyPush(pt)
+}
+setInterval(() => { try { partyTick() } catch (e) { console.error('隊伍更新錯誤：', e && e.stack || e) } }, 2000)
+// /api/party/* 的處理；回傳 { ok, error? }，未知的動作回傳 null
+function partyApi(key, act, b) {
+  const fail = (error) => ({ ok: false, error }), done = { ok: true }
+  const keyOf = (v) => String(v || '').trim().toLowerCase()
+  const isOnline = (k) => !!playerOf(k) && onlineKeys().includes(k)
+  const full = (x) => x.members.length >= PARTY.max
+  const pt = partyGet(key), leads = !!pt && pt.leader === key
+  if (act === 'invite') {
+    const tk = keyOf(b.name)
+    if (tk === key) return fail('不能邀請自己')
+    if (!isOnline(tk)) return fail('對方不在線上')
+    if (pt && !leads) return fail('只有隊長能邀請')
+    if (partyOf.has(tk)) return fail('對方已有隊伍')
+    if (pt && full(pt)) return fail('隊伍已滿')
+    if (limited(key, 'partyInvite', 2000)) return fail('操作太快，請稍後再試')
+    if (!pt) partyCreate(key)
+    if (!invites.has(tk)) invites.set(tk, new Map())
+    invites.get(tk).set(key, now() + PARTY.inviteMs)
+    sendTo(tk, 'partyInvite', { from: nameOf(key) })
+    return done
+  }
+  if (act === 'accept' || act === 'decline') {
+    const fk = keyOf(b.from), list = invites.get(key), until = list && list.get(fk)
+    if (!until || until <= now()) return fail('邀請不存在或已過期')
+    if (act === 'decline') {
+      list.delete(fk)
+      sendTo(fk, 'partyDeclined', { name: nameOf(key) })
+      return done
+    }
+    if (pt) return fail('你已有隊伍')
+    const to = partyGet(fk)
+    if (!to || to.leader !== fk) { list.delete(fk); return fail('隊伍已不存在') }
+    if (full(to)) return fail('隊伍已滿')
+    partyJoin(to, key)
+    return done
+  }
+  if (act === 'leave') {
+    if (!pt) return fail('你沒有隊伍')
+    partyRemove(pt, key)
+    return done
+  }
+  if (act === 'kick') {
+    const tk = keyOf(b.name)
+    if (!leads) return fail('只有隊長能踢人')
+    if (tk === key) return fail('不能踢自己')
+    if (!pt.members.includes(tk)) return fail('對方不在隊伍中')
+    partyRemove(pt, tk)
+    sendTo(tk, 'partyKicked', {})
+    return done
+  }
+  if (act === 'recruit') {
+    if (pt && !leads) return fail('只有隊長能招募')
+    if (pt && full(pt)) return fail('隊伍已滿')
+    const ml = muteLeft(key)   // 招募會在世界頻道發言，同樣受禁言限制
+    if (ml > 0) return fail(`你已被管理員禁言，剩餘約 ${Math.ceil(ml / 60000)} 分鐘。`)
+    if (limited(key, 'partyRecruit', 60000)) return fail('招募每 60 秒只能發一次')
+    const team = pt || partyCreate(key), raw = String(b.text || '').trim().slice(0, 40) || '招募隊友', name = nameOf(key)
+    chat({ from: name, fromKey: key, text: filterText(raw), raw, recruit: { leader: name, n: team.members.length, max: PARTY.max } })
+    return done
+  }
+  if (act === 'apply') {
+    const lk = keyOf(b.leader), to = partyGet(lk)
+    if (pt) return fail('你已有隊伍')
+    if (!to || to.leader !== lk) return fail('隊伍已不存在')
+    if (full(to)) return fail('隊伍已滿')
+    if (!isOnline(lk)) return fail('隊長不在線上')
+    if (limited(key, 'partyApply', 5000)) return fail('操作太快，請稍後再試')
+    to.applicants.add(key)
+    sendTo(lk, 'partyApply', { from: nameOf(key) })
+    return done
+  }
+  if (act === 'approve' || act === 'reject') {
+    const tk = keyOf(b.name)
+    if (!leads) return fail('只有隊長能處理申請')
+    if (!pt.applicants.has(tk)) return fail('申請不存在')
+    if (act === 'reject') { pt.applicants.delete(tk); return done }
+    if (partyOf.has(tk)) { pt.applicants.delete(tk); return fail('對方已有隊伍') }
+    if (full(pt)) return fail('隊伍已滿')
+    if (!isOnline(tk)) return fail('對方不在線上')
+    partyJoin(pt, tk)
+    return done
+  }
+  return null
+}
+
 /* ---------- HTTP ---------- */
 const MIME = { '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif', '.mp3': 'audio/mpeg' }
 function body(req) {
@@ -574,6 +743,7 @@ function renamePlayer(old, name) {
   }
   for (const [t, s] of sessions) if (s.key === old) revokeSession(t)
   positions.delete(old)
+  partyRename(old, key)   // 【組隊】隊伍、邀請、申請跟著改名
   dirty = true; posDirty = true
   return pl
 }
@@ -1562,13 +1732,22 @@ function killMon(map, f, m) {
   if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; m.maxHp = 0 }   // 【試煉塔】擊敗 BOSS 即通關
   const top = entries.sort((a, b) => b[1].d - a[1].d)[0][0]
   if (map.world && !map.tower) dropCorpse(top, map, m)
-  const lm = 1 + R.sectBonus(getSave(top), 'loot')   // 掉落加成依傷害第一者的存檔計算
-  const loot = []
-  for (const e of def.loot) if (Math.random() < e.chance * lm && R.ITEMS[e.item]) loot.push({ item: e.item, qty: rint(e.min, e.max) })
+  const rollLoot = (k) => {   // 掉落加成依拿掉落那個人的存檔計算
+    const lm = 1 + R.sectBonus(getSave(k), 'loot'), loot = []
+    for (const e of def.loot) if (Math.random() < e.chance * lm && R.ITEMS[e.item]) loot.push({ item: e.item, qty: rint(e.min, e.max) })
+    return loot
+  }
+  // 【組隊】只在一般野外地圖生效：範圍內的隊友沒出手也算收到擊殺（傷害記 0，所以不會達到宗門爭鋒門檻）
+  const teamMap = !!map.world && !map.tower && !map.trib
+  if (teamMap) {
+    const got = new Set(entries.map(([k]) => k))
+    for (const k of [...got]) for (const mate of partyNear(k, map, m)) if (!got.has(mate)) { got.add(mate); entries.push([mate, { d: 0, e: 0 }]) }
+  }
   for (const [k, rec] of entries) {
     const s = getSave(k), out = [], scored = rec.e / effBase >= (map.tower ? SHARE_TOWER : SHARE_WAR) - 1e-9
     R.advance(s, now(), out)
-    const mine = k === top ? loot : []
+    const inTeam = teamMap && partyOf.has(k)
+    const mine = inTeam || k === top ? rollLoot(k) : []   // 有隊伍的人各自擲一次；沒有隊伍只有傷害第一名拿
     if (map.tower) {   // 未達傷害門檻：不推進塔層、不計積分
       if (scored) towerClear(k, map.tower.floor, s, out)
       else out.push([`你對守關 BOSS 的傷害不足 ${Math.round(SHARE_TOWER * 100)}%，本次不計通關。`, 'danger'])
@@ -1580,6 +1759,8 @@ function killMon(map, f, m) {
       const ratio = Math.min(1, Math.max(0.1, d / bossMax))
       kdef = Object.assign({}, def, { exp: Math.floor((def.exp || 0) * ratio) })
     }
+    // 【組隊】修為依範圍內的隊員人數打折
+    if (inTeam) kdef = Object.assign({}, def, { exp: (def.exp || 0) * partyShare(Math.max(1, partyNear(k, map, m).length)) })
     const exp = R.fieldKill(s, kdef, mine, out)
     // 【宗門爭鋒】爭奪地圖擊殺妖獸 +圈數分；試煉塔守關 BOSS 本週每層首次 +towerPts × 層數；都要達到傷害門檻
     const swPts = !scored ? 0 : map.tower ? (map.tower.boss ? sectWarTower(k, map.tower.floor) : 0)
@@ -1944,7 +2125,8 @@ async function handle(req, res) {
       else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); delete me.corpses; me.m = 'cave'; me.x = sp.x; me.y = sp.y; here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
       else { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
       me.t = Date.now(); posDirty = true }
-    send(res, 'hello', { town: townInfo(), here, pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
+    partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
+    send(res, 'hello', { party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
     if (!wasOnline) { broadcast('presence', presence()); sysChat(`「${db.players[key].name}」進入了修仙界。`) }
     const hb = setInterval(() => res.write(': hb\n\n'), 20000)
     req.on('close', () => {
@@ -2025,7 +2207,7 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, away: isAway(me, t) })
     }
     // 排除同步、輪詢及原地回報。
-    if ((p === '/api/act' && b.type !== 'sync') || [
+    if ((p === '/api/act' && b.type !== 'sync') || p.startsWith('/api/party/') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear',
       '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
       '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/password', '/api/trib/start', '/api/trib/quit',
@@ -2441,12 +2623,20 @@ async function handle(req, res) {
       const ml = muteLeft(key)
       if (ml > 0) return json(res, 403, { error: `你已被管理員禁言，剩餘約 ${Math.ceil(ml / 60000)} 分鐘。` })
       if (limited(key, 'chat', 1000)) return json(res, 429, { error: '說話太快了' })
-      if (b.to) {
+      if (b.party === true) {   // 【組隊】隊伍聊天：只送給隊員
+        const pt = partyGet(key)
+        if (!pt) return json(res, 400, { error: '你沒有隊伍' })
+        chat({ from: pl.name, fromKey: key, text, raw, party: true, partyKeys: pt.members })
+      } else if (b.to) {
         const tk = String(b.to).toLowerCase()
         if (!Object.hasOwn(db.players, tk) || !onlineKeys().includes(tk)) return json(res, 404, { error: '對方不在線上' })
         chat({ from: pl.name, fromKey: key, to: db.players[tk].name, toKey: tk, text, raw })
       } else chat({ from: pl.name, fromKey: key, text, raw })
       return json(res, 200, { ok: true })
+    }
+    if (p.startsWith('/api/party/')) {   // 【組隊】
+      const r = partyApi(key, p.slice('/api/party/'.length), b)
+      if (r) return json(res, 200, r)
     }
     if (p === '/api/auction/list') {
       // price 為整組起標總價（客戶端 = 每件單價 × 數量），qty 為上架數量
