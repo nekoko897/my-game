@@ -522,16 +522,38 @@ function duel(a, b) {
 }
 
 /* ---------- 【組隊】隊伍、邀請、招募 ----------
- * 只存在記憶體，伺服器重啟後隊伍解散。數值在 shared/game-rules.js 的 R.PARTY 與 R.partyShare；規則端尚未提供時用下面的預設值。 */
+ * 隊伍存在 db.parties = [{ id, leader, members: [key...] }] 與 db.partySeq，伺服器重啟後由 partyRestore 還原；邀請與申請只存在記憶體。
+ * 數值在 shared/game-rules.js 的 R.PARTY 與 R.partyShare；規則端尚未提供時用下面的預設值。 */
 const PARTY = Object.assign({ max: 4, range: 15, inviteMs: 60000, share: [0, 1, 0.8, 0.7, 0.6] }, R.PARTY)
 const partyShare = (n) => (typeof R.partyShare === 'function' ? R.partyShare(n) : PARTY.share[Math.min(n, PARTY.share.length - 1)])
 const PARTY_OFFLINE_MS = 5 * 60000   // 離線超過這段時間自動離隊
+const PARTY_BOOT_MS = 10 * 60000     // 伺服器啟動後的這段時間內，離線離隊時間也放寬為這麼長，讓大家有時間重新連線
 const parties = new Map()      // 隊伍編號 -> { id, leader, members: [key...], applicants: Set<key> }
 const partyOf = new Map()      // key -> 隊伍編號
 const invites = new Map()      // 被邀請者 key -> Map<邀請者 key, 到期時間>
 const partyOffAt = new Map()   // 離線隊員 key -> 開始離線的時間
 let partySeq = 1
+let partyBootAt = 0            // 伺服器啟動（還原隊伍）的時間
 const partyGet = (key) => parties.get(partyOf.get(key))
+// 隊伍有變動時寫回 db，跟著存檔保留
+function partySave() {
+  db.parties = [...parties.values()].map(({ id, leader, members }) => ({ id, leader, members: [...members] }))
+  db.partySeq = partySeq
+  dirty = true
+}
+// 啟動載入 db 後還原隊伍：略過已不存在的帳號，剩 1 人以下的隊伍丟掉；全員先視為離線，從現在開始計時
+function partyRestore() {
+  partyBootAt = now()
+  const saved = (Array.isArray(db.parties) ? db.parties : []).filter((o) => o && Number.isSafeInteger(o.id) && Array.isArray(o.members))
+  partySeq = Math.max(partySeq, Number(db.partySeq) || 1, ...saved.map((o) => o.id + 1))
+  for (const { id, leader, members: keys } of saved) {
+    const members = [...new Set(keys)].filter((k) => playerOf(k) && !partyOf.has(k))
+    if (members.length <= 1 || parties.has(id)) continue
+    parties.set(id, { id, leader: members.includes(leader) ? leader : members[0], members, applicants: new Set() })
+    for (const k of members) { partyOf.set(k, id); partyOffAt.set(k, partyBootAt) }
+  }
+  partySave()
+}
 function partyInfo(pt) {
   if (!pt) return null
   const online = new Set(onlineKeys())
@@ -546,6 +568,7 @@ function partyInfo(pt) {
 function partyPush(pt) { const info = partyInfo(pt); for (const k of pt.members) sendTo(k, 'party', info) }
 function partyJoin(pt, key) {
   pt.members.push(key); partyOf.set(key, pt.id)
+  partySave()
   invites.delete(key)
   for (const other of parties.values()) other.applicants.delete(key)   // 已有隊伍，其他申請作廢
   partyPush(pt)
@@ -561,8 +584,9 @@ function partyRemove(pt, key) {
   const drop = (k) => { partyOf.delete(k); partyOffAt.delete(k); sendTo(k, 'party', null) }
   pt.members = pt.members.filter((k) => k !== key)
   drop(key)
-  if (pt.members.length <= 1) { parties.delete(pt.id); pt.members.forEach(drop); return }
+  if (pt.members.length <= 1) { parties.delete(pt.id); partySave(); pt.members.forEach(drop); return }
   if (pt.leader === key) pt.leader = pt.members[0]
+  partySave()
   partyPush(pt)
 }
 // GM 改名：把隊伍資料裡的 key 換成新的
@@ -575,6 +599,7 @@ function partyRename(old, key) {
       pt.members = pt.members.map((k) => (k === old ? key : k))
       if (pt.applicants.delete(old)) pt.applicants.add(key)
     }
+    partySave()
   }
   const pt = partyGet(key)
   if (pt) partyPush(pt)
@@ -595,10 +620,11 @@ function partyTick() {
     for (const [from, until] of list) if (until <= t) list.delete(from)
     if (!list.size) invites.delete(k)
   }
+  const offlineMs = t - partyBootAt < PARTY_BOOT_MS ? PARTY_BOOT_MS : PARTY_OFFLINE_MS   // 剛啟動時放寬
   for (const k of [...partyOf.keys()]) {
     if (online.has(k)) { partyOffAt.delete(k); continue }
     if (!partyOffAt.has(k)) partyOffAt.set(k, t)
-    else if (t - partyOffAt.get(k) > PARTY_OFFLINE_MS) { const pt = partyGet(k); if (pt) partyRemove(pt, k) }
+    else if (t - partyOffAt.get(k) > offlineMs) { const pt = partyGet(k); if (pt) partyRemove(pt, k) }
   }
   for (const pt of parties.values()) partyPush(pt)
 }
@@ -3147,6 +3173,7 @@ async function start() {
     await new Promise((r) => setTimeout(r, 5000))
   }
   try { sectBuildSync() } catch (e) { console.error('宗門共建初始化錯誤：', e && e.stack || e) }   // 【宗門共建】把雲端的建築等級套用到加成計算
+  try { partyRestore() } catch (e) { console.error('隊伍還原錯誤：', e && e.stack || e) }   // 【組隊】還原重啟前的隊伍
   try { sectWarTick() } catch (e) { console.error('宗門爭鋒初始化錯誤：', e && e.stack || e) }   // 【宗門爭鋒】啟動時檢查週數（必要時結算並開新週）
   try { mjPlaceGates() } catch (e) { console.error('小秘境入口初始化錯誤：', e && e.stack || e) }   // 【小秘境】要等宗門爭鋒選好本週地圖
   server.listen(PORT, '0.0.0.0', () => console.log(`問道長生 ORPG 已啟動：http://localhost:${PORT}`))
