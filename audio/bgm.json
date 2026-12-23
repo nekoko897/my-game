@@ -1,0 +1,10 @@
+{
+  "tracks": [
+    {
+      "id": "town",
+      "name": "雲頂晨鐘",
+      "use": ["town"],
+      "volume": 1
+    }
+  ]
+}
