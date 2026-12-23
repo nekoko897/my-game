@@ -23,11 +23,11 @@ const adventureUI = (() => {
     result = false
     box.hidden = mini.hidden = true
   }
-  function costOf({ cost = {} }) {
-    const { stones, item } = cost
+  function costOf(i) {
+    const { stones, item } = state.adv.pending.choices[i].cost || {}
     const parts = []
     if (stones) parts.push('花費 ' + stones + ' 靈石')
-    if (item) parts.push('消耗 ' + (ITEMS[item.id]?.name || item.id) + ' ×' + item.n)
+    if (item) parts.push('消耗 ' + (item.name || R.ITEMS[item.id]?.name || item.id) + ' ×' + item.n)
     const short = (state.stones || 0) < (stones || 0) || !!item && (state.inventory[item.id] || 0) < item.n
     return { short, text: parts.join('、') + (short ? '（不足）' : '') }
   }
@@ -65,7 +65,7 @@ const adventureUI = (() => {
     box.querySelector('time').textContent = Math.ceil((p.exp - now) / 1000) + ' 秒'
     const buttons = box.querySelectorAll('footer button')
     event.choices.forEach((c, i) => {
-      const { short, text } = costOf(c)
+      const { short, text } = costOf(i)
       const label = c.label + (text ? '　' + text : '')
       if (buttons[i].textContent !== label) buttons[i].textContent = label
       buttons[i].disabled = short
@@ -73,7 +73,7 @@ const adventureUI = (() => {
   }
   async function submit(choice, option) {
     if (busy || result || !active || key(active) !== key(state.adv?.pending) ||
-        active.exp <= serverNow() || (option && costOf(option).short)) return update()
+        active.exp <= serverNow() || (option && costOf(choice).short)) return update()
     busy = true
     const footer = box.querySelector('footer')
     footer.querySelectorAll('button').forEach(b => { b.disabled = true })

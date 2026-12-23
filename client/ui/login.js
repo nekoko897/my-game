@@ -25,6 +25,7 @@
     $('game-screen').classList.remove('hidden')
     setTimeout(SkillFX.preload, 0)
     addLog(r.created ? `道友「${net.name}」初入修仙界，願你早登大道。` : `歡迎回來，${net.name}。`, 'gold')
+    if (Array.isArray(r.logs)) for (const [text, tone] of r.logs) addLog(text, tone)
     if (ORPG) { state.nav = 'town'; state.townPanel = null; town.big = true }   // 【ORPG 介面】登入後直接進主城全螢幕
     renderNav(); renderInfo(); render(); setNet(false)
     connectStream()
