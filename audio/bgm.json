@@ -5,6 +5,18 @@
       "name": "雲頂晨鐘",
       "use": ["town"],
       "volume": 1
+    },
+    {
+      "id": "ring1",
+      "name": "花林踏青",
+      "use": ["ring1"],
+      "volume": 1
+    },
+    {
+      "id": "ring2",
+      "name": "霧林竹影",
+      "use": ["ring2"],
+      "volume": 1
     }
   ]
 }
