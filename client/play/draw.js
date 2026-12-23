@@ -979,7 +979,16 @@
     firescorpion: { scale: .64, height: 81, radius: 43 },
     flamedemon: { scale: .64, height: 83, radius: 36 },
     firecrow: { scale: .62, height: 76, radius: 38 },
-    flamepython: { scale: .66, height: 79, radius: 42 }
+    flamepython: { scale: .66, height: 79, radius: 42 },
+    // 第 7 圈仙域
+    goldwarrior: { scale: .68, height: 88, radius: 38 },
+    skyfox: { scale: .64, height: 79, radius: 42 },
+    cranedemon: { scale: .66, height: 84, radius: 42 },
+    starbeast: { scale: .66, height: 78, radius: 46 },
+    puppetsoldier: { scale: .68, height: 88, radius: 36 },
+    clouddragon: { scale: .68, height: 84, radius: 38 },
+    thundergod: { scale: .66, height: 78, radius: 41 },
+    jadeqilin: { scale: .70, height: 79, radius: 39, shadowScale: 1.1 }
   }
   const MOB_BY_NAME = {
     __proto__: null,
@@ -1000,7 +1009,9 @@
     電鰻: 'eel', 雷蟒: 'thunderpython', 霆狼: 'stormwolf', 風雷雕: 'windeagle',
     雷甲獸: 'thunderbeast', 雷精: 'thunderspirit', 雷蛛: 'thunderspider', 暴雨蛟: 'stormjiao',
     熔岩巨人: 'lavagiant', 灰燼狼: 'ashwolf', 熔甲龜: 'lavaturtle', 火靈: 'firespirit',
-    火蠍: 'firescorpion', 炎魔: 'flamedemon', 火鴉: 'firecrow', 赤炎蟒: 'flamepython'
+    火蠍: 'firescorpion', 炎魔: 'flamedemon', 火鴉: 'firecrow', 赤炎蟒: 'flamepython',
+    金甲力士: 'goldwarrior', 天狐: 'skyfox', 仙鶴妖: 'cranedemon', 星獸: 'starbeast',
+    天兵傀儡: 'puppetsoldier', 雲龍: 'clouddragon', 雷公: 'thundergod', 玉麒麟: 'jadeqilin'
   }
   function mobSheetKey(ty) {
     if (ty.boss) return null
