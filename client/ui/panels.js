@@ -240,6 +240,7 @@
     }
     storyUI.visit()
     syncSectWar()
+    syncSectBuild()
     auctionUI.sync(infoView() === 'auction')
     if (infoView() === 'auction') return
     const view = infoView()
@@ -767,11 +768,151 @@
         <h4>個人前三名</h4>${players(last.top.slice(0, 3))}</section>` : ''}`
   }
 
+  /* ---------- 宗門共建 ----------
+   * 建築等級、進度以伺服器為準：切到分頁、有建築升級、重新連線時抓一次，開著時每 30 秒更新。 */
+  const sectBuild = { key: '', data: null, error: '', request: 0, busy: false, draft: {} }
+  function syncSectBuild() {
+    const sect = infoView() === 'sect' && state.sectTab === 'build' && currentSect()
+    const key = sect ? sect.id + ' ' + net.token : ''
+    if (key === sectBuild.key) return
+    Object.assign(sectBuild, { key, data: null, error: '', draft: {} })
+    if (key) loadSectBuild()
+  }
+  async function loadSectBuild() {
+    const { key } = sectBuild
+    if (!key) return
+    const request = ++sectBuild.request
+    const r = await api('sect/build', {})
+    if (request !== sectBuild.request || key !== sectBuild.key) return   // 已有較新的資料或離開分頁
+    if (r.lv) Object.assign(sectBuild, { data: r, error: '' })
+    else sectBuild.error = r.error || '宗門建築載入失敗'
+    updateSectBuild()
+  }
+  setInterval(() => { if (sectBuild.key && !sectBuild.busy && !document.hidden) loadSectBuild() }, 30000)
+
+  // 背景更新只換有變動的區塊，正在輸入的表單保留不動，避免手機鍵盤收起
+  function updateSectBuild() {
+    const box = $('sectBuild')
+    if (!box) return
+    const fresh = document.createElement('template')
+    fresh.innerHTML = renderSectBuild()
+    const parts = [...fresh.content.querySelectorAll('[data-build-part]')]
+    const pairs = parts.map(next => [box.querySelector(`[data-build-part="${next.dataset.buildPart}"]`), next])
+    if (!parts.length || pairs.some(([old]) => !old)) return box.replaceChildren(fresh.content)
+    const active = document.activeElement
+    for (const [old, next] of pairs) {
+      if (active?.matches('input') && old.contains(active)) continue
+      if (old.innerHTML !== next.innerHTML) old.replaceWith(next)
+    }
+  }
+
+  // 某座建築目前這一級的兩種需求：靈石與材料
+  function sectBuildNeeds(id) {
+    const cost = sectBuild.data.cost?.[id], prog = sectBuild.data.prog?.[id] || {}
+    if (!cost) return []
+    return [
+      { kind: 'stones', label: '靈石', art: '💎', have: state.stones, done: prog.stones || 0, need: cost.stones },
+      { kind: 'item', label: ITEMS[cost.mat].name, art: itemArt(cost.mat), item: cost.mat, have: state.inventory[cost.mat] || 0, done: prog.qty || 0, need: cost.qty },
+    ].map(n => {
+      const left = Math.max(0, n.need - n.done)
+      return { ...n, left, max: Math.max(0, Math.min(Math.floor(n.have), left)) }
+    })
+  }
+
+  function sectBuildCard(b) {
+    const lv = sectBuild.data.lv[b.id] || 0, needs = sectBuildNeeds(b.id)
+    const full = lv >= R.SECT_BUILD.maxLv, bonus = n => BONUS_TYPES[b.type](b.per * n)
+    const fmt = n => Number(n).toLocaleString()
+    const progress = needs.map(n => `<div class="buildNeed"><span>${n.art} ${n.label}</span><span class="num">${fmt(n.done)} / ${fmt(n.need)}</span></div>
+      <span class="lifeTrack"><span style="width:${Math.min(100, n.done * 100 / n.need)}%"></span></span>`).join('')
+    const forms = needs.map(n => {
+      const verb = n.kind === 'stones' ? '捐靈石' : '捐材料'
+      if (!n.left) return `<p>${n.label}已足夠，不用再捐</p>`
+      const key = b.id + '-' + n.kind, draft = sectBuild.draft[key]
+      const value = draft == null ? n.max : draft === '' ? '' : Math.min(n.max, Number(draft))
+      const off = !n.max || sectBuild.busy ? 'disabled' : ''
+      return `<form class="buildDonate" data-build-donate="${b.id}" data-kind="${n.kind}" novalidate>
+        <label for="build-${key}">持有${n.label} ${fmt(n.have)}</label>
+        <input id="build-${key}" data-build-draft="${key}" class="exchange-input" type="number" inputmode="numeric" min="1" max="${n.max}" value="${value}" ${n.max ? '' : 'disabled'} aria-label="${b.name}${verb}數量">
+        <button type="submit" class="small-btn" ${off}>${verb}</button></form>`
+    }).join('')
+    return `<section class="card">
+      <div data-build-part="info-${b.id}">
+        <h3><span aria-hidden="true">${b.icon}</span> ${b.name}<span class="num">等級 ${lv}/${R.SECT_BUILD.maxLv}</span></h3>
+        <p>目前加成：${bonus(lv)}</p>
+        ${full ? '<p class="bold">已達最高級</p>' : `<p>下一級加成：${bonus(lv + 1)}</p><p>升級所需：</p>${progress}`}
+      </div>
+      <div data-build-part="form-${b.id}">${full ? '' : forms}</div></section>`
+  }
+
+  function renderSectBuild() {
+    const { data, error } = sectBuild
+    if (!data) return `<p>${esc(error || '讀取宗門建築中…')}</p>`
+    const { stonesPerContrib, dailyContribCap, list } = R.SECT_BUILD
+    const time = t => {
+      const d = new Date(t), two = n => String(n).padStart(2, '0')
+      return `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`
+    }
+    const log = [...(data.log || [])].reverse()   // 伺服器由舊到新，畫面新的在上
+    return `<div data-build-part="head">${error ? '<p>更新失敗，稍後自動重試。</p>' : ''}
+        <p>今日還能從捐獻獲得 <b class="num">${Number(data.left) || 0}</b> 點宗門貢獻（每 ${stonesPerContrib} 靈石 1 點，材料依價值換算，每日上限 ${dailyContribCap}）</p>
+        <p>目前貢獻：<b class="num">${state.contribution.toLocaleString()}</b></p></div>
+      ${list.map(sectBuildCard).join('')}
+      <section class="card" data-build-part="log"><h3>最近捐獻紀錄</h3>
+        ${log.length ? `<ul>${log.map(l => `<li><span class="muted">${time(l.t)}</span> ${esc(l.text)}</li>`).join('')}</ul>` : '<p>尚無捐獻紀錄</p>'}</section>`
+  }
+
+  async function donateSectBuild(id, kind) {
+    if (sectBuild.busy || !sectBuild.data) return
+    const need = sectBuildNeeds(id).find(n => n.kind === kind)
+    if (!need) return
+    const draft = `${id}-${kind}`, value = sectBuild.draft[draft] ?? need.max
+    const amount = Math.min(need.max, Math.floor(Number(value) || 0))
+    if (amount < 1) return addLog('請輸入要捐獻的數量。', 'danger')
+    const { key } = sectBuild
+    sectBuild.busy = true
+    updateSectBuild()
+    const r = await api('sect/donate', kind === 'stones' ? { id, stones: amount } : { id, item: need.item, qty: amount })
+    sectBuild.busy = false
+    if (r.ok) {
+      if (key === sectBuild.key) {
+        sectBuild.request++   // 捐獻前送出的查詢已過期
+        delete sectBuild.draft[draft]
+        if (r.build) Object.assign(sectBuild, { data: r.build, error: '' })
+      }
+      addLog(`捐獻成功，宗門貢獻 +${Number(r.gain) || 0}`, 'success')
+    } else loadSectBuild()   // 可能是其他成員先捐滿了，重新取得進度
+    showResult(r)
+  }
+  $('infoBody').addEventListener('input', e => {
+    const key = e.target.dataset.buildDraft
+    if (key) sectBuild.draft[key] = e.target.value
+  })
+  $('infoBody').addEventListener('submit', e => {
+    const { buildDonate, kind } = e.target.dataset
+    if (!buildDonate) return
+    e.preventDefault()
+    donateSectBuild(buildDonate, kind)
+  })
+
+  // 全部宗門的建築等級：套用到共用規則，讓畫面上的加成與伺服器一致
+  function applySectBuildLv(levels) {
+    if (!levels) return
+    R.setSectBuild(levels)
+    render()
+    if (infoView() === 'character') renderInfo()
+  }
+  // 角色面板用：自己宗門已有的建築加成
+  function sectBuildText(sect) {
+    return R.SECT_BUILD.list.map(b => [b, R.sectBuildLv(sect.id, b.id)]).filter(([, lv]) => lv > 0)
+      .map(([b, lv]) => `${b.name} ${lv} 級：${BONUS_TYPES[b.type](b.per * lv)}`).join('、') || '尚無建築加成'
+  }
+
   function renderSect() {
     const sect = currentSect()
-    const tab = sect || state.sectTab === 'war' ? state.sectTab : 'list'
+    const tab = sect || ['war', 'build'].includes(state.sectTab) ? state.sectTab : 'list'
     const options = sect ? [['mine', '本宗'], ['quests', '任務'], ['shop', '寶庫'], ['forge', '工坊']] : []
-    options.push(['list', '宗門列表'], ['war', '⚔ 宗門爭鋒'])
+    options.push(['build', '宗門建築'], ['list', '宗門列表'], ['war', '⚔ 宗門爭鋒'])
     const tabs = `
       <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-bottom:14px">
         ${options.map(([k, label]) =>
@@ -779,6 +920,7 @@
       </div>`
     let body = ''
     if (tab === 'war') return tabs + (sect ? `<div id="sectWar" class="xs">${renderSectWar(warSession)}</div>` : '<p>加入宗門才能參加宗門爭鋒</p>')
+    if (tab === 'build') return tabs + (sect ? `<div id="sectBuild">${renderSectBuild()}</div>` : '<p>加入宗門後才能參與宗門共建</p>')
     if (tab === 'mine') body = renderSectMine(sect)
     else if (tab === 'quests') body = renderSectQuests(sect)
     else if (tab === 'shop') body = renderSectShop(sect)
@@ -915,6 +1057,8 @@
       <div class="card" style="margin-top:16px">
         <h3 class="xs" style="color:var(--accent);letter-spacing:.2em">宗門特色</h3>
         <p class="xs" style="margin-top:4px;line-height:1.7">${s ? `${s.name}：${bonusText(s)}` : '散修，無宗門加成'}</p>
+        ${s ? `<h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">宗門建築</h3>
+        <p class="xs" style="margin-top:4px;line-height:1.7">${sectBuildText(s)}</p>` : ''}
         <h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">裝備加成</h3>
         <p class="xs" style="margin-top:4px;line-height:1.7">${gearSummary()}</p>
         <h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">增益狀態</h3>

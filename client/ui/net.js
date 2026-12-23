@@ -101,7 +101,12 @@
     es.addEventListener('hello', loadPolls)
     es.addEventListener('poll', loadPolls)
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
-    on('hello', (d) => { hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; partySet(d.party); setNet(true); refreshNet('all') })
+    on('hello', (d) => { hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; partySet(d.party); setNet(true); applySectBuildLv(d.sectBuild); refreshNet('all'); loadSectBuild() })
+    on('sectBuildLv', applySectBuildLv)   // 【宗門共建】全部宗門的建築等級
+    on('sectBuild', (d) => {              // 【宗門共建】我的宗門有建築升級
+      for (const [text, tone] of d?.logs || []) addLog(text, tone)
+      loadSectBuild()
+    })
     on('pos', (d) => townSetPlayers(d))
     on('adv', ({ pending, state: sv }) => {
       if (es !== net.es) return
