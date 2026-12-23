@@ -530,7 +530,7 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 
 /* 桌面保留原圖集順序，短畫面分欄避開快捷列。 */
 #townWrap.orpg:not(.phoneUi) #orpgMenu {
-  & button { height:clamp(40px,6.25vh,64px); font-size:12px }
+  & button { height:clamp(38px,5.5vh,64px); font-size:12px }   /* 多了「隊伍」，縮一點才放得下 */
   & :is(i,svg) { width:clamp(22px,3.8vh,40px); height:clamp(22px,3.8vh,40px) }
   @media (max-width:1100px) {
     display:grid; grid-template-columns:repeat(2,44px);
@@ -662,6 +662,66 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 #sectWar .warMine > div > div { background:#ffda75 }
 .warPlayer { display:grid; grid-template-columns:1.5em 1fr 1fr minmax(0,.9fr); gap:4px; padding:4px 0; border-bottom:1px solid #92795033 }
 .warPlayer span:last-child { text-align:right }
+
+/* 【組隊】隊友框：不接收點擊，地圖仍可操作；位置由 hud.js 的 partyFrames 計算 */
+#townWrap.orpg #partyFrames {
+  position:absolute; z-index:2; width:200px; display:grid; gap:4px; pointer-events:none;
+  color:#4a2c17; font:12px/16px sans-serif;
+  &[hidden] { display:none }
+  & .mate { box-sizing:border-box; min-width:0; padding:4px 8px 5px; background:#ffe6baeb; border:2px solid #713410; border-radius:10px }
+  & .mateHead { display:flex; justify-content:space-between; gap:6px; min-width:0; white-space:nowrap }
+  & :is(b,.matePlace) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  & .mateHp { position:relative; height:12px; margin:2px 0; background:#492516; border-radius:6px; overflow:hidden }
+  & .mateHp i { display:block; height:100%; background:linear-gradient(#fa5044,#b5141e) }
+  & .mateHp span { position:absolute; inset:0; text-align:center; color:white; font:bold 10px/12px sans-serif; text-shadow:0 1px 2px black }
+  & .matePlace { font-size:11px; line-height:14px }
+  & .away .matePlace { color:#1f5f94; font-weight:bold }
+  & .off { filter:grayscale(1); opacity:.7 }
+  &.mini {
+    width:124px; gap:2px;
+    & .mate { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:4px; padding:1px 5px 3px; background:#28180cad; border:none; border-radius:6px; color:#fff4d7; font-size:11px; line-height:14px }
+    & .mateHp { grid-area:2/1/3/-1; height:4px; margin:0 }
+    & :is(.mateRealm,.mateHp span) { display:none }
+    & .matePlace { grid-area:1/2; max-width:58px; font-size:10px }
+    & .mate:not(.away,.off) .matePlace { display:none }
+    & .away .matePlace { color:#9ae6ff }
+  }
+}
+/* 【組隊】邀請與申請視窗 */
+#partyAsks {
+  position:fixed; z-index:9998; top:calc(12px + var(--safe-t)); left:50%; transform:translateX(-50%);
+  width:min(92vw,340px); max-height:calc(var(--safe-height) - 24px); overflow:auto; display:grid; gap:6px;
+  &:empty { display:none }
+}
+body:has(#duelInvite) #partyAsks { top:calc(180px + var(--safe-t)); max-height:calc(var(--safe-height) - 192px) }
+.partyAsk {
+  padding:10px 14px; color:#4a2c17; background:#ffe6ba; border:2px solid #713410; border-radius:12px;
+  font-size:14px; line-height:1.6; overflow-wrap:anywhere; color-scheme:light;
+  & p { margin:0; font-weight:bold }
+  & small { color:#715036 }
+  & div { display:flex; gap:10px; margin-top:6px }
+  & button { flex:1; min-width:0; min-height:44px; color:#462007; background:#ffe6ba; border:1px solid #753611 }
+  & .btn-gold { background:#ffcf69 }
+}
+/* 【組隊】聊天與面板 */
+#townWrap.orpg {
+  & #orpgChatLog .recruitBtn { min-height:22px; padding:0 8px; font-size:12px; line-height:18px; cursor:pointer }
+  &.phoneUi #orpgChat { --tone-party:#ecc4ff; --tone-recruit:#ffc98a }
+  /* 手機收合時整塊聊天框是「點一下展開」，展開後才顯示按鈕 */
+  &.phoneUi #phChat:not(.open) #orpgChatLog .recruitBtn { display:none }
+  &.phoneUi #phChat.open #orpgChatLog .recruitBtn { min-height:32px; color:#49250e; text-shadow:none }
+}
+.chatParty { color:var(--tone-party,#743284) }
+.chatRecruit { color:var(--tone-recruit,#8a4300) }
+#partyPanel {
+  display:grid; gap:10px; font-size:13px; line-height:1.7;
+  & ul { list-style:none; margin:0; padding:0; gap:6px }
+  & li { padding:6px 10px }
+  & button { min-height:40px }
+  & .partyOff { filter:grayscale(1) }
+}
+.partyForm { display:flex; gap:8px }
+#partyPanel .partyForm input { flex:1; min-width:0; min-height:40px; font-size:16px }
 
 /* 【背景音樂】喇叭按鈕跟在全螢幕按鈕旁，音量滑桿獨立浮在最上層 */
 #bgmControls { display:flex; gap:2px }
