@@ -523,6 +523,7 @@
   const tagColors = {
     gold: ['#ffd257', '#753611', '#46200d'],
     paper: ['#fff1cf', '#753611', '#46200d'],
+    mate: ['#17351fef', '#7CFC9A', '#7CFC9A'],   // 【組隊】隊友：綠字深色描邊，淺底看不清楚所以用深綠底
     wood: ['#6b3217', '#efbd65', '#ffe6a8'],
     mob: ['#492310ef', '#9c5325', '#fff1cf'],
     target: ['#a32718', '#ffd257', '#fff1cf'],
@@ -588,6 +589,10 @@
     g.fillStyle = tint || (light ? '#3b2112' : ink)
     g.textAlign = 'center'
     g.textBaseline = 'middle'
+    if (kind === 'mate') {
+      g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#0b1f11'
+      g.strokeText(text, Math.round(w / 2), Math.round(h / 2))
+    }
     lines.forEach((line, i) => g.fillText(line, Math.round(w / 2), Math.round(h / 2) + (i - (lines.length - 1) / 2) * 16))
     const image = { cv, w, h: height, measured }
     if (tagCache.size >= 200) tagCache.delete(tagCache.keys().next().value)
@@ -612,9 +617,27 @@
     ctx.fill()
   }
 
+  // 【組隊】隊友快取（道號 → 隊伍成員，不含自己）。介面部每次更新都換新的 partyState 物件，物件沒換就不重建。
+  const townMateCache = { party: null, self: '', map: new Map() }
+  function townMates() {
+    const party = window.partyState || null, self = net.name || '', cache = townMateCache
+    if (cache.party !== party || cache.self !== self) {
+      cache.party = party
+      cache.self = self
+      cache.map.clear()
+      for (const mate of party?.members || []) if (mate.name !== self) cache.map.set(mate.name, mate)
+    }
+    return cache.map
+  }
+  function playerBadge(name, self) {
+    return !self && townMates().has(name) ? tagImage(name, 'mate', 12, 10, 17, true) : tagImage(name, self ? 'gold' : 'paper')
+  }
+
   // 兩種場景共用名牌範圍，讓對話與傳送提示避開稱號。
   function playerTag(ctx, name, self, badge, x, y) {
     tagDraw(ctx, badge, x, y)
+    const mate = self ? null : townMates().get(name)
+    if (mate && mate.maxHp > 0) townHealth(ctx, x, y + badge.h / 2 + 2, 34, 4, Math.max(0, Math.min(1, (mate.hp || 0) / mate.maxHp)), '#5cc26a')   // 【組隊】隊友細血條，貼在名牌下緣
     const title = self ? state.title : town.players[name]?.tt
     if (!title) return { x, y, w:badge.w, h:badge.h }
     const text = '〔' + title + '〕'
@@ -642,7 +665,7 @@
     const p = hdPoint(actor.x, actor.y, height)
     if (!p.visible) return
     if (actor !== me && hd.view.occluded?.(actor.x, actor.y, height)) return
-    const image = tagImage(name, npc ? 'wood' : actor === me ? 'gold' : 'paper')
+    const image = npc ? tagImage(name, 'wood') : playerBadge(name, actor === me)
     const w = image.measured + 8
     if (selfLabel && Math.abs(p.x - selfLabel.x) < (w + selfLabel.w) / 2 && Math.abs(p.y - selfLabel.y) < 15 + selfLabel.extra / 2) {
       p.y = selfLabel.y - 17 - selfLabel.extra / 2

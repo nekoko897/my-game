@@ -713,6 +713,13 @@
         ctx.fillStyle = '#ffd27a'
       } else ctx.fillRect(x - 1, y - 1, 3, 3)
     }
+    // 【組隊】同地圖的隊友：優先用即時座標，沒有才用隊伍資料；洞府各自獨立，不算同一張
+    if (m.id !== 'cave') for (const [name, mate] of townMates()) {
+      const at = town.players[name] || (mate.online && mate.map === town.curMap && mate.x != null && mate.y != null ? mate : null)
+      if (!at) continue
+      ctx.fillStyle = '#2fe36b'; ctx.beginPath(); ctx.arc(ox + at.x * s, oy + at.y * s, 4, 0, 7); ctx.fill()
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke()
+    }
     ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(ox + town.me.x * s, oy + town.me.y * s, 3, 0, 7); ctx.fill()
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke()
   }
@@ -845,7 +852,7 @@
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
     if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       if (actor) return
-      const badge = tagImage(name, self ? 'gold' : 'paper'), badgeY = py - townLookOffset(lk) - 34
+      const badge = playerBadge(name, self), badgeY = py - townLookOffset(lk) - 34
       return playerTag(ctx, name, self, badge, px, badgeY)
     }
     if (actor) {
@@ -868,7 +875,7 @@
       else if (f === 'r') ctx.fillRect(px + 3, py - 14, 2, 2)
     }
     if (actor) return
-    const badge = tagImage(name, self ? 'gold' : isNpc ? 'wood' : 'paper'), badgeY = py - 32
+    const badge = isNpc ? tagImage(name, 'wood') : playerBadge(name, self), badgeY = py - 32
     if (!isNpc) return playerTag(ctx, name, self, badge, px, badgeY)
     tagDraw(ctx, badge, px, badgeY)
     if (npc) townStoryDraw(ctx, npc, px, badgeY - badge.h / 2)
