@@ -527,6 +527,7 @@ function duel(a, b) {
 const PARTY = Object.assign({ max: 4, range: 15, inviteMs: 60000, share: [0, 1, 0.8, 0.7, 0.6] }, R.PARTY)
 const partyShare = (n) => (typeof R.partyShare === 'function' ? R.partyShare(n) : PARTY.share[Math.min(n, PARTY.share.length - 1)])
 const PARTY_OFFLINE_MS = 5 * 60000   // 離線超過這段時間自動離隊
+const PARTY_LEAD_MS = 60000          // 隊長離線超過這段時間，隊長交給在線成員（人仍留在隊伍）
 const PARTY_BOOT_MS = 10 * 60000     // 伺服器啟動後的這段時間內，離線離隊時間也放寬為這麼長，讓大家有時間重新連線
 const parties = new Map()      // 隊伍編號 -> { id, leader, members: [key...], applicants: Set<key> }
 const partyOf = new Map()      // key -> 隊伍編號
@@ -626,7 +627,13 @@ function partyTick() {
     if (!partyOffAt.has(k)) partyOffAt.set(k, t)
     else if (t - partyOffAt.get(k) > offlineMs) { const pt = partyGet(k); if (pt) partyRemove(pt, k) }
   }
-  for (const pt of parties.values()) partyPush(pt)
+  for (const pt of parties.values()) {
+    if (!online.has(pt.leader) && t - (partyOffAt.get(pt.leader) ?? t) > PARTY_LEAD_MS) {
+      const next = pt.members.find((k) => online.has(k))
+      if (next) { pt.leader = next; partySave() }
+    }
+    partyPush(pt)
+  }
 }
 setInterval(() => { try { partyTick() } catch (e) { console.error('隊伍更新錯誤：', e && e.stack || e) } }, 2000)
 // /api/party/* 的處理；回傳 { ok, error? }，未知的動作回傳 null
@@ -880,6 +887,7 @@ function renamePlayer(old, name) {
   for (const [t, s] of sessions) if (s.key === old) revokeSession(t)
   positions.delete(old)
   partyRename(old, key)   // 【組隊】隊伍、邀請、申請跟著改名
+  if (key !== old) mjRename(old, key)   // 【小秘境】副本成員與等待中的隊友邀請跟著改名（mijingRun 在存檔裡，已隨帳號搬移）
   dirty = true; posDirty = true
   return pl
 }
@@ -1776,6 +1784,8 @@ function sectWarTick() {
     try { last = settleSectWar(sw) } catch (e) { console.error('宗門爭鋒結算錯誤：', e && e.stack || e) }
     openSectWar(week, last, true)
   } else openSectWar(week, sw ? sw.last : null, true)
+  // 【小秘境】爭奪地圖換了，入口重新挑選（啟動時由 start 放第一次）
+  if (mjGatesPlaced) try { mjPlaceGates() } catch (e) { console.error('小秘境入口更新錯誤：', e && e.stack || e) }
 }
 setInterval(() => { try { sectWarTick() } catch (e) { console.error('宗門爭鋒檢查錯誤：', e && e.stack || e) } }, 60000)
 // 加積分：玩家必須有宗門；同時加到個人與宗門。回傳實際加的分數
@@ -2032,19 +2042,27 @@ function tribTick(t) {   // 由遊戲迴圈每 0.1 秒呼叫
   }
 }
 /* ---------- 【小秘境】每圈一座的副本 ----------
- * 入口在啟動時決定，放在該地圖的 deco.mijing = { x, y, ring, name }。每次進入建立一張獨立地圖 'mj' + 流水號（帶 world，沿用野外的妖獸 AI、攻擊、擊殺）。
+ * 入口在啟動時與宗門爭鋒換週時決定，放在該地圖的 deco.mijing = { x, y, ring, name }。每次進入建立一張獨立地圖 'mj' + 流水號（帶 world，沿用野外的妖獸 AI、攻擊、擊殺）。
  * map.mijing = { ring, members: [key...], wave: 0～4（4＝BOSS）, end, done,
  *   n: 進入人數（決定血量與數量）, from: 入口地圖 id, left: 上次通知的剩餘數, nextAt: 下一波時間（0＝未排定）, backAt: 通關後送回時間,
- *   seq: 妖獸編號, tiles: 可走格子（離中央由近到遠）, last: 道號 -> { x, y, t }（最後在線位置與時間，斷線重連用） }
+ *   seq: 妖獸編號, tiles: 可走格子（離中央由近到遠）, last: 道號 -> { x, y, t }（最後在線位置與時間，斷線重連用）,
+ *   gate: 進入時的入口（換週後入口會搬走，送回時仍用這個位置）, start: 開啟時間, dmg: 道號 -> 對妖獸的有效傷害總和 }
+ * 存檔欄位 s.mijingRun = { day, t }：人在副本中的記號，離開時刪除；登入時還在但找不到副本＝伺服器重啟過，退還次數。
+ *   game-rules.js 的 migrate 與 runAction 都會保留未知欄位（不會清掉），publicSave 只挑固定欄位，所以可以直接放在存檔裡。
  * 只存在記憶體；成員全部離開就刪除 MAPS 與 fields。數值在 shared/game-rules.js 的 R.MIJING。 */
 const MJ_OFFLINE_MS = 60000, MJ_WAVE_GAP = 3000, MJ_FIRST = 1000, MJ_BACK_MS = 5000   // MJ_FIRST：第一波前留時間讓前端切換地圖
 const mjMaps = new Map()   // 副本 id -> 地圖
 let mjSeq = 1
+let mjGatesPlaced = false
+const MJ_ASK_MS = 15000, MJ_IDLE_SHARE = 0.05   // 隊友回覆期限；傷害占全隊比例低於此值沒有寶箱
+const mjAsks = new Map()   // 等待隊友回覆：隊長 key -> { until, src, gate, asks: Map<隊友 key, null 未回覆 | true | false>, notes: 要告知隊長的日誌 }
 const mjOf = (key) => [...mjMaps.values()].find((m) => m.mijing.members.includes(key))
 // 從 origin 走得到、站得下的格子，依離 (x, y) 的距離由近到遠
 const mjTiles = (map, origin, x, y) => reachableTiles(map.rows, origin).map(([tx, ty]) => ({ x: tx + 0.5, y: ty + 0.5 }))
   .filter((p) => !mapCollide(map, p.x, p.y, MON_R)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
 function mjPlaceGates() {   // 每圈挑 id 排序第一張、非爭奪地圖的野外地圖；整圈都是爭奪地圖時仍用第一張
+  mjGatesPlaced = true
+  for (const map of Object.values(MAPS)) if (map.deco) delete map.deco.mijing   // 先清掉舊入口
   R.MIJING.names.forEach((name, i) => {
     const ring = i + 1
     const maps = WORLD.maps.filter((w) => w.ring === ring).map((w) => MAPS[w.id]).sort((a, b) => (a.id < b.id ? -1 : 1))
@@ -2072,8 +2090,16 @@ function mjDefs(monsters, n) {
     { ...top, name: '秘境守衛・' + top.name, base: top.name, hp: Math.round(top.hp * M.bossHp * mul), atkMin: Math.round(top.atkMin * M.bossAtk), atkMax: Math.round(top.atkMax * M.bossAtk) },
   ]
 }
-function mjEnter(key) {   // POST /api/mijing/enter
+const mjNames = (keys) => keys.map((k) => `「${nameOf(k)}」`).join('、')
+const mjTell = (key, text) => sendTo(key, 'chat', { t: now(), from: '天道', text, sys: true })   // 只給本人看的系統訊息
+// 在線、與入口同一張地圖、離入口 15 格內
+function mjNear(key, src, gate, online) {
+  const p = positions.get(key)
+  return !!p && p.m === src.id && online.includes(key) && Math.hypot(p.x - gate.x, p.y - gate.y) <= 15
+}
+function mjEnter(key) {   // POST /api/mijing/enter：沒有可邀請的隊友就直接進入，否則先詢問隊友
   const fail = (error) => ({ ok: false, error }), t = now(), online = onlineKeys()
+  if (mjAsks.has(key)) return fail('正在等待隊友回覆')
   if (tribs.has(key)) return fail(TRIB_LOCKED)
   const me = ensurePos(key), src = MAPS[me.m]
   if (src?.tower) return fail('試煉塔中無法進入小秘境。')
@@ -2084,33 +2110,104 @@ function mjEnter(key) {   // POST /api/mijing/enter
   if (limited(key, 'mijing', 1000)) return fail('操作太快，請稍後再試。')
   const pt = partyGet(key)
   if (pt && pt.leader !== key) return fail('只有隊長能開啟小秘境。')
-  const keys = !pt ? [key] : [key, ...pt.members.filter((k) => {
-    const p = positions.get(k)
-    return k !== key && p && p.m === src.id && online.includes(k) && Math.hypot(p.x - gate.x, p.y - gate.y) <= 15
-  })]
-  const spent = keys.filter((k) => R.mijingLeft(getSave(k), t) <= 0)
-  if (spent.length) return fail(pt ? `${spent.map((k) => `「${nameOf(k)}」`).join('、')}今天的小秘境次數已用完，無法開啟。` : `今天的小秘境次數已用完（每天 ${R.MIJING.daily} 次）。`)
+  const need = Math.max(0, src.world.realm - 1), low = (k) => getSave(k).realm < need, spent = (k) => R.mijingLeft(getSave(k), t) <= 0
+  if (low(key)) return fail(`境界不足，至少需要${R.REALMS[need]}期。`)
+  if (spent(key)) return fail(`今天的小秘境次數已用完（每天 ${R.MIJING.daily} 次）。`)
+  const mates = pt ? pt.members.filter((k) => k !== key && mjNear(k, src, gate, online)) : []
+  const lows = mates.filter(low), spents = mates.filter((k) => !low(k) && spent(k)), able = mates.filter((k) => !low(k) && !spent(k))
+  const notes = []
+  if (lows.length) notes.push([`${mjNames(lows)}境界不足（至少需要${R.REALMS[need]}期），無法一同進入小秘境。`, 'danger'])
+  if (spents.length) notes.push([`${mjNames(spents)}今天的小秘境次數已用完，無法一同進入。`, 'danger'])
+  if (!able.length) return mjOpen(src, gate, [key], notes)
+  const until = t + MJ_ASK_MS
+  mjAsks.set(key, { until, src, gate, asks: new Map(able.map((k) => [k, null])), notes })
+  for (const k of able) sendTo(k, 'mijingAsk', { leader: nameOf(key), name: gate.name, ring: gate.ring, left: R.mijingLeft(getSave(k), t), until })
+  return { ok: true, waiting: true, until }
+}
+function mjAnswer(key, accept) {   // POST /api/mijing/answer：隊友回覆
+  if (typeof accept !== 'boolean') return { ok: false, error: '回覆無效' }
+  const t = now(), found = [...mjAsks].filter(([, a]) => a.until > t && a.asks.get(key) === null).pop()
+  if (!found) return { ok: false, error: '邀請不存在或已過期' }
+  const [leader, ask] = found
+  ask.asks.set(key, accept)
+  sendTo(leader, 'mijingWait', mjWait(ask))
+  if (![...ask.asks.values()].includes(null)) mjAskEnd(leader)
+  return { ok: true }
+}
+function mjWait(ask) {
+  const pick = (v) => [...ask.asks].filter(([, a]) => a === v).map(([k]) => nameOf(k))
+  return { names: pick(true), declined: pick(false) }
+}
+function mjAskEnd(leader) {   // 全部回覆或時間到：重新確認資格後，帶隊長與同意的人進入
+  const ask = mjAsks.get(leader), { src, gate, notes } = ask, t = now(), online = onlineKeys(), pt = partyGet(leader)
+  mjAsks.delete(leader)
+  const agreed = [...ask.asks].filter(([, a]) => a).map(([k]) => k)
+  let r
+  if (!mjNear(leader, src, gate, online)) r = { ok: false, error: '隊長已離開小秘境入口，開啟取消。' }
+  else if (pt && pt.leader !== leader) r = { ok: false, error: '隊長已更換，小秘境開啟取消。' }
+  else if (R.mijingLeft(getSave(leader), t) <= 0) r = { ok: false, error: '隊長今天的小秘境次數已用完，開啟取消。' }
+  else {
+    const go = agreed.filter((k) => pt?.members.includes(k) && mjNear(k, src, gate, online) && R.mijingLeft(getSave(k), t) > 0)
+    const skip = agreed.filter((k) => !go.includes(k))
+    if (skip.length) notes.push([`${mjNames(skip)}已離開隊伍、不在入口附近或次數已用完，未能一同進入。`, 'danger'])
+    r = mjOpen(src, gate, [leader, ...go], notes)
+  }
+  if (r.ok) return sendTo(leader, 'warp', r)
+  sendTo(leader, 'mijingWait', { ...mjWait(ask), error: r.error })   // error：開啟取消，前端可關閉等待視窗
+  for (const k of [leader, ...agreed]) mjTell(k, r.error)
+}
+// 建立副本並帶 keys 進入（第一位是隊長），回傳隊長的換地圖資料；notes 是只給隊長看的日誌。資格由呼叫端檢查
+function mjOpen(src, gate, keys, notes) {
+  const t = now()
   // 先把副本建好再扣次數
   const n = keys.length, defs = mjDefs(src.loc.monsters, n), { portals, mijing, ...deco } = src.deco
   const tiles = mjTiles(src, src.spawn, src.rows[0].length / 2, src.rows.length / 2)
-  if (!tiles.length) return fail('小秘境暫時無法進入。')
+  if (!tiles.length) return { ok: false, error: '小秘境暫時無法進入。' }
   const map = {
     id: 'mj' + mjSeq++, name: gate.name, rows: src.rows, npcs: [], spots: [], spawn: { ...tiles[0] }, theme: src.theme, bg: src.bg, occ: src.occ, deco,
     world: { ring: gate.ring, realm: src.world.realm },
     loc: { ...src.loc, name: gate.name, monsters: defs },
     types: defs.map(({ id, name, base, icon, hp, atkMin, atkMax, exp }) => ({ id, name, base, icon, hp, atkMin, atkMax, exp })),   // base：BOSS 原本的妖獸名稱，供前端找圖
-    mijing: { ring: gate.ring, members: keys.slice(), wave: 0, end: t + R.MIJING.timeLimit * 1000, done: false, n, from: src.id, left: 0, nextAt: t + MJ_FIRST, backAt: 0, seq: 0, tiles, last: new Map() },
+    mijing: { ring: gate.ring, members: keys.slice(), wave: 0, end: t + R.MIJING.timeLimit * 1000, done: false, n, from: src.id, left: 0, nextAt: t + MJ_FIRST, backAt: 0, seq: 0, tiles, last: new Map(), gate, start: t, dmg: new Map() },
   }
   MAPS[map.id] = map; mjMaps.set(map.id, map); fields[map.id] = { mons: [], acc: 0 }
   let mine = null
   keys.forEach((k, i) => {
-    R.mijingUse(getSave(k), t)
-    const r = mjMove(k, map, tiles[i % tiles.length], [[`踏入小秘境「${map.name}」，限時 ${Math.round(R.MIJING.timeLimit / 60)} 分鐘，擊敗所有妖獸與秘境守衛！`, 'gold']])
+    const s = getSave(k)
+    R.mijingUse(s, t)
+    s.mijingRun = { day: s.mijing.day, t }   // 人在副本中的記號，伺服器重啟後退還次數用
+    const r = mjMove(k, map, tiles[i % tiles.length], [...(i ? [] : notes), [`踏入小秘境「${map.name}」，限時 ${Math.round(R.MIJING.timeLimit / 60)} 分鐘，擊敗所有妖獸與秘境守衛！`, 'gold']])
     map.mijing.last.set(k, { x: r.x, y: r.y, t })
-    if (k === key) mine = r
+    if (!i) mine = r
     else sendTo(k, 'warp', r)
   })
   return mine
+}
+// 離開副本（通關、時間到、死亡、離開、移出）：刪除記號。比對開啟時間，避免誤刪之後另一次進入的記號
+function mjRunEnd(map, key) {
+  if (!Object.hasOwn(db.players, key)) return
+  const s = getSave(key)
+  if (s.mijingRun && s.mijingRun.t === map.mijing.start) { delete s.mijingRun; dirty = true }
+}
+// 登入時：有記號卻不在任何副本＝副本因伺服器重啟消失，當天的退還 1 次
+function mjRefund(key) {
+  const s = getSave(key), run = s.mijingRun
+  if (!run || mjOf(key)) return
+  delete s.mijingRun; dirty = true
+  const today = new Date(now() + TW_OFFSET).toISOString().slice(0, 10)
+  if (run.day !== today) return
+  if (s.mijing.day === today) s.mijing.n = Math.max(0, s.mijing.n - 1)
+  mail(key, { kind: 'note', text: '小秘境因伺服器維護中斷，已退還 1 次進入次數。' })   // 傳書會寫進日誌，並帶上最新存檔
+}
+// GM 改名：副本與等待中邀請的 key 換成新的
+function mjRename(old, key) {
+  const move = (map) => { if (map.has(old)) { map.set(key, map.get(old)); map.delete(old) } }
+  for (const { mijing: mj } of mjMaps.values()) {
+    mj.members = mj.members.map((k) => (k === old ? key : k))
+    move(mj.last); move(mj.dmg)
+  }
+  move(mjAsks)
+  for (const ask of mjAsks.values()) move(ask.asks)
 }
 // 把玩家移到 map 的 at，回傳與 /api/warp 相同格式的資料
 function mjMove(key, map, at, logs) {
@@ -2155,24 +2252,46 @@ function mjReward(map, key, online) {   // 通關寶箱：在線直接入帳；�
   sendTo(key, 'mijingDone', { win: true, reward, state: R.publicSave(s) })
 }
 function mjClose(map, logs) {   // 把還在裡面的人送回入口旁，刪除副本
-  const src = MAPS[map.mijing.from], gate = src.deco.mijing
+  const src = MAPS[map.mijing.from], gate = map.mijing.gate
   const tiles = mjTiles(src, gate, gate.x, gate.y).slice(1, 9)   // 跳過入口本身
   let i = 0
   for (const [k, p] of positions) if (p.m === map.id && Object.hasOwn(db.players, k)) sendTo(k, 'warp', mjMove(k, src, tiles.length ? tiles[i++ % tiles.length] : gate, logs))
   mjDrop(map)
 }
-function mjDrop(map) { mjMaps.delete(map.id); delete MAPS[map.id]; delete fields[map.id] }
+function mjDrop(map) {
+  mjMaps.delete(map.id); delete MAPS[map.id]; delete fields[map.id]
+  tickErrs.delete(map.id); tickErrs.delete(map.id + '#step')
+  for (const k of map.mijing.members) mjRunEnd(map, k)
+}
+function mjAbort(map) {   // 副本連續出錯：送回入口並刪除；連送回都失敗時改送主城
+  const logs = [[`小秘境「${map.name}」發生異常，你被傳送離開。`, 'danger']]
+  try { return mjClose(map, logs) } catch (e) { console.error('小秘境關閉錯誤：', e && e.stack || e) }
+  for (const [k, p] of positions) if (p.m === map.id) try { sendTo(k, 'warp', mjMove(k, MAPS.town, TOWN_SPAWN, logs)) } catch (e) { console.error('小秘境送回錯誤：', e && e.stack || e) }
+  mjDrop(map)
+}
+// 主迴圈錯誤紀錄：id -> { n: 連續出錯次數, logAt: 上次印出時間 }。同一張地圖 60 秒內只印一次；小秘境連續 3 次就關閉副本
+const tickErrs = new Map()
+function tickOk(id) { const r = tickErrs.get(id); if (r) r.n = 0 }
+function tickFail(id, map, e) {
+  const r = tickErrs.get(id) || { n: 0, logAt: 0 }, t = now()
+  tickErrs.set(id, r); r.n++
+  if (t - r.logAt >= 60000) { r.logAt = t; console.error(`遊戲迴圈錯誤（${id}）：`, e && e.stack || e) }
+  if (map?.mijing && r.n >= 3) mjAbort(map)
+}
 function mjTick(t) {   // 由遊戲迴圈每 0.1 秒呼叫
+  for (const [leader, ask] of [...mjAsks]) if (t >= ask.until) try { mjAskEnd(leader) } catch (e) { console.error('小秘境開啟錯誤：', e && e.stack || e) }
   if (!mjMaps.size) return
   const online = new Set(onlineKeys())
   for (const map of [...mjMaps.values()]) {
-    try { mjStep(map, t, online) } catch (e) { console.error('小秘境更新錯誤：', e && e.stack || e) }
+    const id = map.id + '#step'
+    try { mjStep(map, t, online); tickOk(id) } catch (e) { tickFail(id, map, e) }
   }
 }
 function mjStep(map, t, online) {
   const mj = map.mijing
   // 死亡、回城、去別處＝離開；斷線超過 60 秒也移出
-  mj.members = mj.members.filter((k) => {
+  const before = mj.members
+  mj.members = before.filter((k) => {
     if (!Object.hasOwn(db.players, k)) return false
     const at = mj.last.get(k)
     if (!online.has(k)) return t - at.t <= MJ_OFFLINE_MS
@@ -2181,13 +2300,20 @@ function mjStep(map, t, online) {
     at.x = p.x; at.y = p.y; at.t = t
     return true
   })
+  for (const k of before) if (!mj.members.includes(k)) mjRunEnd(map, k)
   if (!mj.members.length) return mjDrop(map)
   if (mj.done) { if (t >= mj.backAt) mjClose(map, [[`離開小秘境「${map.name}」。`, 'gold']]); return }
   const left = fields[map.id].mons.filter((m) => m.st !== 2).length
   if (left !== mj.left) { mj.left = left; towerSend(map.id, 'mijing', mjStatus(map)) }
   if (!left && mj.wave > R.MIJING.waves.length) {   // BOSS 倒下＝通關
     mj.done = true; mj.backAt = t + MJ_BACK_MS
-    for (const k of mj.members) mjReward(map, k, online.has(k))
+    const total = [...mj.dmg.values()].reduce((a, d) => a + d, 0)
+    for (const k of mj.members) {
+      mjRunEnd(map, k)
+      const idle = mj.n > 1 && (mj.dmg.get(k) || 0) < total * MJ_IDLE_SHARE   // 組隊掛機不出手：沒有寶箱
+      if (idle) sendTo(k, 'mijingDone', { win: true, reward: null, idle: true, state: R.publicSave(getSave(k)) })
+      else mjReward(map, k, online.has(k))
+    }
     return
   }
   if (t >= mj.end) {
@@ -2200,12 +2326,13 @@ function mjStep(map, t, online) {
 }
 setInterval(() => {
   const dt = 0.1, byMap = {}, tickTime = now()
-  tribTick(tickTime)   // 【渡劫】
-  mjTick(tickTime)     // 【小秘境】
+  try { tribTick(tickTime) } catch (e) { tickFail('trib', null, e) }   // 【渡劫】
+  mjTick(tickTime)     // 【小秘境】裡面每個副本各自有錯誤保護
   for (const [k, p] of positions) if (p.m !== 'town' && onlineKeys().includes(k)) (byMap[p.m] = byMap[p.m] || []).push([k, p])
   for (const id of Object.keys(fields)) if (!byMap[id] && !MAPS[id]?.mijing) delete fields[id]   // 小秘境副本由 mjTick 管理（全員短暫斷線時保留）
   for (const id of Object.keys(byMap)) {
     const map = MAPS[id]; if (!map || !map.loc) continue
+    try {   // 每張地圖各自保護：一張出錯不影響其他地圖，也不會中斷主迴圈
     const f = fields[id] || (fields[id] = makeField(map)), defs = map.loc.monsters
     const targets = byMap[id].filter(([, p]) => !isAway(p, tickTime))
     for (const m of f.mons) {
@@ -2257,6 +2384,8 @@ setInterval(() => {
       const list = f.mons.map((m) => [m.i, m.t, +m.x.toFixed(2), +m.y.toFixed(2), Math.ceil(m.hp), m.st])
       for (const [k] of byMap[id]) sendTo(k, 'mon', { m: id, list })
     }
+    tickOk(id)
+    } catch (e) { tickFail(id, map, e) }
   }
 }, 100)
 
@@ -2433,6 +2562,7 @@ async function handle(req, res) {
       me.t = Date.now(); posDirty = true }
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
     send(res, 'hello', { party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
+    mjRefund(key)   // 【小秘境】伺服器重啟中斷的副本退還次數
     const mjHere = MAPS[positions.get(key)?.m]
     if (mjHere?.mijing && !mjHere.mijing.done) send(res, 'mijing', mjStatus(mjHere))   // 【小秘境】補送目前波次與剩餘時間
     if (!wasOnline) { broadcast('presence', presence()); sysChat(`「${db.players[key].name}」進入了修仙界。`) }
@@ -2516,7 +2646,7 @@ async function handle(req, res) {
     }
     // 排除同步、輪詢及原地回報。
     if ((p === '/api/act' && b.type !== 'sync') || p.startsWith('/api/party/') || [
-      '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear', '/api/mijing/enter',
+      '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear', '/api/mijing/enter', '/api/mijing/answer',
       '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
       '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/sect/donate', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
@@ -2862,6 +2992,7 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
     if (p === '/api/mijing/enter') return json(res, 200, mjEnter(key))   // 【小秘境】開啟副本
+    if (p === '/api/mijing/answer') return json(res, 200, mjAnswer(key, b.accept))   // 【小秘境】隊友回覆是否一起進入
     if (p === '/api/sectwar') return json(res, 200, sectWarInfo(key))   // 【宗門爭鋒】（POST 帶 token 也可）
     if (p === '/api/worldmap') return json(res, 200, Object.assign({ ok: true }, worldInfo()))   // 【世界地圖】
     if (p === '/api/cave') {   // 【洞府】傳送回自己的洞府（任何地方都能回去；只有自己看得到自己）
@@ -2984,6 +3115,7 @@ async function handle(req, res) {
         const eff = Math.min(dealt, Math.max(0, tm.hp))   // 有效傷害：最後一擊的溢傷不算，避免補刀灌高占比
         tm.hp -= dealt; tm.tg = key; tm.st = 1
         const rec = tm.dmg[key] || (tm.dmg[key] = { d: 0, e: 0 }); rec.d += dmg; rec.e += eff
+        if (map.mijing) map.mijing.dmg.set(key, (map.mijing.dmg.get(key) || 0) + eff)   // 【小秘境】整場累計，通關時判斷是否掛機
         hits.push({ mi: tm.i, dmg: dealt, hp: Math.max(0, Math.ceil(tm.hp)), mx: tm.x, my: tm.y })
         if (skillId && hits.length === 1) storyProgress(s, { t: 'skillHit' }, out)
         if (tm.hp <= 0) killMon(map, fields[me.m], tm)
@@ -3176,6 +3308,10 @@ async function start() {
   try { partyRestore() } catch (e) { console.error('隊伍還原錯誤：', e && e.stack || e) }   // 【組隊】還原重啟前的隊伍
   try { sectWarTick() } catch (e) { console.error('宗門爭鋒初始化錯誤：', e && e.stack || e) }   // 【宗門爭鋒】啟動時檢查週數（必要時結算並開新週）
   try { mjPlaceGates() } catch (e) { console.error('小秘境入口初始化錯誤：', e && e.stack || e) }   // 【小秘境】要等宗門爭鋒選好本週地圖
+  server.once('error', (e) => { console.error('伺服器無法監聽連線：', e && e.stack || e); process.exit(1) })   // 例如埠號被占用：照舊結束，不被下面的保護吞掉
   server.listen(PORT, '0.0.0.0', () => console.log(`問道長生 ORPG 已啟動：http://localhost:${PORT}`))
 }
+// 漏接的錯誤只記錄、不結束程式，避免全服斷線。放在最後：載入階段的錯誤仍會照常中止啟動
+process.on('uncaughtException', (e) => console.error('未攔截的錯誤：', e && e.stack || e))
+process.on('unhandledRejection', (e) => console.error('未處理的 Promise 錯誤：', e && e.stack || e))
 start()
