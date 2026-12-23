@@ -208,7 +208,12 @@ const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a
 const now = () => Date.now()
 const limited = (key, act, ms) => { const k = key + act, t = now(); if (lastAct[k] && t - lastAct[k] < ms) return true; lastAct[k] = t; return false }
 // 【第一階段】限流紀錄每 10 分鐘清掉舊的，避免記憶體越長越大
-setInterval(() => { const t = now(); for (const k of Object.keys(lastAct)) if (t - lastAct[k] > 600000) delete lastAct[k] }, 600000)
+setInterval(() => {
+  const t = now()
+  for (const k of Object.keys(lastAct)) if (t - lastAct[k] > 600000) delete lastAct[k]
+  // 密碼與金鑰的輸錯紀錄：超過 30 分鐘沒動就清掉（鎖定時間較短，不會提早解鎖）
+  for (const fails of [loginFails, reportsFails]) for (const [id, f] of fails) if (t - f.t > FAIL_EXPIRE_MS) fails.delete(id)
+}, 600000)
 
 // 【第一階段】取得玩家真實 IP：Render 前面有代理，req.socket.remoteAddress 只會拿到代理的 IP（全服共用同一個）
 function clientIp(req) {
@@ -255,17 +260,20 @@ function cleanIpAccounts() {
 setInterval(cleanIpAccounts, 3600000)
 // 【第一階段】同一道號在同一 IP 連續輸錯密碼 5 次 → 鎖 5 分鐘（防止別人一直猜密碼）
 const LOGIN_MAX_FAIL = 5, LOGIN_LOCK_MS = 5 * 60000
-const loginFails = new Map()   // 道號小寫與 IP → { n, until }
+const FAIL_EXPIRE_MS = 30 * 60000   // 距上次失敗超過這段時間就重新計數
+const loginFails = new Map()   // 道號小寫與 IP → { n, until, t: 最後失敗時間 }
+// 取出輸錯紀錄；沒有紀錄或已過期時回傳全新的計數
+const failRecord = (fails, id) => { const f = fails.get(id); return f && now() - f.t <= FAIL_EXPIRE_MS ? f : { n: 0, until: 0, t: 0 } }
 // 【工作室看板】檢查 x-reports-key 金鑰；同一 IP 連續錯 5 次鎖 10 分鐘。通過回傳 true，否則已送出錯誤回應並回傳 false
 const REPORTS_LOCK_MS = 10 * 60000
-const reportsFails = new Map()   // IP → { n, until }
+const reportsFails = new Map()   // IP → { n, until, t: 最後失敗時間 }
 function checkReportsKey(req, res) {
   if (!REPORTS_KEY) { json(res, 404, { error: '找不到' }); return false }
-  const ip = clientIp(req), f = reportsFails.get(ip) || { n: 0, until: 0 }
+  const ip = clientIp(req), f = failRecord(reportsFails, ip)
   if (f.until > now()) { json(res, 429, { error: '金鑰錯誤次數過多，請稍後再試' }); return false }
   const got = Buffer.from(String(req.headers['x-reports-key'] || '')), want = Buffer.from(REPORTS_KEY)
   if (got.length === want.length && crypto.timingSafeEqual(got, want)) { reportsFails.delete(ip); return true }
-  f.n++
+  f.n++; f.t = now()
   if (f.n >= LOGIN_MAX_FAIL) { f.n = 0; f.until = now() + REPORTS_LOCK_MS; console.log(`[回報看板] 金鑰連錯 ${LOGIN_MAX_FAIL} 次，鎖定 10 分鐘（IP ${ip}）`) }
   reportsFails.set(ip, f)
   json(res, 403, { error: '金鑰錯誤' })
@@ -395,7 +403,8 @@ function killBoss() {
     const note = base ? '' : '（傷害不足 1%，未獲得保底獎勵）'
     if (stones > 0) mail(k, { kind: 'stones', amount: stones, text: `討伐「${boss.name}」有功（傷害占比 ${Math.round(share * 100)}%），獲得靈石。${note}${swPts > 0 ? `\n⚔ 宗門爭鋒 +${swPts} 積分` : ''}` })
     else mail(k, { kind: 'stones', amount: 0, text: `討伐「${boss.name}」：傷害不足 1%，未獲得保底獎勵。` })
-    if (xp > 0) mail(k, { kind: 'xp', amount: xp, text: `魔蛟精元入體，修為增加。${note}` })
+    const xpGot = playerOf(k) ? Math.floor(R.casualXp(getSave(k), xp)) : xp   // 【休閒模式】魔蛟修為也打折；玩家不存在時照原值
+    if (xpGot > 0) mail(k, { kind: 'xp', amount: xpGot, text: `魔蛟精元入體，修為增加。${note}` })
   }
   if (boss.lastHit) mail(boss.lastHit, { kind: 'item', item: 'thunderCrystal', qty: 1, text: '你給予魔蛟最後一擊，獲得雷晶。' })
   if (top) {
@@ -518,7 +527,12 @@ function body(req) {
   return new Promise((resolve) => {
     const parts = []; let n = 0
     req.on('data', (c) => { parts.push(c); n += c.length; if (n > 30000) { req.destroy(); resolve({}) } })
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')) } catch (e) { resolve({}) } })
+    req.on('end', () => {
+      try {
+        const v = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')
+        resolve(v && typeof v === 'object' && !Array.isArray(v) ? v : {})   // null、陣列、數字、字串一律當作空物件
+      } catch (e) { resolve({}) }
+    })
   })
 }
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)) }
@@ -549,6 +563,15 @@ function renamePlayer(old, name) {
   if (db.mutes && db.mutes[old] && key !== old) { db.mutes[key] = db.mutes[old]; delete db.mutes[old] }
   // 【同網路建帳號限制】紀錄跟著改名，否則會被當成帳號已不存在而少算
   if (key !== old && db.ipAccounts) for (const net of Object.keys(db.ipAccounts)) db.ipAccounts[net] = ipAccountList(db.ipAccounts[net]).map((r) => (r.key === old ? { key, at: r.at } : r))
+  // 【宗門爭鋒】個人積分（鍵為「道號|宗門」，道號可能含「|」，從最後一個切開）與試煉塔已計分樓層跟著改名
+  if (key !== old && db.sectWar) {
+    const { pts, tower } = db.sectWar
+    for (const id of Object.keys(pts || {})) {
+      const i = id.lastIndexOf('|')
+      if (i >= 0 && id.slice(0, i) === old) { pts[swKey(key, id.slice(i + 1))] = pts[id]; delete pts[id] }
+    }
+    if (tower && Object.hasOwn(tower, old)) { tower[key] = tower[old]; delete tower[old] }
+  }
   for (const [t, s] of sessions) if (s.key === old) revokeSession(t)
   positions.delete(old)
   dirty = true; posDirty = true
@@ -1795,6 +1818,16 @@ async function handle(req, res) {
     const reports = (db.reports || []).map(({ id, t, from, type, text, ctx, done }) => ({ id, t, from, type, text, ctx, done: !!done })).reverse().sort((a, b) => b.t - a.t)
     return json(res, 200, { ok: true, reports })
   }
+  if (req.method === 'GET' && p === '/api/reports/ipcheck') {
+    // IP 判定診斷：只回這次請求自己的標頭，不寫入 log 或資料庫
+    if (!checkReportsKey(req, res)) return
+    res.setHeader('Cache-Control', 'no-store')
+    const h = req.headers, ip = clientIp(req)
+    return json(res, 200, {
+      xff: h['x-forwarded-for'] || null, cf: h['cf-connecting-ip'] || null, tci: h['true-client-ip'] || null, real: h['x-real-ip'] || null,
+      remote: req.socket.remoteAddress || null, clientIp: ip, net: ipNetwork(ip), trustCf: process.env.TRUST_CF === '1',
+    })
+  }
   if (req.method === 'POST' && p === '/api/reports/mark') {
     if (!checkReportsKey(req, res)) return
     const b = (await body(req)) || {}
@@ -1875,8 +1908,8 @@ async function handle(req, res) {
       const lf = loginFails.get(failKey)
       if (lf && lf.until > now()) return json(res, 429, { error: `密碼錯誤次數過多，請 ${Math.ceil((lf.until - now()) / 60000)} 分鐘後再試` })
       const failLogin = () => {
-        const f = loginFails.get(failKey) || { n: 0, until: 0 }
-        f.n++
+        const f = failRecord(loginFails, failKey)
+        f.n++; f.t = now()
         if (f.n >= LOGIN_MAX_FAIL) { f.n = 0; f.until = now() + LOGIN_LOCK_MS; console.log(`[登入] ${key} 密碼連錯 ${LOGIN_MAX_FAIL} 次，鎖定 5 分鐘（IP ${clientIp(req)}）`) }
         loginFails.set(failKey, f)
         return json(res, 403, { error: '密碼錯誤' })
@@ -1913,9 +1946,10 @@ async function handle(req, res) {
       // 不在線時：不補算離線時間，戰鬥、門票、閉關狀態重設（與舊版重新整理頁面時的行為相同）；已在線（同帳號雙開）時不重設這些狀態
       const sv = getSave(key)
       if (!onlineKeys().includes(key)) { sv.t = now(); sv.battle = null; sv.selectedLocation = null; sv.secluded = false }
-      R.advance(sv, now(), [])   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定
+      const logs = []   // 離線煉製、出關等訊息，交給前端寫進修仙日誌
+      R.advance(sv, now(), logs)   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定，並結算洞府
       sv.v = (sv.v || 0) + 1; dirty = true
-      return json(res, 200, { token, name: pl.name, created, gm: isGMKey(key), save: R.publicSave(sv), mail: pl.mail || [] })
+      return json(res, 200, { token, name: pl.name, created, gm: isGMKey(key), save: R.publicSave(sv), mail: pl.mail || [], logs })
     }
     const key = sessionKey(b.token)
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
@@ -1947,12 +1981,13 @@ async function handle(req, res) {
       // 所有會改變數值的操作都走這裡：前端送 { type, p }，規則在 shared/game-rules.js 的 ACTIONS
       const type = String(b.type || '')
       if (type === 'sync' ? limited(key, 'sync', 900) : limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
-      const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect
+      const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect, titleBefore = s.title
       let logs, error = null
       const at = positions.get(key)
-      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : 'town' }) }   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
+      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : type === 'setCasual' ? '' : 'town' }) }   // 休閒模式只能在主城切換，位置不明時不當成主城   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
       if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
+      if (s.title !== titleBefore) posDirty = true   // 善惡稱號被自動卸下時也要通知
       dirty = true
       if (before !== s.realm + '|' + s.layer + '|' + s.sect) broadcast('presence', presence())
       if (type === 'caveLayout' && !error) {
@@ -2070,8 +2105,8 @@ async function handle(req, res) {
       const lf = loginFails.get(failKey)
       if (lf && lf.until > now()) return json(res, 429, { error: `密碼錯誤次數過多，請 ${Math.ceil((lf.until - now()) / 60000)} 分鐘後再試` })
       if (hashPw(oldPw, pl.salt) !== pl.hash) {
-        const f = loginFails.get(failKey) || { n: 0, until: 0 }
-        f.n++; if (f.n >= LOGIN_MAX_FAIL) { f.n = 0; f.until = now() + LOGIN_LOCK_MS }
+        const f = failRecord(loginFails, failKey)
+        f.n++; f.t = now(); if (f.n >= LOGIN_MAX_FAIL) { f.n = 0; f.until = now() + LOGIN_LOCK_MS }
         loginFails.set(failKey, f)
         return json(res, 403, { error: '舊密碼錯誤' })
       }
@@ -2358,6 +2393,7 @@ async function handle(req, res) {
       if (!/^[A-Za-z]{1,24}$/.test(item) || price < 1 || qty < 1) return json(res, 400, { error: '參數錯誤' })
       if (db.auctions.filter((a) => a.seller === key).length >= 5) return json(res, 400, { error: '最多同時上架 5 件' })
       if (!R.ITEMS[item]) return json(res, 400, { error: '無此道具' })
+      if (R.ITEMS[item].noAuction) return json(res, 400, { error: '這個物品不能上架拍賣場。' })   // 功法殘頁等
       if (R.SHOP_ITEMS.includes(item)) return json(res, 400, { error: '交易所販售的道具無法上架拍賣場。' })
       // 以伺服器存檔驗證持有數量，並在伺服器端扣除（GM 物品無限）
       const s = getSave(key), inv = s.inventory
