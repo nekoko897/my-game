@@ -247,7 +247,7 @@
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
-    for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
+    for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'partyName', 'partyText', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const active = document.activeElement
     const focusId = active?.id
     // 份數可能由多張卡共用，洞府用配方編號，工坊用煉製按鈕的物品編號定位。
@@ -302,6 +302,9 @@
         break
       case 'sect':
         html = renderSect()
+        break
+      case 'party':   // 【組隊】
+        html = renderParty()
         break
       case 'report':
         html = renderReport()

@@ -12,6 +12,7 @@
     { id: 'gm', label: 'GM', key: '', gm: true },
     { id: 'life', label: '生活', key: 'l' },
     { id: 'codex', label: '圖鑑', key: 'n' },
+    { id: 'party', label: '隊伍', key: '' },   // 【組隊】排在最後，前面項目的圖集順序才不會跑掉
   ]
   const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
   const ORPG_HUD = `
@@ -34,9 +35,10 @@
     <dialog id="phEditor" aria-label="快捷列設定"></dialog>
     <div class="phoneSlot" id="phChat"></div><div class="phoneSlot" id="phTip" role="status"></div>
     <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"><div class="nameRow"><span></span><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i></div><span class="sectRow"></span></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
+    <div id="partyFrames" aria-label="隊友" hidden></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
-      <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
+      <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/p 隊伍，/w 道號 內容 密語" title="/p 內容：隊伍聊天；/w 道號 內容：密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
     <div id="navBar" class="hud" hidden></div>
     <div id="wmWin" hidden><div id="wmHead"><b style="color:var(--accent);margin-right:6px">🗺️ 地圖</b><button type="button" class="small-btn" data-wm-tab="world">世界</button><button type="button" class="small-btn" data-wm-tab="region">區域</button><span class="sp"></span><button type="button" class="small-btn" data-wm="me">📍 我的位置</button><button type="button" class="small-btn" data-wm="out" aria-label="縮小">－</button><button type="button" class="small-btn" data-wm="in" aria-label="放大">＋</button><button type="button" class="small-btn" data-wm="close">關閉 ✕（M）</button></div>
       <div id="wmBody"><div id="wmCvBox"><canvas id="wmCv" aria-label="世界地圖"></canvas></div><div id="wmInfo"></div></div></div>
@@ -49,7 +51,7 @@
     bindTownStick(w.querySelector('#phStick'))
     bindPhoneFight(w)
     const menu = w.querySelector('#orpgMenu')
-    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${['life', 'codex'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
     hdMenu(w.querySelector('#townCol'))
     const slot = w.querySelector('#phMenu'), toggle = w.querySelector('#phToggle')
     const controls = w.querySelector('#displayControls'), portrait = w.querySelector('.portrait')
@@ -112,6 +114,7 @@
     inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (e.isComposing) return; inp.value = ''; inp.blur() } })
     const chat = w.querySelector('#orpgChat'), slotChat = w.querySelector('#phChat')
     const log = w.querySelector('#orpgChatLog'), tasks = w.querySelector('#phTask')
+    log.addEventListener('click', partyClick)   // 【組隊】招募公告的「申請加入」
     const home = document.createElement('span'), close = document.createElement('button')
     home.hidden = true
     home.id = 'phChatHome'
@@ -297,17 +300,217 @@
       if (b.hasAttribute('data-gm-only')) b.style.display = state.isGM ? '' : 'none'
     }
     townInsets('layout', w)
+    partyFrames(w)
     // 聊天＋日誌合併成一個視窗
     const last = net.chat[net.chat.length - 1], hl = town.hudLog[town.hudLog.length - 1]
-    const sig = net.chat.length + ':' + (last ? last.t : 0) + ':' + town.hudLog.length + ':' + (hl ? hl.t : 0)
+    const sig = net.chat.length + ':' + (last ? last.t : 0) + ':' + town.hudLog.length + ':' + (hl ? hl.t : 0) + ':' + !!window.partyState   // 有無隊伍會影響招募公告的按鈕
     if (sig === town.chatSig) return
     town.chatSig = sig
     const el = w.querySelector('#orpgChatLog')
     const rows = [
-      ...net.chat.map((m) => ({ t: m.t, h: m.sys ? `<span style="color:var(--tone-sys)">【天道】${esc(m.text)}</span>` : m.to ? `<span style="color:var(--tone-info)">[密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</span>` : `<b style="color:var(--tone-gold-2)">${esc(m.from)}</b>：${esc(m.text)}` })),
+      ...net.chat.map((m) => ({ t: m.t, h: partyChatHtml(m) || (m.sys ? `<span style="color:var(--tone-sys)">【天道】${esc(m.text)}</span>` : m.to ? `<span style="color:var(--tone-info)">[密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</span>` : `<b style="color:var(--tone-gold-2)">${esc(m.from)}</b>：${esc(m.text)}`) })),
       ...town.hudLog.map((l) => ({ t: l.t, h: `<span style="color:${ORPG_TONE[l.tone] || ORPG_TONE.normal}">${esc(l.text)}</span>` })),
     ].sort((a, b) => a.t - b.t).slice(-60)
     el.innerHTML = rows.map((r) => `<li>${r.h}</li>`).join('')
     town.scrollChat()
   }
+
+  /* ---------- 【組隊】隊友框、邀請與申請視窗、隊伍面板 ----------
+   * 隊伍狀態由伺服器推送（事件 party，約每 2 秒一次），存在 window.partyState。 */
+  const PARTY_ASK_MS = R.PARTY.inviteMs
+  const partyUI = { frames: '', shape: '', asks: new Map() }
+  const partySame = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase()
+  const partyMembers = () => window.partyState?.members || []
+  const partyHas = (name) => partyMembers().some((m) => partySame(m.name, name))
+  const partyLeads = () => !!window.partyState && partySame(window.partyState.leader, net.name)
+  const partyLayer = (m) => `${REALMS[m.realm] || ''}${NUM[m.layer - 1] || ''}層`
+  const partyMap = (m) => m.mapName || (m.map === 'cave' ? '洞府' : '')
+  const partyCrown = (m) => partySame(m.name, window.partyState?.leader) ? '👑' : ''
+  function partyRules() {
+    const share = Array.from({ length: R.PARTY.max }, (_, i) => Math.round(R.partyShare(i + 1) * 100) + '%').join('／')
+    return `隊伍最多 ${R.PARTY.max} 人。同一張地圖、距離妖獸 ${R.PARTY.range} 格內的隊友會一起分修為，1～${R.PARTY.max} 人時每人各得 ${share}；掉落各自擲。`
+  }
+
+  function partySet(party) {
+    window.partyState = party && Array.isArray(party.members) ? party : null
+    // 已經失效的詢問視窗直接收掉
+    for (const ask of [...partyUI.asks.values()]) {
+      if (ask.kind === 'invite' ? window.partyState : !partyLeads() || partyHas(ask.name)) ask.close()
+    }
+    // 血量與位置常變，只有成員或隊長變動時才重畫面板，輸入到一半的內容才不會被打斷
+    const shape = window.partyState ? JSON.stringify([party.leader, ...party.members.map((m) => m.name)]) : ''
+    const changed = shape !== partyUI.shape
+    partyUI.shape = shape
+    if (changed) {
+      if (infoView() === 'party') renderInfo()
+      if (infoView() === 'world') { updateOnline(); updateChat() }
+      return
+    }
+    const list = $('partyList')
+    if (!list) return
+    const html = partyListHtml()
+    if (list.partyHtml !== html) { list.innerHTML = html; list.partyHtml = html }
+  }
+
+  // 呼叫隊伍 API；失敗時把原因寫進日誌
+  async function partyCall(path, body, done) {
+    const r = await api('party/' + path, body)
+    if (!r?.ok) { addLog(r?.error || '隊伍操作失敗。', 'danger'); return false }
+    if (done) addLog(done, 'gold')
+    return true
+  }
+
+  /* 隊友框：桌機放在主線任務框下方；手機或空間不足時改用精簡版，左側放不下就移到狀態框右邊 */
+  function partyFrames(w) {
+    const box = w.querySelector('#partyFrames')
+    const mates = partyMembers().filter((m) => !partySame(m.name, net.name))
+    box.hidden = !mates.length
+    if (!mates.length) return
+    const html = mates.map((m) => {
+      const hp = Math.max(0, Math.round(m.hp || 0)), max = Math.max(1, Math.round(m.maxHp || 1))
+      // 洞府是各自獨立的地圖，不算在一起
+      const away = m.map !== town.curMap || m.map === 'cave'
+      const place = m.online ? partyMap(m) : '離線'
+      return `<div class="mate${m.online ? '' : ' off'}${away ? ' away' : ''}">
+        <div class="mateHead"><b>${partyCrown(m)}${esc(m.name)}</b><span class="mateRealm">${partyLayer(m)}</span></div>
+        <div class="mateHp"><i style="width:${Math.min(100, hp / max * 100)}%"></i><span>${hp}/${max}</span></div>
+        <div class="matePlace">${m.online && away && place ? '📍' : ''}${esc(place)}</div></div>`
+    }).join('')
+    if (partyUI.frames !== html || !box.firstChild) { box.innerHTML = html; partyUI.frames = html }
+
+    const rect = (id) => w.querySelector(id)?.getBoundingClientRect() || { height: 0, bottom: 0, right: 0 }
+    const phone = townPhone(), nav = rect('#navBar')
+    const status = rect(phone ? '#phTL' : '#orpgStatus'), task = rect(phone ? '#phTask' : '#storyBar')
+    let top = Math.max(status.bottom, task.bottom) + 6, left = status.left
+    let floor = rect(phone ? '#phStick' : '#orpgChat').top
+    if (!phone && nav.height && nav.left < status.right && nav.top > top) floor = Math.min(floor, nav.top)
+    const room = floor - top - 6
+    const mini = phone || room < mates.length * 64
+    if (mini && room < mates.length * 24) {
+      left = Math.max(status.right, task.right) + 6
+      top = phone && nav.height ? nav.bottom + 4 : status.top
+    }
+    box.classList.toggle('mini', mini)
+    box.style.left = Math.round(left) + 'px'
+    box.style.top = Math.round(top) + 'px'
+  }
+
+  /* 邀請／申請的詢問視窗：同一人只留一個，多個視窗由上往下排。
+   * 不用 alertdialog：手機版看到它會停用戰鬥鈕，陌生人的邀請不該讓人無法還手。 */
+  function partyAsk({ kind, name, text, yes, no, onYes, onNo }) {
+    const key = kind + ':' + name.toLowerCase()
+    partyUI.asks.get(key)?.close()
+    let stack = $('partyAsks')
+    if (!stack) {
+      stack = document.createElement('div')
+      stack.id = 'partyAsks'
+      stack.setAttribute('aria-live', 'polite')
+      stack.addEventListener('keydown', (e) => e.stopPropagation())
+      document.body.appendChild(stack)
+    }
+    const box = document.createElement('div')
+    box.className = 'partyAsk'
+    box.setAttribute('role', 'dialog')
+    box.setAttribute('aria-label', text)
+    box.innerHTML = `<p>${esc(text)}</p><small></small>
+      <div><button type="button" class="btn btn-gold">${yes}</button><button type="button" class="btn btn-ghost">${no}</button></div>`
+    const until = Date.now() + PARTY_ASK_MS, left = box.querySelector('small')
+    const ask = { kind, name, close() {
+      clearInterval(timer)
+      box.remove()
+      if (partyUI.asks.get(key) === ask) partyUI.asks.delete(key)
+    } }
+    function count() {
+      const sec = Math.ceil((until - Date.now()) / 1000)
+      if (sec > 0) { left.textContent = `${sec} 秒後自動關閉`; return }
+      ask.close()
+      addLog(`未回應「${name}」的${kind === 'invite' ? '組隊邀請' : '入隊申請'}，已自動關閉。`, 'normal')
+    }
+    const timer = setInterval(count, 1000)
+    const [accept, refuse] = box.querySelectorAll('button')
+    accept.onclick = () => { ask.close(); onYes() }
+    refuse.onclick = () => { ask.close(); onNo() }
+    partyUI.asks.set(key, ask)
+    count()
+    stack.appendChild(box)
+  }
+  function partyInviteShow(d) {
+    if (!d?.from) return
+    const from = String(d.from)
+    partyAsk({
+      kind: 'invite', name: from, text: `「${from}」邀請你加入隊伍`, yes: '接受', no: '婉拒',
+      onYes: () => partyCall('accept', { from }, `你加入了「${from}」的隊伍。`),
+      onNo: () => partyCall('decline', { from }),
+    })
+  }
+  function partyApplyShow(d) {
+    if (!d?.from) return
+    const name = String(d.from)
+    partyAsk({
+      kind: 'apply', name, text: `「${name}」申請加入隊伍`, yes: '同意', no: '拒絕',
+      onYes: () => partyCall('approve', { name }, `「${name}」加入了隊伍。`),
+      onNo: () => partyCall('reject', { name }),
+    })
+  }
+
+  /* 隊伍面板 */
+  function partyListHtml() {
+    const leads = partyLeads()
+    return partyMembers().map((m) => {
+      const me = partySame(m.name, net.name)
+      return `<li class="card row${m.online ? '' : ' partyOff'}"><span><b>${partyCrown(m)}${esc(m.name)}</b>${me ? '（你）' : ''}<br>
+        <span class="xs muted">${partyLayer(m)}・${m.online ? esc(partyMap(m)) || '在線' : '離線'}</span></span>
+        ${leads && !me ? `<button type="button" class="small-btn" data-party-kick="${esc(m.name)}">踢出</button>` : ''}</li>`
+    }).join('')
+  }
+  function renderParty() {
+    const party = window.partyState, manage = !party || partyLeads(), full = partyMembers().length >= R.PARTY.max
+    const head = party
+      ? `<h3 class="panel-title">隊伍成員（${party.members.length}/${R.PARTY.max}）</h3>
+        <ul class="stack" id="partyList">${partyListHtml()}</ul>
+        <button type="button" class="small-btn" data-party-leave>離開隊伍</button>`
+      : '<p>你目前沒有隊伍。邀請其他修士，或發布招募等人申請加入。</p>'
+    const forms = !manage ? '<p class="muted">只有隊長能邀請、招募與踢人。</p>' : full ? '<p class="muted">隊伍已滿。</p>' : `
+      <form class="partyForm" data-party-form="invite">
+        <input id="partyName" class="exchange-input" maxlength="24" placeholder="輸入道號邀請" autocomplete="off" aria-label="要邀請的道號" />
+        <button type="submit" class="small-btn">邀請</button></form>
+      <form class="partyForm" data-party-form="recruit">
+        <input id="partyText" class="exchange-input" maxlength="40" placeholder="招募說明（可不填，40 字內）" autocomplete="off" aria-label="招募說明" />
+        <button type="submit" class="small-btn">發布招募</button></form>`
+    return `<div id="partyPanel">${head}${forms}<p class="xs muted">${partyRules()}<br>輸入「/p 內容」可在隊伍頻道聊天。</p></div>`
+  }
+
+  function partyInvite(name) {
+    return partyCall('invite', { name }, `已邀請「${name}」加入隊伍，等待對方回應（${PARTY_ASK_MS / 1000} 秒）。`)
+  }
+  async function partyClick(e) {
+    const btn = e.target.closest('[data-party-invite],[data-party-apply],[data-party-kick],[data-party-leave]')
+    if (!btn || btn.disabled) return
+    const d = btn.dataset
+    btn.blur()   // 焦點留在按鈕上，之後按空白鍵會重複觸發
+    btn.disabled = true
+    try {
+      if (d.partyInvite) await partyInvite(d.partyInvite)
+      else if (d.partyApply) await partyCall('apply', { leader: d.partyApply }, `已向「${d.partyApply}」申請加入隊伍，等待隊長回應。`)
+      else if (d.partyKick) {
+        if (await panelConfirm(`確定要把「${d.partyKick}」移出隊伍嗎？`)) await partyCall('kick', { name: d.partyKick }, `已將「${d.partyKick}」移出隊伍。`)
+      } else if (await panelConfirm('確定要離開隊伍嗎？')) await partyCall('leave', {}, '你離開了隊伍。')
+    } finally { btn.disabled = false }
+  }
+  $('infoBody').addEventListener('click', partyClick)
+  $('infoBody').addEventListener('submit', async (e) => {
+    const kind = e.target.dataset.partyForm
+    if (!kind) return
+    e.preventDefault()
+    const input = e.target.querySelector('input'), btn = e.target.querySelector('button'), text = input.value.trim()
+    if (btn.disabled) return
+    if (kind === 'invite' && !text) return addLog('請輸入要邀請的道號。', 'danger')
+    btn.disabled = true
+    try {
+      const ok = kind === 'invite' ? await partyInvite(text) : await partyCall('recruit', { text }, '已在世界頻道發布招募。')
+      // 建立隊伍時面板會重畫，所以重新找輸入框；期間改過的內容不清掉
+      const now = $(input.id)
+      if (ok && now && now.value.trim() === text) now.value = ''
+    } finally { btn.disabled = false }
+  })
 

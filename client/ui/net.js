@@ -12,6 +12,9 @@
    * ========================================================= */
   const net = { token: null, name: null, es: null, up: false, online: [], auctions: [], boss: null, chat: [], offset: 0, seenMail: new Set(), tickN: 0 }
   const isOnline = () => !!net.token
+  // 【組隊】目前的隊伍：null 或 { leader, members: [{ name, realm, layer, hp, maxHp, map, mapName, x, y, online }] }。
+  // 操作部會讀取這個變數（小地圖、頭頂名字顏色），名稱與格式不可更動。
+  window.partyState = null
   const pname = () => net.name || '雲逸'
   const serverNow = () => Date.now() + net.offset
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -96,7 +99,7 @@
     const es = new EventSource('/api/stream?token=' + net.token)
     net.es = es
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
-    on('hello', (d) => { hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; setNet(true); refreshNet('all') })
+    on('hello', (d) => { hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; partySet(d.party); setNet(true); refreshNet('all') })
     on('pos', (d) => townSetPlayers(d))
     on('adv', ({ pending, state: sv }) => {
       if (es !== net.es) return
@@ -121,6 +124,11 @@
     on('duelInvite', (d) => duelInviteShow(d))       // 【切磋】收到邀請
     on('duelResult', (d) => duelResultShow(d))       // 【切磋】結果
     on('duelDeclined', (d) => duelDeclinedShow(d))   // 【切磋】對方婉拒
+    on('party', (d) => partySet(d))                  // 【組隊】隊伍狀態（沒有隊伍為 null）
+    on('partyInvite', (d) => partyInviteShow(d))
+    on('partyApply', (d) => partyApplyShow(d))
+    on('partyDeclined', (d) => addLog(`「${d.name}」婉拒了組隊邀請。`, 'normal'))
+    on('partyKicked', () => addLog('你被移出了隊伍。', 'danger'))
     on('mail', (d) => { if (d.state) applyServerState(d.state); applyMail(d.mail) })
     es.onerror = () => {
       setNet(false)
@@ -143,11 +151,21 @@
     renderInfo()
   }
 
+  // 【組隊】招募公告與隊伍聊天的內容，世界面板與左下聊天視窗共用；一般訊息回傳空字串
+  function partyChatHtml(m) {
+    if (m.party) return `<span class="chatParty">［隊伍］${esc(m.from)}：${esc(m.text)}</span>`
+    if (!m.recruit) return ''
+    const { leader, n, max } = m.recruit
+    const button = window.partyState || partySame(leader, net.name) ? '' : ` <button type="button" class="small-btn recruitBtn" data-party-apply="${esc(leader)}">申請加入</button>`
+    return `<span class="chatRecruit">【招募】${esc(m.from)}：${esc(m.text)}（${esc(n)}/${esc(max)}）</span>${button}`
+  }
   function updateChat() {
     const el = $('chatLog'); if (!el) return
     el.innerHTML = net.chat.map((m) => {
       const t = new Date(m.t).toTimeString().slice(0, 5)
       if (m.sys) return `<li style="color:var(--accent)">${t} 【天道】${esc(m.text)}</li>`
+      const team = partyChatHtml(m)
+      if (team) return `<li>${t} ${team}</li>`
       if (m.to) return `<li style="color:var(--primary)">${t} [密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</li>`
       return `<li>${t} <span class="bold" style="font-size:12px">${esc(m.from)}</span>：${esc(m.text)}</li>`
     }).join('')
@@ -159,7 +177,7 @@
     el.innerHTML = net.online.map((p) => {
       const me = p.name.toLowerCase() === (net.name || '').toLowerCase()
       const sect = (SECTS.find((s) => s.id === p.sect) || {}).name || ''
-      return `<li class="row xs"><span><span class="bold" style="font-size:13px">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button><button type="button" class="small-btn" data-pvp="${esc(p.name)}">切磋</button></span>`}</li>`
+      return `<li class="row xs"><span><span class="bold" style="font-size:13px">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button><button type="button" class="small-btn" data-pvp="${esc(p.name)}">切磋</button>${partyHas(p.name) ? '' : `<button type="button" class="small-btn" data-party-invite="${esc(p.name)}">組隊</button>`}</span>`}</li>`
     }).join('')
   }
   function renderWorld() {
@@ -170,17 +188,24 @@
       </div>
       <ol class="battle-log xs" id="chatLog" style="max-height:230px;margin-top:0" aria-live="polite"></ol>
       <form id="chatForm" class="row" style="gap:8px;margin-top:10px">
-        <input id="chatInput" class="exchange-input" maxlength="100" placeholder="世界頻道發言，或 /w 道號 內容" autocomplete="off" aria-label="聊天訊息" />
+        <input id="chatInput" class="exchange-input" maxlength="100" placeholder="世界頻道發言，/p 隊伍，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" />
         <button type="submit" class="small-btn">發送</button>
       </form>
       <p class="xs muted" style="margin-top:8px;line-height:1.7">聊天內容（含私訊）會被記錄，管理員可能檢視；不當言論或騷擾可能被禁言。</p>`
   }
   async function sendChat(raw) {
-    let text = raw.trim(), to
+    let text = raw.trim(), to, party
     if (!text) return
-    const m = text.match(/^\/w\s+(\S+)\s+([\s\S]+)/)
+    // 【組隊】/p 後面沒空格也算隊伍聊天，避免隊伍內容誤發到世界頻道
+    const team = text.match(/^\/p(?![a-z])\s*([\s\S]*)/i)
+    if (team) {
+      if (!team[1]) return addLog('隊伍聊天請輸入「/p 內容」。', 'danger')
+      party = true
+      text = team[1]
+    }
+    const m = !party && text.match(/^\/w\s+(\S+)\s+([\s\S]+)/)
     if (m) { to = m[1]; text = m[2] }
-    const r = await api('chat', { text, to })
+    const r = await api('chat', { text, to, party })
     if (!r.ok) addLog(r.error, 'danger')
   }
 
