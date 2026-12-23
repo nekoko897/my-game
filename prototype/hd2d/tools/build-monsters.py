@@ -85,7 +85,15 @@ BATCH10 = {
     "flamepython": {},
 }
 
+BATCH11 = {
+    "goldwarrior": {"attack": (0, 0, -9, 0)},
+    "skyfox": {"max_scale": .55, "air": {5: 7, 7: 4}},
+    "cranedemon": {"lift": 16, "air": {1: 4, 2: 2, 5: 6, 6: 3, 8: 5, 9: -3, 10: -10}},
+    "starbeast": {"air": {5: 6, 7: 3}},
+}
+
 MONSTERS = {
+    **BATCH11,
     **BATCH10,
     **BATCH9,
     **BATCH8,
@@ -214,7 +222,7 @@ def build(name, config):
         print(f"{name} 第 {i+1} 格　外框 {box}　腳底 {box[3]}　視覺高度 {b-t}")
     output = ART / f"mon-{name}.png"
     result = indexed(sheet)
-    if name in BATCH10 or name in BATCH9 or name in BATCH8 or name in BATCH7 or name in BATCH6 or name in BATCH5 or name in BATCH4 or name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
+    if name in BATCH11 or name in BATCH10 or name in BATCH9 or name in BATCH8 or name in BATCH7 or name in BATCH6 or name in BATCH5 or name in BATCH4 or name in BATCH3 or name in {"tiger", "serpent", "golem", "wraith", "skeleton", "ghoul"}:
         patch = largest_patch(sheet, result)
         if patch >= 8:
             result = sheet
