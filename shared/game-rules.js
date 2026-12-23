@@ -3616,7 +3616,7 @@
     return { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, debuffs: {}, adv: cleanAdv(null), karma: 0, breakBonus: 0, cooldowns: {},
-      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, casual: cleanCasual(null), acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
+      pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, casual: cleanCasual(null), mijing: cleanMijing(null), acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
   }
   const N = (c) => c.charCodeAt(0) - 97
   // 第一階段以前的存檔把靈寵、任務、功法、屬性、裝備編碼在 inventory 的 zq 開頭欄位裡，這裡解開成正式欄位
@@ -3681,6 +3681,7 @@
     s.look = cleanLook(s.look)
     s.sectWin = cleanSectWin(s.sectWin)   // 宗門爭鋒冠軍紀錄
     s.casual = cleanCasual(s.casual)   // 【休閒模式】
+    s.mijing = cleanMijing(s.mijing)   // 【小秘境】每日次數
     // 【停用回合制秘境】舊存檔若還在回合制戰鬥或秘境中，一律清掉
     s.battle = null; s.selectedLocation = null
     return s
@@ -3693,6 +3694,7 @@
     o.cave = s.cave || null
     o.look = s.look || null
     o.casual = cleanCasual(s.casual)   // 【休閒模式】
+    o.mijing = cleanMijing(s.mijing)   // 【小秘境】前端用 mijingLeft(state, now) 顯示剩餘次數
     o.debuffs = s.debuffs || {}
     o.karma = clampKarma(s.karma)
     o.adv = advPublic(s)   // 【奇遇】pending 附上標題、內文、選項（已依圈數換算）供前端直接顯示
@@ -4353,6 +4355,61 @@
   // n 人分修為時每人拿的比例（n 取整數並夾在 1～PARTY.max，非數字視為 1 人）
   const partyShare = (n) => PARTY.share[Math.max(1, Math.min(PARTY.max, Math.floor(n) || 1))]
 
+  /* 【小秘境】每圈一座的獨立副本：依序打 waves 波妖獸，再打守關 BOSS，限時內通關每人開一次寶箱。
+   *   daily 每人每天可進入次數（進入就扣）；timeLimit 限時（秒）
+   *   waves 每波妖獸數量（單人），組隊時每多 1 人每波 +partyExtra 隻
+   *   hpMul 依人數（1～4 人）的妖獸血量倍率
+   *   bossHp / bossAtk 守關 BOSS：取該圈最強妖獸，血量 ×bossHp（再乘人數倍率）、攻擊 ×bossAtk
+   *   names 第 1～7 圈小秘境名稱 */
+  const MIJING = {
+    daily: 3, timeLimit: 300,
+    waves: [5, 6, 7], partyExtra: 2,
+    hpMul: [1, 1.25, 1.5, 1.75],
+    bossHp: 6, bossAtk: 1.6,
+    names: ['落霞幽谷', '青冥竹海', '寒潭冰窟', '赤焰熔洞', '雷澤荒墟', '焚天火域', '九霄仙府'],
+  }
+  // 存檔欄位 s.mijing = { day: 台灣時間日期 YYYY-MM-DD, n: 當天已用次數 }；沒有或格式不對視為沒用過
+  function cleanMijing(v) {
+    const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {}
+    const day = typeof o.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.day) ? o.day : ''
+    return { day, n: day && Number.isFinite(o.n) ? Math.max(0, Math.floor(o.n)) : 0 }
+  }
+  // 今天剩餘次數（台灣時間換日歸零；只讀取，不改存檔）
+  function mijingLeft(s, now = Date.now()) {
+    const m = cleanMijing(s && s.mijing)
+    return Math.max(0, MIJING.daily - (m.day === advDay(now) ? m.n : 0))
+  }
+  // 扣一次進入次數：成功回 true，今天已用完回 false
+  function mijingUse(s, now = Date.now()) {
+    const left = mijingLeft(s, now)
+    if (left <= 0) return false
+    s.mijing = { day: advDay(now), n: MIJING.daily - left + 1 }
+    return true
+  }
+  /* 該圈的寶箱材料：取自 LOCATIONS 中 reqRealm = 圈數 − 1 的地點（與 world.json 的圈數／境界對應相同，
+   * 其餘野外地圖沿用同境界的掉落），只留 type 為 material 的道具；同一道具的掉落機率相加，當作抽選權重。 */
+  function mijingMats(ring) {
+    const w = {}
+    for (const loc of LOCATIONS) if (loc.reqRealm === ring - 1)
+      for (const m of loc.monsters) for (const e of m.loot)
+        if (ITEMS[e.item] && ITEMS[e.item].type === 'material') w[e.item] = (w[e.item] || 0) + e.chance
+    return Object.entries(w)
+  }
+  // 通關寶箱（每人各擲一次）：只回傳內容，由伺服器發放。回傳 { stones, items: [{ item, qty }], jade }
+  function mijingReward(ring, rng = Math.random) {
+    ring = Math.max(1, Math.min(MIJING.names.length, Math.floor(ring) || 1))
+    const stones = Math.round(150 * Math.pow(ring, 1.6) * (0.9 + rng() * 0.2))
+    const pool = mijingMats(ring), items = []
+    for (let k = 2 + Math.floor(rng() * 2); k > 0 && pool.length; k--) {   // 2～3 種不重複材料，常見的較容易抽中
+      let r = rng() * pool.reduce((sum, e) => sum + e[1], 0), i = 0
+      while (i < pool.length - 1 && (r -= pool[i][1]) >= 0) i++
+      items.push({ item: pool.splice(i, 1)[0][0], qty: 2 + Math.floor(rng() * 3) })   // 每種 2～4 個
+    }
+    const jade = rng() < 0.1 ? 1 : 0
+    if (rng() < 0.05) items.push({ item: 'canye', qty: 1 })   // 功法殘頁
+    return { stones, items, jade }
+  }
+
   // 伺服器執行動作：先補算時間，再在「複本」上執行，成功才寫回（失敗不會留下半套修改）
   function runAction(save, type, p, now, extra) {   // extra：伺服器補充的情境（例如 inCave = 人在自己的洞府裡）
     const fn = Object.prototype.hasOwnProperty.call(ACTIONS, type) && ACTIONS[type]
@@ -4369,7 +4426,7 @@
     return out
   }
 
-  const API = { PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
