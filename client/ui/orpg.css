@@ -675,6 +675,7 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
   & .buildDonate label { flex:1 0 100% }
   & .buildDonate input { flex:1 1 80px; min-width:0; min-height:40px; font-size:16px }
   & .buildDonate button { flex:none; min-height:40px; font-size:13px; touch-action:manipulation }
+  & .buildDonate output { flex:none }
 }
 
 /* 【組隊】隊友框：不接收點擊，地圖仍可操作；位置由 hud.js 的 partyFrames 計算 */

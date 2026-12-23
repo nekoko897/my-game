@@ -67,6 +67,7 @@ const mijingUI = (() => {
       <p>共 ${M.waves.length} 波妖獸，最後是守關 BOSS。限時 ${minutes} 分鐘，通關後每人可開一次寶箱。</p>
       <p>今日剩餘次數 <b>${left}/${M.daily}</b></p>
       ${party ? `<p>隊長帶附近 ${R.PARTY.range} 格內的隊友一起進入，每人都會扣次數。</p>` : ''}
+      <p>組隊時隊友要按「同意」才會一起進入；境界太低（低於該圈境界一級）不能進入。</p>
       <p class="mijingWarn" role="alert">${reason}</p>`,
       `<button type="button" class="btn-gold" ${reason ? 'disabled' : ''}>進入</button><button value="cancel">取消</button>`)
     box.querySelector('.btn-gold').onclick = () => enter(box)
@@ -75,11 +76,15 @@ const mijingUI = (() => {
     if (busy) return
     const go = box.querySelector('.btn-gold')
     busy = go.disabled = true
+    answers = null
     roReset()   // 停下移動與攻擊，避免等待時走離入口
     if (town.nav) town.nav.auto = false
     try {
       const r = await api('mijing/enter', {})
-      if (r.ok) {
+      if (r.ok && r.waiting) {
+        box.close()
+        if (!inside()) showWait(r.until)   // 開門的傳送可能比這個回應早到
+      } else if (r.ok) {
         box.close()
         window.applyWarp?.(r)
       } else {
@@ -88,6 +93,78 @@ const mijingUI = (() => {
         box.querySelector('.mijingWarn').textContent = error
       }
     } finally { busy = go.disabled = false }
+  }
+
+  /* ---------- 組隊：邀請隊友、等待回覆 ---------- */
+  let answers = null   // 最近一次 mijingWait：{ names: 已同意, declined: 已拒絕 }
+  // 更新視窗裡的 .mijingCount；時間到自動關閉
+  function countdown(box, until) {
+    const end = Number(until) || serverNow() + 15000
+    const tick = () => {
+      if (!box.open) return clearInterval(timer)
+      const sec = Math.ceil((end - serverNow()) / 1000)
+      if (sec <= 0) { clearInterval(timer); return box.close() }
+      const el = box.querySelector('.mijingCount')
+      if (el.textContent !== String(sec)) el.textContent = sec
+    }
+    const timer = setInterval(tick, 250)
+    tick()
+  }
+  // 隊友：收到隊長的邀請。逾時由伺服器視同拒絕，不用回覆
+  function ask(d) {
+    if (!d) return
+    const left = Number.isFinite(d.left) ? d.left : R.mijingLeft(state, serverNow())
+    const box = show('ask', '小秘境邀請', `
+      <p>隊長「${esc(d.leader)}」邀請你一起進入小秘境「${esc(d.name)}」，會用掉 1 次（今日剩 ${left} 次）</p>
+      <p class="mijingState"><b class="mijingCount"></b> 秒後自動關閉（視同拒絕）</p>
+      <p class="mijingWarn" role="alert"></p>`,
+      '<button type="button" class="btn-gold">同意</button><button type="button">拒絕</button>')
+    const [yes, no] = box.querySelectorAll('.actions button')
+    let replied = false
+    const refuse = () => {
+      if (replied) return
+      replied = true
+      api('mijing/answer', { accept: false })
+    }
+    no.onclick = () => { refuse(); box.close() }
+    box.addEventListener('cancel', refuse)   // Esc 或手機返回鍵
+    yes.onclick = async () => {
+      replied = yes.disabled = no.disabled = true
+      const r = await api('mijing/answer', { accept: true })
+      if (r.ok) {
+        if (!box.open) return
+        box.querySelector('.mijingState').innerHTML = '已同意，等待隊伍進入…（<b class="mijingCount"></b> 秒）'
+        box.querySelector('.actions').hidden = true
+        return
+      }
+      const error = r.error || '回覆失敗，請再試一次。'
+      addLog(error, 'danger')
+      box.querySelector('.mijingWarn').textContent = error
+      replied = yes.disabled = no.disabled = false
+    }
+    countdown(box, d.until)
+  }
+  // 隊長：等待隊友回覆。隱藏視窗不會取消邀請
+  function showWait(until) {
+    const box = show('wait', '等待隊友回覆', `
+      <p>等待隊友回覆…（<b class="mijingCount"></b> 秒）</p>
+      <div class="mijingAnswers" aria-live="polite"></div>`,
+      '<button value="hide">隱藏視窗</button>')
+    paintAnswers()
+    countdown(box, until)
+  }
+  function paintAnswers() {
+    if (dialog?.dataset.kind !== 'wait') return
+    const list = (names) => names?.length ? names.map(esc).join('、') : '無'
+    dialog.querySelector('.mijingAnswers').innerHTML = `<p>已同意：${list(answers?.names)}</p><p>已拒絕：${list(answers?.declined)}</p>`
+  }
+  function wait(d) {
+    answers = d
+    paintAnswers()
+  }
+  // 收到傳送：收掉邀請與等待視窗（通關視窗要留著）
+  function warped() {
+    if (['ask', 'wait'].includes(dialog?.dataset.kind)) dialog.close()
   }
 
   /* ---------- 副本狀態列 ---------- */
@@ -132,7 +209,11 @@ const mijingUI = (() => {
     const name = info?.name || '小秘境'
     if (info) info.done = d.win ? '已通關' : '時間到'
     let body = '<p>時間到，未能通關。</p>'
-    if (d.win) {
+    if (d.win && d.idle) {
+      const text = '秘境通關！但你出手太少（低於全隊傷害 5%），沒有獲得寶箱。'
+      body = `<p>${text}</p>`
+      showResult({ state: d.state, logs: [[text, 'normal']] })
+    } else if (d.win) {
       const { stones = 0, items = [], jade = 0 } = d.reward || {}
       const rows = []
       if (stones) rows.push(['<span class="mijingIcon" aria-hidden="true">💎</span>', '靈石', stones])
@@ -150,5 +231,5 @@ const mijingUI = (() => {
       })
   }
 
-  return { status, done }
+  return { status, done, ask, wait, warped }
 })()
