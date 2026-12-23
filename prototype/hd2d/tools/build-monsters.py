@@ -90,6 +90,10 @@ BATCH11 = {
     "skyfox": {"max_scale": .55, "air": {5: 7, 7: 4}},
     "cranedemon": {"lift": 16, "air": {1: 4, 2: 2, 5: 6, 6: 3, 8: 5, 9: -3, 10: -10}},
     "starbeast": {"air": {5: 6, 7: 3}},
+    "puppetsoldier": {"attack": (0, -12, -15, -5)},
+    "clouddragon": {"lift": 12, "air": {1: 4, 3: -3, 5: 6, 7: -3, 9: 5}},
+    "thundergod": {"air": {5: 8, 7: 5}},
+    "jadeqilin": {"air": {5: 5, 7: 4}},
 }
 
 MONSTERS = {
