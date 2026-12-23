@@ -194,7 +194,7 @@
     demonCore: { name: '妖丹', icon: '🔴', type: 'material', rarity: '精良', sell: 35, desc: '妖獸體內凝結的靈力結晶，煉丹煉器皆可用' },
     jadeSlip: { name: '破損玉簡', icon: '📜', type: 'material', rarity: '稀有', sell: 80, desc: '殘缺的功法玉簡，或許藏有秘密' },
     // 【奇遇】稀有獎勵：effect contribution → 有宗門時增加宗門貢獻；散修不能使用
-    canye: { name: '功法殘頁', icon: '📃', type: 'treasure', rarity: '稀有', sell: 120, effect: { type: 'contribution', value: 80 }, desc: '奇遇所得的上古功法殘頁，交由宗門長老參詳，可記一份功勞' },
+    canye: { name: '功法殘頁', icon: '📃', type: 'treasure', rarity: '稀有', sell: 120, effect: { type: 'contribution', value: 80 }, noAuction: true, desc: '奇遇所得的上古功法殘頁，交由宗門長老參詳，可記一份功勞（不可拍賣）' },
     thunderCrystal: { name: '雷晶', icon: '⚡', type: 'material', rarity: '史詩', sell: 220, desc: '蘊含天雷之力的罕見晶石' },
     // ── 靈寵相關道具 ──
     //   effect { type: 'hatch', grade }   → 孵化靈獸蛋，grade 對應 PET_GRADES 的 key
@@ -1526,6 +1526,8 @@
       if (p.slot == null && slot < 0) slot = jobs.findIndex(Boolean)
       const job = jobs[slot]
       if (!job) fail('爐中沒有東西。')
+      // 操作前會先自動出爐並接續排程，爐位可能已換成下一筆；有帶 end 就核對是不是同一爐
+      if (p.end != null && job.end !== Number(p.end)) fail('這一爐已經換成下一項了，請再確認一次。')
       if (ctx.now >= job.end) fail('已經煉好了，直接收取吧。')
       caveRefund(s, fac, job)
       caveNext(c, fac, slot, ctx.now)
@@ -1534,6 +1536,8 @@
     caveDequeue(s, p, out, ctx) {   // 取消排程第 i 筆（從 0 起算）：材料與靈石全數退回
       const c = atCave(s, ctx), fac = caveFac(p), i = p.i == null ? -1 : Math.floor(Number(p.i)), job = c.queue[fac][i]
       if (!job) fail('沒有這筆排程。')
+      // 排程可能已往前遞補；有帶配方 r、份數 n 就核對是不是同一筆
+      if ((p.r != null && job.r !== p.r) || (p.n != null && job.n !== Number(p.n))) fail('排程已經變動了，請再確認一次。')
       c.queue[fac].splice(i, 1)
       caveRefund(s, fac, job)
       log(out, `已取消${CAVE_FACS[fac].name}排程「${ITEMS[caveRecipe(fac, job.r).item].name}」× ${job.n} 份，材料${job.stones ? '與靈石' : ''}已全數取回。`)
