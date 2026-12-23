@@ -79,6 +79,10 @@ BATCH10 = {
     "ashwolf": {"attack": (0, -4, -8, 0), "air": {5: 6, 9: 7, 10: 13}},
     "lavaturtle": {},
     "firespirit": {"lift": 16, "air": {1: 4, 2: 2, 4: 6, 5: 13, 6: 6, 9: 4}},
+    "firescorpion": {},
+    "flamedemon": {"air": {5: 10, 6: 6}},
+    "firecrow": {"lift": 16, "air": {1: 4, 2: 2, 5: 6, 6: 3, 8: 5, 9: -3, 10: -10}},
+    "flamepython": {},
 }
 
 MONSTERS = {
