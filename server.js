@@ -723,6 +723,79 @@ function closePoll(poll) {
 function pollTick() { for (const poll of db.polls || []) if (!poll.closed && now() >= poll.end) closePoll(poll) }
 setInterval(() => { try { pollTick() } catch (e) { console.error('天道公投檢查錯誤：', e && e.stack || e) } }, 60000)
 
+/* ---------- 宗門共建 ----------
+ * db.sectBuild = { 宗門id: { lv: { 建築id: 等級 }, prog: { 建築id: { stones, qty } }, log: [{ t, name, text }]（舊到新，最近 20 筆） } }，隨資料庫一起存雲端。
+ * 建築、花費、貢獻換算都在 shared/game-rules.js；等級變動後要呼叫 sectBuildSync，加成才會生效。 */
+const SECT_BUILD_LOG_MAX = 20
+// 取得某宗門的建築資料（sect 必須是 R.SECTS 裡的 id），缺少的欄位補齊
+function sectBuildOf(sect) {
+  db.sectBuild = db.sectBuild || {}
+  const o = db.sectBuild[sect] || (db.sectBuild[sect] = {})
+  o.lv = o.lv || {}; o.prog = o.prog || {}; o.log = o.log || []
+  for (const { id } of R.SECT_BUILD.list) {
+    o.lv[id] = num(o.lv[id], 0, R.SECT_BUILD.maxLv)
+    o.prog[id] = o.prog[id] || { stones: 0, qty: 0 }
+  }
+  return o
+}
+// 全部宗門的建築等級 { 宗門id: { 建築id: 等級 } }
+const sectBuildLvs = () => Object.fromEntries(R.SECTS.map(({ id }) => [id, { ...sectBuildOf(id).lv }]))
+const sectBuildSync = () => R.setSectBuild(sectBuildLvs())
+// 玩家所屬宗門的建築資料（/api/sect/build 的內容）；散修回 null
+function sectBuildInfo(key) {
+  const s = getSave(key)
+  if (!R.SECTS.some((x) => x.id === s.sect)) return null
+  const { lv, prog, log } = sectBuildOf(s.sect)
+  const cost = Object.fromEntries(R.SECT_BUILD.list.map(({ id }) => [id, R.sectBuildCost(id, lv[id] + 1)]))   // 滿級時為 null
+  return { sect: s.sect, lv, prog, cost, log, left: R.sectDonateLeft(s, now()) }
+}
+function sectBuildLog(o, name, text) {
+  o.log.push({ t: now(), name, text })
+  if (o.log.length > SECT_BUILD_LOG_MAX) o.log.splice(0, o.log.length - SECT_BUILD_LOG_MAX)
+}
+// 捐獻靈石或材料（可同時）；成功回傳 { ok, build, gain, state }，失敗回傳 { error }
+function sectDonate(key, b) {
+  const s = getSave(key), fail = (error) => ({ error })
+  if (!R.SECTS.some((x) => x.id === s.sect)) return fail('散修沒有宗門建築')
+  const build = R.SECT_BUILD.list.find((x) => x.id === b.id)
+  if (!build) return fail('沒有這座建築')
+  const o = sectBuildOf(s.sect), prog = o.prog[build.id], cost = R.sectBuildCost(build.id, o.lv[build.id] + 1)
+  if (!cost) return fail(`「${build.name}」已經滿級`)
+  const wantStones = Number(b.stones || 0), wantQty = Number(b.qty || 0)
+  if (![wantStones, wantQty].every((n) => Number.isSafeInteger(n) && n >= 0)) return fail('捐獻數量必須是正整數')
+  if (!wantStones && !wantQty) return fail('請填寫捐獻數量')
+  if (wantQty && b.item !== build.mat) return fail(`「${build.name}」只收「${R.ITEMS[build.mat].name}」`)
+  // 超過這一級剩餘所需的部分不收
+  const stones = Math.min(wantStones, Math.max(0, cost.stones - prog.stones)), qty = Math.min(wantQty, Math.max(0, cost.qty - prog.qty))
+  if (!stones && !qty) return fail('這一級所需的數量已經足夠，不用再捐')
+  // 全部檢查完才扣除（GM 物品無限，與拍賣上架相同）
+  const inv = s.inventory
+  if (s.stones < stones) return fail('靈石不足')
+  if ((inv[build.mat] || 0) < qty) return fail('背包中的材料數量不足')
+  s.stones -= stones
+  if (qty && !s.gm) { inv[build.mat] -= qty; if (inv[build.mat] <= 0) delete inv[build.mat] }
+  const gain = R.sectDonateAdd(s, R.donateContrib('stones', stones) + R.donateContrib('item', qty, build.mat), now())   // 套用每日上限並更新 s.sectDonate
+  s.contribution = (Number(s.contribution) || 0) + gain
+  s.v = (s.v || 0) + 1
+  prog.stones += stones; prog.qty += qty
+  const gave = [stones ? `${stones} 靈石` : '', qty ? `${R.ITEMS[build.mat].name}×${qty}` : ''].filter(Boolean).join('、')
+  sectBuildLog(o, nameOf(key), `${nameOf(key)} 捐獻了 ${gave} 給 ${build.name}`)
+  dirty = true
+  if (prog.stones >= cost.stones && prog.qty >= cost.qty) sectBuildUp(s.sect, build)
+  return { ok: true, build: sectBuildInfo(key), gain, state: R.publicSave(s) }
+}
+// 升一級：進度歸零、更新加成，通知同宗門在線成員並全服公告
+function sectBuildUp(sect, build) {
+  const o = sectBuildOf(sect), lv = ++o.lv[build.id]
+  o.prog[build.id] = { stones: 0, qty: 0 }
+  const text = `宗門「${build.name}」升至 ${lv} 級`
+  sectBuildLog(o, '天道', text)
+  sectBuildSync(); dirty = true
+  broadcast('sectBuildLv', sectBuildLvs())   // 先讓前端更新加成，再通知成員
+  for (const k of onlineKeys()) if (getSave(k).sect === sect) sendTo(k, 'sectBuild', { ...sectBuildInfo(k), logs: [[text, 'gold']] })   // logs：給前端寫進修仙日誌
+  sysChat(`【宗門】${sectName(sect)}的「${build.name}」升至 ${lv} 級！`)
+}
+
 /* ---------- HTTP ---------- */
 const MIME = { '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif', '.mp3': 'audio/mpeg' }
 function body(req) {
@@ -2333,7 +2406,7 @@ async function handle(req, res) {
       else { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
       me.t = Date.now(); posDirty = true }
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
-    send(res, 'hello', { party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
+    send(res, 'hello', { party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
     const mjHere = MAPS[positions.get(key)?.m]
     if (mjHere?.mijing && !mjHere.mijing.done) send(res, 'mijing', mjStatus(mjHere))   // 【小秘境】補送目前波次與剩餘時間
     if (!wasOnline) { broadcast('presence', presence()); sysChat(`「${db.players[key].name}」進入了修仙界。`) }
@@ -2419,7 +2492,7 @@ async function handle(req, res) {
     if ((p === '/api/act' && b.type !== 'sync') || p.startsWith('/api/party/') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear', '/api/mijing/enter',
       '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
-      '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/password', '/api/trib/start', '/api/trib/quit',
+      '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/sect/donate', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
       const me = positions.get(key)
       if (me) markActive(me, now())
@@ -2684,6 +2757,15 @@ async function handle(req, res) {
       console.log(`[GM] ${key} 刪除公投 ${poll.id}：${poll.title}`)
       broadcast('poll', { id: poll.id })
       return json(res, 200, { ok: true })
+    }
+    if (p === '/api/sect/build') {   // 【宗門共建】建築等級、進度、下一級花費
+      const info = sectBuildInfo(key)
+      return info ? json(res, 200, info) : json(res, 400, { error: '散修沒有宗門建築' })
+    }
+    if (p === '/api/sect/donate') {
+      if (limited(key, 'sectdonate', 1000)) return json(res, 429, { error: '操作太快' })
+      const r = sectDonate(key, b)
+      return json(res, r.error ? 400 : 200, r)
     }
     if (p === '/api/nodes') {
       const { m } = ensurePos(key), t = now()
@@ -3064,6 +3146,7 @@ async function start() {
     console.error(`雲端資料讀取失敗（第 ${i} 次），5 秒後重試…（請檢查 SUPABASE_HOST／SUPABASE_KEY 與網路）`)
     await new Promise((r) => setTimeout(r, 5000))
   }
+  try { sectBuildSync() } catch (e) { console.error('宗門共建初始化錯誤：', e && e.stack || e) }   // 【宗門共建】把雲端的建築等級套用到加成計算
   try { sectWarTick() } catch (e) { console.error('宗門爭鋒初始化錯誤：', e && e.stack || e) }   // 【宗門爭鋒】啟動時檢查週數（必要時結算並開新週）
   try { mjPlaceGates() } catch (e) { console.error('小秘境入口初始化錯誤：', e && e.stack || e) }   // 【小秘境】要等宗門爭鋒選好本週地圖
   server.listen(PORT, '0.0.0.0', () => console.log(`問道長生 ORPG 已啟動：http://localhost:${PORT}`))
