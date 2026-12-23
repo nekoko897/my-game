@@ -745,10 +745,11 @@ body > #bgmControls { position:fixed; top:calc(6px + var(--safe-t)); left:calc(8
   & output { flex:none; width:3em; text-align:right }
 }
 
-#orpgMenu .pollPending { position:relative }
-#orpgMenu .pollPending::after {
-  content:""; position:absolute; top:2px; right:4px; z-index:2;
-  width:9px; height:9px; border-radius:50%; background:#df3028; box-shadow:0 0 0 1px #fff1bc;
+/* 未投公投的紅點：貼在圖示右上角，稍微內縮以免蓋住快捷鍵字母 */
+#orpgMenu .pollPending i { position:relative }
+#orpgMenu .pollPending i::after {
+  content:""; position:absolute; top:0; right:10%;
+  width:8px; height:8px; border-radius:50%; background:#df3028; box-shadow:0 0 0 1.5px #fff;
 }
 .pollBox { margin-top:12px; overflow-wrap:anywhere }
 .pollBox, .pollBox * { box-sizing:border-box; min-width:0; max-width:100% }

@@ -202,10 +202,16 @@
     return `剩餘 ${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分`
   }
 
+  // 世界圖示紅點：築基期以上，且有進行中、自己還沒投的公投
+  function updatePollDot() {
+    const pending = state.realm >= 1 && polls.some(p => !pollEnded(p) && p.mine == null)
+    document.querySelector('[data-orpg="world"]')?.classList.toggle('pollPending', pending)
+  }
+
   function updatePolls() {
     const active = polls.filter(p => !pollEnded(p))
     pollDeadline = Math.min(Infinity, ...active.map(p => p.end))
-    document.querySelector('[data-orpg="world"]')?.classList.toggle('pollPending', active.some(p => p.mine == null))
+    updatePollDot()
     if ($('worldPolls')) $('worldPolls').innerHTML = pollCards(false)
     if ($('gmPolls')) $('gmPolls').innerHTML = pollCards(true)
   }
@@ -215,6 +221,7 @@
       updatePolls()
       loadPolls()
     }
+    if (polls) updatePollDot()   // 境界提升或選單較晚建立時也能跟上
     document.querySelectorAll('[data-poll-time]').forEach(el => {
       const p = polls[el.dataset.pollTime]
       if (p) el.textContent = pollTime(p)
@@ -253,13 +260,15 @@
     if (!p || (action === 'delete' && !await panelConfirm(`確定刪除「${p.title}」？`))) return
     btn.disabled = true
     const vote = action === 'vote'
-    const r = vote ? await api('poll/vote', { id: p.id, option: Number(btn.dataset.option) }) :
+    const option = Number(btn.dataset.option)
+    const r = vote ? await api('poll/vote', { id: p.id, option }) :
       await api('gm/poll/' + action, { id: p.id })
     btn.disabled = false
     if (r.error || r.ok === false) addLog(r.error || '公投操作失敗', 'danger')
     if (vote && r.ok && r.poll) {
       polls = polls.map(item => item.id === p.id ? r.poll : item)
       updatePolls()
+      if (p.mine != null) addLog(`已改投「${p.options[option]}」`, 'success')   // p 是投票前的資料
     }
     loadPolls()
   })
