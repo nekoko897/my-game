@@ -88,8 +88,58 @@
   }
 
   /* GM 面板：發送獎勵給指定玩家或全服。伺服器會再次驗證 GM 身分。 */
+  function pollOptionField() {
+    return `<div class="row"><input class="exchange-input" name="option" placeholder="選項" aria-label="選項" required>
+      <button type="button" class="small-btn" data-remove-option>移除</button></div>`
+  }
+
+  function gmPollForm() {
+    return `<section class="card stack pollBox">
+      <h3>天道公投</h3>
+      <form id="gmPollForm" class="stack">
+        <label>題目<input class="exchange-input" name="question" required></label>
+        <label>說明<textarea class="exchange-input" name="desc" rows="3"></textarea></label>
+        <div id="pollOptions" class="stack">${pollOptionField()}${pollOptionField()}</div>
+        <button type="button" class="small-btn" id="addPollOption">新增選項（最多四個）</button>
+        <label>投票天數（1～7）<input class="exchange-input" type="number" name="days" min="1" max="7" value="3" required></label>
+        <button class="small-btn" type="submit">發布</button>
+      </form>
+      <div id="gmPolls" class="stack">${pollCards(true)}</div>
+    </section>`
+  }
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#addPollOption, [data-remove-option]')) return
+    const box = $('pollOptions')
+    if (e.target.closest('#addPollOption')) {
+      if (box.childElementCount < 4) box.insertAdjacentHTML('beforeend', pollOptionField())
+    } else if (box.childElementCount > 2) e.target.closest('.row').remove()
+    $('addPollOption').disabled = box.childElementCount >= 4
+  })
+
+  document.addEventListener('submit', async e => {
+    const form = e.target
+    if (form.id !== 'gmPollForm') return
+    e.preventDefault()
+    const data = new FormData(form)
+    const title = data.get('question').trim()
+    const options = data.getAll('option').map(s => s.trim())
+    if (!title || options.includes('')) return addLog('請填寫題目與所有選項', 'danger')
+    const btn = form.querySelector('[type="submit"]')
+    btn.disabled = true
+    const r = await api('gm/poll/create', { title, desc: data.get('desc').trim(), options, days: Number(data.get('days')) })
+    btn.disabled = false
+    if (r.error || r.ok === false) return addLog(r.error || '公投發布失敗', 'danger')
+    form.reset()
+    form.querySelector('#pollOptions').innerHTML = pollOptionField() + pollOptionField()
+    form.querySelector('#addPollOption').disabled = false
+    addLog('天道公投已發布')
+    loadPolls()
+  })
+
   function renderGM() {
     if (!state.isGM) return '<p class="xs muted">無權限。</p>'
+    loadPolls()
     const rank = { '普通': 0, '精良': 1, '稀有': 2, '史詩': 3 }
     const opts = Object.entries(ITEMS).filter(([id]) => !ITEMS[id].quality && /^[A-Za-z]{1,24}$/.test(id))
       .sort((a, b) => (rank[a[1].rarity] || 0) - (rank[b[1].rarity] || 0) || String(a[1].name).localeCompare(String(b[1].name)))
@@ -132,7 +182,7 @@
         <label class="xs">道具數量<input id="gmBroadcastQty" class="exchange-input" type="number" min="1" max="99999" value="1" /></label>
         <label class="xs">傳書備註<input id="gmBroadcastMsg" class="exchange-input" maxlength="60" placeholder="選填" autocomplete="off" /></label>
         <button type="button" class="small-btn" data-gm-broadcast>全服發放</button>
-      </div>${renderGMRename()}${renderGMResetPw()}${renderGMChat()}${renderGMReports()}`
+      </div>${gmPollForm()}${renderGMRename()}${renderGMResetPw()}${renderGMChat()}${renderGMReports()}`
   }
   async function sendGM() {
     const target = $('gmTarget').value.trim(), stones = Math.floor(Number($('gmStones').value) || 0)

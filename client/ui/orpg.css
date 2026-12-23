@@ -744,3 +744,24 @@ body > #bgmControls { position:fixed; top:calc(6px + var(--safe-t)); left:calc(8
   & input { flex:1; min-width:0; height:32px; margin:0; accent-color:#b94109; cursor:pointer; touch-action:none }
   & output { flex:none; width:3em; text-align:right }
 }
+
+#orpgMenu .pollPending { position:relative }
+#orpgMenu .pollPending::after {
+  content:""; position:absolute; top:2px; right:4px; z-index:2;
+  width:9px; height:9px; border-radius:50%; background:#df3028; box-shadow:0 0 0 1px #fff1bc;
+}
+.pollBox { margin-top:12px; overflow-wrap:anywhere }
+.pollBox, .pollBox * { box-sizing:border-box; min-width:0; max-width:100% }
+.pollBox .stack, .pollBox.stack { gap:8px }
+.pollBox .exchange-input { display:block; width:100% }
+.pollBox .row input { flex:1 }
+.pollBox .actions { flex-wrap:wrap }
+.pollBox p { white-space:pre-wrap }
+.pollBox .small-btn.pollChoice {
+  display:block; width:100%; height:auto; white-space:normal; text-align:left;
+  padding:9px; overflow-wrap:anywhere;
+}
+.pollBox .pollChoice:disabled { opacity:.85 }
+.pollChoice span, .pollChoice progress { display:block; width:100%; margin-top:4px }
+.pollChoice progress { height:8px; accent-color:var(--accent) }
+#pollOptions:not(:has(> :nth-child(3))) [data-remove-option] { display:none }
