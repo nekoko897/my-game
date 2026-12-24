@@ -19,8 +19,8 @@ const mijingUI = (() => {
       new MutationObserver(syncPrompt).observe(host, { childList: true })   // 操作部重畫提示時補回按鈕
     }
     if (!gate) return btn.remove()
-    // E 被其他提示占用時，這顆按鈕只能點，不標示按鍵
-    const label = `進入小秘境「${gate.name}」${townPhone() || town.near ? '' : '（E）'}`
+    // 互動鍵被其他提示占用時，這顆按鈕只能點，不標示按鍵
+    const label = `進入小秘境「${gate.name}」${townPhone() || town.near ? '' : `（${keyLabel('e')}）`}`
     if (btn.textContent !== label) btn.textContent = label
     if (btn.parentNode !== host) host.append(btn)
   }
@@ -30,8 +30,10 @@ const mijingUI = (() => {
     if (!gate && dialog?.dataset.kind === 'enter') dialog.close()
     syncPrompt()
   }
+  window.addEventListener('settingschange', ({ detail }) => { if (detail.key.startsWith('ctl.')) syncPrompt() })
+  // 與交談共用「互動」按鍵（KEY_ACTIONS 的 interact，預設 E）
   window.addEventListener('keydown', (e) => {
-    if (e.key.toLowerCase() !== 'e' || e.repeat || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return
+    if (keyCommand(e.key) !== 'e' || e.repeat || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return
     if (!gate || town.near || state.nav !== 'town' || state.townPanel || wm.open || townTyping() || townStoryOpen()) return
     if (document.querySelector('dialog[open],#help-modal:not([hidden]),#lookWin')) return
     e.preventDefault()

@@ -237,7 +237,7 @@
     e.preventDefault()
     if (e.repeat) return
     if (e.key === 'Escape') close()
-    else if ([' ','Enter','e','E'].includes(e.key)) advance(true, document.activeElement === secondary)
+    else if ([' ','Enter'].includes(e.key) || keyCommand(e.key) === 'e') advance(true, document.activeElement === secondary)
   }, true)
 
   let visiting = false

@@ -40,7 +40,7 @@
       ${h3('修為從哪裡來')}
       ${p('擊殺秘境妖獸、服用增加修為的丹藥、擊敗試煉塔 BOSS 與魔蛟都能獲得修為。悟性、悟道茶與部分佩飾會提高打怪獲得的修為。')}
       ${h3('個人洞府')}
-      ${p(`在主城西南涼亭找「洞府管事」，花 ${CAVE_BUY.toLocaleString()} 靈石購置洞府，之後按 F 打開「洞府」即可隨時傳送回去（只有你自己看得到自己）。洞府裡可以：`)}
+      ${p(`在主城西南涼亭找「洞府管事」，花 ${CAVE_BUY.toLocaleString()} 靈石購置洞府，之後按 ${keyText('f')} 打開「洞府」即可隨時傳送回去（只有你自己看得到自己）。洞府裡可以：`)}
       <ul style="margin:0 0 4px 18px">${[
         `閉關：消耗靈石換修為，下線也會繼續（一次最長 ${CAVE_SEC_MAX_H} 小時）；本層修為滿了會先蘊藏起來，突破後自動灌注。走出洞府就會出關。`,
         '靈田：向洞府管事買種子，播種後照真實時間生長，熟了就能收成。',
@@ -49,16 +49,16 @@
         '擴建：花靈石（後期還要材料與境界）擴建，開放更多靈田、獸欄，提升閉關與煉製效率。',
       ].map(li).join('')}</ul>
       ${h3('野外')}
-      ${p('主城東、南、西、北四個傳點通往第一圈野外（煉氣期）。野外是以主城為中心的棋盤，共七圈，依序對應煉氣到大乘，第 N 圈有 8×N 張地圖；每張地圖上下左右都有傳點，走進去就到相鄰地圖，同圈可以繞一圈，往外圈更強、往內圈較弱。進出不需門票，境界不足也能闖，但妖獸很強。按 B 或右側「回城」可隨時回主城。')}
+      ${p(`主城東、南、西、北四個傳點通往第一圈野外（煉氣期）。野外是以主城為中心的棋盤，共七圈，依序對應煉氣到大乘，第 N 圈有 8×N 張地圖；每張地圖上下左右都有傳點，走進去就到相鄰地圖，同圈可以繞一圈，往外圈更強、往內圈較弱。進出不需門票，境界不足也能闖，但妖獸很強。按 ${keyText('b')} 或右側「回城」可隨時回主城。`)}
       ${h3('小秘境')}
-      ${p(`野外每一圈各有一座小秘境（${R.MIJING.names.join('、')}），入口是該圈某張野外地圖上的紫色光門，走到旁邊按 E 或點提示按鈕即可進入。`)}
+      ${p(`野外每一圈各有一座小秘境（${R.MIJING.names.join('、')}），入口是該圈某張野外地圖上的紫色光門，走到旁邊按 ${keyText('e')} 或點提示按鈕即可進入。`)}
       ${p(`秘境裡有 ${R.MIJING.waves.length} 波妖獸與一隻守關 BOSS，限時 ${Math.round(R.MIJING.timeLimit / 60)} 分鐘，通關後每人可開一次寶箱，獲得靈石與材料，偶爾有仙玉。每人每天可進入 ${R.MIJING.daily} 次，進入就會扣次數。`)}
       ${p(`組隊時由隊長開啟，入口附近 ${R.PARTY.range} 格內的隊友會一起進入，每人都會扣次數。`)}
       ${h3('操作')}
       ${p('手機橫向時，拖左下搖桿移動。短按普攻會自動追擊，長按連打、放開停止。點技能施放，點 1–6 切換至 7–9。雙指縮放地圖，點底部聊天框展開對話。')}
-      ${p('滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。手機可用兩指張開拉近、捏合拉遠。手機橫向時可用左下搖桿移動。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放；右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。Enter 聊天。')}
-      ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H，以及隊伍、設定（語言、畫面、操作、音樂）。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
-      ${p('地圖（M，或點右上角小地圖）：「世界」看整個野外棋盤，拖曳移動、滾輪縮放，點地圖看妖獸與相連地圖，可「導航」或「自動前往」；導航時下一個要走的傳點會亮金光。「區域」是目前所在地圖的全圖，點哪裡角色就自動走過去。')}
+      ${p(`滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。手機可用兩指張開拉近、捏合拉遠。手機橫向時可用左下搖桿移動。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；${slotKeysLabel()}（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放；右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。${keyText('enter')} 聊天。`)}
+      ${p(`右側選單：${[...'vcikpgtflnmoh'].map((k) => `${ORPG_MENU.find((m) => m.key === k).label} ${keyText(k)}`).join('、')}，以及隊伍、設定（語言、畫面、操作、音樂）。交易所、拍賣場、秘境、魔蛟請找主城 NPC。`)}
+      ${p(`地圖（${keyText('m')}，或點右上角小地圖）：「世界」看整個野外棋盤，拖曳移動、滾輪縮放，點地圖看妖獸與相連地圖，可「導航」或「自動前往」；導航時下一個要走的傳點會亮金光。「區域」是目前所在地圖的全圖，點哪裡角色就自動走過去。`)}
       ${h3('突破')}
       ${p('第一～八層：按鈕上的百分比是目前的突破成功率，層數越高越難。宗門加成、幸運屬性與突破類丹藥可以提高成功率。突破失敗會損失部分修為並受傷，但不會掉境界。')}
       ${p('大境界突破需要渡劫：在渡劫台撐過天雷即可晉升。第九層修為圓滿後按鈕會變成「⚡ 渡劫」，破境丹、渡劫靈符與裝備的突破加成會轉為雷劫減傷（最高 60%）；渡劫失敗會損失一半修為，30% 機率跌回第八層。')}
@@ -79,6 +79,14 @@
   const helpModal = $('help-modal')
   const openHelp = () => { $('helpBody').innerHTML = helpHTML(); helpModal.hidden = false; $('helpBody').scrollTop = 0 }
   const closeHelp = () => { helpModal.hidden = true }
+  // 改按鍵後，立即更新開著的說明、功法列與面板上的按鍵名稱
+  window.addEventListener('settingschange', ({ detail }) => {
+    if (detail.key !== 'ctl.keys' || $('game-screen').classList.contains('hidden')) return
+    if (!helpModal.hidden) $('helpBody').innerHTML = helpHTML()
+    renderNav()
+    renderSkills()
+    if (infoView() === 'realm') renderInfo()
+  })
   $('btnHelp').addEventListener('click', () => { resetTownTouches(); openHelp() })
   $('closeHelpBtn').addEventListener('click', closeHelp)
   helpModal.addEventListener('click', (e) => { if (e.target === helpModal) closeHelp() })
@@ -342,7 +350,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (e.ctrlKey || e.altKey || e.metaKey || $('lookWin')) return
     if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return
     if (state.nav === 'town' && !useBattleHotkeys()) return
-    const i = Number(e.key) - 1
+    const i = Number(keyCommand(e.key)) - 1   // 換回快捷列原本的 1～9
     const list = usableSkills()
     if (i >= 0 && i < list.length) castSkill(list[i])
   })
