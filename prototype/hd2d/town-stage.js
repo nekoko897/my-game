@@ -65,7 +65,7 @@ export function createStage(canvas, panel = false) {
     camera.updateProjectionMatrix();
   }
 
-  function quality(low) {
+  function quality(low, medium = false) {
     const shadow = sunLight.shadow;
     const pixels = low ? 1024 : 2048;
     if (shadow.mapSize.x !== pixels) {
@@ -74,7 +74,10 @@ export function createStage(canvas, panel = false) {
       shadow.mapSize.set(pixels, pixels);
       shadowStep = 2 * shadow.camera.right / pixels;
     }
-    postfx.settings.enabled = !low;
+    Object.assign(postfx.settings, {
+      enabled: !low, dof: !low && !medium, tilt: !low && !medium,
+      bloom: !low, vignette: !low
+    });
     scene.traverse(object => {
       if (!object.isPoints) return;
       const count = object.geometry.attributes.position.count;

@@ -39,6 +39,7 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
     npc = await model.ready;
     actors = createActors(scene, world, actorSize, drawActor);
     setQuality(quality);
+    window.addEventListener('settingschange', onSettingsChange);
     return view;
   } catch (error) {
     dispose();
@@ -67,9 +68,18 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
   }
 
   function setQuality(mode) {
+    // 正式設定優先，避免舊版自動畫質覆蓋玩家的選擇。
+    applyQuality(window.gameSettings ? window.gameSettings.get('gfx.quality') : mode);
+  }
+
+  function onSettingsChange({ detail }) {
+    if (detail?.key === 'gfx.quality') applyQuality(detail.value);
+  }
+
+  function applyQuality(mode) {
     if (disposed || view.lost) return;
     low = mode === 'low';
-    stage.quality(low);
+    stage.quality(low, mode === 'medium');
     setSize(width, height, ratio);
   }
 
@@ -162,6 +172,7 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
   function dispose() {
     if (disposed) return;
     disposed = true;
+    window.removeEventListener('settingschange', onSettingsChange);
     canvas.removeEventListener('webglcontextlost', onLost);
     const resources = new Set();
     function collect(material) {
