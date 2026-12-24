@@ -19,7 +19,7 @@
   const ORPG_HUD = `
     <div class="phoneSlot" id="phTL">
       <button type="button" id="phFace" aria-label="角色"></button>
-      <section id="phStats"><header><b id="phName"></b><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i><span id="phRealm"></span></header>
+      <section id="phStats"><header><b id="phName" translate="no"></b><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i><span id="phRealm"></span></header>
         <div class="meter" aria-label="氣血" style="--fill:#c03935"></div>
         <div class="meter" aria-label="靈力" style="--fill:#217bc3"></div>
         <div><i id="phXp"></i></div></section>
@@ -35,7 +35,7 @@
     </div>
     <dialog id="phEditor" aria-label="快捷列設定"></dialog>
     <div class="phoneSlot" id="phChat"></div><div class="phoneSlot" id="phTip" role="status"></div>
-    <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"><div class="nameRow"><span></span><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i></div><span class="sectRow"></span></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
+    <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"><div class="nameRow"><span translate="no"></span><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i></div><span class="sectRow"></span></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
     <div id="partyFrames" aria-label="隊友" hidden></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
@@ -323,7 +323,7 @@
     town.chatSig = sig
     const el = w.querySelector('#orpgChatLog')
     const rows = [
-      ...net.chat.map((m) => ({ t: m.t, h: partyChatHtml(m) || (m.sys ? `<span style="color:var(--tone-sys)">【天道】${esc(m.text)}</span>` : m.to ? `<span style="color:var(--tone-info)">[密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</span>` : `<b style="color:var(--tone-gold-2)">${esc(m.from)}</b>：${esc(m.text)}`) })),
+      ...net.chat.map((m) => ({ t: m.t, h: partyChatHtml(m) || (m.sys ? `<span style="color:var(--tone-sys)">【天道】<span>${esc(m.text)}</span></span>` : m.to ? `<span style="color:var(--tone-info)">[密語] ${rawText(m.from)} → ${rawText(m.to)}：${rawText(m.text)}</span>` : `<b style="color:var(--tone-gold-2)" translate="no">${esc(m.from)}</b>：${rawText(m.text)}`) })),
       ...town.hudLog.map((l) => ({ t: l.t, h: `<span style="color:${ORPG_TONE[l.tone] || ORPG_TONE.normal}">${esc(l.text)}</span>` })),
     ].sort((a, b) => a.t - b.t).slice(-60)
     el.innerHTML = rows.map((r) => `<li>${r.h}</li>`).join('')
@@ -348,6 +348,7 @@
 
   function partySet(party) {
     window.partyState = party && Array.isArray(party.members) ? party : null
+    I18N.keepNames(partyMembers().map((m) => m.name))
     // 已經失效的詢問視窗直接收掉
     for (const ask of [...partyUI.asks.values()]) {
       if (ask.kind === 'invite' ? window.partyState : !partyLeads() || partyHas(ask.name)) ask.close()
@@ -387,7 +388,7 @@
       const away = m.map !== town.curMap || m.map === 'cave'
       const place = m.online ? partyMap(m) : '離線'
       return `<div class="mate${m.online ? '' : ' off'}${away ? ' away' : ''}">
-        <div class="mateHead"><b>${partyCrown(m)}${esc(m.name)}</b><span class="mateRealm">${partyLayer(m)}</span></div>
+        <div class="mateHead"><b translate="no">${partyCrown(m)}${esc(m.name)}</b><span class="mateRealm">${partyLayer(m)}</span></div>
         <div class="mateHp"><i style="width:${Math.min(100, hp / max * 100)}%"></i><span>${hp}/${max}</span></div>
         <div class="matePlace">${m.online && away && place ? '📍' : ''}${esc(place)}</div></div>`
     }).join('')
@@ -473,7 +474,7 @@
     const leads = partyLeads()
     return partyMembers().map((m) => {
       const me = partySame(m.name, net.name)
-      return `<li class="card row${m.online ? '' : ' partyOff'}"><span><b>${partyCrown(m)}${esc(m.name)}</b>${me ? '（你）' : ''}<br>
+      return `<li class="card row${m.online ? '' : ' partyOff'}"><span><b translate="no">${partyCrown(m)}${esc(m.name)}</b>${me ? '（你）' : ''}<br>
         <span class="xs muted">${partyLayer(m)}・${m.online ? esc(partyMap(m)) || '在線' : '離線'}</span></span>
         ${leads && !me ? `<button type="button" class="small-btn" data-party-kick="${esc(m.name)}">踢出</button>` : ''}</li>`
     }).join('')

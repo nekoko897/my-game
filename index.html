@@ -74,6 +74,8 @@
 <body>
 <!-- 設定系統：同步載入，比其他 client 程式先執行；第一次開遊戲時在封面出現前先選語言 -->
 <script src="./client/ui/settings.js"></script>
+<!-- 多語言：緊接設定之後、其他 client 程式之前同步載入 -->
+<script src="./client/ui/i18n.js"></script>
 <button id="btnFullscreen" type="button" aria-label="全螢幕" title="全螢幕">全螢幕</button>
 <script>
 ;(function () {
@@ -207,7 +209,7 @@ document.addEventListener('webkitfullscreenchange', fullscreenChanged)
           <div class="avatar"><img src="./img/cultivator.png" alt="角色頭像：雲逸" onerror="this.outerHTML='&lt;div class=&quot;avatar-fallback&quot;&gt;仙&lt;/div&gt;'" /></div>
           <div class="col">
             <div class="name-row">
-              <h1 id="playerName">雲逸</h1>
+              <h1 id="playerName" translate="no">雲逸</h1>
               <span class="xs muted" id="sectBadge">青雲宗 · 內門弟子</span>
               <span class="xs" id="netBadge" style="color:var(--muted-fg)">連線中…</span>
             </div>

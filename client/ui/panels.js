@@ -211,8 +211,8 @@
   function casualRefresh() {
     const btn = $('casualToggle')
     if (!btn) return
-    const b = casualButton(), label = `目前：${R.casualOn(state) ? '開' : '關'}`
-    if (btn.textContent !== b.text) btn.textContent = b.text
+    const b = casualButton(), text = I18N.t(b.text), label = I18N.t(`目前：${R.casualOn(state) ? '開' : '關'}`)
+    if (btn.textContent !== text) btn.textContent = text
     if (btn.disabled !== b.off) btn.disabled = b.off
     if ($('casualState').textContent !== label) $('casualState').textContent = label
   }
@@ -744,7 +744,7 @@
     const ranks = [...score].sort((a, b) => b.pts - a.pts)
     const max = Math.max(1, ...ranks.map(s => s.pts))
     const players = rows => rows.length ? rows.map((p, i) =>
-      `<div class="warPlayer"><span>${i + 1}</span><b>${esc(p.name)}</b><span>${sectName(p.sect)}</span><span>${points(p.pts)} 分</span></div>`
+      `<div class="warPlayer"><span>${i + 1}</span><b translate="no">${esc(p.name)}</b><span>${sectName(p.sect)}</span><span>${points(p.pts)} 分</span></div>`
     ).join('') : '尚無人上榜'
     return `${warning}
       <section class="card"><h3>本週剩餘 ${time}</h3>
@@ -798,6 +798,7 @@
     if (!box) return
     const fresh = document.createElement('template')
     fresh.innerHTML = renderSectBuild()
+    I18N.apply(fresh.content)   // 畫面上的內容已翻譯，要先翻譯再比較
     const parts = [...fresh.content.querySelectorAll('[data-build-part]')]
     const pairs = parts.map(next => [box.querySelector(`[data-build-part="${next.dataset.buildPart}"]`), next])
     if (!parts.length || pairs.some(([old]) => !old)) return box.replaceChildren(fresh.content)

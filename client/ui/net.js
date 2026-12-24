@@ -19,6 +19,9 @@
   const serverNow = () => Date.now() + net.offset
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
+  // 【多語言】玩家名字、聊天內容：顯示時不翻譯
+  const rawText = (s) => `<span translate="no">${esc(s)}</span>`
+
   async function api(path, payload) {
     try {
       const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ token: net.token }, payload)) })
@@ -32,6 +35,7 @@
 
   function setNet(up) {
     net.up = up
+    I18N.keepNames([net.name, ...net.online.map((p) => p.name)])
     const b = $('netBadge'); if (!b) return
     b.textContent = up ? `在線 · ${net.online.length} 人` : '連線中…'
     b.style.color = up ? 'var(--primary)' : 'var(--destructive)'
@@ -166,21 +170,21 @@
 
   // 【組隊】招募公告與隊伍聊天的內容，世界面板與左下聊天視窗共用；一般訊息回傳空字串
   function partyChatHtml(m) {
-    if (m.party) return `<span class="chatParty">［隊伍］${esc(m.from)}：${esc(m.text)}</span>`
+    if (m.party) return `<span class="chatParty">［隊伍］${rawText(m.from)}：${rawText(m.text)}</span>`
     if (!m.recruit) return ''
     const { leader, n, max } = m.recruit
     const button = window.partyState || partySame(leader, net.name) ? '' : ` <button type="button" class="small-btn recruitBtn" data-party-apply="${esc(leader)}">申請加入</button>`
-    return `<span class="chatRecruit">【招募】${esc(m.from)}：${esc(m.text)}（${esc(n)}/${esc(max)}）</span>${button}`
+    return `<span class="chatRecruit">【招募】${rawText(m.from)}：${rawText(m.text)}（${esc(n)}/${esc(max)}）</span>${button}`
   }
   function updateChat() {
     const el = $('chatLog'); if (!el) return
     el.innerHTML = net.chat.map((m) => {
       const t = new Date(m.t).toTimeString().slice(0, 5)
-      if (m.sys) return `<li style="color:var(--accent)">${t} 【天道】${esc(m.text)}</li>`
+      if (m.sys) return `<li style="color:var(--accent)">${t} 【天道】<span>${esc(m.text)}</span></li>`
       const team = partyChatHtml(m)
       if (team) return `<li>${t} ${team}</li>`
-      if (m.to) return `<li style="color:var(--primary)">${t} [密語] ${esc(m.from)} → ${esc(m.to)}：${esc(m.text)}</li>`
-      return `<li>${t} <span class="bold" style="font-size:12px">${esc(m.from)}</span>：${esc(m.text)}</li>`
+      if (m.to) return `<li style="color:var(--primary)">${t} [密語] ${rawText(m.from)} → ${rawText(m.to)}：${rawText(m.text)}</li>`
+      return `<li>${t} <span class="bold" style="font-size:12px" translate="no">${esc(m.from)}</span>：${rawText(m.text)}</li>`
     }).join('')
     el.scrollTop = el.scrollHeight
   }
@@ -190,7 +194,7 @@
     el.innerHTML = net.online.map((p) => {
       const me = p.name.toLowerCase() === (net.name || '').toLowerCase()
       const sect = (SECTS.find((s) => s.id === p.sect) || {}).name || ''
-      return `<li class="row xs"><span><span class="bold" style="font-size:13px">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button><button type="button" class="small-btn" data-pvp="${esc(p.name)}">切磋</button>${partyHas(p.name) ? '' : `<button type="button" class="small-btn" data-party-invite="${esc(p.name)}">組隊</button>`}</span>`}</li>`
+      return `<li class="row xs"><span><span class="bold" style="font-size:13px" translate="no">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button><button type="button" class="small-btn" data-pvp="${esc(p.name)}">切磋</button>${partyHas(p.name) ? '' : `<button type="button" class="small-btn" data-party-invite="${esc(p.name)}">組隊</button>`}</span>`}</li>`
     }).join('')
   }
   let polls = null, pollRequest = 0, pollDeadline = Infinity

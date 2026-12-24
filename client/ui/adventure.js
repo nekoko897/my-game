@@ -69,7 +69,7 @@ const adventureUI = (() => {
     const buttons = box.querySelectorAll('footer button')
     event.choices.forEach((c, i) => {
       const { short, text } = costOf(i)
-      const label = c.label + (text ? '　' + text : '')
+      const label = I18N.t(c.label + (text ? '　' + text : ''))
       if (buttons[i].textContent !== label) buttons[i].textContent = label
       buttons[i].disabled = short
     })
