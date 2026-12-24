@@ -57,7 +57,7 @@
       ${h3('操作')}
       ${p('手機橫向時，拖左下搖桿移動。短按普攻會自動追擊，長按連打、放開停止。點技能施放，點 1–6 切換至 7–9。雙指縮放地圖，點底部聊天框展開對話。')}
       ${p('滾動滑鼠滾輪可拉近、拉遠視角，按滑鼠中鍵恢復預設。手機可用兩指張開拉近、捏合拉遠。手機橫向時可用左下搖桿移動。滑鼠點地面移動、點妖獸自動連續攻擊、點 NPC 交談；1–9（或 F1–F9）施展快捷列功法，單體功法沒有目標時，會自動鎖定附近最近的妖獸。範圍功法再點地面施放；右鍵或 Esc 取消選取。詠唱中會站定，不會被方向鍵打斷，按 Esc 可取消。Enter 聊天。')}
-      ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H，以及隊伍。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
+      ${p('右側選單：突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H，以及隊伍、設定（語言、畫面、操作、音樂）。交易所、拍賣場、秘境、魔蛟請找主城 NPC。')}
       ${p('地圖（M，或點右上角小地圖）：「世界」看整個野外棋盤，拖曳移動、滾輪縮放，點地圖看妖獸與相連地圖，可「導航」或「自動前往」；導航時下一個要走的傳點會亮金光。「區域」是目前所在地圖的全圖，點哪裡角色就自動走過去。')}
       ${h3('突破')}
       ${p('第一～八層：按鈕上的百分比是目前的突破成功率，層數越高越難。宗門加成、幸運屬性與突破類丹藥可以提高成功率。突破失敗會損失部分修為並受傷，但不會掉境界。')}
@@ -367,23 +367,22 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     audio.loop = true
     audio.preload = 'none'
     const tracks = new Map()   // 場合 → 曲目
-    let volume = 60, muted = false
+    let volume, muted          // 由 gameSettings 讀入，與設定畫面共用
     let unlocked = false       // 玩家互動過才能播放
     let current = null         // 目前載入的曲目；暫停時保留，回來可接續播放
     let gain = 0               // 淡入淡出進度 0～1
     let pending = null         // 尚未完成的 play()
     let timer = 0, lastStep = 0
 
-    try {
-      const saved = localStorage.getItem('bgmVolume')
-      if (saved !== null && saved !== '' && Number.isFinite(+saved)) volume = Math.max(0, Math.min(100, Math.round(+saved)))
-      muted = localStorage.getItem('bgmMuted') === '1'
-    } catch {}
-    function save() {
-      try {
-        localStorage.setItem('bgmVolume', String(volume))
-        localStorage.setItem('bgmMuted', muted ? '1' : '0')
-      } catch {}
+    function load() {
+      volume = gameSettings.get('audio.bgmVolume')
+      muted = gameSettings.get('audio.bgmMuted')
+    }
+    load()
+    // 只負責存值；畫面與播放由下方的 settingschange 統一更新。
+    function save(nextVolume, nextMuted) {
+      if (nextMuted !== muted) gameSettings.set('audio.bgmMuted', nextMuted)
+      if (nextVolume !== volume) gameSettings.set('audio.bgmVolume', nextVolume)
     }
 
     /* ---- 場合 ---- */
@@ -493,13 +492,14 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
       slider.value = volume
       output.textContent = volume + '%'
     }
-    function changed() {
-      save()
+    window.addEventListener('settingschange', ({ detail }) => {
+      if (!detail.key.startsWith('audio.')) return
+      load()
       paint()
       if (silent()) halt()
       applyVolume()
       sync()
-    }
+    })
     function togglePanel(open, anchor) {
       if (open) {
         const rect = anchor.getBoundingClientRect()
@@ -525,9 +525,8 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     mute.addEventListener('click', (e) => {
       if (e.detail) mute.blur()
       if (held && e.detail) { held = false; return }   // 長按已打開滑桿，不切換靜音
-      if (silent()) { muted = false; if (!volume) volume = 60 }
-      else muted = true
-      changed()
+      if (silent()) save(volume || 70, false)
+      else save(volume, true)
     })
     more.addEventListener('click', (e) => {
       if (e.detail) more.blur()
@@ -536,9 +535,8 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     // 按鈕取得焦點時，Enter 與空白鍵只操作按鈕，不會同時開聊天或普攻。
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation() })
     slider.addEventListener('input', () => {
-      volume = Math.round(+slider.value)
-      if (volume) muted = false
-      changed()
+      const next = Math.round(+slider.value)
+      save(next, next ? false : muted)
     })
     slider.addEventListener('pointerup', () => slider.blur())
     panel.addEventListener('keydown', (e) => {
