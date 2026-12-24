@@ -954,7 +954,7 @@
     let m = null
     for (let i = net.chat.length - 1; i >= 0; i--) { const c = net.chat[i]; if (!c.sys && !c.to && c.from === name) { m = c; break } }
     if (!m || serverNow() - m.t > 6000) return
-    const image = tagImage(m.text, 'bubble', 12, 18)
+    const image = playerTextImage(m.text, 'bubble', 12, 18)
     const px = head ? head.x : x * TS
     const py = head ? head.y - 25 : y * TS - 48 - townLookOffset(lk)
     const cam = head ? { x: 0, y: 0 } : town.cam
