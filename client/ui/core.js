@@ -48,10 +48,19 @@
     { id: 'gm', label: 'GM', gm: true, icon: ICON('<path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>') },
   ]
 
+  // 說明文字用：程式原本的按鍵 → 玩家目前的按鍵名稱（已跳脫，可直接放進 HTML）
+  const keyText = (original) => esc(keyLabel(original))
+  const moveKeysText = () => {
+    const keys = [...'wasd'].map(keyText)
+    return keys.join(keys.every((k) => k.length === 1) ? '' : '／')
+  }
+  const defaultSlotKeys = () => slotKeysLabel() === '1–9'
+
+  // 含按鍵名稱的項目用 getter，每次讀取都是目前的設定
   const NAV_HELP = {
-    town: '主城：用 WASD／方向鍵（手機用下方按鈕）自由走動，與其他玩家同圖。靠近 NPC 按 E 或點提示按鈕即可開啟對應功能。持門票後可從「秘境」面板進入野外即時戰鬥（空白鍵／J 普攻，數字鍵施展功法）。',
+    get town() { return `主城：用 ${moveKeysText()}／方向鍵（手機用下方按鈕）自由走動，與其他玩家同圖。靠近 NPC 按 ${keyText('e')} 或點提示按鈕即可開啟對應功能。持門票後可從「秘境」面板進入野外即時戰鬥（${keyText(' ')}／J 普攻，${defaultSlotKeys() ? '數字鍵' : '快捷鍵'}施展功法）。` },
     character: '查看境界、屬性、宗門特色、裝備加成與目前的增益狀態；最下方可修改登入密碼。',
-    techniques: '查看已習得的功法。戰鬥中可點擊功法或按鍵盤數字鍵 1～9 施放，施放後有冷卻時間。',
+    get techniques() { return `查看已習得的功法。戰鬥中可點擊功法或按${defaultSlotKeys() ? '鍵盤數字鍵 1～9 ' : '快捷鍵'}施放，施放後有冷卻時間。` },
     bag: '開啟行囊視窗：使用丹藥、穿脫裝備、出售物品。',
     pets: '孵化靈獸蛋、餵養靈寵並選擇出戰靈寵，戰鬥時靈寵會一同出手。',
     realm: '消耗靈石購買門票進入地圖，挑戰妖獸取得修為、材料、丹藥與靈石。越深的地圖門票越貴、需要的境界越高。氣血歸零會重傷撤退（只剩 20% 氣血），也可以隨時逃離。',

@@ -719,8 +719,13 @@
     }
     return cache.map
   }
+  // 名牌與泡泡在 tagImage 內量字、換行並繪製到離屏畫布。
+  function playerTextImage(...args) {
+    return window.I18N && I18N.raw ? I18N.raw(() => tagImage(...args)) : tagImage(...args)
+  }
+
   function playerBadge(name, self) {
-    return !self && townMates().has(name) ? tagImage(name, 'mate', 12, 10, 17, true) : tagImage(name, self ? 'gold' : 'paper')
+    return !self && townMates().has(name) ? playerTextImage(name, 'mate', 12, 10, 17, true) : playerTextImage(name, self ? 'gold' : 'paper')
   }
 
   // 兩種場景共用名牌範圍，讓對話與傳送提示避開稱號。

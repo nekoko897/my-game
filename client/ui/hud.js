@@ -1,6 +1,6 @@
 // 常駐介面：狀態、選單、聊天、任務追蹤
   /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
-   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H、設定；Enter 聊天，Esc 關閉視窗。
+   * 選單（也可用快捷鍵，以下為預設，玩家可在設定更改）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H、設定；Enter 聊天，Esc 關閉視窗。
    * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
   const ORPG = true
   const ORPG_MENU = [
@@ -39,20 +39,33 @@
     <div id="partyFrames" aria-label="隊友" hidden></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
-      <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" placeholder="Enter 聊天，/p 隊伍，/w 道號 內容 密語" title="/p 內容：隊伍聊天；/w 道號 內容：密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
+      <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" title="/p 內容：隊伍聊天；/w 道號 內容：密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
     <div id="navBar" class="hud" hidden></div>
-    <div id="wmWin" hidden><div id="wmHead"><b style="color:var(--accent);margin-right:6px">🗺️ 地圖</b><button type="button" class="small-btn" data-wm-tab="world">世界</button><button type="button" class="small-btn" data-wm-tab="region">區域</button><span class="sp"></span><button type="button" class="small-btn" data-wm="me">📍 我的位置</button><button type="button" class="small-btn" data-wm="out" aria-label="縮小">－</button><button type="button" class="small-btn" data-wm="in" aria-label="放大">＋</button><button type="button" class="small-btn" data-wm="close">關閉 ✕（M）</button></div>
+    <div id="wmWin" hidden><div id="wmHead"><b style="color:var(--accent);margin-right:6px">🗺️ 地圖</b><button type="button" class="small-btn" data-wm-tab="world">世界</button><button type="button" class="small-btn" data-wm-tab="region">區域</button><span class="sp"></span><button type="button" class="small-btn" data-wm="me">📍 我的位置</button><button type="button" class="small-btn" data-wm="out" aria-label="縮小">－</button><button type="button" class="small-btn" data-wm="in" aria-label="放大">＋</button><button type="button" class="small-btn" data-wm="close">關閉 ✕</button></div>
       <div id="wmBody"><div id="wmCvBox"><canvas id="wmCv" aria-label="世界地圖"></canvas></div><div id="wmInfo"></div></div></div>
     <div id="orpgCoreWin" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:var(--accent)">境界突破</b><button type="button" class="small-btn" data-core-close>關閉 ✕（Esc）</button></div></div>`
   town.hudLog = []
   function orpgLog(text, tone) {
     try { town.hudLog.push({ t: Date.now(), text: String(text), tone: tone || 'normal' }); if (town.hudLog.length > 80) town.hudLog.shift() } catch (e) {}
   }
+  // 按鍵名稱依玩家設定顯示；ORPG_MENU 的 key 是程式原本的按鍵，不可更改
+  function orpgKeyLabels(w) {
+    for (const m of ORPG_MENU) {
+      if (!m.key) continue
+      const button = w.querySelector(`#orpgMenu [data-orpg="${m.id}"]`), key = keyLabel(m.key)
+      button.title = `${m.label}（${key}）`
+      button.querySelector('kbd').textContent = key
+    }
+    w.querySelector('#orpgChatInput').placeholder = `${keyLabel('enter')} 聊天，/p 隊伍，/w 道號 內容 密語`
+    w.querySelector('[data-wm="close"]').textContent = `關閉 ✕（${keyLabel('m')}）`
+  }
   function orpgBind(w) {
     bindTownStick(w.querySelector('#phStick'))
     bindPhoneFight(w)
     const menu = w.querySelector('#orpgMenu')
-    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${m.id === 'settings' ? m.icon : ['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}">${m.id === 'settings' ? m.icon : ['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? '<kbd></kbd>' : ''}</button>`).join('')
+    orpgKeyLabels(w)
+    window.addEventListener('settingschange', ({ detail }) => { if (detail.key === 'ctl.keys') orpgKeyLabels(w) })
     hdMenu(w.querySelector('#townCol'))
     const slot = w.querySelector('#phMenu'), toggle = w.querySelector('#phToggle')
     const controls = w.querySelector('#displayControls'), portrait = w.querySelector('.portrait')

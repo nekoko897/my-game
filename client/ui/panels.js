@@ -593,7 +593,7 @@
           <span class="bold">第 ${i + 1} 圈</span><span>${r}期區域・${8 * (i + 1)} 張</span>
           <span class="xs ${i > state.realm ? '' : 'muted'}" style="${i > state.realm ? 'color:var(--destructive)' : ''}">${i < state.realm ? '輕鬆' : i === state.realm ? '適合你' : '危險'}</span>
         </li>`).join('')}</ul>
-      <p class="xs muted" style="line-height:1.7;margin-top:10px">原本的十處秘境（落霞谷、迷霧沼澤、萬妖山脈……）都還在，分布在對應境界的那一圈，進出不再需要門票。迷路了可以按右側「回城」（B）。</p>`
+      <p class="xs muted" style="line-height:1.7;margin-top:10px">原本的十處秘境（落霞谷、迷霧沼澤、萬妖山脈……）都還在，分布在對應境界的那一圈，進出不再需要門票。迷路了可以按右側「回城」（${keyText('b')}）。</p>`
   }
   // 秘境面板：回合制戰鬥已移除，每張地圖只保留「進入野外（即時戰鬥）」按鈕（卡片本身不可點）
   function renderRealm() {
@@ -1102,7 +1102,7 @@
         <li><button type="button" class="skill" data-skill="${i}" ${disabled ? 'disabled' : ''} title="${s.name}：${skillEffectText(s)}"
             aria-label="${s.name}，消耗 ${s.cost} 靈力${cd > 0 ? `，冷卻 ${cd} 秒` : ''}${locked ? `，需${REALMS[s.req]}期` : ''}">
           <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
-          <span class="skill-text"><span class="bold">${s.name}</span><span class="xs muted">${locked ? `需${REALMS[s.req]}期` : `${s.cost} 靈力`} · <kbd>${i + 1}</kbd></span></span>
+          <span class="skill-text"><span class="bold">${s.name}</span><span class="xs muted">${locked ? `需${REALMS[s.req]}期` : `${s.cost} 靈力`} · <kbd>${keyText(String(i + 1))}</kbd></span></span>
           ${cd > 0 ? `<span class="cd" aria-hidden="true">${cd}</span>` : ''}
         </button></li>`
     }).join('')
