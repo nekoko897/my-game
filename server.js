@@ -1363,6 +1363,18 @@ const tileBlocked = (m, x, y) => {
   return '#~BRWF'.includes(m.rows[ty][tx])
 }
 const mapCollide = (m, x, y, r = MOVE_R) => tileBlocked(m, x - r, y - r) || tileBlocked(m, x + r, y - r) || tileBlocked(m, x - r, y + r) || tileBlocked(m, x + r, y + r)
+// 安全落點用的位移：以 0.25 格為步長、最遠 4 格，由近到遠排序
+const SAFE_OFFSETS = []
+for (let i = -16; i <= 16; i++) for (let j = -16; j <= 16; j++) if (i * i + j * j <= 256) SAFE_OFFSETS.push([i * 0.25, j * 0.25])
+SAFE_OFFSETS.sort((a, b) => Math.hypot(...a) - Math.hypot(...b))
+// 把玩家放到新座標前先檢查：沒碰撞就原樣回傳；和障礙物重疊就找最近的可站位置；4 格內都沒有則回傳地圖出生點
+function safeSpot(map, x, y) {
+  if (!mapCollide(map, x, y)) return { x, y }
+  for (const [dx, dy] of SAFE_OFFSETS) if (!mapCollide(map, x + dx, y + dy)) return { x: x + dx, y: y + dy }
+  return { x: map.spawn.x, y: map.spawn.y }
+}
+// 把玩家座標設到 map 的 (x, y)，必要時移到旁邊的安全落點
+function placeAt(me, map, x, y) { const at = safeSpot(map, x, y); me.x = at.x; me.y = at.y }
 
 loadGameData()
 loadTower()   // 【試煉塔】
@@ -1431,8 +1443,10 @@ function updatePosition(me, map, nx, ny, facing, t, key) {   // key：玩家道�
   me.t = t
   if (d > maxD || mapCollide(map, nx, ny, MOVE_CHECK_R)) return false
   // 前端是先走 X 再走 Y 的貼牆滑行，繞牆角時走 L 形；直線、先水平再垂直、先垂直再水平，有一條通過就接受
-  const x0 = me.x, y0 = me.y
-  if (!pathClear(map, x0, y0, nx, ny) &&
+  // 脫困：目前位置已和障礙物重疊時不檢查路徑，讓卡住的人走得出來。
+  // 用 MOVE_CHECK_R 判斷，正常貼牆走的人（容許 0.01 格誤差）不會被當成卡住而能穿牆
+  const x0 = me.x, y0 = me.y, stuck = mapCollide(map, x0, y0, MOVE_CHECK_R)
+  if (!stuck && !pathClear(map, x0, y0, nx, ny) &&
     !(pathClear(map, x0, y0, nx, y0) && pathClear(map, nx, y0, nx, ny)) &&
     !(pathClear(map, x0, y0, x0, ny) && pathClear(map, x0, ny, nx, ny))) return false
   if (d > 0.001) { posDirty = true; markActive(me, t) }
@@ -2215,7 +2229,7 @@ function mjMove(key, map, at, logs) {
   s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
   casting.delete(key)
   delete me.gather; delete me.corpses
-  me.m = map.id; me.x = at.x; me.y = at.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+  me.m = map.id; placeAt(me, map, at.x, at.y); me.t = Date.now(); me.f = 'd'; posDirty = true
   return { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) }
 }
 const mjStatus = (map) => ({ name: map.name, wave: Math.max(1, map.mijing.wave), left: map.mijing.left, end: map.mijing.end })
@@ -2550,15 +2564,16 @@ async function handle(req, res) {
     let here = null
     if (wasOnline && hadPos) {
       // 同帳號雙開：沿用目前連線的地圖與座標，不把原本視窗拉回主城
-      const me = positions.get(key)
-      here = { map: mapInfo(mapOfPos(key, me) || MAPS.town), x: me.x, y: me.y }
+      const me = positions.get(key), cur = mapOfPos(key, me) || MAPS.town
+      placeAt(me, cur, me.x, me.y)
+      here = { map: mapInfo(cur), x: me.x, y: me.y }
     } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
       delete me.gather
       const tr = tribs.get(key), mj = mjOf(key)
-      if (tr) { tr.off = true; delete me.corpses; me.m = 'trib'; me.x = tr.x; me.y = tr.y; here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
-      else if (mj) { const at = mj.mijing.last.get(key); delete me.corpses; me.m = mj.id; me.x = at.x; me.y = at.y; here = { map: mapInfo(mj), x: me.x, y: me.y } }   // 【小秘境】斷線 60 秒內重連：回到副本繼續
-      else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); delete me.corpses; me.m = 'cave'; me.x = sp.x; me.y = sp.y; here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
-      else { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y }
+      if (tr) { tr.off = true; delete me.corpses; me.m = 'trib'; placeAt(me, MAPS.trib, tr.x, tr.y); here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
+      else if (mj) { const at = mj.mijing.last.get(key); delete me.corpses; me.m = mj.id; placeAt(me, mj, at.x, at.y); here = { map: mapInfo(mj), x: me.x, y: me.y } }   // 【小秘境】斷線 60 秒內重連：回到副本繼續
+      else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); delete me.corpses; me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
+      else { delete me.corpses; me.m = 'town'; placeAt(me, MAPS.town, TOWN_SPAWN.x, TOWN_SPAWN.y) }
       me.t = Date.now(); posDirty = true }
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
     send(res, 'hello', { party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
@@ -2968,7 +2983,7 @@ async function handle(req, res) {
       const changedMap = me.m !== id
       if (changedMap) leaveTower(key, me.m)
       delete me.gather
-      delete me.corpses; me.m = id; me.x = back ? CAVE_EXIT.x : map.spawn.x; me.y = back ? CAVE_EXIT.y : map.spawn.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+      delete me.corpses; me.m = id; placeAt(me, map, back ? CAVE_EXIT.x : map.spawn.x, back ? CAVE_EXIT.y : map.spawn.y); me.t = Date.now(); me.f = 'd'; posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
@@ -2987,7 +3002,7 @@ async function handle(req, res) {
       const changedMap = me.m !== map.id
       if (changedMap) leaveTower(key, me.m)
       delete me.gather
-      delete me.corpses; me.m = map.id; me.x = pt.ax; me.y = pt.ay; me.t = Date.now(); posDirty = true
+      delete me.corpses; me.m = map.id; placeAt(me, map, pt.ax, pt.ay); me.t = Date.now(); posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
@@ -3006,7 +3021,7 @@ async function handle(req, res) {
       leaveTower(key, me.m)
       delete me.gather
       const cm = caveMapFor(key), sp = caveSpawnOf(cm)
-      delete me.corpses; me.m = 'cave'; me.x = sp.x; me.y = sp.y; me.t = Date.now(); me.f = 'u'; posDirty = true
+      delete me.corpses; me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); me.t = Date.now(); me.f = 'u'; posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(cm), x: me.x, y: me.y, state: R.publicSave(s) })   // 用自己的洞府佈局
     }
     if (p === '/api/trib/start') {   // 【渡劫】進入雷劫：檢查條件、記錄狀態、把玩家移到渡劫台
@@ -3027,7 +3042,7 @@ async function handle(req, res) {
       casting.delete(key)
       leaveTower(key, me.m)
       delete me.gather
-      delete me.corpses; me.m = 'trib'; me.x = MAPS.trib.spawn.x; me.y = MAPS.trib.spawn.y; me.t = Date.now(); me.f = 'u'; markActive(me, t); posDirty = true
+      delete me.corpses; me.m = 'trib'; placeAt(me, MAPS.trib, MAPS.trib.spawn.x, MAPS.trib.spawn.y); me.t = Date.now(); me.f = 'u'; markActive(me, t); posDirty = true
       tribs.set(key, { realm: s.realm, start: t, end: t + def.secs * 1000, nextWave: t + TRIB_FIRST, wave: 0, waves, hits: 0, casts: [], hitWaves: new Set(), syncAt: t, seen: t, last: t, off: false, x: me.x, y: me.y })
       logs.push([`天雷滾滾，${R.REALMS[s.realm]}期雷劫降臨！撐過 ${def.secs} 秒即可晉入${R.REALMS[s.realm + 1]}期。`, 'gold'])
       return json(res, 200, { ok: true, map: 'trib', x: me.x, y: me.y, secs: def.secs, realm: s.realm, mapInfo: mapInfo(MAPS.trib), logs, state: R.publicSave(s) })
