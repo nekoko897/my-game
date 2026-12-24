@@ -1,0 +1,31 @@
+{
+  "exact": {
+    "無法使用 WebGL2": "WebGL2 is unavailable",
+    "中央廣場": "Central Plaza",
+    "大殿": "Great Hall",
+    "藏經閣": "Scripture Library",
+    "市集": "Market",
+    "靈寵園": "Spirit Pet Garden",
+    "傳訊處": "Messenger Office",
+    "金瓦涼亭": "Golden Pavilion",
+    "拍賣行": "Auction House",
+    "鎮魔塔": "Demon-Sealing Tower",
+    "宗門大殿": "Sect Hall",
+    "繪製呼叫數：": "Draw calls: ",
+    "三角形": "Triangles",
+    "先穩住呼吸，再引靈氣走遍周身。": "Steady your breath first, then guide the qi through your whole body.",
+    "今日新到一批靈草，客官瞧瞧？": "Fresh spirit herbs just in today. Care for a look?",
+    "借閱心法前，請先登記玉簡編號。": "Please register the jade slip number before borrowing a manual.",
+    "飛鶴快出發啦，有信要捎嗎？": "The crane is about to fly! Any letters to send?",
+    "霧散時跟著我的燈走，便是秘境入口。": "When the mist clears, follow my lantern to the Secret Realm entrance.",
+    "下一件珍品，乃千年寒玉！": "Our next treasure: thousand-year frost jade!",
+    "小靈狐怕生，先讓牠聞聞你的手。": "The little spirit fox is shy. Let it sniff your hand first.",
+    "入我宗門，當以守護同門為念。": "Join our Sect, and always keep your fellow Disciples safe.",
+    "塔中魔氣未散，莫近封印。": "Demonic qi still lingers in the tower. Stay away from the seal.",
+    "洞府已打掃妥當，聚靈陣也修好了。": "Your Cave Abode is all tidied up, and the Spirit Gathering Array is fixed too.",
+    "城中人物圖集載入失敗": "Failed to load the city character atlas",
+    "與「": "Talk to \"",
+    "」交談（E）": "\" (E)"
+  },
+  "patterns": {}
+}
