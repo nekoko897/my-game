@@ -1,0 +1,21 @@
+{
+ "areas": [
+  "hd2d",
+  "play",
+  "rules-1-a",
+  "rules-1-b",
+  "rules-2",
+  "rules-3",
+  "rules-4",
+  "rules-5-a",
+  "rules-5-b",
+  "rules-6",
+  "server-a",
+  "server-b",
+  "story",
+  "ui-a",
+  "ui-b",
+  "ui-c",
+  "ui-d"
+ ]
+}
