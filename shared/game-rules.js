@@ -536,6 +536,7 @@
    *     plots: [{ seed, at } | null]          靈田：種子、播種時間（伺服器時間 ms）
    *     pens:  [{ cub, at } | null]           獸欄：靈獸、開始餵食的時間（0 = 餓著，要先餵食才會產出）
    *     jobs:  { dan|qi|fu: [{ r, n, fate, at, end, stones, mats, aura? } | null] }   丹房／煉器台／符案各爐位正在煉製的東西（長度 = 爐位數）
+   *     deco:  { 裝飾id: 擁有數量 }   洞府裝飾（CAVE_DECO），每種最多 99 個
    *     queue: { dan|qi|fu: [{ r, n, fate, ms, stones, mats, aura? }] }   煉製排程（最多 CAVE_QUEUE_MAX 筆，排入時已扣材料與靈石；ms = 所需毫秒）
    *     sec:   null | { start, t, gain, paid, owe }             閉關：開始時間、已結算到的時間、累計修為、已扣靈石、未滿 1 的靈石零頭
    *     bank:  蘊藏的修為（以「幾層」計）：本層修為滿了還在閉關，多出的修為先蘊藏起來，突破後自動灌注到下一層
@@ -980,7 +981,7 @@
     return h ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分鐘`
   }
   const caveSlots = (s) => { const L = caveLv(s); return L ? L.slots : 0 }   // 目前洞府等級每個設施的爐位數
-  const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: [null], qi: [null], fu: [null] }, queue: { dan: [], qi: [], fu: [] }, sec: null, bank: 0, layout: null })
+  const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: [null], qi: [null], fu: [null] }, queue: { dan: [], qi: [], fu: [] }, sec: null, bank: 0, layout: null, deco: {} })
   function fitCave(c, s) {
     const L = CAVE_LEVELS[c.lv]
     while (c.plots.length < L.plots) c.plots.push(null)
@@ -1001,6 +1002,7 @@
   function fitJobs(c, s) {
     const L = CAVE_LEVELS[c.lv]
     if (!L) return
+    if (!c.deco || typeof c.deco !== 'object') c.deco = {}   // 【洞府裝飾】舊存檔補上擁有數量
     if (!c.jobs || typeof c.jobs !== 'object') c.jobs = {}
     if (!c.queue || typeof c.queue !== 'object') c.queue = {}
     for (const f of Object.keys(CAVE_FACS)) {
@@ -1046,8 +1048,9 @@
     }
     const sc = c.sec, sec = sc && fin(sc.start) && fin(sc.t) ? { start: sc.start, t: sc.t, gain: Number(sc.gain) || 0, paid: Number(sc.paid) || 0, owe: Number(sc.owe) || 0 } : null
     // 洞府佈置：不是有效陣列或檢查不通過就清成 null（= 用預設佈局）
-    const layout = Array.isArray(c.layout) && caveLayoutCheck(c.layout).ok ? caveLayoutClean(c.layout) : null
-    const out = { lv, plots, pens, jobs, queue, sec, bank: Math.min(CAVE_BANK_MAX, Math.max(0, Number(c.bank) || 0)), layout }
+    const deco = cleanCaveDeco(c.deco)   // 擁有的裝飾
+    const layout = Array.isArray(c.layout) && caveLayoutCheck(c.layout, deco).ok ? caveLayoutClean(c.layout) : null
+    const out = { lv, plots, pens, jobs, queue, sec, bank: Math.min(CAVE_BANK_MAX, Math.max(0, Number(c.bank) || 0)), layout, deco }
     fitCave(out, s)
     return out
   }
@@ -1210,6 +1213,86 @@
     pond: { name: '蓮花水池', w: 5, h: 4, walk: false, fac: null, max: 1, removable: true },
     path: { name: '石板路', w: 1, h: 1, walk: true, fac: null, max: 160, removable: true },
   }
+
+  /* 【洞府裝飾】純擺設，沒有任何數值加成。
+   *   src：shop = 商店用靈石買（price 靈石）；craft = 煉器台用材料做（mats 材料，即時完成）；max：洞府最多放幾個
+   *   擁有數量存在 s.cave.deco = { id: 數量 }，不進背包，所以不能賣、不能拍賣、不能交易；從佈局收起來不會減少。 */
+  const CAVE_DECO_OWN_MAX = 99   // 每種最多擁有幾個
+  const CAVE_DECO = {
+    stoneTable: { name: '石桌石凳', w: 2, h: 2, walk: false, src: 'shop', price: 1800, max: 10 },
+    bench: { name: '木長椅', w: 2, h: 1, walk: false, src: 'shop', price: 800, max: 10 },
+    flowerbed: { name: '花圃', w: 2, h: 1, walk: false, src: 'shop', price: 900, max: 10 },
+    bonsai: { name: '盆景', w: 1, h: 1, walk: false, src: 'shop', price: 600, max: 10 },
+    lantern: { name: '紅燈籠柱', w: 1, h: 1, walk: false, src: 'shop', price: 500, max: 10 },
+    well: { name: '古井', w: 2, h: 2, walk: false, src: 'shop', price: 3000, max: 10 },
+    swing: { name: '鞦韆', w: 2, h: 2, walk: false, src: 'shop', price: 2400, max: 10 },
+    wineJars: { name: '酒罈堆', w: 1, h: 1, walk: false, src: 'shop', price: 450, max: 10 },
+    fence: { name: '木柵欄', w: 1, h: 1, walk: false, src: 'shop', price: 300, max: 60 },
+    teaTable: { name: '茶几蒲團', w: 2, h: 1, walk: false, src: 'shop', price: 1200, max: 10 },
+    scarecrow: { name: '稻草人', w: 1, h: 1, walk: false, src: 'shop', price: 400, max: 10 },
+    censer: { name: '銅鼎香爐', w: 1, h: 1, walk: false, src: 'craft', mats: { steelIngot: 4, ingotB: 2 }, max: 10 },
+    screen: { name: '玉石屏風', w: 3, h: 1, walk: false, src: 'craft', mats: { spiritJade: 8, plankD: 3, ingotD: 1 }, max: 10 },
+    craneStatue: { name: '仙鶴石雕', w: 1, h: 1, walk: false, src: 'craft', mats: { spiritJade: 4, ingotC: 1 }, max: 10 },
+    fountain: { name: '靈泉噴池', w: 2, h: 2, walk: false, src: 'craft', mats: { spiritJade: 8, ingotE: 3, dewD: 3 }, max: 10 },
+    pavilion: { name: '八角涼亭', w: 3, h: 3, walk: false, src: 'craft', mats: { plankE: 8, plankF: 4, ingotE: 4 }, max: 10 },
+    moneyTree: { name: '招財玉樹', w: 1, h: 1, walk: false, src: 'craft', mats: { spiritJade: 4, plankC: 2, ancientCoin: 2 }, max: 10 },
+    weaponRack: { name: '兵器架', w: 2, h: 1, walk: false, src: 'craft', mats: { plankB: 4, steelIngot: 3, leatherB: 2 }, max: 10 },
+    lionStatue: { name: '石獅子', w: 1, h: 1, walk: false, src: 'craft', mats: { spiritSand: 6, ingotB: 2 }, max: 10 },
+    bridge: { name: '小拱橋', w: 3, h: 2, walk: true, src: 'craft', mats: { plankD: 6, plankE: 2, ingotD: 2 }, max: 10 },
+    bookshelf: { name: '書架', w: 2, h: 1, walk: false, src: 'craft', mats: { plankB: 4, plankC: 2, leatherA: 2 }, max: 10 },
+    crystal: { name: '靈晶簇', w: 1, h: 1, walk: false, src: 'craft', mats: { spiritJade: 3, spiritSand: 4, fireCrystal: 1 }, max: 10 },
+  }
+  // 自我檢查（材料 id 打錯、和原本物件撞名就在載入時丟錯），並把裝飾併進物件目錄
+  for (const [id, { name, w, h, walk, max, mats }] of Object.entries(CAVE_DECO)) {
+    for (const m of Object.keys(mats || {})) if (!Object.hasOwn(ITEMS, m)) throw new Error(`洞府裝飾「${name}」的材料不存在：${m}`)
+    if (Object.hasOwn(CAVE_OBJ, id)) throw new Error(`洞府裝飾 id 重複：${id}`)
+    CAVE_OBJ[id] = { name, w, h, walk, fac: null, max, removable: true, deco: true }
+  }
+  // 擁有數量的乾淨複本：舊存檔沒有這個欄位時回傳 {}，不認得的 id 與不正確的數量去掉
+  function cleanCaveDeco(raw) {
+    const deco = {}
+    if (!raw || typeof raw !== 'object') return deco
+    for (const id of Object.keys(CAVE_DECO)) {
+      const n = Object.hasOwn(raw, id) ? Math.floor(raw[id]) : 0
+      if (Number.isFinite(n) && n > 0) deco[id] = Math.min(CAVE_DECO_OWN_MAX, n)
+    }
+    return deco
+  }
+  // 購買、製作共用的檢查：回傳錯誤訊息，沒問題回傳空字串
+  function caveDecoBlock(s, id, src, qty) {
+    if (!s.cave) return '你還沒有洞府，請到主城找「洞府管事」購置。'
+    if (typeof id !== 'string' || !Object.hasOwn(CAVE_DECO, id) || CAVE_DECO[id].src !== src) return src === 'shop' ? '商店沒有販售這個擺設。' : '煉器台不能製作這個擺設。'
+    if (!Number.isInteger(qty) || qty < 1 || qty > CAVE_DECO_OWN_MAX) return `數量必須是 1～${CAVE_DECO_OWN_MAX} 的整數。`
+    const own = cleanCaveDeco(s.cave.deco)[id] || 0
+    if (own + qty > CAVE_DECO_OWN_MAX) return `${CAVE_DECO[id].name}最多擁有 ${CAVE_DECO_OWN_MAX} 個（目前 ${own} 個）。`
+    return ''
+  }
+  function addCaveDeco(s, id, qty) {
+    const deco = cleanCaveDeco(s.cave.deco)
+    deco[id] = (deco[id] || 0) + qty
+    s.cave.deco = deco
+  }
+  // 商店購買裝飾 → { ok, error }；失敗時不改動存檔
+  function buyCaveDeco(s, id, qty) {
+    const error = caveDecoBlock(s, id, 'shop', qty)
+    if (error) return { ok: false, error }
+    const { name, price } = CAVE_DECO[id], cost = price * qty
+    if (!(s.stones >= cost)) return { ok: false, error: `靈石不足：${name} × ${qty} 需要 ${cost} 靈石。` }
+    s.stones -= cost
+    addCaveDeco(s, id, qty)
+    return { ok: true, error: '' }
+  }
+  // 煉器台製作裝飾（一次 1 個，即時完成，不走煉製排程）→ { ok, error }；失敗時不改動存檔
+  function craftCaveDeco(s, id) {
+    const error = caveDecoBlock(s, id, 'craft', 1)
+    if (error) return { ok: false, error }
+    const mats = Object.entries(CAVE_DECO[id].mats)
+    const lack = mats.find(([m, n]) => have(s, m) < n)
+    if (lack) return { ok: false, error: `材料不足：「${ITEMS[lack[0]].name}」還差 ${lack[1] - have(s, lack[0])} 個。` }
+    for (const [m, n] of mats) consumeItem(s, m, n)
+    addCaveDeco(s, id, 1)
+    return { ok: true, error: '' }
+  }
   const CAVE_LAYOUT_MAX = 300   // 佈局最多幾項
 
   // 預設佈局：盡量還原原本洞府的樣子（cave.jpg）
@@ -1249,11 +1332,11 @@
   // 同版本（fmt 相同）的存檔讀取時不會跑 migrate，所以這裡也要檢查，不合新規則的舊佈局才不會繼續卡住玩家
   const caveLayoutOf = (s) => {
     const l = s && s.cave && s.cave.layout
-    return Array.isArray(l) && caveLayoutCheck(l).ok ? l : caveLayoutClean(CAVE_DEFAULT_LAYOUT)
+    return Array.isArray(l) && caveLayoutCheck(l, s.cave.deco).ok ? l : caveLayoutClean(CAVE_DEFAULT_LAYOUT)
   }
 
-  // 檢查佈局 → { ok, error, bad: [出問題的索引] }
-  function caveLayoutCheck(layout) {
+  // 檢查佈局 → { ok, error, bad: [出問題的索引] }；owned = 擁有的裝飾數量（s.cave.deco），省略當作都沒有
+  function caveLayoutCheck(layout, owned) {
     const no = (error, bad = []) => ({ ok: false, error, bad })
     if (!Array.isArray(layout)) return no('佈局資料格式錯誤。')
     if (layout.length > CAVE_LAYOUT_MAX) return no(`物件太多了，最多 ${CAVE_LAYOUT_MAX} 個。`)
@@ -1266,8 +1349,11 @@
     // 數量：設施要剛好，場景物不超過上限
     const idxOf = {}
     layout.forEach((o, i) => { (idxOf[o.t] = idxOf[o.t] || []).push(i) })
+    const deco = cleanCaveDeco(owned)
     for (const [t, d] of Object.entries(CAVE_OBJ)) {
-      const list = idxOf[t] || []
+      const list = idxOf[t] || [], own = deco[t] || 0
+      // 裝飾要擁有才能放；擁有數超過 max 時由下面的上限檢查擋
+      if (d.deco && own < d.max && list.length > own) return no(`${d.name}只擁有 ${own} 個。`, list.slice(own))
       if (!d.removable && list.length !== d.max) return no(`${d.name}的數量必須是 ${d.max} 個（目前 ${list.length} 個）。`, list)
       if (d.removable && list.length > d.max) return no(`${d.name}最多只能放 ${d.max} 個。`, list.slice(d.max))
     }
@@ -1357,7 +1443,7 @@
       if (!ctx || !ctx.inCave) fail('要回到自己的洞府才能佈置。')
       const layout = p ? p.layout : undefined
       if (layout === null) { c.layout = null; log(out, '洞府已恢復預設佈置。', 'gold'); return }
-      const r = caveLayoutCheck(layout)
+      const r = caveLayoutCheck(layout, c.deco)
       if (!r.ok) fail(r.error)
       c.layout = caveLayoutClean(layout)
       log(out, '洞府佈置已儲存。', 'gold')
@@ -4491,7 +4577,7 @@
     return out
   }
 
-  const API = { SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
