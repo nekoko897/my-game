@@ -2488,11 +2488,22 @@ function serveAudio(req, res, rawPath) {
   })
 }
 
+// 【多語言】只開放翻譯資料：index.json、zh-hans.json、en/<名稱>.json、src/<名稱>.json；用白名單比對整個原始路徑，防止 ../ 跳出資料夾
+const I18N_FILE = /^\/content\/i18n\/(?:index|zh-hans|(?:en|src)\/[a-z0-9-]+)\.json$/
+function serveI18n(res, rawPath) {
+  fs.readFile(path.join(__dirname, rawPath), (err, buf) => {
+    if (err) { res.writeHead(404); return res.end('Not found') }
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'public, max-age=300' })
+    res.end(buf)
+  })
+}
+
 async function handle(req, res) {
   // 用原始路徑驗證，避免 URL 正規化消除 .. 或轉換反斜線。
   const rawPath = req.url.split('?', 1)[0]
   if (/^\/hd2d(?:[\/\\%#]|$)/.test(rawPath)) return serveHd2d(req, res, rawPath)
   if (/^\/audio(?:[\/\\%#]|$)/.test(rawPath)) return serveAudio(req, res, rawPath)
+  if (req.method === 'GET' && I18N_FILE.test(rawPath)) return serveI18n(res, rawPath)
   // 直接比對原始路徑，避免解碼或網址正規化放行其他內容。
   const storyFile = req.method === 'GET' && /^\/content\/story-[a-z0-9-]+\.json$/.test(rawPath)
   if (/^\/content(?:[\/\\%#]|$)/i.test(rawPath) && !storyFile) { res.writeHead(404); return res.end('Not found') }
