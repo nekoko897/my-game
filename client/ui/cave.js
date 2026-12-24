@@ -102,6 +102,7 @@
   const CAVE_TABS = [
     { id: 'home', label: '總覽', icon: '🏯' }, { id: 'sec', label: '閉關', icon: '🧘' }, { id: 'farm', label: '靈田', icon: '🌾' }, { id: 'ranch', label: '獸欄', icon: '🐔' },
     { id: 'dan', label: '丹房', icon: '⚗️' }, { id: 'qi', label: '煉器', icon: '🔨' }, { id: 'fu', label: '符案', icon: '📜' }, { id: 'shop', label: '商店', icon: '🛒' },
+    { id: 'deco', label: '擺設', icon: '🏮' },
   ]
   const inCave = () => town.curMap === 'cave'
   const inFieldMap = () => town.curMap !== 'town' && town.curMap !== 'cave'   // 野外、試煉塔（可以打怪的地方）
@@ -157,7 +158,7 @@
         ${caveAway()}
       </div>
       <div class="actions" style="justify-content:flex-start;gap:6px;margin-bottom:10px;flex-wrap:wrap">${CAVE_TABS.map((t) => `<button type="button" class="small-btn" data-cave-tab="${t.id}" style="${t.id === tab ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${t.icon} ${t.label}${caveBadge(t.id)}</button>`).join('')}</div>`
-    const body = { home: caveHome, sec: caveSec, farm: caveFarm, ranch: caveRanch, dan: () => caveFac('dan'), qi: () => caveFac('qi'), fu: () => caveFac('fu'), shop: caveShopHtml }[tab]()
+    const body = { home: caveHome, sec: caveSec, farm: caveFarm, ranch: caveRanch, dan: () => caveFac('dan'), qi: () => caveFac('qi'), fu: () => caveFac('fu'), shop: caveShopHtml, deco: caveDecoHtml }[tab]()
     return head + body
   }
   function renderCaveBuy() {
@@ -443,6 +444,31 @@
         <div class="actions" style="justify-content:flex-start;margin-top:4px;gap:6px">${[1, 5, 10].map((k) => caveBtn(`買 ${k}（${(price * k).toLocaleString()}）`, 'caveShop', { id, n: k }, { disabled: state.stones < price * k })).join('')}</div></div></li>`
     }
     return html + '</ul>'
+  }
+  // 【洞府裝飾】買或製作擺設；載入失敗的圖記下來，重畫時不再重複要求
+  const caveDecoNoArt = new Set()
+  function caveDecoCard(id, d) {
+    const own = state.cave.deco?.[id] || 0, max = R.CAVE_DECO_OWN_MAX
+    const art = caveDecoNoArt.has(id) ? '' : `<img src="/hd2d/art/cave/obj-${id}.png" alt="" style="max-width:48px;max-height:48px;object-fit:contain" onerror="caveDecoNoArt.add('${id}');this.remove()">`
+    let mats = '', btns
+    if (d.src === 'shop') {
+      btns = [1, 5].map((k) => caveBtn(`買 ${k}（${(d.price * k).toLocaleString()}）`, 'caveDecoBuy', { id, n: k }, { disabled: state.stones < d.price * k || own + k > max })).join('')
+    } else {
+      const list = Object.entries(d.mats).map(([m, need]) => ({ m, need, have: state.inventory[m] || 0 }))
+      const lack = list.some((x) => x.have < x.need)
+      mats = `<div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:4px 12px;margin-top:4px">${list.map(({ m, need, have }) => `<span class="xs num ${have < need ? 'itemShort' : ''}" style="color:${have < need ? 'var(--destructive)' : 'var(--accent)'}">${itemArt(m)} ${esc(ITEMS[m].name)} ${have}/${need}</span>`).join('')}</div>`
+      btns = caveBtn('製作', 'caveDecoCraft', { id }, { disabled: !inCave() || lack || own >= max })
+    }
+    return `<li class="item-card"><div class="item-icon" style="width:56px;height:56px;box-sizing:border-box">${art}</div><div class="col" style="flex:1;min-width:0">
+        <div class="row" style="align-items:baseline;flex-wrap:wrap"><span class="bold">${esc(d.name)}</span><span class="xs muted">擁有 ${own}${own >= max ? '（已達上限）' : ''}</span></div>
+        <span class="xs muted">${d.w}×${d.h} 格${d.walk ? '・可行走' : ''}</span>${mats}
+        <div class="actions" style="justify-content:flex-start;margin-top:4px;gap:6px">${btns}</div></div></li>`
+  }
+  function caveDecoHtml() {
+    const section = (title, src, note = '') => `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${title}</h3>${note}<ul class="item-list">${Object.entries(R.CAVE_DECO).filter(([, d]) => d.src === src).map(([id, d]) => caveDecoCard(id, d)).join('')}</ul>`
+    return `<div class="card"><span class="bold" style="font-size:15px">🏮 洞府擺設</span>${caveNote('擺設純屬裝飾，買或做好後放進洞府倉庫，到洞府石碑的「佈置」裡擺放。擁有幾個就能擺幾個，收起來不會消失。')}<p class="xs" style="margin-top:6px">靈石：<b class="num" style="color:var(--accent)">${state.stones.toLocaleString()}</b></p></div>`
+      + section('洞府管事的擺設（靈石）', 'shop')
+      + section('煉器台製作（材料）', 'craft', inCave() ? '' : '<p class="xs" style="margin:0 0 8px;color:var(--tone-gold)">回洞府才能用煉器台製作</p>')
   }
   async function caveGo() {
     if (town.curMap === 'trib') return tribQuit()
