@@ -201,7 +201,7 @@
       if (owners.has(b) || (town.skillDrag && b.skill)) return
       owners.set(b,e.pointerId)
       b.setPointerCapture(e.pointerId)
-      if (b.skill?.range > 0 && inFieldMap()) return startDrag(b,e)
+      if (b.skill?.range > 0 && inFieldMap() && gameSetting('ctl.dragAim') !== false) return startDrag(b,e)
       trigger(b,true)
     }, true)
     for (const type of ['pointerup','pointercancel','lostpointercapture']) {
@@ -270,7 +270,7 @@
         <span style="min-width:34px">靈力</span><div style="flex:1;height:10px;background:var(--track-bg-2);border-radius:5px;overflow:hidden"><div style="width:${pct(state.mp, mp)}%;height:100%;background:var(--mp-fill)"></div></div><span class="num" style="min-width:60px;text-align:right">${Math.round(state.mp)}/${mp}</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
-        <button type="button" class="btn btn-primary skillSlot" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'} title="攻擊最近的妖獸（空白鍵）" aria-label="普攻（空白鍵）"><span class="skillFace">${skillArt('basic', '攻')}</span><span class="skillName">普攻</span></button>
+        <button type="button" class="btn btn-primary skillSlot" style="padding:6px 14px" data-atk ${inField ? '' : 'disabled'} title="攻擊最近的妖獸（${esc(keyLabel(' '))}）" aria-label="普攻（${esc(keyLabel(' '))}）"><span class="skillFace">${skillArt('basic', '攻')}</span><span class="skillName">普攻</span></button>
         ${roHotbarHtml(inField)}
       </div>`
     updateTimers(el, bar)

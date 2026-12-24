@@ -1274,7 +1274,8 @@
     } else { ctx.font = `${28 * size}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff'; ctx.fillText(ty.icon, px, py + 4) }
     const w = 34, r = Math.max(0, Math.min(1, o.hp / ty.hp))
     townHealth(ctx, px, barY, w, 5, r, o.st === 1 ? '#e0533d' : '#5cc26a')
-    tagDraw(ctx, tagImage(ty.name, ty.base || isTarget ? 'target' : 'mob', 10, 10, 14), px, nameY - 5)
+    // 關閉名牌仍保留血條；BOSS 與秘境守衛（有 base）的名牌照常。
+    if (ty.boss || ty.base || gameSetting('gfx.nameplates') !== false) tagDraw(ctx, tagImage(ty.name, ty.base || isTarget ? 'target' : 'mob', 10, 10, 14), px, nameY - 5)
   }
 
 

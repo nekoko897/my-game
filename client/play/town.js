@@ -1,4 +1,78 @@
-// 地圖狀態、縮放觸控、手機版切換、立體主城
+// 玩家設定、地圖狀態、縮放觸控、手機版切換、立體主城
+  /* ---------- 玩家設定：由介面部的 window.gameSettings 提供，沒有時一律用預設值 ---------- */
+  const SETTING_DEFAULTS = {
+    'gfx.dmgNumbers': true, 'gfx.nameplates': true, 'gfx.skillFx': 'full', 'gfx.fps': 60,
+    'ctl.mode': 'auto', 'ctl.joystick': 'medium', 'ctl.dragAim': true, 'ctl.autoTarget': true, 'ctl.keys': {}
+  }
+  function gameSetting(key) {
+    try { return window.gameSettings?.get(key) ?? SETTING_DEFAULTS[key] } catch { return SETTING_DEFAULTS[key] }
+  }
+  // 程式原本的按鍵。選單類的按鍵沿用 ORPG_MENU。
+  const KEY_DEFAULTS = {
+    up: 'w', down: 's', left: 'a', right: 'd', interact: 'e', attack: ' ', target: 'tab', chat: 'enter',
+    slot1: '1', slot2: '2', slot3: '3', slot4: '4', slot5: '5', slot6: '6', slot7: '7', slot8: '8', slot9: '9'
+  }
+  function normKey(key) {
+    const k = String(key ?? '').toLowerCase()
+    return k === 'space' || k === 'spacebar' ? ' ' : k
+  }
+  const customKey = id => (gameSetting('ctl.keys') || {})[id]
+  const originalKey = id => Object.hasOwn(KEY_DEFAULTS, id) ? KEY_DEFAULTS[id] : ORPG_MENU.find(m => m.id === id)?.key || ''
+  function keyActions() {
+    const list = window.gameSettings?.KEY_ACTIONS
+    if (Array.isArray(list)) return list
+    return [...Object.keys(KEY_DEFAULTS), ...ORPG_MENU.filter(m => m.key).map(m => m.id)].map(id => ({ id }))
+  }
+  const actionDefault = a => normKey(a.def ?? originalKey(a.id))
+  // 查動作目前的按鍵：玩家設定 → KEY_ACTIONS 的預設 → 程式原本的按鍵
+  function keyOf(actionId) {
+    const custom = customKey(actionId)
+    if (custom != null) return normKey(custom)
+    return actionDefault(keyActions().find(a => a.id === actionId) || { id: actionId })
+  }
+  // 把按下的鍵換回程式原本的按鍵，快捷鍵處理不必知道介面部的動作 id。已被改走的鍵回傳空字串。
+  function keyCommand(pressed) {
+    const k = normKey(pressed)
+    if (!window.gameSettings || k === 'escape') return k
+    const actions = keyActions(), hits = actions.filter(a => keyOf(a.id) === k)
+    const hit = hits.find(a => actionDefault(a) !== k) || hits[0]   // 玩家改過的優先於預設
+    if (hit) return originalKey(hit.id) || actionDefault(hit)
+    return actions.some(a => actionDefault(a) === k) ? '' : k
+  }
+  // 提示文字用：程式原本的按鍵 → 玩家目前的按鍵名稱
+  function keyLabel(original) {
+    const action = window.gameSettings && keyActions().find(a => (originalKey(a.id) || actionDefault(a)) === original)
+    const k = action ? keyOf(action.id) : original
+    if (!k) return '未設定'
+    return k === ' ' ? '空白鍵' : k[0].toUpperCase() + k.slice(1)
+  }
+  function slotKeysLabel() {
+    for (let i = 1; i <= 9; i++) if (keyLabel(String(i)) !== String(i)) return '快捷鍵'
+    return '1–9'
+  }
+  const stickScale = () => ({ small: .8, large: 1.25 })[gameSetting('ctl.joystick')] || 1
+  const fpsCapped = () => Number(gameSetting('gfx.fps')) === 30
+  // 30 FPS 模式略過多餘的動畫幀，4 毫秒容許螢幕更新時間的誤差。
+  function skipFrame(clock, t) {
+    if (!fpsCapped()) { clock.next = 0; return false }
+    if (t < (clock.next || 0) - 4) return true
+    clock.next = Math.max((clock.next || 0) + 1000 / 30, t)
+    return false
+  }
+  window.addEventListener('settingschange', ({ detail }) => {
+    const key = detail?.key || ''
+    syncPhoneUi()
+    if (key && !key.startsWith('ctl.')) return
+    // 按住期間改鍵會收不到對應的放開事件，直接全部放開。
+    resetTownTouches()
+    town.keys = {}
+    town.pad = {}
+    // 重畫含有按鍵名稱的提示、導航列與快捷列
+    town.near = undefined
+    town.navSig = null
+    if (!town.hotEdit) town.barSig = ''
+  })
+
   /* ========== 主城即時地圖（階段 1）==========
    * 地圖由伺服器 hello 提供（town.map）。繪圖全用 Canvas 程式碼；之後要換成圖片，
    * 只要在 TOWN_ASSETS 填入圖片網址（key 為地形字元或 'player' / 'npc'），有載入成功就會改用圖片。 */
@@ -47,9 +121,10 @@
       const x = e.clientX - r.left - r.width / 2
       const y = e.clientY - r.top - r.height / 2
       const d = Math.hypot(x, y)
-      const scale = 35 / Math.max(60, d)
+      const size = stickScale(), radius = 60 * size
+      const scale = 35 * size / Math.max(radius, d)
       knob.style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)'
-      town.stick = d > 60 * .18 ? { x:x/d, y:y/d } : null
+      town.stick = d > radius * .18 ? { x:x/d, y:y/d } : null
       if (town.stick) gatherStop()
     }
     area.addEventListener('pointerdown', e => {
@@ -135,6 +210,12 @@
     const saved = localStorage.getItem('townControls')
     if (saved && Object.hasOwn(controlModes, saved)) townControls = saved
   } catch {}
+  // 有設定系統時以它為準，舊頁面沿用 localStorage 的 townControls。
+  function controlMode() {
+    if (!window.gameSettings) return townControls
+    const mode = gameSetting('ctl.mode')
+    return Object.hasOwn(controlModes, mode) ? mode : 'auto'
+  }
   const coarsePointer = matchMedia('(pointer: coarse)')
   const landscape = matchMedia('(orientation: landscape)')
   town.skillDrag = null
@@ -148,10 +229,11 @@
   window.addEventListener('phoneui', cacheTownSafe)
   cacheTownSafe()
   function syncPhoneUi() {
-    const wrap = town.wrap
+    const wrap = town.wrap, mode = controlMode()
+    document.documentElement.style.setProperty('--stick-scale', stickScale())
     const next = !!(ORPG && town.big && wrap?.isConnected && wrap.classList.contains('orpg') &&
-      landscape.matches && (townControls === 'phone' ||
-        (townControls === 'auto' && coarsePointer.matches && innerHeight <= 560)))
+      landscape.matches && (mode === 'phone' ||
+        (mode === 'auto' &&coarsePointer.matches && innerHeight <= 560)))
     wrap?.classList.toggle('phoneUi', next)
     if (next === phoneUi) return
     phoneUi = next
@@ -204,6 +286,10 @@
         }
         list.append(item)
       }
+      menu.append(list)
+      // 設定系統若不提供寫入，就只能在設定視窗切換。
+      const settings = window.gameSettings
+      if (settings && typeof settings.set !== 'function') return
       const heading = document.createElement('strong')
       heading.textContent = '操作介面'
       list.append(heading)
@@ -211,16 +297,18 @@
         const item = document.createElement('button')
         item.type = 'button'
         item.className = 'small-btn'
-        item.textContent = (mode === townControls ? '✓ ' : '') + label
+        item.textContent = (mode === controlMode() ? '✓ ' : '') + label
         item.onclick = () => {
           list.remove()
-          townControls = mode
-          try { localStorage.setItem('townControls', mode) } catch {}
+          if (settings) settings.set('ctl.mode', mode)
+          else {
+            townControls = mode
+            try { localStorage.setItem('townControls', mode) } catch {}
+          }
           syncPhoneUi()
         }
         list.append(item)
       }
-      menu.append(list)
     }
     hdCaption()
   }
@@ -363,7 +451,9 @@
       const elapsed = t - hd.start
       if (elapsed >= 1000) {
         const fps = hd.frames * 1000 / elapsed
-        hd.slow = fps < (hd.limit === 'low' ? 24 : 30) ? hd.slow + elapsed : 0
+        // 玩家限制 30 FPS 時降低門檻，避免把限速誤判成效能不足。
+        const floor = hd.limit === 'low' ? (fpsCapped() ? 18 : 24) : fpsCapped() ? 22 : 30
+        hd.slow = fps < floor ? hd.slow + elapsed : 0
         hd.start = t
         hd.frames = 0
         if (hd.slow >= 5000) {
@@ -635,11 +725,12 @@
 
   // 兩種場景共用名牌範圍，讓對話與傳送提示避開稱號。
   function playerTag(ctx, name, self, badge, x, y) {
-    tagDraw(ctx, badge, x, y)
+    const shown = self || gameSetting('gfx.nameplates') !== false   // 關閉名牌時仍保留隊友血條
+    if (shown) tagDraw(ctx, badge, x, y)
     const mate = self ? null : townMates().get(name)
     if (mate && mate.maxHp > 0) townHealth(ctx, x, y + badge.h / 2 + 2, 34, 4, Math.max(0, Math.min(1, (mate.hp || 0) / mate.maxHp)), '#5cc26a')   // 【組隊】隊友細血條，貼在名牌下緣
     const title = self ? state.title : town.players[name]?.tt
-    if (!title) return { x, y, w:badge.w, h:badge.h }
+    if (!title || !shown) return { x, y, w:badge.w, h:badge.h }
     const text = '〔' + title + '〕'
     ctx.save()
     ctx.font = 'bold 11px sans-serif'

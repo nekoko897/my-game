@@ -199,8 +199,12 @@ const SkillFX = (() => {
     const t = now(); if (t > shakeUntil) { shakeAmp = 0; return { x: 0, y: 0 } }
     return { x: Math.round(rnd(-shakeAmp, shakeAmp)), y: Math.round(rnd(-shakeAmp, shakeAmp)) }
   }
+  // 簡化特效：不畫粒子與光暈、不留拖尾，持續時間縮短
+  const isLite = () => gameSetting('gfx.skillFx') === 'lite'
+  let simple = false   // 目前這輪繪製是否簡化
   function run(ctx, list) {
     const t = now()
+    simple = isLite()
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i], k = (t - e.t0) / e.dur
       if (k < 0) continue
@@ -209,6 +213,7 @@ const SkillFX = (() => {
       try { e.draw(ctx, k, t - e.t0) } catch (err) { list.splice(i, 1) }
       ctx.restore()
     }
+    simple = false
   }
   // 數字獨立成層，讓較晚加入的招式也不會蓋住數字
   const numbers = { world: [], screen: [] }
@@ -247,6 +252,7 @@ const SkillFX = (() => {
     }
     const useDigits = loaded(sheetName), offset = lane * step
     list.push({ t0, dur: 950, lane, row, target, x: p.x, baseY: p.y - offset, span, draw(ctx, k) {
+      if (row < 4 && gameSetting('gfx.dmgNumbers') === false) return   // 第 0–3 列是傷害與治療，修為與靈力照常
       if (layer === 'world' && window.town?.view3d.active) {
         const point = typeof at === 'function' ? P(at) : hdPoint(p.x / 32, (p.y + 6) / 32, 1)
         if (point) ctx.translate(point.x - p.x, point.y - p.y)
@@ -324,6 +330,7 @@ const SkillFX = (() => {
 
   /* ---------- 繪圖小工具 ---------- */
   function glow(ctx, x, y, r, color, a = 1) {
+    if (simple) return
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)
     g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)')
     ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1
@@ -348,6 +355,7 @@ const SkillFX = (() => {
     ctx.globalAlpha = 1
   }
   function burst(ctx, x, y, k, list, c, sizeMul = 1) {  // 往外噴的粒子
+    if (simple) return
     for (const p of list) {
       const d = easeOut(k) * p.d, px = x + Math.cos(p.a) * d, py = y + Math.sin(p.a) * d * 0.7 + (p.g || 0) * k * k * 30
       ctx.globalAlpha = 1 - k; ctx.fillStyle = p.c || c[1]
@@ -362,16 +370,17 @@ const SkillFX = (() => {
     const st = styleOf(skill), z = (opt.scale || (layer === 'screen' ? 1.7 : 1)) * (1 + (st.power - 1) * 0.3 + st.tier * 0.15)
     const owner = opt.owner
     const big = st.tier >= 2 || st.power >= 2.2
-    const T = { sword: 520, thunder: 560, earth: 640, light: 600, blade: 760 }[st.kind] || 620
+    const lite = isLite(), step = lite ? 40 : 60   // step：命中圖每格的毫秒數
+    const T = ({ sword: 520, thunder: 560, earth: 640, light: 600, blade: 760 }[st.kind] || 620) * (lite ? .7 : 1)
     const hitAt = { sword: 0.42, thunder: 0.28, earth: 0.35, light: 0.3, blade: 0.55 }[st.kind] || 0.5
     const c = st.c
-    const sparks = parts(10 + st.tier * 6, () => ({ a: rnd(0, Math.PI * 2), d: rnd(12, 30) * z, s: rnd(2, 4), g: rnd(0, 1), c: Math.random() < 0.5 ? c[0] : c[1] }))
+    const sparks = parts(lite ? 4 : 10 + st.tier * 6, () => ({ a: rnd(0, Math.PI * 2), d: rnd(12, 30) * z, s: rnd(2, 4), g: rnd(0, 1), c: Math.random() < 0.5 ? c[0] : c[1] }))
     const trail = []
     if (owner && (st.kind === 'sword')) busy[owner] = now() + T
     const impactFx = () => { if (big) shake(layer === 'world' ? 3 : 5, 200) }
     let impacted = false
     // 飛行與收劍維持原時鐘，命中圖另留七格播放時間
-    const hit = Math.round(T * hitAt), duration = Math.max(T, hit + 420)
+    const hit = Math.round(T * hitAt), duration = Math.max(T, hit + step * 7)
     const art = st.kind + '-hit', ball = st.kind + '-ball', scale = size(layer, st, skill, opt)
     const useHit = loaded(art), useBall = loaded(ball)
     add(layer, duration, (ctx, progress, ms) => {
@@ -383,7 +392,7 @@ const SkillFX = (() => {
       if (ms >= hit && !impacted) { impacted = true; impactFx() }
       const kt = seg(k, 0, hitAt), ki = seg(k, hitAt, 1)
       if (useHit) {
-        const frame = 1 + Math.floor((ms - hit) / 60)
+        const frame = 1 + Math.floor((ms - hit) / step)
         const mirror = b.x < a.x && (st.kind === 'sword' || st.kind === 'blood')
         if (frame >= 0 && frame < 8) sprite(ctx, art, frame, b.x, b.y, scale, mirror, st.kind === 'thunder' ? 152 : 64)
         if (st.kind !== 'sword' && (!balls.includes(st.kind) || ms >= hit)) return
@@ -394,7 +403,7 @@ const SkillFX = (() => {
           let x, y
           if (k < hitAt) { const e = easeOut(kt); x = lerp(a.x, b.x, e); y = lerp(a.y, b.y, e) - Math.sin(e * Math.PI) * 10 * z }
           else { const e = easeIn(seg(k, hitAt + 0.15, 1)); x = lerp(b.x, a.x, e); y = lerp(b.y, a.y, e) - Math.sin(e * Math.PI) * 14 * z }
-          trail.push({ x, y }); if (trail.length > 7) trail.shift()
+          if (!lite) trail.push({ x, y }); if (trail.length > 7) trail.shift()
           ctx.lineCap = 'round'
           for (let i = 1; i < trail.length; i++) { ctx.globalAlpha = i / trail.length * 0.7; ctx.strokeStyle = c[1]; ctx.lineWidth = 3 * z * i / trail.length; ctx.beginPath(); ctx.moveTo(trail[i - 1].x, trail[i - 1].y); ctx.lineTo(trail[i].x, trail[i].y); ctx.stroke() }
           ctx.globalAlpha = 1
@@ -468,7 +477,7 @@ const SkillFX = (() => {
           if (k < hitAt) {
             const e = st.kind === 'wind' ? kt : easeIn(kt * 0.6 + 0.4 * kt)
             const x = lerp(a.x, b.x, e), y = lerp(a.y, b.y, e) - Math.sin(e * Math.PI) * (st.kind === 'fire' ? 18 : 6) * z
-            trail.push({ x, y }); if (trail.length > 10) trail.shift()
+            if (!lite) trail.push({ x, y }); if (trail.length > 10) trail.shift()
             if (useBall) {
               ctx.fillStyle = c[1]
               for (let i = 0; i < trail.length; i += 2) {
@@ -603,19 +612,20 @@ const SkillFX = (() => {
         legacyCast(layer, fallback, at, opt, i * 150)
         return
       }
-      add(layer, 720, (ctx, k) => {
+      add(layer, isLite() ? 500 : 720, (ctx, k) => {
         const p = P(at)
         if (p) sprite(ctx, name, Math.floor(k * 8), p.x, p.foot ?? p.y + (p.h ? p.h / 2 : 14 * scale), scale, false, 118)
       }, i * 150)
     })
   }
   function legacyCast(layer, skill, at, opt, delay) {
-    const enqueue = (ms, draw) => add(layer, ms, draw, delay)
+    const enqueue = (ms, draw) => add(layer, isLite() ? ms * .7 : ms, draw, delay)
     const z = opt.scale || (layer === 'screen' ? 1.6 : 1), st = styleOf(skill)
     const ef = (skill.effects || [])
     const has = (t) => ef.some((e) => e.t === t)
     const buff = ef.find((e) => e.t !== 'dmg' && e.t !== 'heal' && e.t !== 'mp')
-    const pts = parts(14, (i) => ({ a: i / 14 * Math.PI * 2 + rnd(-0.2, 0.2), r: rnd(14, 24), s: rnd(0.6, 1.2), d: rnd(0, 0.3) }))
+    const count = isLite() ? 5 : 14
+    const pts = parts(count, (i) => ({ a: i / count *Math.PI * 2 + rnd(-0.2, 0.2), r: rnd(14, 24), s: rnd(0.6, 1.2), d: rnd(0, 0.3) }))
     if (has('heal')) enqueue(1100, (ctx, k) => {   // 回復：綠光上升的「十」字
       const p = P(at); if (!p) return
       ring(ctx, p.x, p.y + 14 * z, 22 * z * easeOut(k), '#8fe36a', 3, 1 - k)
