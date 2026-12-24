@@ -238,12 +238,12 @@
     if (townPhone()) {
       for (const [i, value, max] of [[0,state.hp,hp],[1,state.mp,mp]]) {
         const meter = town.phoneMeters[i], text = Math.round(value) + '/' + max
-        if (meter.textContent === text) continue
+        if (meter.textContent === (window.I18N ? I18N.t(text) : text)) continue
         meter.textContent = text
         meter.style.setProperty('--pct', pct(value,max) + '%')
       }
     }
-    const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== town.map.name) ti.textContent = town.map.name
+    const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== (window.I18N ? I18N.t(town.map.name) : town.map.name)) ti.textContent = town.map.name
     const bar = roHotbar(), sk = usableSkills(), inField = inFieldMap()
     if (townPhone()) return town.refreshFight(bar, sk, inField)
     const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, bar.map(id => state.inventory[roSlotPill(id)] || 0), bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')

@@ -309,6 +309,7 @@
   }
   let locationCache
   function locationLabel(ctx, text, limit) {
+    text = window.I18N ? I18N.t(text) : text   // 先翻譯再截字
     if (locationCache?.text === text && locationCache.limit === limit) return locationCache
     let label = text
     const width = () => Math.ceil(ctx.measureText(label).width) + 14
@@ -738,7 +739,8 @@
       ctx.setTransform(2,0,0,2,0,0)
       ctx.fillStyle = '#271b12'
       ctx.fillRect(0,0,96,96)
-      if (town.mapLabel.textContent !== m.name) town.mapLabel.textContent = m.name
+      // 和譯文比對，避免每幀重寫
+      if (town.mapLabel.textContent !== (window.I18N ? I18N.t(m.name) : m.name)) town.mapLabel.textContent = m.name
       if (town.mapLabel.classList.contains('war') !== !!m.war) town.mapLabel.classList.toggle('war', !!m.war)
       ctx.save()
     } else {

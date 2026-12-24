@@ -1151,7 +1151,7 @@
       const id = bar[slot.dataset.fslot ?? slot.dataset.phoneSlot], pill = roSlotPill(id)
       const cd = pill ? roPillCooldown(pill) : state.cooldowns[id] || 0
       const label = cd > 0 ? String(Math.ceil(cd)) : ''
-      if (timer.textContent === label) continue
+      if (timer.textContent === (window.I18N ? I18N.t(label) : label)) continue
       timer.textContent = label
       slot.classList.toggle('cooling', cd > 0)
       if (cd > 0) {

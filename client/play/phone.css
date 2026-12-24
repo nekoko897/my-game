@@ -93,6 +93,8 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
   & #phMap canvas { display:block; width:100%; height:100% }
   & #phMap span.war { left:0; width:100% }
   & #phMap span.war::after { content:"⚔ 爭奪中"; display:block; background:#982222; color:white; font-weight:bold }
+  & #phMap span.war:lang(en)::after { content:"⚔ Contested" }
+  & #phMap span.war:lang(zh-Hans)::after { content:"⚔ 争夺中" }
   & #phMap span { position:absolute; bottom:0; left:8%; width:84%; font:11px/17px sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#ffedbb; background:#291606dd; border-radius:9px }
   & #phMenu {
     display:grid; grid-template-columns:repeat(2,40px); gap:4px; z-index:6;
@@ -117,6 +119,11 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
     & #townDisplay::before { content:"▣" }
     & #btnFullscreen::after, & #townDisplay::after { font:10px/12px sans-serif; content:"畫面" }
     & #btnFullscreen::after { content:"全螢幕" }
+    /* 翻譯引擎翻不到 CSS 文字，在這裡依語言覆寫；英文較長，縮小字級才放得進 40px 圓鈕 */
+    & #townDisplay:lang(en)::after { content:"Screen"; font-size:9px }
+    & #btnFullscreen:lang(en)::after { content:"Fullscreen"; font-size:8px }
+    & #townDisplay:lang(zh-Hans)::after { content:"画面" }
+    & #btnFullscreen:lang(zh-Hans)::after { content:"全屏" }
   }
   & .displayList { left:auto !important; right:var(--sr); top:var(--st) !important; margin:0; transform:none !important; max-height:calc(100% - var(--st) - var(--sb)); overflow:auto; z-index:6 !important }
   & #navBar {
