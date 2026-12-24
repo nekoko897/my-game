@@ -1479,6 +1479,18 @@
       addItem(s, id, n)
       log(out, `花費 ${price} 靈石，向洞府管事購得「${def.name}」× ${n}。`, 'gold')
     },
+    caveDecoBuy(s, p, out) {   // 洞府裝飾：用靈石購買（和 caveShop 一樣，不必人在洞府）
+      needCave(s)
+      const r = buyCaveDeco(s, p.id, p.n)
+      if (!r.ok) fail(r.error)
+      log(out, `買下「${CAVE_DECO[p.id].name}」×${p.n}，已放進洞府倉庫。`, 'gold')
+    },
+    caveDecoCraft(s, p, out, ctx) {   // 洞府裝飾：在煉器台用材料製作 1 個，即時完成
+      atCave(s, ctx)
+      const r = craftCaveDeco(s, p.id)
+      if (!r.ok) fail(r.error)
+      log(out, `在煉器台做好「${CAVE_DECO[p.id].name}」，已放進洞府倉庫。`, 'gold')
+    },
     caveSeclude(s, p, out, ctx) {
       const c = needCave(s)
       if (p.on === false) { if (!c.sec) fail('你目前沒有在閉關。'); return caveSecStop(s, out, 'stop') }
