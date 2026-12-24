@@ -1,6 +1,6 @@
 // 常駐介面：狀態、選單、聊天、任務追蹤
   /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
-   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H；Enter 聊天，Esc 關閉視窗。
+   * 選單（也可用快捷鍵）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H、設定；Enter 聊天，Esc 關閉視窗。
    * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
   const ORPG = true
   const ORPG_MENU = [
@@ -13,6 +13,7 @@
     { id: 'life', label: '生活', key: 'l' },
     { id: 'codex', label: '圖鑑', key: 'n' },
     { id: 'party', label: '隊伍', key: '' },   // 【組隊】排在最後，前面項目的圖集順序才不會跑掉
+    { id: 'settings', label: '設定', key: '', icon: ICON('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>') },
   ]
   const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
   const ORPG_HUD = `
@@ -51,7 +52,7 @@
     bindTownStick(w.querySelector('#phStick'))
     bindPhoneFight(w)
     const menu = w.querySelector('#orpgMenu')
-    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}${m.key ? `（${m.key.toUpperCase()}）` : ''}">${m.id === 'settings' ? m.icon : ['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? `<kbd>${m.key.toUpperCase()}</kbd>` : ''}</button>`).join('')
     hdMenu(w.querySelector('#townCol'))
     const slot = w.querySelector('#phMenu'), toggle = w.querySelector('#phToggle')
     const controls = w.querySelector('#displayControls'), portrait = w.querySelector('.portrait')
@@ -251,6 +252,7 @@
     if (id === 'core') return orpgToggleCore()
     if (id === 'map') return wmToggle()   // 【世界地圖】
     if (id === 'help') return $('btnHelp').click()
+    if (id === 'settings') return gameSettings.open()
     if (id === 'home') { if (town.curMap === 'town') return roTip('你已在主城'); if (town.casting) return; return fieldLeave() }   // 【野外世界】回城
     if (id === 'gm' && !state.isGM) return
     if (state.townPanel === id) return closeTownPanel()

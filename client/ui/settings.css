@@ -1,0 +1,43 @@
+/* 【設定系統】設定畫面與語言選擇：外觀沿用 orpg.css 的暖木卷軸（dialog.wood），這裡只排版。
+   共用按鈕規則的優先度很高，尺寸需要 !important 才能覆蓋。 */
+#settingsWin[open] {
+  display:flex; flex-direction:column; gap:8px; overflow:hidden; text-align:left; font-size:14px;
+  width:min(560px,var(--safe-width) - 16px); height:min(600px,var(--safe-height) - 16px); max-height:none;
+}
+#settingsWin [hidden] { display:none !important }
+#settingsWin > .row { flex:none; flex-wrap:nowrap; gap:8px }
+#settingsWin > .row > h2 { margin:0 }
+:is(#settingsWin,#langPick) button { min-height:44px !important; min-width:56px !important; font-size:14px; touch-action:manipulation }
+#settingsWin .setTabs { flex:none; display:flex; gap:6px }
+#settingsWin .setTabs button { flex:1 1 0; padding:4px 6px !important }
+#settingsWin .setBody { flex:1; min-height:0; overflow:hidden auto; overscroll-behavior:contain; padding:0 6px 4px 2px }
+#settingsWin .setRow {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px;
+  padding:6px 0; border-bottom:1px dashed var(--border);
+}
+#settingsWin .setRow > span { font-weight:700 }
+#settingsWin .setRow > div { display:flex; flex-wrap:wrap; gap:6px }
+#settingsWin .setRow > .setVolume { flex:1 1 220px; max-width:320px; flex-wrap:nowrap; align-items:center }
+#settingsWin .setVolume input { flex:1; height:44px; box-shadow:none !important; cursor:pointer }
+#settingsWin .setVolume output { flex:none; width:3em; text-align:right; font-weight:700 }
+#settingsWin p { margin:6px 0; max-height:none; line-height:1.6 }
+#settingsWin .keyNote { position:sticky; top:0; z-index:1; padding:6px 10px; background:var(--card); border:1px solid var(--border); border-radius:8px }
+#settingsWin .keyNote.bad { color:var(--destructive); border-color:var(--destructive); font-weight:700 }
+#settingsWin .keyList { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr)); gap:4px 16px }
+#settingsWin .keyList > div { display:flex; align-items:center; justify-content:space-between; gap:8px }
+#settingsWin .keyList button { min-width:92px !important }
+#settingsWin .langApply { margin-top:12px; text-align:center }
+
+.langList { display:grid; gap:10px; width:min(320px,100%); margin:12px auto 0 }
+:is(#settingsWin,#langPick) .langList button { min-height:56px !important; font-size:18px }
+#langPick::backdrop { background:radial-gradient(ellipse at top,#fff1ce,#e0b579 65%,#97613b) }
+
+/* 矮螢幕（手機橫向）：分頁移到左側，內容才有足夠高度 */
+@media (max-height:480px) and (orientation:landscape) {
+  #settingsWin[open] { display:grid; grid-template:auto minmax(0,1fr) / auto minmax(0,1fr); gap:6px 10px }
+  #settingsWin > .row { grid-column:1 / -1 }
+  #settingsWin .setTabs { flex-direction:column; overflow-y:auto }
+  #settingsWin .setTabs button { flex:none; min-width:64px !important }
+  .langList { gap:6px; margin-top:8px }
+  :is(#settingsWin,#langPick) .langList button { min-height:48px !important }
+}
