@@ -586,6 +586,7 @@
     craftUI.jobSig = caveJobSig()
     const fresh = document.createElement('template')
     fresh.innerHTML = caveFac(state.caveTab)
+    I18N.apply(fresh.content)   // 畫面上的內容已翻譯，要先翻譯再比較
     status.innerHTML = fresh.content.querySelector('#furnaceStatus').innerHTML
     for (const next of fresh.content.querySelectorAll('[data-cave-act="caveCraft"]')) {
       const old = $(next.closest('li').id)?.querySelector('[data-cave-act="caveCraft"]')

@@ -71,9 +71,9 @@
     const fmt = (t) => new Date(t).toLocaleString('zh-TW', { hour12: false })
     const items = !list ? '<p class="xs muted">載入中…</p>' : !list.length ? '<p class="xs muted">目前沒有回報。</p>' : list.slice().reverse().map((x) => `
       <div class="card" style="${x.done ? 'opacity:.55' : ''}">
-        <div class="row" style="align-items:baseline"><span class="bold">${esc(x.from)}</span><span class="xs muted">${fmt(x.t)}</span></div>
+        <div class="row" style="align-items:baseline"><span class="bold" translate="no">${esc(x.from)}</span><span class="xs muted">${fmt(x.t)}</span></div>
         <span class="xs" style="color:var(--accent)">${esc(x.type)}${x.done ? ' · 已處理' : ''}</span>
-        <p class="xs" style="margin-top:4px;line-height:1.7;white-space:pre-wrap;word-break:break-all">${esc(x.text)}</p>
+        <p class="xs" style="margin-top:4px;line-height:1.7;white-space:pre-wrap;word-break:break-all" translate="no">${esc(x.text)}</p>
         <p class="xs muted" style="margin-top:4px;word-break:break-all">畫面：${esc((x.ctx || {}).page || '?')}　境界：${esc((x.ctx || {}).realm)}-${esc((x.ctx || {}).layer)}　宗門：${esc((x.ctx || {}).sect || '無')}<br>${esc((x.ctx || {}).ua || '')}</p>
         <div class="actions" style="justify-content:flex-start;gap:8px;margin-top:6px">
           <button type="button" class="small-btn" data-report-act="${x.id}" data-act="${x.done ? 'undone' : 'done'}">${x.done ? '標為未處理' : '標為已處理'}</button>
@@ -271,7 +271,7 @@
     const list = state.gmNames
     const rows = !list ? '<p class="xs muted">按「列出亂碼道號」或輸入關鍵字搜尋。</p>' : !list.length ? '<p class="xs muted">沒有符合的帳號。</p>' : list.map((x, i) => `
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0;border-bottom:1px dashed var(--border)">
-        <span style="min-width:8em"><b>${esc(x.name)}</b> <span class="xs muted">${REALMS[x.realm] || ''}期 ${x.layer} 層${x.online ? '・在線' : ''}${x.created ? '・' + new Date(x.created).toLocaleDateString('zh-TW') + ' 建立' : ''}</span></span>
+        <span style="min-width:8em"><b translate="no">${esc(x.name)}</b> <span class="xs muted">${REALMS[x.realm] || ''}期 ${x.layer} 層${x.online ? '・在線' : ''}${x.created ? '・' + new Date(x.created).toLocaleDateString('zh-TW') + ' 建立' : ''}</span></span>
         <input class="exchange-input" data-rn-new="${i}" maxlength="12" placeholder="正確的新道號" autocomplete="off" style="min-width:110px" />
         <button type="button" class="small-btn" data-rn-go="${i}">改名</button>
       </div>`).join('')
@@ -337,12 +337,12 @@
     const list = state.gmChat
     const rows = !list ? '<p class="xs muted">載入中…</p>' : !list.length ? '<p class="xs muted">沒有符合的聊天紀錄。</p>' : list.slice().reverse().map((m) => `
       <div class="card" style="padding:8px;${m.to ? 'border-color:color-mix(in oklch, var(--primary) 50%, transparent)' : ''}">
-        <div class="row xs"><span><span class="bold" style="font-size:12px">${esc(m.from)}</span>${m.to ? ` <span style="color:var(--primary)">→ ${esc(m.to)}（密語）</span>` : ''}</span><span class="muted">${fmt(m.t)}</span></div>
-        <p class="xs" style="margin-top:4px;line-height:1.6;word-break:break-all">${esc(m.text)}</p>
-        ${m.raw ? `<p class="xs" style="margin-top:2px;color:var(--destructive);word-break:break-all">原文：${esc(m.raw)}</p>` : ''}
+        <div class="row xs"><span><span class="bold" style="font-size:12px" translate="no">${esc(m.from)}</span>${m.to ? ` <span style="color:var(--primary)">→ ${rawText(m.to)}（密語）</span>` : ''}</span><span class="muted">${fmt(m.t)}</span></div>
+        <p class="xs" style="margin-top:4px;line-height:1.6;word-break:break-all" translate="no">${esc(m.text)}</p>
+        ${m.raw ? `<p class="xs" style="margin-top:2px;color:var(--destructive);word-break:break-all">原文：${rawText(m.raw)}</p>` : ''}
         <div class="actions" style="justify-content:flex-start;margin-top:4px"><button type="button" class="small-btn" data-mute-fill="${esc(m.from)}">帶入禁言</button></div>
       </div>`).join('')
-    const mutes = (state.gmMutes || []).map((x) => `<li class="row xs"><span>${esc(x.name)}　<span class="muted">剩餘 ${x.left >= 525600 ? '永久' : x.left + ' 分鐘'}</span></span><button type="button" class="small-btn" data-mute-lift="${esc(x.name)}">解除</button></li>`).join('') || '<li class="xs muted">目前沒有人被禁言。</li>'
+    const mutes = (state.gmMutes || []).map((x) => `<li class="row xs"><span>${rawText(x.name)}　<span class="muted">剩餘 ${x.left >= 525600 ? '永久' : x.left + ' 分鐘'}</span></span><button type="button" class="small-btn" data-mute-lift="${esc(x.name)}">解除</button></li>`).join('') || '<li class="xs muted">目前沒有人被禁言。</li>'
     return `
       <div class="card stack" style="gap:10px;margin-top:14px">
         <h3 class="xs muted" style="letter-spacing:.2em">聊天紀錄 · 禁言（含密語，最近 200 則）</h3>
@@ -365,7 +365,7 @@
     const b = net.boss
     if (!b) return '<p class="xs muted">正在感應魔蛟氣息…</p>'
     const pct = Math.max(0, Math.min(100, (b.hp / b.maxHp) * 100))
-    const top = (b.top || []).map((t, i) => `<li class="row xs"><span>${i + 1}. ${esc(t.name)}</span><span class="num muted">${t.dmg.toLocaleString()}</span></li>`).join('') || '<li class="xs muted">尚無人出手</li>'
+    const top = (b.top || []).map((t, i) => `<li class="row xs"><span>${i + 1}. ${rawText(t.name)}</span><span class="num muted">${t.dmg.toLocaleString()}</span></li>`).join('') || '<li class="xs muted">尚無人出手</li>'
     return `
       <div class="card" style="margin-bottom:14px;text-align:center">
         <div class="monster-icon" style="width:72px;height:72px;font-size:38px;margin:0 auto 8px">🐉</div>

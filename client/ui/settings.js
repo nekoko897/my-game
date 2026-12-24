@@ -61,7 +61,7 @@ window.gameSettings = (() => {
     adopt('audio.bgmMuted', ['1', 'true'].includes(localStorage.getItem('bgmMuted')))
     if (raw) for (const [key, value] of Object.entries(JSON.parse(raw) || {})) adopt(key, value)
   } catch {}   // 瀏覽器停用儲存或內容損壞時使用預設值
-  const loadedLang = values.lang
+  let loadedLang = values.lang
 
   const get = (key) => Object.hasOwn(values, key) ? copy(values[key]) : undefined
   const all = () => copy(values)
@@ -81,7 +81,7 @@ window.gameSettings = (() => {
   let win = null, waiting = null   // waiting：正在等新按鍵的動作
 
   const options = (key) => FIELDS[key].options.map(([, text], i) =>
-    `<button type="button" data-set="${key}" data-i="${i}"${key === 'lang' ? ` lang="${FIELDS.lang.options[i][0]}"` : ''}>${text}</button>`).join('')
+    `<button type="button" data-set="${key}" data-i="${i}"${key === 'lang' ? ` lang="${FIELDS.lang.options[i][0]}" translate="no"` : ''}>${text}</button>`).join('')
   const rows = (tab) => Object.keys(FIELDS).filter((key) => key.startsWith(tab + '.') && FIELDS[key].options).map((key) =>
     `<div class="setRow" role="group" aria-label="${FIELDS[key].label}"><span>${FIELDS[key].label}</span><div>${options(key)}</div></div>`).join('')
 
@@ -205,6 +205,7 @@ window.gameSettings = (() => {
     pick = document.createElement('dialog')
     pick.id = 'langPick'
     pick.className = 'wood'
+    pick.setAttribute('translate', 'no')
     pick.setAttribute('aria-label', '選擇語言 / 选择语言 / Choose your language')
     pick.innerHTML = `<h2>語言 / 语言 / Language</h2><div class="langList">${options('lang')}</div>`
     let done = false
@@ -213,6 +214,8 @@ window.gameSettings = (() => {
       if (!b) return
       done = true
       set('lang', FIELDS.lang.options[b.dataset.i][0])
+      loadedLang = values.lang   // 第一次選語言時直接套用，不用重新整理
+      window.I18N?.start()
       pick.close()
     })
     pick.addEventListener('cancel', (e) => e.preventDefault())

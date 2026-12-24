@@ -380,3 +380,18 @@
   }
 }
 
+/* ---------- 多語言 ---------- */
+/* 翻譯資料載入期間先不顯示畫面（i18n.js，最多 3 秒） */
+html.i18n-loading body { visibility: hidden; }
+/* 英文字串較長：按鈕與標籤可換行、字級略小、取消中文用的寬字距 */
+html:lang(en) :is(.btn, .small-btn, .nav button, #infoBody button, #bagModalBody button, #auctionWindow button:not(.au-row), dialog button, .item-card .bold, .skill-text .bold) {
+  white-space: normal !important;
+  overflow-wrap: break-word;
+  letter-spacing: normal;
+}
+html:lang(en) :is(.btn, .nav button, dialog button):not(.small-btn) { font-size: .92em; }
+html:lang(en) .small-btn { font-size: 11px; }
+html:lang(en) .stat-label { width: auto; min-width: 32px; font-size: 11px; }
+html:lang(en) :is(.panel-title, .core-label, .core-layer, .core-realm, .start-title, .start-sub, [style*="letter-spacing"]) { letter-spacing: .03em !important; }
+html:lang(en) .core-realm { font-size: 32px; }
+

@@ -20,7 +20,7 @@ const mijingUI = (() => {
     }
     if (!gate) return btn.remove()
     // E 被其他提示占用時，這顆按鈕只能點，不標示按鍵
-    const label = `進入小秘境「${gate.name}」${townPhone() || town.near ? '' : '（E）'}`
+    const label = I18N.t(`進入小秘境「${gate.name}」${townPhone() || town.near ? '' : '（E）'}`)
     if (btn.textContent !== label) btn.textContent = label
     if (btn.parentNode !== host) host.append(btn)
   }
@@ -155,7 +155,7 @@ const mijingUI = (() => {
   }
   function paintAnswers() {
     if (dialog?.dataset.kind !== 'wait') return
-    const list = (names) => names?.length ? names.map(esc).join('、') : '無'
+    const list = (names) => names?.length ? names.map(rawText).join('、') : '無'
     dialog.querySelector('.mijingAnswers').innerHTML = `<p>已同意：${list(answers?.names)}</p><p>已拒絕：${list(answers?.declined)}</p>`
   }
   function wait(d) {
@@ -191,7 +191,7 @@ const mijingUI = (() => {
     const wave = info.wave > M.waves.length ? '守關 BOSS' : `第 ${info.wave} 波`
     const parts = info.done ? [info.name, info.done] :
       [info.name, wave, `剩餘 ${info.left} 隻`, `倒數 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`]
-    const text = parts.join('　')
+    const text = parts.map((t) => I18N.t(t)).join('　')   // 畫面上的文字已翻譯，要用譯文比較
     if (bar.textContent !== text) bar.innerHTML = parts.map((t) => `<span>${esc(t)}</span>`).join('　')
     bar.classList.toggle('urgent', !info.done && left <= 60)
     // 窄螢幕上方放不下，移到左上各框的下面

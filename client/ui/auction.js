@@ -91,7 +91,7 @@ const auctionUI = (() => {
     if (selling()) return `<button class="au-row" data-pick="${esc(a.id)}" aria-pressed="${selected===a.id}">${icon(id)}<span>${esc(ITEMS[id].name)}</span><b>×${Number(a.qty)}</b></button>`
     const name = `${icon(id)}<span>${esc(ITEMS[id].name)} ×${Number(a.qty)}</span>`
     const status = tab !== 2 && mine(a.seller) ? '你的商品' : mine(a.bidder) ? '你領先'
-      : !a.bidder ? '無人出價' : tab===2 ? '最高：'+esc(a.bidder) : '有人出價'
+      : !a.bidder ? '無人出價' : tab===2 ? '最高：'+rawText(a.bidder) : '有人出價'
     const each = a.qty>1 ? '<small>每件 '+unit(a).toLocaleString('zh-TW',{maximumFractionDigits:2})+'</small>' : ''
     return `<button class="au-row" data-pick="${esc(a.id)}" aria-pressed="${selected===a.id}">
       <span>${name}</span>
@@ -130,7 +130,7 @@ const auctionUI = (() => {
       filter.classList.toggle('au-active',!!count)
       const rows = all.filter(a=>(!slot || ITEMS[a.item].equip?.slot===slots[slot-1]) &&
         matches(a,cat) && (!t || tier(a.item)===t) &&
-        (!q || (ITEMS[a.item].quality||0)===q-1) && ITEMS[a.item].name.toLowerCase().includes(search))
+        (!q || (ITEMS[a.item].quality||0)===q-1) && [ITEMS[a.item].name, I18N.t(ITEMS[a.item].name)].some(name=>name.toLowerCase().includes(search)))
       if (!selling()) rows.sort([(a,b)=>a.endsAt-b.endsAt,(a,b)=>unit(a)-unit(b),(a,b)=>unit(b)-unit(a),(a,b)=>b.endsAt-a.endsAt][get('sort').selectedIndex])
       html = rows.length ? (selling()?'':heading)+rows.map(row).join('') :
         '<p>'+(all.length ? '沒有符合篩選的商品 '+btn('reset','清除篩選') : selling()?'背包裡沒有可上架的物品':'目前沒有商品，稍後再來看看。')+'</p>'
@@ -195,7 +195,7 @@ const auctionUI = (() => {
         const n = Number(b.dataset.cmd.slice(4))
         b.textContent = n ? '+'+n+'% '+money(bidAt(a,n)) : '最低 '+money(minimum(a))
       })
-      get('data').innerHTML = `賣家 ${esc(a.seller)}・最高 ${esc(a.bidder || '無人出價')}<b>目前價 ${money(a.current)}</b>`
+      get('data').innerHTML = `賣家 ${rawText(a.seller)}・最高 ${a.bidder ? rawText(a.bidder) : '無人出價'}<b>目前價 ${money(a.current)}</b>`
     }
     validate()
   }
