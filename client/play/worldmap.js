@@ -83,7 +83,7 @@
         bar.hidden = !town.nav
         if (town.nav) {
           const r = wm.byId[town.curMap] ? wmRoute(town.curMap, town.nav.to) : null, left = r ? r.length - 1 : '?'
-          const nxTxt = inMijing() ? '擊敗所有妖獸與秘境守衛即可通關' : !nx ? '找不到路線' : !navPortal() ? `先回主城（按 B）` : `下一站「${wm.byId[nx] ? wm.byId[nx].name : '主城'}」`
+          const nxTxt = inMijing() ? '擊敗所有妖獸與秘境守衛即可通關' : !nx ? '找不到路線' : !navPortal() ? `先回主城（按 ${esc(keyLabel('b'))}）` : `下一站「${wm.byId[nx] ? wm.byId[nx].name : '主城'}」`
           bar.innerHTML = `<span>🧭 前往「<b>${esc(wm.byId[town.nav.to].name)}</b>」・${nxTxt}${r ? `・還有 ${left} 站` : ''}</span>
             <button type="button" class="small-btn" data-nav="auto">${town.nav.auto ? '⏸ 停止自動' : '▶ 自動前往'}</button><button type="button" class="small-btn" data-nav="map">地圖</button><button type="button" class="small-btn" data-nav="x" aria-label="取消導航">✕</button>`
         }
@@ -94,7 +94,7 @@
     if (town.casting || town.warping || town.target != null || (town.path && town.path.length)) return
     const p = navPortal()
     if (p) roGo(p.x, p.y)
-    else if (navNext() === 'town' && town.curMap !== 'town') { town.nav.auto = false; roTip('請先回主城（按 B），再繼續導航') }
+    else if (navNext() === 'town' && town.curMap !== 'town') { town.nav.auto = false; roTip(`請先回主城（按 ${keyLabel('b')}），再繼續導航`) }
   }
   function wmToggle(force, tab) {
     const open = force == null ? !wm.open : force
@@ -125,6 +125,7 @@
     wm.raf = 0
     if (!wm.open) return
     const cv = $('wmCv'); if (!cv) return
+    if (skipFrame(wm, t)) { wm.raf = requestAnimationFrame(wmFrame); return }
     const ctx = cv.getContext('2d'); ctx.setTransform(wm.dpr, 0, 0, wm.dpr, 0, 0)
     const W = wm.cvW, H = wm.cvH
     if (wm.panelMap !== town.curMap) { wm.panelMap = town.curMap; wmPanel() }   // 換了地圖：右側資訊跟著更新

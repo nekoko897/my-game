@@ -430,7 +430,7 @@
     if (townPhone() && (town.hotEdit || (['Enter',' '].includes(e.key) && e.target.closest?.('#townWrap button')))) return
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
     if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
-    const k = e.key.toLowerCase()
+    const k = keyCommand(e.key)   // 以下一律比對程式原本的按鍵，玩家改過的鍵由查表換回
     if (k === 'tab' && inFieldMap() && !wm.open && !state.townPanel &&
         !(ORPG && orpgCoreOpen()) && !e.target.isContentEditable && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
@@ -464,8 +464,8 @@
   })
   window.addEventListener('keyup', (e) => {
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
-    const k = map[e.key.toLowerCase()]; if (k) town.keys[k] = false
-    if (e.key === ' ' || e.key.toLowerCase() === 'j') town.keys.atk = false
+    const key = keyCommand(e.key), k = map[key]; if (k) town.keys[k] = false
+    if (key === ' ' || key === 'j') town.keys.atk = false
   })
   window.addEventListener('blur', () => { resetTownTouches(); town.keys = {}; town.pad = {} })
 
@@ -520,6 +520,7 @@
       return
     }
     town.raf = requestAnimationFrame(townFrame)
+    if (skipFrame(town.clock ||= {}, t)) return
     // 避免背景殘留的動畫幀送出移動，解除離開狀態。
     if (document.hidden) return
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
@@ -602,7 +603,7 @@
       const resource = best?.resource
       const action = resource && esc(R.LIFE[resource.kind].name)
       const gatherLabel = resource && (townPhone() ? action : action + '「' + esc(resource.name) + '」')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : '（E）'}</button>` : `<span class="xs muted">${inMijing() ? '擊敗所有妖獸與秘境守衛即可通關' : m.trib ? '⚡ 地上出現紅圈立刻離開！氣血不足就服用丹藥' : town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? '靠近設施按 E 使用；走進下方傳送陣或按 B 回主城' : '點妖獸攻擊，1–9 施展功法；走進傳點前往相鄰地圖，B 回城'}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : `（${esc(keyLabel('e'))}）`}</button>` : `<span class="xs muted">${inMijing() ? '擊敗所有妖獸與秘境守衛即可通關' : m.trib ? '⚡ 地上出現紅圈立刻離開！氣血不足就服用丹藥' : town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? `靠近設施按 ${esc(keyLabel('e'))} 使用；走進下方傳送陣或按 ${esc(keyLabel('b'))} 回主城` : `點妖獸攻擊，${slotKeysLabel()} 施展功法；走進傳點前往相鄰地圖，${esc(keyLabel('b'))} 回城`}</span>`
     }
     if (townPhone()) {
       const prompt = town.wrap.querySelector('#townPrompt')
@@ -899,6 +900,7 @@
     town.aim = null
     const o = roMob()
     if (!o || o.st === 2) {
+      if (gameSetting('ctl.autoTarget') === false) return roTip('請先選擇目標')
       const { x, y } = town.me
       const nearby = roNearbyMobs(12)
       const next = nearby.slice(0, 5).find(({ m, d }) =>
@@ -1169,7 +1171,7 @@
         <label>氣血低於 <select data-auto-pill>${[0,30,50].map(n => `<option value="${n}" ${level === n ? 'selected' : ''}>${n ? n + '%' : '關閉'}</option>`).join('')}</select> 自動服藥</label>
         <button type="button" class="btn btn-primary" style="padding:4px 12px;margin-top:6px" data-hotset>完成</button>`
     }
-    const key = (i) => `<b style="position:absolute;left:4px;top:2px;font-size:11px;color:var(--tone-gold-2)">${i + 1}</b>`
+    const key = (i) => `<b style="position:absolute;left:4px;top:2px;font-size:11px;color:var(--tone-gold-2)">${esc(keyLabel(String(i + 1)))}</b>`
     const base = 'position:relative;padding:4px 6px 4px 16px;font-size:12px;min-width:58px'
     return bar.map((id, i) => {
       const pill = roSlotPill(id)
@@ -1178,10 +1180,10 @@
         return `<button type="button" class="btn btn-ghost skillSlot" style="${count ? '' : 'filter:grayscale(1);opacity:.55'}" draggable="true" data-fslot="${i}" title="${name} × ${count}｜拖曳可換位置">${key(i)}${roPillFace(pill)}<span class="skillName">${name}</span></button>`
       }
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
-      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" aria-label="快捷鍵 ${i + 1} 空格" title="空格：把功法拖到這裡">${key(i)}</button>`
+      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" aria-label="快捷鍵 ${esc(keyLabel(String(i + 1)))} 空格" title="空格：把功法拖到這裡">${key(i)}</button>`
       const low = state.mp < s.cost
       const tag = s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
-      const label = `${i + 1} ${esc(s.name)}，消耗 ${s.cost} 靈力`
+      const label = `${esc(keyLabel(String(i + 1)))} ${esc(s.name)}，消耗 ${s.cost} 靈力`
       return `<button type="button" class="btn btn-ghost skillSlot ${s.range && !inField ? 'unavailable' : ''} ${low ? 'lowMana' : ''} ${town.casting?.skill.id === id ? 'chant' : ''}" draggable="true" data-fslot="${i}" aria-label="${label}" title="${label}｜${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">
         ${key(i)}<span class="skillFace">${skillArt(id, s.element)}<small>${s.cost}</small><em></em></span><span class="skillName">${esc(s.name)}</span></button>`
     }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="用選單設定快捷列（手機用）">設定</button>`
