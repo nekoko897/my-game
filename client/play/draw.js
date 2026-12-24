@@ -1292,7 +1292,8 @@ async function loadCaveArt() {
   }
   try {
     const manifest = await (await fetch(root + 'objects.json')).json()
-    const entries = await Promise.all(Object.entries(manifest.objects).map(async ([id, o]) => [id, await picture(o.file)]))
+    const entries = await Promise.all(Object.entries(manifest.objects).map(async ([id, o]) =>
+      [id, await picture(o.file).catch(() => null)]))
     caveArt = { ground: await picture(manifest.ground), images: Object.fromEntries(entries) }
   } catch {
     caveRetry = Date.now() + 15000
@@ -1301,7 +1302,7 @@ async function loadCaveArt() {
 function caveArtReady(m) {
   const here = m.id === 'cave' && Array.isArray(m.caveLayout)
   if (here && Date.now() >= caveRetry) loadCaveArt()
-  const ready = !!(here && caveArt && R.CAVE_OBJ && m.caveLayout.every(o => caveArt.images[o.t] && R.CAVE_OBJ[o.t]))
+  const ready = !!(here && caveArt && R.CAVE_OBJ && m.caveLayout.every(o => R.CAVE_OBJ[o.t]))
   if (ready && !caveButton) {
     caveButton = document.createElement('button')
     // 外觀與位置見 phone.css 的 #caveEditBtn（暖木按鈕，放在右側功能列／小地圖左邊）
@@ -1322,10 +1323,10 @@ function caveRect(o) {
 }
 function caveBase(ctx, layout) {
   ctx.drawImage(caveArt.ground, 0, 0)
-  for (const o of layout) if (o.t === 'path') ctx.drawImage(caveArt.images.path, ...caveRect(o))
+  for (const o of layout) if (o.t === 'path' && caveArt.images.path) ctx.drawImage(caveArt.images.path, ...caveRect(o))
 }
 function caveObjects(ctx, layout, acts) {
-  for (const o of layout) if (o.t !== 'path') {
+  for (const o of layout) if (o.t !== 'path' && caveArt.images[o.t]) {
     acts.push({ y: o.y + R.CAVE_OBJ[o.t].h, f: () => ctx.drawImage(caveArt.images[o.t], ...caveRect(o)) })
   }
 }
@@ -1376,6 +1377,7 @@ function caveEditStart() {
   }
   function close() {
     if (busy) return
+    clearInterval(stockTimer)
     box.close()
     box.remove()
     window.removeEventListener('keydown', key, true)
@@ -1387,7 +1389,7 @@ function caveEditStart() {
     if (e.key === 'Escape') { e.preventDefault(); close() }
   }
   async function save(reset) {
-    if (reset ? !confirm('確定恢復洞府預設佈置？') : !R.caveLayoutCheck(layout).ok) return
+    if (reset ? !confirm('確定恢復洞府預設佈置？') : !R.caveLayoutCheck(layout, state.cave && state.cave.deco || {}).ok) return
     busy = true
     msg.textContent = '儲存中…'
     msg.classList.remove('bad')
@@ -1414,10 +1416,12 @@ function caveEditStart() {
   })
   button('恢復預設', () => save(true))
   const count = t => layout.filter(o => o.t === t).length
+  const stock = t => state.cave?.deco?.[t] || 0
   const catalog = []
   for (const [t, def] of Object.entries(types)) {
     if (!def.removable || def.fac || !caveArt.images[t]) continue
     const b = button('', () => {
+      if (def.deco && count(t) >= Math.min(stock(t), def.max)) return paint()
       if (t === 'path') paving = !paving
       else {
         paving = false
@@ -1429,15 +1433,23 @@ function caveEditStart() {
     catalog.push({ t, def, b })
   }
   function paint() {
-    const check = R.caveLayoutCheck(layout)
+    const check = R.caveLayoutCheck(layout, state.cave && state.cave.deco || {})
     saveBtn.disabled = !check.ok
     remove.disabled = !types[selected?.t]?.removable || !!types[selected?.t]?.fac
     msg.classList.toggle('bad', !check.ok)   // 錯誤原因改用紅底白字提示
     msg.textContent = check.error || (paving ? '拖過空地鋪路，再按石板路結束' : '拖曳物件佈置洞府')
     for (const { t, def, b } of catalog) {
       const n = count(t)
-      b.textContent = def.name + ' ' + n + '/' + def.max
-      b.disabled = n >= def.max && !(t === 'path' && paving)
+      if (def.deco) {
+        const owned = stock(t)
+        const left = Math.max(0, Math.min(owned, def.max) - n)
+        b.hidden = owned <= 0
+        b.textContent = def.name + ' ' + left + '/' + owned
+        b.disabled = left === 0
+      } else {
+        b.textContent = def.name + ' ' + n + '/' + def.max
+        b.disabled = n >= def.max && !(t === 'path' && paving)
+      }
       // 鋪路中或目前選中的物件種類，清單按鈕加上金色外框
       b.classList.toggle('on', t === 'path' ? paving : selected?.t === t)
     }
@@ -1477,7 +1489,7 @@ function caveEditStart() {
         best = o
         bottom = depth
       }
-      if (sprite && depth >= front && x >= o.x && x < o.x+w && y < o.y && y*TS >= caveRect(o)[1]) {
+      if (sprite && caveArt.images[o.t] && depth >= front && x >= o.x && x < o.x+w && y < o.y && y*TS >= caveRect(o)[1]) {
         overhang = o
         front = depth
       }
@@ -1534,6 +1546,15 @@ function caveEditStart() {
   cv.onlostpointercapture = cv.onpointercancel = e => {
     if (drag?.id === e.pointerId) drag = null
   }
+  const stockKey = () => JSON.stringify(state.cave?.deco || {})
+  let lastStock = stockKey()
+  const stockTimer = setInterval(() => {
+    if (busy) return
+    const next = stockKey()
+    if (next === lastStock) return
+    lastStock = next
+    paint()
+  }, 300)
   caveEditor = { close }
   window.addEventListener('keydown', key, true)
   box.oncancel = e => { e.preventDefault(); close() }
