@@ -2912,7 +2912,7 @@
     if (id === 'wdBu') addBuff(s,'venomGuard',T.resist*b,k.effects[0].sec)
     if (id === 'ysLong') addBuff(s,'beastFree',1,k.effects[0].sec)
     if (n && (id === 'ysYu' || id === 'ysBen')) {
-      for (let i=0;i<(full ? 2 : 1);i++) extra('combo',activePet(s) ? '靈寵合擊' : '獸魂合擊',n*T.combo,id==='ysBen' ? k.shape.max : 1)
+      for (let i=0;i<(full ? 2 : 1);i++) extra('combo',activePet(s) ? '靈寵合擊' : '獸魂合擊',n*T.combo,id==='ysBen' ? k.shape.max : 1,id==='ysBen' ? 2.5 : 0)
       if (!s.buffs.beastFree) s.res.n = 0
     }
     if (n && (id === 'wbHu' || id === 'wbCai')) {
