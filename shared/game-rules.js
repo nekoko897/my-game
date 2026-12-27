@@ -2239,7 +2239,7 @@
     }
   }
 
-  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'res', 'shield', 'mastery', 'masteryDay', 'heart', 'skillVer', 'quests', 'questCd', 'buffs', 'debuffs', 'adv', 'karma', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
+  const STATE_KEYS = ['arts', 'codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'res', 'shield', 'mastery', 'masteryDay', 'heart', 'skillVer', 'quests', 'questCd', 'buffs', 'debuffs', 'adv', 'karma', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -2348,7 +2348,7 @@
     s.xp = Math.floor(s.xp * (1 - pct))
     return `損失 ${Math.round(pct * 100)}% 修為${on ? '（休閒模式）' : ''}`
   }
-  const usableSkills = (s) => SKILLS.filter((k) => k.grade === 'basic' || (s.sect && k.sect === s.sect && (k.grade === 'sect' || (s.learned || {})[k.id])))
+  const knownSkills = (s) => SKILLS.filter((k) => k.grade === 'shared' ? s.arts?.got?.[k.id] === true : k.grade === 'basic' || (s.sect && k.sect === s.sect && (k.grade === 'sect' || (s.learned || {})[k.id])))
   // 買入後可換裝、轉宗，統一按全宗門與各部位的最高折扣限制回售價。
   const bestDiscountBySlot = new Map()
   for (const { equip } of Object.values(ITEMS)) {
@@ -2514,6 +2514,7 @@
   // 兩版共用耗靈、冷卻和基本效果。保留原欄位快照，切換時維持物件身分。
   const originalSkills = SKILLS.map(k => ({...k}))
   const originalLabels = {...BUFF_LABELS}
+  const originalPage = ITEMS.canye.desc
   const originalSlipName = ITEMS.wanjianSlip.name
   function buildSkillsV2() {
     const eight = Array(8).fill(.75)
@@ -2571,21 +2572,46 @@
       wbCai:['寶雨傾盆','奇珍異寶自天傾落',1.2,{shape:circle(4,A),segments:5}],
       wbBao:['八寶符樓','符樓鎮地，八寶齊明',0,{...support(5.5,.7),...slow(.3,3)}]
     }
+    const shared = [
+      ['gyXing','星芒穿林','星','引北辰一縷星芒，穿林破群邪',12,3,0,0,1.5,{shape:line(5,1.2,C)}],
+      ['gyFeng','回風散葉','風','袖底回風捲落葉，橫掃身前妖氛',14,4,0,0,1.6,{shape:cone(3,90,C)}],
+      ['gyXi','溪聲潤脈','水','引山溪清音入脈，滋養一身氣血',14,8,0,0,[fxHeal(.2)],support(0),'heal'],
+      ['gyShi','石衣覆身','土','凝山岩為石衣，護住周身要穴',12,10,0,0,[fxBuff('def',.25,15)],support(0),'guard'],
+      ['gyDian','遊絲引電','雷','一縷遊絲牽雷電，輾轉逐群妖',14,4,.7,1,1.5,{shape:chain()}],
+      ['gySha','沉沙陷野','土','催動黃沙沉陷四野，困敵傷身',28,9,1,1,2.4,{shape:circle(3,C),...ground(3,3,.05,.2)}],
+      ['gyShuang','清霜縛足','冰','喚來清霜凝作寒鎖，縛住妖足',20,12,.8,1,1.2,{shape:circle(2.5,C),cc:{kind:'root',pct:1,sec:1}}],
+      ['gyHong','歸鴻斷影','風','身化歸鴻掠空，三擊斬斷妖影',32,10,1,2,3.1,{shape:shape('single',{},[1]),segments:3}],
+      ['gyHu','星落平湖','星','引九天星斗墜湖，激浪蕩群魔',58,18,1.5,2,4,{shape:circle(4.5,B)}],
+      ['gyLai','萬籟歸寂','氣','萬籟俱寂真元湧，一息震退群妖',50,22,0,2,[fxBuff('atk',.25,25),fxBuff('def',.3,25)],support(4.5,.5),'buff']
+    ].map(([id,name,element,description,cost,cooldown,cast,req,fx,data,type='attack']) => {
+      const {kind,r,len} = data.shape
+      return {id,name,element,description,cost,cooldown,cast,req,type,grade:'shared',sect:'',
+        effects:Array.isArray(fx) ? fx : [fxDmg(fx)],range:kind==='self' ? r : len || 7,
+        segments:1,...data,...(kind==='circle' ? {aoe:r} : {})}
+    })
     return originalSkills.map(({aoe,...base}) => {
       const [name,description,cast,data] = rows[base.id]
       const {kind,r,len} = data.shape
       return {...base,name,description,cast,range:kind==='self' ? r : len || 7,
         segments:1,...data,...(kind==='circle' ? {aoe:r} : {})}
-    })
+    }).concat(shared)
   }
   const revisedSkills = buildSkillsV2()
   const setSkillV2 = enabled => {
     if (skillsEnabled === (enabled === true)) return
     skillsEnabled = enabled === true
+    SKILLS.length = originalSkills.length
+    HEARTS.length = 10
+    if (skillsEnabled) {
+      HEARTS.push(...sharedHearts)
+      SKILL_GRADES.shared = {label:'共用'}
+    } else delete SKILL_GRADES.shared
+    ITEMS.canye.desc = skillsEnabled ? '可兌換共用功法或心法，直接使用可得80貢獻（不可拍賣）' : originalPage
     SKILLS.forEach((k,i) => {
       for (const key of Object.keys(k)) delete k[key]
       Object.assign(k,(skillsEnabled ? revisedSkills : originalSkills)[i])
     })
+    if (skillsEnabled) SKILLS.push(...revisedSkills.slice(originalSkills.length))
     Object.assign(BUFF_LABELS,skillsEnabled ? {venomReady:'千足蠱甲',venomGuard:'碧蟾毒域',beastFree:'荒龍臨身'} : originalLabels)
     ITEMS.wanjianSlip.name = skillsEnabled ? skillById('qyWanjian').name+'玉簡' : originalSlipName
     RESOURCES.forEach((r,i) => {
@@ -2681,10 +2707,127 @@
     { id: 'heartTreasure', name: '御寶', sect: 'wanbao', desc: '以神識駕馭法寶。' },
     { id: 'heartCycle', name: '周天', sect: '', desc: '戰鬥中自然回靈增加2%至8%，每十秒結算一次。' },
   ]
-  const usableHearts = s => HEARTS.filter(h => !h.sect || h.sect === s.sect)
+  const sharedHearts = [
+    {id:'heartSpring',name:'聽泉',sect:'',desc:'治療提升',min:.01,max:.03},
+    {id:'heartHill',name:'負山',sect:'',desc:'受到傷害減少',min:.007,max:.025},
+    {id:'heartCloud',name:'行雲',sect:'',desc:'熟練度取得提升',min:.05,max:.1}
+  ]
+  const artsList = [...revisedSkills.slice(originalSkills.length),...sharedHearts]
+  const artIds = new Set(artsList.map(k => k.id))
+  const usableHearts = s => HEARTS.filter(h => artIds.has(h.id) ? s.arts?.got?.[h.id] === true : !h.sect || h.sect === s.sect)
+  function sharedPower(s,id) {
+    if (!skillsEnabled || s.heart !== id || !s.arts?.got?.[id]) return 0
+    const h = sharedHearts.find(k => k.id === id)
+    return h.min+(h.max-h.min)*(heartLayer(s)-1)/9
+  }
   function setHeart(s, id) {
     if (!usableHearts(s).some(h => h.id === id)) fail('目前無法運轉此心法。')
     s.heart = id
+  }
+  const LOADOUT_MAX = 8
+  function cleanArts(s) {
+    const day = advDay(Date.now())
+    const raw = s.arts && typeof s.arts === 'object' && !Array.isArray(s.arts) ? s.arts : {}
+    const a = s.arts = {got:{},load:Array.isArray(raw.load) ? raw.load : [],m:{},d:{day,pts:{}},
+      pity:{gyDian:count(raw.pity?.gyDian,300),gySha:count(raw.pity?.gySha,12)},
+      scale:count(raw.scale,1e9),scaleDay:raw.scaleDay === day ? day : '',
+      mjDay:day,mjN:raw.mjDay === day ? count(raw.mjN,1e6) : 0}
+    if (raw.manual === true) a.manual = true
+    for (const id of artIds) {
+      if (raw.got?.[id] !== true) continue
+      a.got[id] = true
+      for (const [src,dst,cap] of [[raw.m,a.m,MAX_MASTERY],[raw.d?.day === day && raw.d.pts,a.d.pts,DAILY_MASTERY]]) {
+        if (Number.isFinite(src?.[id]) && src[id] >= 0) dst[id] = Math.min(src[id],cap)
+      }
+    }
+    syncLoad(s)
+    return a
+  }
+  function syncLoad(s, joining=false) {
+    const a = s.arts
+    // 手動少帶時只補新學的功法。配置失效則恢復依功法表自動補位。
+    const known = knownSkills(s).map(k => k.id)
+    const keep = [...new Set(a.load.filter(id => known.includes(id)))].slice(0,LOADOUT_MAX)
+    if (!keep.length || keep.length !== a.load.length) delete a.manual
+    if (joining) {
+      const first = known.filter(id => skillById(id).grade === 'sect' && !keep.includes(id))
+      keep.splice(LOADOUT_MAX-first.length)
+      keep.push(...first)
+    }
+    if (!a.manual) for (const id of known) {
+      if (keep.length === LOADOUT_MAX) break
+      if (!keep.includes(id)) keep.push(id)
+    }
+    a.load = keep
+    return keep.map(skillById)
+  }
+  function usableSkills(s) {
+    if (!skillsEnabled) return knownSkills(s)
+    if (!Array.isArray(s.arts?.load)) cleanArts(s)
+    return syncLoad(s)
+  }
+  function setLoadout(s,ids) {
+    if (!skillsEnabled || !Array.isArray(ids) || !ids.length || ids.length > LOADOUT_MAX ||
+        new Set(ids).size !== ids.length || !Array.from(ids).every(id => knownSkills(s).includes(skillById(id)))) fail('請選擇一至八門不重複的可用功法。')
+    if (!s.arts) cleanArts(s)
+    s.arts.load = [...ids]
+    s.arts.manual = true
+  }
+  function addToLoad(s,id) {
+    if (s.arts.load.length < LOADOUT_MAX && !s.arts.load.includes(id)) s.arts.load.push(id)
+  }
+  function artInfo(s,{towerBest=0}={}) {
+    if (!skillsEnabled) return []
+    const a = s.arts || cleanArts(s)
+    const chapter = STORY.filter(q => q.id.startsWith('main-1-'))
+    const book = key => Object.values(s.codex?.[key] || {}).filter(n => n > 0).length
+    const seen = Object.values(s.adv?.seen || {}).reduce((sum,n) => sum+count(n,1e6),0)
+    const pages = count(s.inventory?.canye,1e9)
+    const tower = n => ['試煉塔通關第'+n+'層',count(towerBest,1e6),n]
+    const sources = {
+      gyXing:['完成主線第一章',chapter.filter(q => STORY.indexOf(q) < s.story?.i).length,chapter.length],
+      gyFeng:['妖獸圖鑑登錄20種',book('m'),20],gyXi:['煉製圖鑑登錄10種',book('c'),10],
+      gyShi:['採集圖鑑登錄12種',book('g'),12],gyDian:['擊殺一般野外地圖最強妖獸，機率0.4%，第300隻必得',a.pity.gyDian,300],
+      gySha:['小秘境通關機率8%，第12次必得',a.pity.gySha,12],gyShuang:tower(2),
+      gyHong:['功法殘頁12頁兌換',pages,12,true],gyHu:['魔蛟傷害占比達1%每日得一枚鱗印，七枚兌換',a.scale,7,true],
+      gyLai:tower(4),heartSpring:['功法殘頁6頁兌換',pages,6,true],heartHill:tower(3),heartCloud:['累計奇遇15件',seen,15]
+    }
+    return artsList.map(({id,name}) => {
+      const [from,cur,need,exchange] = sources[id], got = !!a.got[id]
+      return {id,name,kind:skillById(id) ? 'skill' : 'heart',got,from,cur,need,canClaim:!!exchange && !got && cur >= need}
+    })
+  }
+  function grantArt(s,id,out) {
+    const k = artsList.find(k => k.id === id)
+    s.arts.got[id] = true
+    if (skillById(id)) addToLoad(s,id)
+    log(out,'習得共用'+(skillById(id) ? '功法' : '心法')+'「'+k.name+'」。','gold')
+  }
+  function artEvent(s,ev,out,rng=Math.random) {
+    if (!skillsEnabled) return []
+    const a = s.arts || cleanArts(s), day = advDay(Date.now()), ids = []
+    function roll(id,chance,max) {
+      if (!a.got[id] && (++a.pity[id] >= max || rng() < chance)) ids.push(id)
+    }
+    if (ev.t === 'kill' && ev.strong === true) roll('gyDian',.004,300)
+    if (ev.t === 'mijing') {
+      roll('gySha',.08,12)
+      if (a.mjDay !== day) { a.mjDay = day; a.mjN = 0 }
+      if (++a.mjN === 3) { addItem(s,'canye'); log(out,'今日第三次通關小秘境，獲得功法殘頁一頁。','gold') }
+    }
+    if (ev.t === 'boss' && Number.isFinite(ev.share) && ev.share >= .01 && ev.share <= 1 && !a.got.gyHu && a.scaleDay !== day) {
+      a.scaleDay = day
+      a.scale++
+      log(out,'獲得魔蛟鱗印一枚。','gold')
+    }
+    if (ev.t === 'check') {
+      const milestones = ['gyXing','gyFeng','gyXi','gyShi','gyShuang','heartHill','gyLai','heartCloud']
+      for (const k of artInfo(s,ev)) {
+        if (milestones.includes(k.id) && !k.got && k.cur >= k.need) ids.push(k.id)
+      }
+    }
+    for (const id of ids) grantArt(s,id,out)
+    return ids
   }
   const masteryIds = new Set([...SKILLS, ...HEARTS].map(k => k.id))
   const DAILY_MASTERY = 7200, MAX_MASTERY = 36000
@@ -2711,14 +2854,17 @@
   // 第 n 層起點為前 n-1 次升層點數之和。
   const layerStart = n => 400 * n * (n - 1)
   function skillLayer(s, id) {
+    const m = skillsEnabled && artIds.has(id) ? s.arts?.m : s.mastery
     let layer = 1
-    while (layer < 10 && s.mastery?.[id] >= layerStart(layer + 1)) layer++
+    while (layer < 10 && m?.[id] >= layerStart(layer + 1)) layer++
     return layer
   }
   function masteryInfo(s, id, day = advDay(Date.now())) {
     const layer = skillLayer(s, id)
-    const pts = masteryIds.has(id) ? s.mastery?.[id] || 0 : 0
-    const used = s.masteryDay?.day === day ? s.masteryDay.pts[id] || 0 : 0
+    const shared = skillsEnabled && artIds.has(id)
+    const pts = shared ? s.arts?.m?.[id] || 0 : masteryIds.has(id) ? s.mastery?.[id] || 0 : 0
+    const d = shared ? s.arts?.d : s.masteryDay
+    const used = d?.day === day ? d.pts[id] || 0 : 0
     return { layer, pts, cur: pts - layerStart(layer), need: layer === 10 ? 0 : layer * 800,
       todayLeft: Math.min(MAX_MASTERY - pts, DAILY_MASTERY - used) }
   }
@@ -2726,9 +2872,15 @@
   function gainMastery(s, id, pts) {
     const day = advDay(Date.now())
     const before = masteryInfo(s, id, day)
-    const gained = skillsEnabled && masteryIds.has(id) && Number.isFinite(pts) && pts > 0
-      ? Math.min(pts, before.todayLeft) : 0
-    if (gained > 0) {
+    const shared = artIds.has(id) && s.arts?.got?.[id] === true
+    const gained = skillsEnabled && (masteryIds.has(id) || shared) && Number.isFinite(pts) && pts > 0
+      ? Math.min(pts*(1+sharedPower(s,'heartCloud')), before.todayLeft) : 0
+    if (gained > 0 && shared) {
+      if (s.arts.d.day !== day) s.arts.d = {day,pts:{}}
+      const daily = s.arts.d.pts
+      daily[id] = (daily[id] || 0)+gained
+      s.arts.m[id] = before.pts+gained
+    } else if (gained > 0) {
       if (s.masteryDay?.day !== day) s.masteryDay = { day, pts: {} }
       s.masteryDay.pts[id] = (s.masteryDay.pts[id] || 0) + gained
       s.mastery[id] = before.pts + gained
@@ -2754,11 +2906,12 @@
     if (!k) return null
     const layer = skillsEnabled ? skillLayer(s, id) : 1
     const cost = layer >= 4 ? Math.max(1, Math.round(k.cost * 0.9)) : k.cost
-    const scale = (1000 + 16 * (layer - 1)) / 1000
+    const boost = k.grade === 'shared' && layer >= 7 && !(belongs(s,k) && spends[id]) ? 1.05 : 1
+    const scale = (1000 + 16 * (layer - 1)) / 1000 * boost
     const effects = k.effects.map(ef => {
       if (ef.t === 'dmg') return { ...ef, mult: ef.mult * scale }
       if (ef.t === 'heal' || ef.t === 'mp') return { ...ef, pct: ef.pct * scale }
-      if (ef.t === 'buff') return { ...ef, sec: layer === 1 ? ef.sec : Math.round(ef.sec * (100 + 2 * (layer - 1)) / 100) }
+      if (ef.t === 'buff') return { ...ef, value:ef.value*boost, sec: layer === 1 ? ef.sec : Math.round(ef.sec * (100 + 2 * (layer - 1)) / 100) }
       return { ...ef }
     })
     const stats = { layer, cost, cooldown: k.cooldown, effects }
@@ -2800,7 +2953,7 @@
     '本宗攻伐在氣血低於'+T.low*100+'%時增傷'+T.rage*100+'%','毒發擴散至2隻','鬼將延長'+T.extend+'秒','合擊2次','符陣減速'+T.slow*100+'%，持續'+T.slowSec+'秒','耗用後留1點']
   const resourceDescriptions = RESOURCES.map(r => r.desc)
   const schoolIndex = new Map(HEARTS.map((h,i) => [h.sect,i]))
-  const school = s => schoolIndex.get(s.sect) ?? HEARTS.length-1
+  const school = s => schoolIndex.has(s.sect) ? schoolIndex.get(s.sect) : 9
   const complete = s => skillsEnabled && skillLayer(s, entry[school(s)]) === 10
   const enhance = (s,id) => skillsEnabled && skillLayer(s,id) >= 7 ? T.boost : 1
   const count = (n,max=5) => Number.isFinite(n) ? Math.min(max, Math.max(0, Math.floor(n))) : 0
@@ -2811,13 +2964,14 @@
   function resetResource(s, load = false) {
     const r = resourceOf(s), last = s.res?.last
     s.res = { key: r.where === 'self' ? r.key : '', n: load ? r.n : 0 }
-    if (load && !s.sect && skillById(last)?.grade === 'basic') s.res.last = last
+    if (load && !s.sect && (skillById(last)?.grade === 'basic' || (s.arts?.got?.[last] && cycleBuilder(skillById(last))))) s.res.last = last
     if (!load) for (const key of ['venomReady','venomGuard','beastFree']) delete s.buffs[key]
   }
   function addShield(s, pct, sec) {
     if (!skillsEnabled || !Number.isFinite(sec) || !(pct > 0 && sec > 0)) return 0
     const hp = maxHp(s)
-    const v = Math.min(Math.floor(hp*T.cap), Math.max(s.shield?.v || 0, Math.round(hp*pct)))
+    const v = Math.min(Math.floor(hp*T.cap), Math.round(hp*pct))
+    if (s.shield?.v > v) return s.shield.v
     s.shield = { v, left: Math.max(s.shield?.left || 0, Math.ceil(sec)) }
     return v
   }
@@ -2830,10 +2984,11 @@
   }
   const heartPower = s => skillsEnabled && s.sect && s.heart === HEARTS[school(s)].id ? (heartLayer(s)+2)/300 : 0
   const heartAttack = s => ['jingang','danding','xuantian'].includes(s.sect) ? 0 : heartPower(s)
-  const guard = s => s.sect === 'jingang' ? heartPower(s) : 0
+  const guard = s => sharedPower(s,'heartHill') || (s.sect === 'jingang' ? heartPower(s) : 0)
   const pctText = v => +(v*100).toFixed(3)+'%'
   function heartInfo(s) {
     const h = HEARTS.find(h => h.id === s.heart) || HEARTS[9]
+    if (artIds.has(h.id)) return h.name+'：'+h.desc+pctText(sharedPower(s,h.id))+'。'
     if (!h.sect) return '周天：交戰時自然回靈增加'+pctText(skillsEnabled ? cycleRate(s) : 0)+'，每10秒結算一次。'
     return h.name+'：'+({jingang:'受傷減少',danding:'治療提升',xuantian:'回靈與雷盾提升'}[s.sect] || '攻擊傷害提升')+pctText(heartPower(s))+'。'
   }
@@ -2841,8 +2996,11 @@
   const gains = { qyJian:1, qyGang:2, xtLei:1, xtTuna:2, xtSanhua:5, jgShen:3, jgBu:5,
     xsYing:1, xsKuang:1, ymZhua:1, ymShi:3, ymYu:1, ysHou:1, wbBiao:1, wbBao:5 }
   const triggers = ['qyJian','xtLei','ymZhua']
-  const spends = { qyWanjian:T.sword, qyFeixian:T.sword, jgQuan:T.fist, jgZhang:T.palm, xsHai:T.blood, ymLun:T.soul, flame:T.cycle, thunder:T.cycle }
-  const belongs = (s,k) => k && (k.sect || '') === (s.sect || '')
+  const spends = { qyWanjian:T.sword, qyFeixian:T.sword, jgQuan:T.fist, jgZhang:T.palm, xsHai:T.blood, ymLun:T.soul, flame:T.cycle, thunder:T.cycle, gyHong:T.cycle, gyHu:T.cycle }
+  const cycleBuilder = k => k?.grade === 'shared' && k.type === 'attack' && !spends[k.id]
+  const belongs = (s,k) => k && (k.grade === 'shared'
+    ? !s.sect && k.type === 'attack'
+    : (k.sect || '') === (s.sect || ''))
   function onCastHit(s,id,{effective,inCombat} = {}) {
     const k = skillById(id)
     if (!skillsEnabled || !k || !usableSkills(s).includes(k)) return gainMastery(s,id,0)
@@ -2853,7 +3011,7 @@
       if (r.where === 'self') {
         if (s.res?.key !== r.key) resetResource(s)
         let add = gains[id] || 0
-        if (!s.sect) {
+        if (!s.sect && (k.grade === 'basic' || cycleBuilder(k))) {
           add = s.res.last && s.res.last !== id ? 1 : 0
           s.res.last = id
         }
@@ -2869,7 +3027,8 @@
   function resourceFx(s,k,ctx = {}, before = s.hp) {
     if (!skillsEnabled) return { scale:1, fx:null }
     const id = k.id, b = enhance(s,id), own = belongs(s,k)
-    if (b > 1 && (!own || !hasScaling(id))) addShield(s,T.shield,T.sec)
+    if (id === 'gyShi') addShield(s,.05*(b > 1 ? 1.05 : 1),T.sec)
+    if (k.grade !== 'shared' && b > 1 && (!own || !hasScaling(id))) addShield(s,T.shield,T.sec)
     if (!own) return { scale:1, fx:null }
     const { n } = resourceOf(s), full = complete(s), fx = {}
     const extra = (kind,name,mult,targets=1,aoe=0) => {
@@ -2961,6 +3120,13 @@
     }
     const own = belongs(s,k), scaled = own && hasScaling(id)
     const parts = []
+    if (k.grade === 'shared') {
+      if (id === 'gyShi') parts.push('氣血護盾'+pctText(l >= 7 ? .0525 : .05)+'持續5秒')
+      if (scaled) parts.push('耗盡相生，每點追加基礎傷害'+rate(spends[id]))
+      if (!s.sect && cycleBuilder(k)) parts.push('換用不同功法相生+1')
+      parts.push('四層耗靈減10%',scaled ? '七層相生效果提升20%' : '七層主效果提升5%')
+      return spatialText(s,id)+parts.join('，')+'。'
+    }
     if (!own) parts.push(k.sect ? '非本宗，已封存' : '入宗後不累積相生')
     else {
       if (!s.sect) parts.push('換用不同基礎功法相生+1')
@@ -2991,7 +3157,7 @@
         const b = enhance(s,k.id), hp = maxHp(s)
         const collect = skillsEnabled && k.id === 'ddHui' ? count(ctx.foe?.burn)*T.collect*b : 0
         const restore = skillsEnabled && k.id === 'xsGui' ? resourceOf(s).n*T.restore*b : 0
-        const v = Math.round(hp * (ef.pct*(1+collect) * (1 + statBonus(s, 'soul')) + restore) * (1+(s.sect === 'danding' ? heartPower(s) : 0)))
+        const v = Math.round(hp * (ef.pct*(1+collect) * (1 + statBonus(s, 'soul')) + restore) * (1+sharedPower(s,'heartSpring')+(s.sect === 'danding' ? heartPower(s) : 0)))
         if (k.id === 'ddHuan') addShield(s,(s.hp+v-hp)/hp*T.overflow*b,T.sec)
         s.hp = Math.min(hp,s.hp+v)
         notes.push(`氣血 +${v}`)
@@ -4265,10 +4431,12 @@
 
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
   function newSave() {
-    return { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
+    const s = { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
       sect: '', contribution: 0, attrs: {}, learned: {}, res: { key: 'cycle', n: 0 }, shield: { v: 0, left: 0 }, mastery: {}, masteryDay: { day: advDay(Date.now()), pts: {} }, heart: 'heartCycle', skillVer: 1, quests: {}, questCd: {}, buffs: {}, debuffs: {}, adv: cleanAdv(null), karma: 0, breakBonus: 0, cooldowns: {},
       pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, casual: cleanCasual(null), mijing: cleanMijing(null), sectDonate: cleanSectDonate(null), acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
+    if (skillsEnabled) cleanArts(s)
+    return s
   }
   const N = (c) => c.charCodeAt(0) - 97
   // 第一階段以前的存檔把靈寵、任務、功法、屬性、裝備編碼在 inventory 的 zq 開頭欄位裡，這裡解開成正式欄位
@@ -4320,6 +4488,7 @@
     s.pets = s.pets.filter((p) => p && PET_TEMPLATES.some((t) => t.id === p.tpl)).slice(0, MAX_PETS)
     if (!s.pets.some((p) => p.uid === s.activePet)) s.activePet = null
     if (!sectOf(s)) { s.sect = ''; s.contribution = 0; s.quests = {}; resetJoinSectProgress(s) }
+    if (skillsEnabled) cleanArts(s)
     cleanMastery(s, !raw || raw.skillVer !== 1)
     for (const qid of Object.keys(s.quests)) { const q = findQuest(s, qid); if (!q || q.type !== 'kill') delete s.quests[qid] }
     s.realm = Math.min(REALMS.length - 1, Math.max(0, Math.floor(Number(s.realm) || 0)))
@@ -4348,7 +4517,7 @@
   function publicSave(s) {
     const o = { v: s.v || 0, gm: !!s.gm }
     if (s.cave) fitJobs(s.cave, s)   // 【洞府】前端一律拿到陣列格式的爐位與排程
-    for (const k of STATE_KEYS) o[k] = s[k]
+    for (const k of STATE_KEYS) if (k !== 'arts' || k in s) o[k] = s[k]
     o.cave = s.cave || null
     o.look = s.look || null
     o.casual = cleanCasual(s.casual)   // 【休閒模式】
@@ -4534,6 +4703,13 @@
   }
 
   const ACTIONS = {
+    artLearn(s,{id},out) {
+      const k = artInfo(s).find(k => k.id === id)
+      if (!k?.canClaim) fail('尚未集齊兌換所需物品，或已習得。')
+      if (id === 'gyHu') s.arts.scale -= k.need
+      else consumeItem(s,'canye',k.need)
+      grantArt(s,id,out)
+    },
     setTitle(s, { title }) {
       if (title !== '' && !titlesOf(s).includes(title)) fail('尚未獲得這個稱號')
       s.title = title
@@ -4864,6 +5040,7 @@
       // 換宗時保留 s.questCd：冷卻 key 帶任務 id，保留可防退宗再入宗跳過冷卻重複領獎
       s.sect = x.id; s.contribution = 0; s.quests = {}
       s.heart = usableHearts(s)[0].id
+      if (skillsEnabled) syncLoad(s,true)
       resetResource(s)
       storyEvent(s, { t: 'sect' }, out)
       log(out, `你拜入「${x.name}」，獲得宗門特色：${bonusText(x)}。`, 'gold')
@@ -4875,6 +5052,7 @@
       // 退宗不清除 s.questCd，避免退宗再入宗即可重置宗門任務冷卻
       s.sect = ''; s.contribution = 0; s.quests = {}
       s.heart = 'heartCycle'
+      if (skillsEnabled) syncLoad(s)
       resetResource(s)
       resetJoinSectProgress(s)
       log(out, `你離開了「${x.name}」，重歸散修，宗門貢獻歸零，宗門功法暫時封存。`, 'danger')
@@ -4932,6 +5110,7 @@
       if (s.contribution < k.shopCost) fail('宗門貢獻不足。')
       s.contribution -= k.shopCost
       s.learned[k.id] = true
+      if (skillsEnabled) addToLoad(s,k.id)
       if (skillsEnabled) delete s.mastery[k.id]
       else s.mastery[k.id] = 2400
       log(out, `以 ${k.shopCost} 點貢獻兌換高階功法「${k.name}」${k.req > s.realm ? `（需${REALMS[k.req]}期方能施展）` : '，已可施展'}。`, 'gold')
@@ -5119,7 +5298,7 @@
     return out
   }
 
-  const API = { pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { LOADOUT_MAX, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
