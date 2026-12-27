@@ -142,23 +142,167 @@
     ctx.restore()
   }
 
+  // 每次施放只建立一次，兩層共用世界座標與時間。
+  const fieldEffects = (() => {
+    const mine = [], others = [], zones = new Map(), retry = new Map()
+    let map, loading = false
+    function syncMap() {
+      if (map === town.map) return
+      map = town.map
+      mine.length = others.length = 0
+      zones.clear()
+    }
+    async function load(id) {
+      try { await window.SkillEffects.load(id) }
+      catch { retry.set(id, performance.now() + 30000) }
+    }
+    async function warm() {
+      const api = window.SkillEffects
+      if (loading || !net.name || !state || !R.skillV2() || !api) return
+      loading = true
+      try {
+        for (const {id} of usableSkills()) {
+          if (!R.skillV2()) break
+          if (!api.has(id) || api.ready(id) || retry.get(id) > performance.now()) continue
+          await load(id)
+          await new Promise(resolve => setTimeout(resolve, 150))
+        }
+      } finally { loading = false }
+    }
+    setInterval(warm, 2000)
+
+    function enqueue(entry,remote) {
+      const list = remote ? others : mine
+      if (list.length >= (remote ? 4 : 3)) list.shift()
+      list.push(entry)
+    }
+    function fallback(skill,at,remote) {
+      const x = at.x*TS, y = at.y*TS+9
+      const from = {x,y:y-21,foot:y,chest:y-21}
+      const fx = SkillFX.fieldFallback(skill,from,{x:at.tx*TS,y:at.ty*TS-6},remote)
+      enqueue({fx,x,y,dx:at.tx*TS-x,dy:at.ty*TS-y,radius:TS*4,start:performance.now(),dur:fx.dur,simple:true},remote)
+      return [fx.hit]
+    }
+    function play(skill, at, hits = [], remote = false) {
+      const api = window.SkillEffects
+      if (!at || hd.active || !R.skillV2()) return
+      syncMap()
+      const id = skill.id
+      if (!api?.has(id)) return fallback(skill,at,remote)
+      if (!api.ready(id)) {
+        if (!(retry.get(id) > performance.now())) load(id)
+        return fallback(skill,at,remote)
+      }
+      const {dur,hits:beats,shape} = api.info(id)
+      const still = townNpcMotion.matches || gameSetting('gfx.animations') === false
+      const simple = remote || still || gameSetting('gfx.skillFx') === 'lite'
+      const dx = (at.tx-at.x)*TS, dy = (at.ty-at.y)*TS
+      const points = id === 'xtLei' || id === 'wbBiao'
+        ? hits.filter(h => !h.x).map(h => ({x:(h.mx-at.x)*TS,y:(h.my-at.y)*TS}))
+        : undefined
+      const {r,len,w,deg} = skill.shape || shape
+      let fx
+      try {
+        fx = api.create(id,{tile:TS,dx,dy,simple,mobile:townPhone(),r:r || skill.pulse?.r,len,w,deg,points})
+      } catch { return fallback(skill,at,remote) }
+      const times = beats.length ? beats.map(t => t*dur) : [0]
+      const start = performance.now()
+      const radius = TS * (3 + (len || r || shape.r || shape.len || 1))
+      enqueue({fx,start,dur,still,simple,frame:beats[0] || .5,big:skill.req >= 1,
+        x:at.x*TS,y:at.y*TS+9,dx,dy,radius},remote)
+      if (!simple && hits.length) for (const ms of times) {
+        setTimeout(() => { if (town.map === map && mine.some(e => e.fx === fx)) SkillFX.shake(1.5,110) },ms)
+      }
+      return times
+    }
+    function receive(d) {
+      if (!R.skillV2() || hd.active || d.n === net.name || !fxTownOn()) return
+      const skill = R.skillById(d.s)
+      if (skill) play(skill,d,[],true)
+    }
+    function zone(d) {
+      if (!R.skillV2() || hd.active) return
+      syncMap()
+      zones.set(d.id,{x:d.x*TS,y:d.y*TS+9,r:d.r*TS,end:performance.now()+d.sec*1000,
+        color:d.s === 'ddZhen' ? '#ff7224' : d.s === 'ymYu' ? '#9782ff' : '#77ed63'})
+    }
+    function draw(ctx,layer,x,y,w,h,now) {
+      if (!R.skillV2() || hd.active) return false
+      syncMap()
+      const ground = layer === 'ground'
+      if (ground) for (const [id,z] of zones) {
+        if (now >= z.end) { zones.delete(id); continue }
+        if (z.x+z.r<x || z.x-z.r>x+w || z.y+z.r<y || z.y-z.r>y+h) continue
+        ctx.save()
+        const g = ctx.createRadialGradient(z.x,z.y,0,z.x,z.y,z.r)
+        g.addColorStop(0,z.color+'42')
+        g.addColorStop(.85,z.color+'24')
+        g.addColorStop(1,z.color+'77')
+        ctx.globalAlpha = Math.min(1,(z.end-now)/350)
+        ctx.fillStyle = g
+        ctx.strokeStyle = z.color
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(z.x,z.y,z.r,0,Math.PI*2)
+        ctx.fill()
+        ctx.stroke()
+        ctx.restore()
+      }
+      let visible = false, dim = 0
+      for (const list of [others,mine]) for (let i=list.length-1;i>=0;i--) {
+        const e = list[i], t = (now-e.start)/e.dur
+        if (t >= 1) { list.splice(i,1); continue }
+        if (e.x+Math.max(0,e.dx)+e.radius<x || e.x+Math.min(0,e.dx)-e.radius>x+w ||
+            e.y+Math.max(0,e.dy)+e.radius<y || e.y+Math.min(0,e.dy)-e.radius>y+h) continue
+        visible = true
+        if (ground && e.big && !e.simple) dim = Math.max(dim,.21*Math.sin(Math.PI*t))
+        ctx.save()
+        ctx.translate(e.x,e.y)
+        if (list === others) ctx.globalAlpha = .5
+        try { e.fx.draw(ctx,e.still ? e.frame : t,layer) }
+        catch { list.splice(i,1) }
+        finally { ctx.restore() }
+      }
+      if (dim) {
+        ctx.save()
+        ctx.fillStyle = 'rgba(6,4,20,'+dim+')'
+        ctx.fillRect(x,y,w,h)
+        ctx.restore()
+      }
+      return visible
+    }
+    return {play,receive,zone,draw}
+  })()
+
   function roShowHits(hits, map, skill, targets, tg, hitMs, dot, r = {}) {
     const v2 = R.skillV2()
     if (v2 && map !== town.map) return
     for (const [i, h] of hits.entries()) {
-      const delay = hitMs + i * 40
+      const beats = Array.isArray(hitMs) ? hitMs : null
+      const delay = beats ? Math.min(700,beats[0]) : hitMs + i * 40
       const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
       const extra = v2 && h.x ? { h, dot, mob, map } : null
-      const offset = SkillFX.number('world', {
-        x: h.mx * TS, y: h.my * TS + (mob?.bossArt ? -mob.bossArt.height : mobImpact(mob))
-      }, h.dmg, skill ? 1 : 0, delay, '', h.mi, extra)
+      const at = { x:h.mx*TS, y:h.my*TS + (mob?.bossArt ? -mob.bossArt.height : mobImpact(mob)) }
+      const count = beats && !extra ? Math.min(beats.length,h.dmg || 1) : 1
+      let offset
+      for (let j=0;j<count;j++) {
+        const amount = count === 1 ? h.dmg : Math.floor(h.dmg/count) + (j < h.dmg%count ? 1 : 0)
+        offset = SkillFX.number('world',at,amount,skill ? 1 : 0,j ? beats[j] : delay,'',h.mi,extra)
+      }
       if (!dot && h.hp === 0 && offset != null && map === town.map) {
         const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
         fieldKill.rewardFx(map, name, performance.now() + delay + 450)
       }
       const o = town.mobs[h.mi]
       if (map === town.map && o) {
-        if (h.hp < o.hp && mobSheet(mobType(o))) o.flashAt = performance.now() + delay
+        if (beats && h.dmg > 0) {
+          const start = performance.now()
+          o.flashAt = start + beats[0]
+          o.skillFlash = true
+          for (const ms of beats.slice(1)) setTimeout(() => {
+            if (map === town.map && town.mobs[h.mi] === o) o.flashAt = start + ms
+          },ms)
+        } else if (h.hp < o.hp && mobSheet(mobType(o))) o.flashAt = performance.now() + delay
         o.hp = h.hp
         if (v2 && !o.hp) o.roFx = null
       }
@@ -437,9 +581,9 @@
     }
     const hits = r.hits && r.hits.length ? r.hits : r.mi != null ? [r] : []
     let hitMs = 0
-    if (skill && fxTownOn()) {   // 【招式動畫】功法動畫，傷害數字等打中才跳
+    if (skill && fxTownOn() && (!R.skillV2() || map === town.map)) {   // 【招式動畫】功法動畫，傷害數字等打中才跳
       const at = R.skillV2() && r.fxAt ? {x:r.fxAt.tx,y:r.fxAt.ty} : skill.aoe ? { x: opt.x, y: opt.y } : { x: r.mx, y: r.my }
-      hitMs = SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS + (skill.aoe ? -6 : mobImpact(tg || town.mobs[r.mi])) }, { owner: net.name })
+      hitMs = fieldEffects.play(skill,r.fxAt,hits) || SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS + (skill.aoe ? -6 : mobImpact(tg || town.mobs[r.mi])) }, { owner: net.name })
       SkillFX.callout('world', fxMe, skill.name)   // 出招時喊出功法名
     }
     if (impactAt) hitMs = Math.max(0, impactAt - performance.now())
@@ -466,8 +610,9 @@
     return SkillFX.strike('world', skill, fxMe, { x: r.mx * TS, y: r.my * TS + mobImpact(town.mobs[r.mi]) }, { owner: net.name })
   }
   function fxSkillCast(skill, r, before) {   // 野外以外施展成功：回合制的攻伐功法、各處的回復／靈力／增益功法
+    const beats = fxTownOn() && fieldEffects.play(skill,r.fxAt,r.hits || [])
     if (R.skillV2() && r.hits?.length) {
-      roShowHits(r.hits, town.map, skill, null, null, 0, false, r)
+      roShowHits(r.hits, town.map, skill, null, null, beats || 0, false, r)
       roResBar()
     }
     const dmg = skill.effects.some((e) => e.t === 'dmg')
@@ -489,7 +634,7 @@
     const reported = r.logs?.find(([line]) => line.startsWith(R.skillV2() ? '施展「' : '施展「' + skill.name + '」'))?.[0].match(/靈力 \+(\d+)/)
     if (consecutive && (!reported || mp <= Number(reported[1])) && mp > 0 && Number.isSafeInteger(skill.cost) && skill.effects.some(e => e.t === 'mp')) SkillFX.number(layer, anchor, mp, 4)
     if (r.state?.battle) fxBattleNumbers(r, skill, 0)
-    if (world) { SkillFX.callout('world', fxMe, skill.name); SkillFX.selfCast('world', skill, fxMe); return }
+    if (world) { SkillFX.callout('world', fxMe, skill.name); if (!beats) SkillFX.selfCast('world', skill, fxMe); return }
     const at = anchor
     SkillFX.callout('screen', { sel: at, dy: at === me ? 0 : 70 }, skill.name); SkillFX.selfCast('screen', skill, at)
   }
@@ -881,6 +1026,14 @@
     const es = net.es
     if (!es || es.__tribHooked) return
     es.__tribHooked = true
+    for (const type of ['skillfx','zone']) es.addEventListener(type,e => {
+      if (es !== net.es) return
+      try {
+        const data = JSON.parse(e.data)
+        if (type === 'zone') fieldEffects.zone(data)
+        else fieldEffects.receive(data)
+      } catch (err) {}
+    })
     es.addEventListener('trib', (e) => { try { tribUpdate(JSON.parse(e.data)) } catch (err) {} })
   }
   setInterval(tribHook, 1000)

@@ -202,9 +202,9 @@ const SkillFX = (() => {
   // 簡化特效：不畫粒子與光暈、不留拖尾，持續時間縮短
   const isLite = () => gameSetting('gfx.skillFx') === 'lite'
   let simple = false   // 目前這輪繪製是否簡化
-  function run(ctx, list) {
+  function run(ctx, list, remote = false) {
     const t = now()
-    simple = isLite()
+    simple = remote || isLite()
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i], k = (t - e.t0) / e.dur
       if (k < 0) continue
@@ -420,14 +420,14 @@ const SkillFX = (() => {
     const st = styleOf(skill), z = (opt.scale || (layer === 'screen' ? 1.7 : 1)) * (1 + (st.power - 1) * 0.3 + st.tier * 0.15)
     const owner = opt.owner
     const big = st.tier >= 2 || st.power >= 2.2
-    const lite = isLite(), step = lite ? 40 : 60   // step：命中圖每格的毫秒數
+    const lite = opt.remote || isLite(), step = lite ? 40 : 60   // step：命中圖每格的毫秒數
     const T = ({ sword: 520, thunder: 560, earth: 640, light: 600, blade: 760 }[st.kind] || 620) * (lite ? .7 : 1)
     const hitAt = { sword: 0.42, thunder: 0.28, earth: 0.35, light: 0.3, blade: 0.55 }[st.kind] || 0.5
     const c = st.c
     const sparks = parts(lite ? 4 : 10 + st.tier * 6, () => ({ a: rnd(0, Math.PI * 2), d: rnd(12, 30) * z, s: rnd(2, 4), g: rnd(0, 1), c: Math.random() < 0.5 ? c[0] : c[1] }))
     const trail = []
     if (owner && (st.kind === 'sword')) busy[owner] = now() + T
-    const impactFx = () => { if (big) shake(layer === 'world' ? 3 : 5, 200) }
+    const impactFx = () => { if (big && !opt.remote) shake(layer === 'world' ? 3 : 5, 200) }
     let impacted = false
     // 飛行與收劍維持原時鐘，命中圖另留七格播放時間
     const hit = Math.round(T * hitAt), duration = Math.max(T, hit + step * 7)
@@ -799,5 +799,19 @@ const SkillFX = (() => {
     return true
   }
 
-  return { preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+  // 把舊動畫交給同一個播放佇列，載圖中的招式也受數量與地圖限制。
+  function fieldFallback(skill, from, to, remote) {
+    const index = layers.world.length
+    const opt = remote ? {scale:.65,remote:true} : {owner:net.name}
+    const hit = roAttackSkill(skill) ? strike('world',skill,from,to,opt) : 0
+    if (!hit) selfCast('world',skill,from,opt)
+    const parts = layers.world.splice(index)
+    const dur = Math.max(1,...parts.map(p => p.t0 + p.dur - now()))
+    return {hit,dur,draw(ctx,t,layer) {
+      if (layer !== 'front') return
+      ctx.translate(-from.x,-from.foot)
+      run(ctx,parts,remote)
+    }}
+  }
+  return { fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()

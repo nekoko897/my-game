@@ -385,11 +385,19 @@
       } })
     }
     const tgt = canFight() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
+    const overlay = fieldEffects.draw(ctx,'ground',cx,cy,W,H,npcTime)
+    if (overlay) town.fxTags = []
     if (fallenMobs.length) drawFallenMobs(ctx)
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
     town.selfTag = null
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
+    if (overlay) {
+      const tags = town.fxTags
+      town.fxTags = null
+      fieldEffects.draw(ctx,'front',cx,cy,W,H,npcTime)
+      for (const [image,x,y] of tags) tagDraw(ctx,image,x,y)
+    }
     for (const p of deco.portals || []) if (p.to) townPortalLabel(ctx, p, m)   // 【野外世界】傳點名稱牌（畫在角色與樹之上）
     if (gate) tagDraw(ctx, tagImage('小秘境・' + gate.name, 'wood', 12, 12, 18, true), gate.x * TS, gate.y * TS - 78)
     drawSectLabels(ctx, m, spots)
@@ -1366,6 +1374,11 @@
       const scale = MOB_SCALE * size
       const drawY = py + 8 - 46 * scale + floatY
       ctx.save(); ctx.imageSmoothingEnabled = false
+      if (o.skillFlash && !townNpcMotion.matches && R.skillV2()) {
+        const elapsed = performance.now() - o.flashAt
+        if (elapsed >= 120) o.skillFlash = false
+        else if (elapsed >= 0) ctx.filter = 'brightness(' + (1 + 5 * (1 - elapsed/120)) + ')'
+      }
       ctx.drawImage(img, px - 24 * scale, drawY, 48 * scale, 48 * scale)
       ctx.restore()
       barY = drawY + img.topPad * scale - 8

@@ -560,15 +560,7 @@
       town.path = null; town.goalNpc = null
       if (!town.casting && !town.pending) town.target = null
     }
-    if (R.skillV2()) {
-      if (!(k.atk || p.atk) || talking || !canFight()) town.attackHeldAt = null
-      else if (town.attackHeldAt == null) town.attackHeldAt = t
-      else if (t - town.attackHeldAt >= 300 && !town.pending && !town.casting && !town.aim &&
-          !town.skillDrag && t >= (town.nextAutoSkill || 0)) {
-        town.nextAutoSkill = t + 250
-        roAutoSkill()
-      }
-    }
+
     if (talking || roStep(dt, t, manual)) { dx = 0; dy = 0 }
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len
@@ -924,15 +916,7 @@
   function roTag(s) {
     return roAttackSkill(s) ? {single:'單體',line:'直線',cone:'扇形',circle:'範圍',self:'周身',chain:'連鎖'}[roKind(s)] : '輔助'
   }
-  function roAutoSkill() {
-    if (state.hp <= 0 || town.warping || !roNearbyMobs(12).length) return
-    const skills = usableSkills()
-    for (const id of roHotbar()) {
-      const s = skills.find(k => k.id === id)
-      if (roAttackSkill(s) && !(state.cooldowns[id] > 0) && !sendingSkills.has(id) &&
-          (s.req || 0) <= state.realm && state.mp >= roCost(s)) return roUseSkill(s,true)
-    }
-  }
+
   // 水面不可走，但伺服器允許在水面指定施放點。
   function roGroundBlocked(x,y) {
     return townBlocked(x,y) && !(R.skillV2() && town.map?.rows?.[Math.floor(y)]?.[Math.floor(x)] === '~')
