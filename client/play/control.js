@@ -306,7 +306,7 @@
         </div>
         ${ORPG ? ORPG_HUD : ''}`
       town.wrap = w; w.id = 'townWrap'
-      if (ORPG) { orpgBind(w); wmBind(w); w.querySelector('#navBar').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b || !town.nav) return; const a = b.dataset.nav; if (a === 'auto') { if (inMijing()) return roTip('小秘境中無法導航'); town.nav.auto = !town.nav.auto; if (town.nav.auto) navResetMove(); town.navSig = '' } if (a === 'map') wmToggle(true, 'world'); if (a === 'x') { navClear('🧭 已取消導航。'); town.navSig = '' } }) }   // 【ORPG 介面】選單、聊天、世界地圖、導航列
+      if (ORPG) { orpgBind(w); wmBind(w); w.querySelector('#navBar').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b || !town.nav) return; const a = b.dataset.nav; if (a === 'auto') { if (inMijing()) return roTip('小秘境中無法導航'); if (inSectHome()) return roTip(WM_HOME_TIP); town.nav.auto = !town.nav.auto; if (town.nav.auto) navResetMove(); town.navSig = '' } if (a === 'map') wmToggle(true, 'world'); if (a === 'x') { navClear('🧭 已取消導航。'); town.navSig = '' } }) }   // 【ORPG 介面】選單、聊天、世界地圖、導航列
       town.cv = w.querySelector('#townCv')
       town.cv.addEventListener('wheel', townWheel, { passive: false })
       town.cv.addEventListener('mousedown', e => {
@@ -431,7 +431,7 @@
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
     if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
     const k = keyCommand(e.key)   // 以下一律比對程式原本的按鍵，玩家改過的鍵由查表換回
-    if (k === 'tab' && inFieldMap() && !wm.open && !state.townPanel &&
+    if (k === 'tab' && canFight() && !wm.open && !state.townPanel &&
         !(ORPG && orpgCoreOpen()) && !e.target.isContentEditable && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
       if (!e.repeat) roCycleTarget(e.shiftKey)
@@ -458,7 +458,7 @@
     else if ((k === 'enter' || k === 'e') && town.near?.resource) { e.preventDefault(); if (!e.repeat) townInteract() }
     else if (k === 'enter' && ORPG) { e.preventDefault(); const i = $('orpgChatInput'); if (i) i.focus() }   // 【ORPG 介面】Enter 聊天
     else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) { e.preventDefault(); orpgOpen(ORPG_KEYS[k]) }
-    else if (k === 'e' || k === 'enter') townInteract()
+    else if (k === 'e' || k === 'enter') { if (!e.repeat || !town.near?.sectSpot) townInteract() }   // 按住不放不會反覆進出駐地
     else if (k === ' ' || k === 'j') { gatherStop(); town.keys.atk = true; e.preventDefault() }
     else if (/^[1-9]$/.test(k) && !useBattleHotkeys()) roUseSlot(Number(k) - 1)
   })
@@ -500,6 +500,7 @@
     resetTownTouches()
     const n = town.near; if (!n) return
     if (n.resource) return gatherSelect(n)
+    if (n.sectSpot) return sectSpotUse(n)   // 【宗門駐地】
     if (n.panel === '__exit') return fieldLeave()
     if (n.panel === '__towerclear') return towerClearStone()   // 【試煉塔】
     if (!n.obj && !n.tab && typeof storyTalk === 'function' && storyTalk(n)) return
@@ -527,7 +528,7 @@
     const m = town.map
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
     if (caveEditor) return
-    gatherMapSync(m && isOnline() && inFieldMap() && !m.tower && !m.trib ? m : null)   // 試煉塔、渡劫台不能採集
+    gatherMapSync(m && isOnline() && canFight() && !m.tower && !m.trib ? m : null)   // 試煉塔、渡劫台不能採集
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
     checkAggroTip(m)
     if (m.war && !$('aggroTip')) checkWarTip(m)
@@ -568,7 +569,7 @@
       if (!townCollide(me.x, me.y + dy * step)) me.y += dy * step
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
-    if ((k.atk || p.atk) && inFieldMap() && !townStoryOpen()) townBasicAttack(!!k.atk)
+    if ((k.atk || p.atk) && canFight() && !townStoryOpen()) townBasicAttack(!!k.atk)
     if (!town.warping && !town.casting && m.deco && m.deco.portals) {   // 【野外世界】踩進傳點就傳送
       const i = m.deco.portals.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9)
       if (i >= 0) roWarp(i)
@@ -595,15 +596,18 @@
     // 最近的 NPC
     let best = null, bd = 1.8
     for (const n of m.npcs) { const d = Math.hypot(n.x - town.me.x, n.y - town.me.y); if (d < bd) { bd = d; best = n } }
+    if (!town.warping) for (const n of sectSpots(m)) { const d = Math.hypot(n.x - town.me.x, n.y - town.me.y); if (d < bd) { bd = d; best = n } }   // 【宗門駐地】入口、建築、出口
     if (!best && !town.warping && !m.trib) best = gatherNear(t)   // 【渡劫】渡劫台不能採集
-    if (best !== town.near) {
+    const spot = best?.sectSpot ? sectSpotLabel(best) : ''   // 加入或離開宗門時，入口提示跟著改
+    if (best !== town.near || spot !== (town.spotLabel || '')) {
       town.near = best
+      town.spotLabel = spot
       const el = town.wrap.querySelector('#townPrompt')
       // 手機只顯示兩字動作，避免資源名稱超出按鈕。
       const resource = best?.resource
       const action = resource && esc(R.LIFE[resource.kind].name)
       const gatherLabel = resource && (townPhone() ? action : action + '「' + esc(resource.name) + '」')
-      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : `（${esc(keyLabel('e'))}）`}</button>` : `<span class="xs muted">${inMijing() ? '擊敗所有妖獸與秘境守衛即可通關' : m.trib ? '⚡ 地上出現紅圈立刻離開！氣血不足就服用丹藥' : town.curMap === 'town' ? '靠近 NPC 可互動' : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? `靠近設施按 ${esc(keyLabel('e'))} 使用；走進下方傳送陣或按 ${esc(keyLabel('b'))} 回主城` : `點妖獸攻擊，${slotKeysLabel()} 施展功法；走進傳點前往相鄰地圖，${esc(keyLabel('b'))} 回城`}</span>`
+      el.innerHTML = best ? `<button type="button" class="btn btn-primary" data-town-npc="1">${spot ? esc(spot) : resource ? gatherLabel : best.panel === '__exit' ? '踏入傳送陣，返回主城' : best.obj ? '使用「' + esc(best.name) + '」' : '與「' + esc(best.name) + '」交談'}${townPhone() ? '' : `（${esc(keyLabel('e'))}）`}</button>` : `<span class="xs muted">${inMijing() ? '擊敗所有妖獸與秘境守衛即可通關' : m.trib ? '⚡ 地上出現紅圈立刻離開！氣血不足就服用丹藥' : town.curMap === 'town' ? '靠近 NPC 可互動' : inSectHome() ? (townPhone() ? '靠近長老、建築或出口可互動' : `靠近長老、建築或出口按 ${esc(keyLabel('e'))} 互動；按 ${esc(keyLabel('b'))} 回主城`) : townPhone() ? (inCave() ? '靠近設施使用；走進下方傳送陣回主城' : '點妖獸或按普攻攻擊；走進傳點前往相鄰地圖') : inCave() ? `靠近設施按 ${esc(keyLabel('e'))} 使用；走進下方傳送陣或按 ${esc(keyLabel('b'))} 回主城` : `點妖獸攻擊，${slotKeysLabel()} 施展功法；走進傳點前往相鄰地圖，${esc(keyLabel('b'))} 回城`}</span>`
     }
     if (townPhone()) {
       const prompt = town.wrap.querySelector('#townPrompt')
@@ -815,7 +819,7 @@
     } else if (town.pending && town.pending.ground) {   // 範圍功法：走到射程內再施放
       const pg = town.pending
       if (roApproach(pg.x, pg.y, pg.skill.range - 0.4, t, manual)) { town.pending = null; roFace(pg.x, pg.y); roCast(pg.skill, { x: pg.x, y: pg.y }); return true }
-    } else if (town.target != null && inFieldMap()) {
+    } else if (town.target != null && canFight()) {
       const o = roMob()
       if (!o || o.st === 2) { town.target = town.pending = town.path = null }
       else if (!town.selectionOnly) {
@@ -888,7 +892,7 @@
   function roUseSkill(s) {
     gatherStop()
     if (!s.range) return castSkill(s)   // 回復、增益：照舊直接施展
-    if (!inFieldMap()) return roTip('攻伐功法只能在野外施展')
+    if (!canFight()) return roTip('攻伐功法只能在野外施展')
     if (town.casting) return
     if ((state.cooldowns[s.id] || 0) > 0) return roTip(`「${s.name}」冷卻中`)
     if (state.mp < s.cost) return roTip('靈力不足')
@@ -934,7 +938,7 @@
       return roTip('已取消')
     }
     town.pending = null; town.goalNpc = null
-    if (hit && hit.mob && inFieldMap()) { town.target = hit.mob.i; town.path = null; return }
+    if (hit && hit.mob && canFight()) { town.target = hit.mob.i; town.path = null; return }
     if (hit && hit.npc) { town.target = null; town.goalNpc = hit.npc; town.path = null; return }
     town.target = null
     if (roGo(p.x, p.y)) town.marker = { x: p.x, y: p.y, t0: performance.now() }
@@ -944,7 +948,7 @@
     if (!town.map) return
     town.pointer = { clientX:e.clientX, clientY:e.clientY }
     const p = roWorld(e), hit = roHit(p); town.mouse = p
-    town.cv.style.cursor = town.aim ? 'crosshair' : hit && hit.mob && inFieldMap() ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><path d=%22M3 3 L14 14 M14 14 L11 17 M14 14 L17 11 M15 15 L20 20%22 stroke=%22%23ffe08a%22 stroke-width=%223%22 stroke-linecap=%22round%22/><path d=%22M3 3 L14 14%22 stroke=%22%23222%22 stroke-width=%221%22/></svg>") 3 3, crosshair' : hit && (hit.npc || hit.node) ? 'pointer' : 'default'
+    town.cv.style.cursor = town.aim ? 'crosshair' : hit && hit.mob && canFight() ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><path d=%22M3 3 L14 14 M14 14 L11 17 M14 14 L17 11 M15 15 L20 20%22 stroke=%22%23ffe08a%22 stroke-width=%223%22 stroke-linecap=%22round%22/><path d=%22M3 3 L14 14%22 stroke=%22%23222%22 stroke-width=%221%22/></svg>") 3 3, crosshair' : hit && (hit.npc || hit.node) ? 'pointer' : 'default'
     town.hover = hit
   }
 

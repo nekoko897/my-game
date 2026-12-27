@@ -31,7 +31,8 @@
     else { town.map = r.map; town.curMap = r.map.id; town.players = {}; town.mobs = {}; town.fx = []; town.me.x = r.x; town.me.y = r.y; town.lastSent = ''; town.barSig = ''; town.near = undefined }
     roReset(); town.roMap = town.curMap
     const w = r.map.world
-    if (r.map.mijing || /^mj\d/.test(r.map.id)) addLog(`進入小秘境「${r.map.name}」`, 'gold')   // 【小秘境】副本不顯示圈數與境界
+    if (r.map.sectHome) addLog(`來到「${r.map.name}」，此地是宗門安全區。`, 'gold')   // 【宗門駐地】走路、回程符共用
+    else if (r.map.mijing || /^mj\d/.test(r.map.id)) addLog(`進入小秘境「${r.map.name}」`, 'gold')   // 【小秘境】副本不顯示圈數與境界
     else addLog(w ? `來到「${r.map.name}」——第 ${w.ring} 圈・${REALMS[w.realm]}期區域${w.realm > state.realm ? '，此地妖獸遠比你強大，務必小心！' : '。'}` : `回到「${r.map.name}」。`, w && w.realm > state.realm ? 'danger' : 'gold')
     render()
   }
@@ -42,6 +43,67 @@
     town.me.x = x; town.me.y = y; town.lastSent = ''; town.barSig = ''; town.near = undefined
   }
   function inMijing() { return /^mj/.test(town.curMap) || !!town.map?.mijing }
+  /* ---------- 【宗門駐地】進出：野外入口、回程符共用 ---------- */
+  function inSectHome() { return !!town.map?.sectHome || /^home_/.test(town.curMap) }
+  function canFight() { return inFieldMap() && !inSectHome() }   // 駐地是安全區，不能攻擊
+  let sectHomeBusy = false
+  async function sectHomeGo(path, payload) {
+    if (!isOnline()) return addLog('需要登入連線才能進出宗門駐地。', 'danger')
+    if (sectHomeBusy || town.warping) return
+    sectHomeBusy = town.warping = true
+    roReset()   // 停下移動、施法與採集，避免等待時走離入口
+    if (town.nav) town.nav.auto = false
+    try {
+      const r = await api(path, payload)
+      if (!r?.ok || !r.map) {
+        const error = r?.error || '目前無法進出宗門駐地'
+        if (r?.state) applyServerState(r.state)
+        roTip(error)
+        addLog(error, 'danger')
+        return
+      }
+      // 從背包或其他面板使用回程符時，也回到地圖畫面
+      if (bagOpen()) closeBagPanel()
+      town.panelNpc = state.townPanel = null
+      if (state.nav !== 'town') { town.big = true; state.lastNav = state.nav; state.nav = 'town' }
+      town.inited = true
+      applyWarp(r)
+      renderNav(); renderInfo()
+    } finally {
+      // 稍等再開放，避免連按時一到就折返
+      setTimeout(() => { sectHomeBusy = town.warping = false }, 600)
+    }
+  }
+  function enterSectHome(via) { return sectHomeGo('sect/home/enter', { via: via === 'scroll' ? 'scroll' : 'gate' }) }
+  function leaveSectHome() { return sectHomeGo('sect/home/leave', {}) }
+
+  // 入口、建築、出口的互動點。與 NPC 一樣靠近才出現提示，不會自動觸發。
+  function sectSpots(m) {
+    const deco = m?.deco
+    if (!deco) return []
+    if (m._sectSpots) return m._sectSpots
+    const spots = []
+    if (deco.sectGate) spots.push({ ...deco.sectGate, sectSpot: 'gate' })
+    for (const b of deco.sectBuilds || []) {
+      const def = R.SECT_BUILD?.list.find(d => d.id === b.id)
+      if (def) spots.push({ id: b.id, x: b.x, y: b.y, name: def.name, icon: def.icon, sectSpot: 'build' })
+    }
+    if (deco.sectExit) spots.push({ x: deco.sectExit.x, y: deco.sectExit.y, name: '離開駐地', sectSpot: 'exit' })
+    return m._sectSpots = spots
+  }
+  const sectGateMine = gate => !!state.sect && state.sect === gate.sect
+  function sectSpotLabel(spot) {
+    if (spot.sectSpot === 'build') return '查看' + spot.name
+    if (spot.sectSpot === 'exit') return '離開駐地'
+    return sectGateMine(spot) ? '進入' + spot.name : spot.name + '・只限本宗弟子'
+  }
+  function sectSpotUse(spot) {
+    if (spot.sectSpot === 'exit') return leaveSectHome()
+    if (spot.sectSpot === 'gate') return sectGateMine(spot) ? enterSectHome('gate') : roTip(sectSpotLabel(spot))
+    if (typeof openSectBuild === 'function') return openSectBuild(spot.id)
+    roTip('宗門建築暫時無法查看')
+  }
+
   async function fieldLeave() {
     if (inMijing() && !window.confirm('離開小秘境後無法返回，今天的次數不會退還。確定要離開嗎？')) return
     if (town.curMap === 'trib') return tribQuit()   // 【渡劫】回城＝放棄渡劫，要先確認
