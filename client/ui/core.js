@@ -102,7 +102,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   const useBtn = e.target.closest('[data-modal-use]');
   if (useBtn) {
     useItem(useBtn.dataset.modalUse);
-    openBagModal(); // 動作後重新整理彈窗內容
+    if (useBtn.dataset.modalUse !== 'sectScroll') openBagModal(); // 回程符等待確認後關閉
     return;
   }
   const equipBtn = e.target.closest('[data-modal-equip]');
@@ -269,6 +269,7 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
     const pillMul = 1 + sectBonus('pill') // 丹鼎谷加成：回復與修為類丹藥
     return (Array.isArray(def.effect) ? def.effect : [def.effect]).map((e) => {
       switch (e.type) {
+        case 'sectHome': return '傳送至本宗駐地，離開時回到主城'
         case 'restoreMp': return `恢復 ${Math.round(e.value * pillMul * mpRatio())} 點靈力`
         case 'restoreHp': return e.value >= 9999 ? '氣血全滿' : `恢復 ${Math.round(e.value * pillMul * hpRatio())} 點氣血`
         case 'restoreAll': return '氣血、靈力全滿'

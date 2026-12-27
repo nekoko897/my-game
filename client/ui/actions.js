@@ -103,7 +103,19 @@
   }
 
   /* ---------- 背包、交易所 ---------- */
-  const useItem = (id) => act('use', { id })
+  async function useItem(id) {
+    if (id !== 'sectScroll') return act('use', { id })
+    const sect = currentSect()
+    if (!sect) return window.alert('請先加入宗門')
+    const home = R.sectHomeOf?.(sect.id)
+    if (!home || typeof enterSectHome !== 'function') return
+    if (!await panelConfirm(`使用宗門回程符回到${home.name}？（離開時回到主城）`)) return
+    if (currentSect()?.id !== sect.id || !(state.inventory[id] > 0)) return
+    if (bagOpen()) closeBagPanel()
+    if (typeof closeTownPanel === 'function') closeTownPanel()
+    if (state.nav !== 'town') { state.nav = 'town'; render(); renderInfo() }
+    return enterSectHome('scroll')
+  }
   const sellItem = (id) => act('sell', { id })
   const pendingBuys = new Set()
   async function buyItem(id) {

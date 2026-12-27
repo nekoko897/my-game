@@ -663,6 +663,11 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 .warPlayer span:last-child { text-align:right }
 
 /* 【宗門共建】建築卡片與捐獻表單；輸入框 16px 避免手機自動放大 */
+#sectBuild .sect-build-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  scroll-margin-top: 8px;
+}
 #sectBuild {
   display:grid; grid-template-columns:minmax(0,1fr); gap:10px; font-size:13px; line-height:1.7; overflow-wrap:anywhere;
   & h3 { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:15px }

@@ -448,7 +448,7 @@
               ${bagToolAction(id)}
               ${def.effect ? `<button type="button" class="small-btn" data-use-item="${id}">使用</button>` : ''}
               ${def.equip ? `<button type="button" class="small-btn" data-equip-item="${id}">穿戴</button>` : ''}
-              <button type="button" class="small-btn" data-sell-item="${id}">出售（${sellPrice(id)} 靈石）</button>
+              ${def.sell > 0 ? `<button type="button" class="small-btn" data-sell-item="${id}">出售（${sellPrice(id)} 靈石）</button>` : ''}
             </div>
           </div>
         </li>`
@@ -485,7 +485,7 @@
               ${bagToolAction(id)}
               ${def.effect ? `<button type="button" class="small-btn" data-modal-use="${id}">使用</button>` : ''}
               ${def.equip ? `<button type="button" class="small-btn" data-modal-equip="${id}">穿戴</button>` : ''}
-              <button type="button" class="small-btn" data-modal-sell="${id}">出售（${sellPrice(id)} 靈石）</button>
+              ${def.sell > 0 ? `<button type="button" class="small-btn" data-modal-sell="${id}">出售（${sellPrice(id)} 靈石）</button>` : ''}
             </div>
           </div>
         </div>`
@@ -663,7 +663,7 @@
           </div>
         </li>`
     }).join('')
-    const entries = Object.entries(state.inventory).filter(([, q]) => q > 0)
+    const entries = Object.entries(state.inventory).filter(([id, q]) => q > 0 && ITEMS[id]?.sell > 0)
     const sell = entries.length ? entries.map(([id, qty]) => {
       const def = ITEMS[id]
       return `
@@ -773,9 +773,27 @@
   /* ---------- 宗門共建 ----------
    * 建築等級、進度以伺服器為準：切到分頁、有建築升級、重新連線時抓一次，開著時每 30 秒更新。 */
   const sectBuild = { key: '', data: null, error: '', request: 0, busy: false, draft: {} }
+  function openSectBuild(id) {
+    if (!currentSect() || !R.SECT_BUILD.list.some(b => b.id === id)) return
+    state.sectTab = 'build'
+    sectBuild.target = id
+    town.panelNpc = null
+    if (town.big) state.townPanel = 'sect'
+    else state.nav = 'sect'
+    renderInfo()
+    scrollSectBuild()
+  }
+  function scrollSectBuild() {
+    if (!sectBuild.target) return
+    requestAnimationFrame(() => {
+      const card = document.querySelector('#sectBuild .sect-build-selected')
+      if (card) card.scrollIntoView({ block: 'start' })
+    })
+  }
   function syncSectBuild() {
     const sect = infoView() === 'sect' && state.sectTab === 'build' && currentSect()
     const key = sect ? sect.id + ' ' + net.token : ''
+    if (!key) sectBuild.target = null
     if (key === sectBuild.key) return
     Object.assign(sectBuild, { key, data: null, error: '', draft: {} })
     if (key) loadSectBuild()
@@ -801,7 +819,10 @@
     I18N.apply(fresh.content)   // 畫面上的內容已翻譯，要先翻譯再比較
     const parts = [...fresh.content.querySelectorAll('[data-build-part]')]
     const pairs = parts.map(next => [box.querySelector(`[data-build-part="${next.dataset.buildPart}"]`), next])
-    if (!parts.length || pairs.some(([old]) => !old)) return box.replaceChildren(fresh.content)
+    if (!parts.length || pairs.some(([old]) => !old)) {
+      box.replaceChildren(fresh.content)
+      return scrollSectBuild()
+    }
     const active = document.activeElement
     for (const [old, next] of pairs) {
       if (active?.matches('input') && old.contains(active)) continue
@@ -850,7 +871,7 @@
         <button type="submit" class="small-btn" ${off}>${verb}</button>
         <output class="num" for="build-${key}">可得 ${fmt(buildGain(n, buildAmount(n, value)))} 貢獻</output></form>`
     }).join('')
-    return `<section class="card">
+    return `<section class="card${sectBuild.target === b.id ? ' sect-build-selected' : ''}">
       <div data-build-part="info-${b.id}">
         <h3><span aria-hidden="true">${b.icon}</span> ${b.name}<span class="num">等級 ${lv}/${R.SECT_BUILD.maxLv}</span></h3>
         <p>目前加成：${bonus(lv)}</p>
@@ -950,11 +971,22 @@
   }
 
   function renderSectMine(s) {
+    const home = R.sectHomeOf?.(s.id)
+    const mapName = home && typeof wmCellOf === 'function' && wmCellOf(home.map)?.name
+    if (home && !mapName && typeof wmLoad === 'function') {
+      wmLoad().then(ok => {
+        const label = $('sectHomeMap')
+        if (ok && label?.dataset.map === home.map && typeof wmCellOf === 'function')
+          label.textContent = wmCellOf(home.map)?.name || '第二圈野外'
+      })
+    }
     const info = [['陣營', SECT_ALIGNS[s.align].label], ['掌門', s.master], ['貢獻', state.contribution.toLocaleString()], ['進行中任務', `${Object.keys(state.quests).length} / ${MAX_ACTIVE_QUESTS}`]]
     return `
       <div class="card" style="margin-bottom:12px">
         <span class="bold" style="font-size:16px">${s.name}</span>${alignTag(s)}
         <p class="xs muted" style="margin-top:6px;line-height:1.7">${s.desc}</p>
+        ${home ? `<p class="xs" style="margin:8px 0;line-height:1.7;overflow-wrap:anywhere">${esc(home.name)}僅限本宗弟子進入。可步行至「<b id="sectHomeMap" data-map="${esc(home.map)}">${esc(mapName || '第二圈野外')}</b>」的入口，或在寶庫花 20 貢獻兌換宗門回程符直達。</p>
+          ${state.inventory.sectScroll > 0 ? '<button type="button" class="small-btn" data-use-item="sectScroll">使用回程符</button>' : ''}` : ''}
         <h3 class="xs" style="margin-top:10px;color:var(--accent);letter-spacing:.2em">宗門特色</h3>
         <ul style="margin-top:4px">${s.bonuses.map((b) => `<li class="xs" style="color:var(--primary)">✦ ${BONUS_TYPES[b.type](b.value)}</li>`).join('')}</ul>
       </div>
