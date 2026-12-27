@@ -815,3 +815,12 @@ dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(360px,88vw);
 }
 .btn[data-boss-support] small { font:500 12px/1.5 var(--sans); letter-spacing:0; white-space:normal }
 .skillIntro p { margin:12px 0; line-height:1.7 }
+.artLoad { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr)); gap:6px; padding:8px; background:#a86b2717; border:1px solid #ae783e66; border-radius:8px }
+.artLoad > span { display:flex; align-items:center; gap:5px; font-size:13px; overflow-wrap:anywhere }
+.artLoad i { width:32px; height:32px; flex:none }
+.artHeart { display:grid; place-items:center; position:relative; flex:none; width:42px; height:42px; overflow:hidden; border-radius:9px; background:#aa733333 }
+.artHeart img { position:absolute; top:0; width:300%; max-width:none; height:100% }
+.artLocked > :first-child { filter:grayscale(1); opacity:.72 }
+.artError { flex:1; min-width:0; color:var(--destructive) }
+#infoBody:has(.artLoad) .skillStudy .btn { min-height:42px; min-width:72px }
+#infoBody:has(.artLoad) .tech > div { min-width:0; overflow-wrap:anywhere }
