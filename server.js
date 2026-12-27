@@ -2121,6 +2121,11 @@ function sectHomeCheck(key) {
   return true
 }
 setInterval(() => { for (const key of [...positions.keys()]) try { sectHomeCheck(key) } catch (e) { console.error('宗門駐地檢查錯誤：', e && e.stack || e) } }, 1000)
+// 上一次進出其實已成功、但回應在網路上遺失：只回報目前位置讓前端重新同步，不扣符、不移動、不更改 homeFrom
+function sectHomeResync(key, me, s) {
+  if (limited(key, 'secthome', 800)) return { ok: false, cd: true, error: '操作太快，請稍後再試。' }
+  return { ok: true, already: true, map: mapInfo(MAPS[me.m]), x: me.x, y: me.y, logs: [], state: R.publicSave(s) }
+}
 function sectHomeEnter(key, via) {   // POST /api/sect/home/enter
   const fail = (error) => ({ ok: false, error })
   if (via !== 'gate' && via !== 'scroll') return fail('進入方式無效。')
@@ -2128,7 +2133,7 @@ function sectHomeEnter(key, via) {   // POST /api/sect/home/enter
   const me = ensurePos(key), s = getSave(key), cur = MAPS[me.m]
   if (cur?.tower) return fail('試煉塔中無法前往宗門駐地。')
   if (cur?.mijing) return fail('小秘境中無法前往宗門駐地。')
-  if (cur?.sectHome) return fail('你已在宗門駐地中。')
+  if (cur?.sectHome) return cur.sectHome === s.sect ? sectHomeResync(key, me, s) : fail('你已在宗門駐地中。')
   if (via === 'gate') {
     const gate = cur?.deco?.sectGate
     if (!gate || dist(me, gate) > 2.2) return fail('請走到宗門駐地入口旁。')
@@ -2150,7 +2155,10 @@ function sectHomeEnter(key, via) {   // POST /api/sect/home/enter
 }
 function sectHomeLeave(key) {   // POST /api/sect/home/leave：走入口進來的回到入口旁，其餘一律回主城
   const me = ensurePos(key), s = getSave(key), cur = MAPS[me.m]
-  if (!cur?.sectHome) return { ok: false, error: '你不在宗門駐地中。' }
+  if (!cur?.sectHome) {   // 離開後只會在主城或本宗入口地圖
+    if (me.m === 'town' || (cur && me.m === R.sectHomeOf(s.sect)?.map)) return sectHomeResync(key, me, s)
+    return { ok: false, error: '你不在宗門駐地中。' }
+  }
   if (limited(key, 'secthome', 800)) return { ok: false, cd: true, error: '操作太快，請稍後再試。' }
   const src = me.homeFrom === 'gate' && s.sect === cur.sectHome ? MAPS[R.SECT_HOMES[cur.sectHome].map] : null
   const gate = src?.deco.sectGate, map = gate ? src : MAPS.town, logs = [[`你離開了「${cur.name}」。`, 'gold']]
