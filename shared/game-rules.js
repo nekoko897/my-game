@@ -2084,7 +2084,7 @@
    * 伺服器用這些函式「計算並保存」結果；前端只用來顯示（例如顯示氣血上限、突破機率）。
    * 所有會改變存檔的動作都在下面的 ACTIONS，只會在伺服器上執行。
    * ===================================================================== */
-  const SAVE_FMT = 2                       // 存檔格式版本（2 = 伺服器權威版）
+  const SAVE_FMT = 3                       // 存檔格式版本（2 = 伺服器權威版，3 = 功法熟練度）
   const OFFLINE_TICK_CAP = 60              // 太久沒連線時，最多補算幾息（避免離線也一直閉關、回血）
   // 圖鑑只記錄上線後的取得次數。妖獸按世界地圖、舊地圖的首次出現順序去重。
   const CODEX_DETAIL = 50
@@ -2239,7 +2239,7 @@
     }
   }
 
-  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'debuffs', 'adv', 'karma', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
+  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'mastery', 'masteryDay', 'heart', 'skillVer', 'quests', 'questCd', 'buffs', 'debuffs', 'adv', 'karma', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -2509,9 +2509,102 @@
     s.debuffs[stat] = { value: Math.max(value, cur ? cur.value : 0), left: Math.max(sec, cur ? cur.left : 0) }
   }
   // 施展功法的共同部分：檢查、扣靈力、上冷卻、套用回復／增益效果。傷害由呼叫者依場合計算
+  // 關閉時仍可查詢既有進度，施法固定使用第一層。
+  let skillsEnabled = false
+  const setSkillV2 = enabled => { skillsEnabled = enabled === true }
+  const skillV2 = () => skillsEnabled
+  // 本宗排在周天之前，供初次入宗及舊檔選用。
+  const HEARTS = [
+    { id: 'heartSword', name: '養劍', sect: 'qingyun', desc: '以氣養劍，凝聚劍意。' },
+    { id: 'heartThunder', name: '五雷', sect: 'xuantian', desc: '引五雷入體。' },
+    { id: 'heartFlame', name: '丹火', sect: 'danding', desc: '以丹火淬煉真元。' },
+    { id: 'heartGold', name: '金身', sect: 'jingang', desc: '運氣護體，修成金身。' },
+    { id: 'heartBlood', name: '煉血', sect: 'xuesha', desc: '凝煉精血。' },
+    { id: 'heartVenom', name: '養毒', sect: 'wandu', desc: '以氣養毒。' },
+    { id: 'heartSoul', name: '聚魂', sect: 'youming', desc: '聚幽冥魂氣。' },
+    { id: 'heartBeast', name: '通靈', sect: 'yushou', desc: '與靈獸心意相通。' },
+    { id: 'heartTreasure', name: '御寶', sect: 'wanbao', desc: '以神識駕馭法寶。' },
+    { id: 'heartCycle', name: '周天', sect: '', desc: '戰鬥中每十秒回復最大靈力的百分之一至四。' },
+  ]
+  const usableHearts = s => HEARTS.filter(h => !h.sect || h.sect === s.sect)
+  function setHeart(s, id) {
+    if (!usableHearts(s).some(h => h.id === id)) fail('目前無法運轉此心法。')
+    s.heart = id
+  }
+  const masteryIds = new Set([...SKILLS, ...HEARTS].map(k => k.id))
+  const DAILY_MASTERY = 7200, MAX_MASTERY = 36000
+  function cleanPoints(raw, cap) {
+    const pts = {}
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [id, n] of Object.entries(raw)) {
+        if (masteryIds.has(id) && Number.isFinite(n) && n >= 0) pts[id] = Math.min(n, cap)
+      }
+    }
+    return pts
+  }
+  function cleanMastery(s, first) {
+    const day = advDay(Date.now())
+    s.mastery = cleanPoints(s.mastery, MAX_MASTERY)
+    s.masteryDay = { day, pts: s.masteryDay?.day === day ? cleanPoints(s.masteryDay.pts, DAILY_MASTERY) : {} }
+    if (first) {
+      // 習得清單已清理，包含換宗後封存的高階功法。
+      for (const id of Object.keys(s.learned)) if (s.learned[id]) s.mastery[id] = 2400
+      s.heart = usableHearts(s)[0].id
+    } else if (!usableHearts(s).some(h => h.id === s.heart)) s.heart = 'heartCycle'
+    s.skillVer = 1
+  }
+  // 第 n 層起點為前 n-1 次升層點數之和。
+  const layerStart = n => 400 * n * (n - 1)
+  function skillLayer(s, id) {
+    let layer = 1
+    while (layer < 10 && s.mastery?.[id] >= layerStart(layer + 1)) layer++
+    return layer
+  }
+  function masteryInfo(s, id, day = advDay(Date.now())) {
+    const layer = skillLayer(s, id)
+    const pts = masteryIds.has(id) ? s.mastery?.[id] || 0 : 0
+    const used = s.masteryDay?.day === day ? s.masteryDay.pts[id] || 0 : 0
+    return { layer, pts, cur: pts - layerStart(layer), need: layer === 10 ? 0 : layer * 800,
+      todayLeft: Math.min(MAX_MASTERY - pts, DAILY_MASTERY - used) }
+  }
+  // 有效命中由伺服器判定，這裡只處理每日額度與升層。
+  function gainMastery(s, id, pts) {
+    const day = advDay(Date.now())
+    const before = masteryInfo(s, id, day)
+    const gained = skillsEnabled && masteryIds.has(id) && Number.isFinite(pts) && pts > 0
+      ? Math.min(pts, before.todayLeft) : 0
+    if (gained > 0) {
+      if (s.masteryDay?.day !== day) s.masteryDay = { day, pts: {} }
+      s.masteryDay.pts[id] = (s.masteryDay.pts[id] || 0) + gained
+      s.mastery[id] = before.pts + gained
+    }
+    const layer = skillLayer(s, id)
+    return { gained, layer, up: layer > before.layer }
+  }
+  const heartLayer = s => skillLayer(s, s.heart)
+  // 周天每十秒回靈，第一至十層由百分之一線性增加至百分之四。
+  const heartMp = s => skillsEnabled && s.heart === 'heartCycle' ? Math.round(maxMp(s) * (heartLayer(s) + 2) / 300) : 0
+
+  // 複製效果，避免不同角色施法時改寫共用的功法表。
+  function skillStats(s, id) {
+    const k = skillById(id)
+    if (!k) return null
+    const layer = skillsEnabled ? skillLayer(s, id) : 1
+    const cost = layer >= 4 ? Math.max(1, Math.round(k.cost * 0.9)) : k.cost
+    const scale = (1000 + 16 * (layer - 1)) / 1000
+    const effects = k.effects.map(ef => {
+      if (ef.t === 'dmg') return { ...ef, mult: ef.mult * scale }
+      if (ef.t === 'heal' || ef.t === 'mp') return { ...ef, pct: ef.pct * scale }
+      if (ef.t === 'buff') return { ...ef, sec: ef.sec * (100 + 2 * (layer - 1)) / 100 }
+      return { ...ef }
+    })
+    return { layer, cost, cooldown: k.cooldown, effects }
+  }
+
   function castCore(s, skillId) {
-    const k = SKILLS.find((x) => x.id === skillId)
-    if (!k || !usableSkills(s).includes(k)) fail('目前無法施展這個功法')
+    const base = skillById(skillId)
+    if (!base || !usableSkills(s).includes(base)) fail('目前無法施展這個功法')
+    const k = { ...base, ...skillStats(s, skillId) }
     if ((k.req || 0) > s.realm) fail(`「${k.name}」需達到${REALMS[k.req]}期方能施展。`)
     if ((s.cooldowns[k.id] || 0) > 0) fail(`「${k.name}」冷卻中。`)
     if (s.mp < k.cost) fail('靈力不足。')
@@ -3790,7 +3883,7 @@
   function newSave() {
     return { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
-      sect: '', contribution: 0, attrs: {}, learned: {}, quests: {}, questCd: {}, buffs: {}, debuffs: {}, adv: cleanAdv(null), karma: 0, breakBonus: 0, cooldowns: {},
+      sect: '', contribution: 0, attrs: {}, learned: {}, mastery: {}, masteryDay: { day: advDay(Date.now()), pts: {} }, heart: 'heartCycle', skillVer: 1, quests: {}, questCd: {}, buffs: {}, debuffs: {}, adv: cleanAdv(null), karma: 0, breakBonus: 0, cooldowns: {},
       pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, casual: cleanCasual(null), mijing: cleanMijing(null), sectDonate: cleanSectDonate(null), acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
   }
   const N = (c) => c.charCodeAt(0) - 97
@@ -3815,7 +3908,7 @@
     for (const k of ['inventory', 'attrs', 'learned', 'quests', 'questCd', 'buffs', 'debuffs', 'cooldowns', 'equipped']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}
     for (const [k, b] of Object.entries(s.debuffs)) if (!BUFF_LABELS[k] || !b || !(b.value > 0) || !(b.left > 0)) delete s.debuffs[k]
     if (!Array.isArray(s.pets)) s.pets = []
-    if (!raw || raw.fmt !== SAVE_FMT) {   // 依「原始資料」判斷是否為舊格式（s 已被新存檔預設值填過）
+    if (!raw || (raw.fmt !== 2 && raw.fmt !== SAVE_FMT)) {   // 依「原始資料」判斷是否為舊格式（s 已被新存檔預設值填過）
       const inv = s.inventory
       for (const [k, v] of Object.entries(inv)) {
         if (k.startsWith('zqpet')) {
@@ -3834,8 +3927,8 @@
         else continue
         delete inv[k]
       }
-      s.fmt = SAVE_FMT
     }
+    s.fmt = SAVE_FMT
     // 清理：不存在的道具、功法、靈寵；失效的宗門
     for (const [id, q] of Object.entries(s.inventory)) if (!ITEMS[id] || !(q > 0)) delete s.inventory[id]
     for (const id of Object.keys(s.learned)) if (!SKILLS.some((k) => k.id === id && k.grade === 'advanced')) delete s.learned[id]
@@ -3843,6 +3936,7 @@
     s.pets = s.pets.filter((p) => p && PET_TEMPLATES.some((t) => t.id === p.tpl)).slice(0, MAX_PETS)
     if (!s.pets.some((p) => p.uid === s.activePet)) s.activePet = null
     if (!sectOf(s)) { s.sect = ''; s.contribution = 0; s.quests = {}; resetJoinSectProgress(s) }
+    cleanMastery(s, !raw || raw.skillVer !== 1)
     for (const qid of Object.keys(s.quests)) { const q = findQuest(s, qid); if (!q || q.type !== 'kill') delete s.quests[qid] }
     s.realm = Math.min(REALMS.length - 1, Math.max(0, Math.floor(Number(s.realm) || 0)))
     s.layer = Math.min(MAX_LAYER, Math.max(1, Math.floor(Number(s.layer) || 1)))
@@ -4365,6 +4459,7 @@
       if (old) log(out, `你離開了「${old.name}」，宗門貢獻歸零。`, 'danger')
       // 換宗時保留 s.questCd：冷卻 key 帶任務 id，保留可防退宗再入宗跳過冷卻重複領獎
       s.sect = x.id; s.contribution = 0; s.quests = {}
+      s.heart = old ? 'heartCycle' : usableHearts(s)[0].id
       storyEvent(s, { t: 'sect' }, out)
       log(out, `你拜入「${x.name}」，獲得宗門特色：${bonusText(x)}。`, 'gold')
       log(out, `習得宗門功法：${SKILLS.filter((k) => k.sect === x.id && k.grade === 'sect').map((k) => `「${k.name}」`).join('、')}。`, 'gold')
@@ -4374,6 +4469,7 @@
       const x = sectOf(s); if (!x) fail('你目前是散修。')
       // 退宗不清除 s.questCd，避免退宗再入宗即可重置宗門任務冷卻
       s.sect = ''; s.contribution = 0; s.quests = {}
+      s.heart = 'heartCycle'
       resetJoinSectProgress(s)
       log(out, `你離開了「${x.name}」，重歸散修，宗門貢獻歸零，宗門功法暫時封存。`, 'danger')
     },
@@ -4430,6 +4526,7 @@
       if (s.contribution < k.shopCost) fail('宗門貢獻不足。')
       s.contribution -= k.shopCost
       s.learned[k.id] = true
+      delete s.mastery[k.id]
       log(out, `以 ${k.shopCost} 點貢獻兌換高階功法「${k.name}」${k.req > s.realm ? `（需${REALMS[k.req]}期方能施展）` : '，已可施展'}。`, 'gold')
     },
 
@@ -4615,7 +4712,7 @@
     return out
   }
 
-  const API = { SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
