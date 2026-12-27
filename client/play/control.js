@@ -560,6 +560,15 @@
       town.path = null; town.goalNpc = null
       if (!town.casting && !town.pending) town.target = null
     }
+    if (R.skillV2()) {
+      if (!(k.atk || p.atk) || talking || !canFight()) town.attackHeldAt = null
+      else if (town.attackHeldAt == null) town.attackHeldAt = t
+      else if (t - town.attackHeldAt >= 300 && !town.pending && !town.casting && !town.aim &&
+          !town.skillDrag && t >= (town.nextAutoSkill || 0)) {
+        town.nextAutoSkill = t + 250
+        roAutoSkill()
+      }
+    }
     if (talking || roStep(dt, t, manual)) { dx = 0; dy = 0 }
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len
@@ -813,6 +822,10 @@
     }
     if (gatherJob) return gatherTick(dt, t)
     const pending = town.pending
+    if (R.skillV2() && pending?.skill && !pending.attack && roKind(pending.skill) === 'self') {
+      const nearest = roNearbyMobs(pending.skill.shape.r)[0]
+      if (nearest) town.target = nearest.m.i
+    }
     if (pending?.attack) {
       const waiting = stepFieldAttack(pending, t)
       return !manual && waiting
@@ -836,10 +849,10 @@
       if (!o || o.st === 2) { town.target = town.pending = town.path = null }
       else if (!town.selectionOnly) {
         const sk = town.pending && town.pending.skill
-        const reach = sk ? sk.range - 0.4 : RO_MELEE_REACH
+        const reach = !sk ? RO_MELEE_REACH : roKind(sk) === 'self' ? sk.shape.r : sk.range - 0.4
         if (roApproach(o.x, o.y, reach, t, manual)) {
           roFace(o.x, o.y)
-          if (sk) { town.pending = null; roCast(sk, { target: o.i }); return !manual || !!town.casting }
+          if (sk) { town.pending = null; roCast(sk, roKind(sk) === 'self' ? {} : { target: o.i }); return !manual || !!town.casting }
           else if (t - town.atkAt >= RO_ASPD_MS) fieldAttack(null, { target: o.i })
           return
         }
@@ -902,23 +915,71 @@
     if (!s || !usableSkills().includes(s)) return roTip('這一格的功法目前無法使用')
     roUseSkill(s)
   }
-  function roUseSkill(s) {
+  function roAttackSkill(s) {
+    return !!s && (R.skillV2() ? s.effects.some(e => e.t === 'dmg') : !!s.range)
+  }
+  function roKind(s) {
+    return R.skillV2() ? s.shape.kind : s.aoe ? 'circle' : 'single'
+  }
+  function roTag(s) {
+    return roAttackSkill(s) ? {single:'單體',line:'直線',cone:'扇形',circle:'範圍',self:'周身',chain:'連鎖'}[roKind(s)] : '輔助'
+  }
+  function roAutoSkill() {
+    if (state.hp <= 0 || town.warping || !roNearbyMobs(12).length) return
+    const skills = usableSkills()
+    for (const id of roHotbar()) {
+      const s = skills.find(k => k.id === id)
+      if (roAttackSkill(s) && !(state.cooldowns[id] > 0) && !sendingSkills.has(id) &&
+          (s.req || 0) <= state.realm && state.mp >= roCost(s)) return roUseSkill(s,true)
+    }
+  }
+  // 水面不可走，但伺服器允許在水面指定施放點。
+  function roGroundBlocked(x,y) {
+    return townBlocked(x,y) && !(R.skillV2() && town.map?.rows?.[Math.floor(y)]?.[Math.floor(x)] === '~')
+  }
+  function roCluster(lock, r) {
+    const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y)
+    const mobs = Object.values(town.mobs).filter(m => m.st !== 2 && distance(m,lock) <= 2*r)
+    const score = p => mobs.filter(m => distance(m,p) <= r).length
+    let best = lock, count = score(lock)
+    for (const m of mobs) {
+      const p = {x:(m.x+lock.x)/2, y:(m.y+lock.y)/2}
+      const n = score(p)
+      if (n > count && !roGroundBlocked(p.x,p.y)) { best = p; count = n }
+    }
+    return best
+  }
+  function roUseSkill(s, auto = false) {
     gatherStop()
     if (sendingSkills.has(s.id)) return
-    if (!s.range) { if (town.pending?.attack) town.pending = null; return castSkill(s) }   // 回復、增益：照舊直接施展
+    if (!roAttackSkill(s)) { if (town.pending?.attack) town.pending = null; return castSkill(s) }   // 回復、增益：照舊直接施展
     if (!canFight()) return roTip('攻伐功法只能在野外施展')
     if (town.casting) return
     if ((state.cooldowns[s.id] || 0) > 0) return roTip(`「${s.name}」冷卻中`)
     if (state.mp < roCost(s)) return roTip('靈力不足')
-    if (s.aoe) {
-      if (town.pending) town.pending = town.target = town.path = null
+    const kind = roKind(s)
+    if (kind === 'circle') {
+      if (R.skillV2() && (auto || gameSetting('ctl.autoTarget') !== false)) {
+        let m = roMob()
+        if (auto && (!m || m.st === 2)) m = roNearbyMobs(12)[0]?.m
+        if (m && m.st !== 2) {
+          const p = auto ? roCluster(m,s.shape.r) : m
+          town.aim = town.goalNpc = town.path = null
+          town.target = m.i
+          town.pending = {skill:s,ground:true,x:p.x,y:p.y}
+          return
+        }
+        if (auto) return roTip('附近沒有妖獸')
+      }
+      if (town.pending || R.skillV2()) town.pending = town.target = town.path = null
       town.aim = s
       return roTip(`點選「${s.name}」的施放位置`, '#ffd27a')
     }
     town.aim = null
+    if (R.skillV2()) town.goalNpc = town.path = null
     const o = roMob()
-    if (!o || o.st === 2) {
-      if (gameSetting('ctl.autoTarget') === false) return roTip('請先選擇目標')
+    if (kind === 'self' || !o || o.st === 2) {
+      if (!auto && kind !== 'self' && gameSetting('ctl.autoTarget') === false) return roTip('請先選擇目標')
       const { x, y } = town.me
       const nearby = roNearbyMobs(12)
       const next = nearby.slice(0, 5).find(({ m, d }) =>
@@ -947,7 +1008,7 @@
     gatherStop()
     if (town.aim) {
       const s = town.aim; town.aim = null
-      if (s.aoe) { if (townBlocked(p.x, p.y)) return roTip('那裡無法施放'); town.target = null; town.pending = { skill: s, ground: true, x: p.x, y: p.y }; return }
+      if (roKind(s) === 'circle') { if (roGroundBlocked(p.x, p.y)) return roTip('那裡無法施放'); town.target = null; town.pending = { skill: s, ground: true, x: p.x, y: p.y }; return }
       if (hit && hit.mob) { town.target = hit.mob.i; town.pending = { skill: s }; return }
       return roTip('已取消')
     }
@@ -970,6 +1031,7 @@
   function roDrawWorld(ctx) {
     function rangePath(pos, radius) {
       ctx.beginPath()
+      if (!hd.active && R.skillV2()) return ctx.arc(pos.x*TS,pos.y*TS,radius*TS,0,2*Math.PI)
       if (!hd.active) {
         ctx.ellipse(pos.x * TS, pos.y * TS, radius * TS, radius * TS * .62, 0, 0, 7)
         return
@@ -989,7 +1051,42 @@
       ctx.beginPath(); ctx.ellipse(mk.x * TS, mk.y * TS, 10 + a * 8, 5 + a * 4, 0, 0, 7); ctx.stroke()
     }
     const d = town.skillDrag
-    if (d) {
+    if (d && R.skillV2()) {
+      const h = d.skill.shape
+      const m = phoneAimTarget(me,town.mobs,d,town.target)
+      const angle = d.aimed ? Math.atan2(d.dy,d.dx) : m ? Math.atan2(m.y-me.y,m.x-me.x) : 0
+      ctx.save()
+      ctx.strokeStyle = d.cancel ? '#ff5757' : '#ffe69ccc'
+      ctx.fillStyle = d.cancel ? '#ff303044' : '#ffdc8033'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      function vertex(x,y) {
+        const a = me.x+x*Math.cos(angle)-y*Math.sin(angle)
+        const b = me.y+x*Math.sin(angle)+y*Math.cos(angle)
+        const p = hd.active ? hdPoint(a,b) : {x:a*TS,y:b*TS}
+        ctx.lineTo(p.x,p.y)
+      }
+      if (h.kind === 'line') {
+        vertex(0,-h.w/2); vertex(h.len,-h.w/2); vertex(h.len,h.w/2); vertex(0,h.w/2)
+      } else if (h.kind === 'cone') {
+        vertex(0,0)
+        for (let i=-24;i<=24;i++) {
+          const a = (i/24) * (h.deg/2) * Math.PI/180
+          vertex(h.len*Math.cos(a),h.len*Math.sin(a))
+        }
+      } else if (h.kind === 'circle') {
+        ctx.setLineDash([7,5]); rangePath(me,d.skill.range); ctx.stroke(); ctx.setLineDash([])
+        const p = d.aimed ? phoneAimPoint(me,d,roGroundBlocked) : m && roCluster(m,h.r)
+        rangePath(p || me,h.r)
+      } else if (h.kind === 'self') rangePath(me,h.r)
+      else {
+        rangePath(me,d.skill.range)
+        ctx.stroke()
+        if (m) rangePath(m,.6)
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke()
+      ctx.restore()
+    } else if (d) {
       ctx.save()
       ctx.translate(me.x * TS, me.y * TS)
       ctx.strokeStyle = d.cancel ? '#ff5757' : '#ffe69c'
@@ -1030,17 +1127,25 @@
       ctx.restore()
     }
     const s = !d && (town.aim || (town.pending && town.pending.ground && town.pending.skill))
-    if (s && s.aoe) {
-      const p = town.aim ? town.mouse : town.pending
+    if (s && roKind(s) === 'circle') {
+      const p = town.aim ? town.mouse || (R.skillV2() && me) : town.pending
+      if (R.skillV2() && town.aim) {
+        ctx.save()
+        ctx.strokeStyle = '#ffe69c88'
+        ctx.setLineDash([6,6])
+        rangePath(me,s.range)
+        ctx.stroke()
+        ctx.restore()
+      }
       if (p) {
         const far = Math.hypot(p.x - me.x, p.y - me.y) > s.range
         ctx.fillStyle = far ? 'rgba(255,120,80,.12)' : 'rgba(255,214,120,.16)'; ctx.strokeStyle = far ? 'rgba(255,120,80,.8)' : 'rgba(255,214,120,.9)'; ctx.lineWidth = 2
-        rangePath(p, s.aoe)
+        rangePath(p, R.skillV2() ? s.shape.r : s.aoe)
         ctx.fill()
         ctx.stroke()
       }
     }
-    if (town.aim && !town.aim.aoe) {
+    if (town.aim && roKind(town.aim) !== 'circle') {
       ctx.strokeStyle = 'rgba(255,214,120,.35)'
       ctx.setLineDash([6, 6])
       rangePath(me, town.aim.range)
@@ -1131,7 +1236,7 @@
     try { bar = JSON.parse(localStorage.getItem(key) || 'null') } catch (e) {}
     if (!Array.isArray(bar)) {
       const sk = usableSkills()
-      bar = [...sk.filter((s) => s.range), ...sk.filter((s) => !s.range)].slice(0, RO_SLOTS).map((s) => s.id)
+      bar = [...sk.filter(roAttackSkill), ...sk.filter(s => !roAttackSkill(s))].slice(0, RO_SLOTS).map((s) => s.id)
     }
     while (bar.length < RO_SLOTS) bar.push('')
     return bar.slice(0, RO_SLOTS)
@@ -1160,6 +1265,10 @@
   skillSheet.src = './hd2d/art/ui-skills.png'
   function skillArt(id, glyph) {
     const n = skillCells[id], mapped = Number.isInteger(n)
+    if (R.skillV2() && mapped && n > 0) {
+      const i = n - 1
+      return `<span aria-hidden="true" class="skillArt mapped v3" style="background-position:${i%8*100/7}% ${Math.floor(i/8)*100/8}%">${esc(glyph)}</span>`
+    }
     const pos = mapped ? `background-position:${n % 8 * 100 / 7}% ${Math.floor(n / 8) * 20}%` : ''
     return `<span aria-hidden="true" class="skillArt${mapped ? ' mapped' : ''}" style="${pos}">${esc(glyph)}</span>`
   }
@@ -1182,7 +1291,7 @@
     const bar = roHotbar(), usable = usableSkills()
     if (town.hotEdit) {
       const pills = roBagPills(), level = roAutoLevel()
-      const opts = (cur) => `<option value="">（空）</option>` + usable.map((s) => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.name)}${s.range ? (s.aoe ? '・範圍' : '・單體') : '・輔助'}</option>`).join('')
+      const opts = (cur) => `<option value="">（空）</option>` + usable.map((s) => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.name)}${'・' + roTag(s)}</option>`).join('')
         + '<optgroup label="丹藥">' + pills.map(id => `<option value="item:${id}" ${cur === 'item:' + id ? 'selected' : ''}>${esc(ITEMS[id].name)} × ${state.inventory[id]}</option>`).join('')
         + (roSlotPill(cur) && !pills.includes(roSlotPill(cur)) ? `<option selected disabled value="${cur}">${esc(ITEMS[roSlotPill(cur)].name)} × 0</option>` : '') + '</optgroup>'
       return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;width:100%">${bar.map((id, i) => `<label class="xs" style="display:flex;gap:4px;align-items:center"><b>${i + 1}</b><select data-hotslot="${i}" style="flex:1;min-width:0">${opts(id)}</select></label>`).join('')}</div>
@@ -1200,9 +1309,9 @@
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
       if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" aria-label="快捷鍵 ${esc(keyLabel(String(i + 1)))} 空格" title="空格：把功法拖到這裡">${key(i)}</button>`
       const low = state.mp < roCost(s)
-      const tag = s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
+      const tag = R.skillV2() ? roTag(s) : s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
       const label = `${esc(keyLabel(String(i + 1)))} ${esc(s.name)}，消耗 ${roCost(s)} 靈力`
-      return `<button type="button" class="btn btn-ghost skillSlot ${s.range && !inField ? 'unavailable' : ''} ${low ? 'lowMana' : ''} ${town.casting?.skill.id === id ? 'chant' : ''}" draggable="true" data-fslot="${i}" aria-label="${label}" title="${label}｜${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">
+      return `<button type="button" class="btn btn-ghost skillSlot ${roAttackSkill(s) && !inField ? 'unavailable' : ''} ${low ? 'lowMana' : ''} ${town.casting?.skill.id === id ? 'chant' : ''}" draggable="true" data-fslot="${i}" aria-label="${label}" title="${label}｜${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">
         ${key(i)}<span class="skillFace">${skillArt(id, s.element)}<small>${roCost(s)}</small><em></em></span><span class="skillName">${esc(s.name)}</span></button>`
     }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="用選單設定快捷列（手機用）">設定</button>`
   }

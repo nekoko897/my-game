@@ -149,7 +149,7 @@
       const delay = hitMs + i * 40
       const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
       const extra = v2 && h.x ? { h, dot, mob, map } : null
-      const offset = v2 && i >= 8 ? null : SkillFX.number('world', {
+      const offset = SkillFX.number('world', {
         x: h.mx * TS, y: h.my * TS + (mob?.bossArt ? -mob.bossArt.height : mobImpact(mob))
       }, h.dmg, skill ? 1 : 0, delay, '', h.mi, extra)
       if (!dot && h.hp === 0 && offset != null && map === town.map) {
@@ -416,7 +416,7 @@
     let impactAt = 0
     if (!skill && tg && fxTownOn()) impactAt = performance.now() + SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS + mobImpact(tg) }, { owner: net.name })   // 【招式動畫】普攻：御劍出擊
     const map = town.map
-    const targets = skill?.aoe ? { ...town.mobs } : null
+    const targets = skill && (R.skillV2() || skill.aoe) ? { ...town.mobs } : null
     const r = await api('attack', { skill: skill ? skill.id : null, target: opt.target != null ? opt.target : null, x: opt.x, y: opt.y })
     if (r.state) applyServerState(r.state)
     for (const [t, tone] of r.logs || []) addLog(t, tone)
@@ -438,7 +438,7 @@
     const hits = r.hits && r.hits.length ? r.hits : r.mi != null ? [r] : []
     let hitMs = 0
     if (skill && fxTownOn()) {   // 【招式動畫】功法動畫，傷害數字等打中才跳
-      const at = skill.aoe ? { x: opt.x, y: opt.y } : { x: r.mx, y: r.my }
+      const at = R.skillV2() && r.fxAt ? {x:r.fxAt.tx,y:r.fxAt.ty} : skill.aoe ? { x: opt.x, y: opt.y } : { x: r.mx, y: r.my }
       hitMs = SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS + (skill.aoe ? -6 : mobImpact(tg || town.mobs[r.mi])) }, { owner: net.name })
       SkillFX.callout('world', fxMe, skill.name)   // 出招時喊出功法名
     }
@@ -486,7 +486,7 @@
     if (hp > 0 && skill.effects.some(e => e.t === 'heal')) SkillFX.number(layer, anchor, hp, 3)
     // 成功操作的版本會增加兩次。若夾有其他更新或超過戰報回靈量，就略過。
     const consecutive = before.v == null || r.state?.v == null || r.state.v === before.v + 2
-    const reported = r.logs?.find(([line]) => line.startsWith('施展「' + skill.name + '」'))?.[0].match(/靈力 \+(\d+)/)
+    const reported = r.logs?.find(([line]) => line.startsWith(R.skillV2() ? '施展「' : '施展「' + skill.name + '」'))?.[0].match(/靈力 \+(\d+)/)
     if (consecutive && (!reported || mp <= Number(reported[1])) && mp > 0 && Number.isSafeInteger(skill.cost) && skill.effects.some(e => e.t === 'mp')) SkillFX.number(layer, anchor, mp, 4)
     if (r.state?.battle) fxBattleNumbers(r, skill, 0)
     if (world) { SkillFX.callout('world', fxMe, skill.name); SkillFX.selfCast('world', skill, fxMe); return }
@@ -501,7 +501,7 @@
     let i = counter ? 1 : 0
     if (log[i]?.startsWith('靈寵「')) i++
     const line = log[i] || ''
-    if (!line.startsWith(skill ? '你施展「' + skill.name + '」' : '你攻擊「')) return
+    if (!line.startsWith(!skill ? '你攻擊「' : R.skillV2() ? '你施展「' : '你施展「' + skill.name + '」')) return
     const dealt = line.match(/，造成 (\d+) 點傷害。$/)
     if (dealt) SkillFX.number('screen', '#infoBody .combatant .monster-icon', Number(dealt[1]), skill ? 1 : 0, hit)
     if (counter) SkillFX.number('screen', '#infoBody .combatant .avatar', Number(counter[1]), 2, hit + 250)
