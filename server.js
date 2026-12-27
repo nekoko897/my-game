@@ -1987,7 +1987,7 @@ function castVisual(key, at, k, aim = at, zone, power) {
   const showSkill = !limited(key,'skillfx',300)
   const showZone = area && !limited(key,'zone',300)
   if (showSkill || showZone) for (const other of onlineKeys()) {
-    if (positions.get(other)?.m !== at.m) continue
+    if (positions.get(other)?.m !== at.m || (at.m === 'cave' && other !== key)) continue
     if (showSkill && other !== key) sendTo(other,'skillfx',{ n, s, ...fxAt })
     if (showZone) sendTo(other,'zone',area)
   }
@@ -3646,17 +3646,31 @@ async function handle(req, res) {
         const lock = Number.isSafeInteger(ti) && ti >= 0 && mons.find(m => m.i === ti)
         if (ti != null && !alive(lock)) return json(res,200,{ ok:false, miss:true, dead:true })
         const point = 'x' in b || 'y' in b
-        if ((point || kind === 'circle') && (!Number.isFinite(b.x) || !Number.isFinite(b.y) ||
+        if (!(lock && kind === 'circle') && (point || kind === 'circle') && (!Number.isFinite(b.x) || !Number.isFinite(b.y) ||
             b.x < 0 || b.y < 0 || b.x >= map.rows[0].length || b.y >= map.rows.length))
           return json(res,200,{ ok:false, far:true })
         const pool = mons.filter(m => alive(m) && map.id !== 'town' && !map.sectHome)
-        aim = kind === 'circle' ? b : lock || (point ? b : nearestSpot(pool.filter(m => visibleMob(map,me,m)),me))
         const blocked = (...args) => skillBlocked(map,...args)
-        if (!aim || (kind === 'circle' && (dist(me,aim) > range || blocked(me.x,me.y,aim.x,aim.y))))
+        let origin = me
+        if (lock) {
+          const reach = kind === 'self' ? shape.r : kind === 'line' || kind === 'cone' ? shape.len : range
+          const d = dist(me,lock)
+          const eps = 1e-10 // Allow for rounding at the inclusive range boundary.
+          if (d > reach + SLACK + eps || !visibleMob(map,me,lock))
+            return json(res,200,{ ok:false, far:true })
+          if (d > reach) {
+            const t = (d - reach + eps) / d
+            origin = { x:me.x+(lock.x-me.x)*t, y:me.y+(lock.y-me.y)*t }
+            if (blocked(me.x,me.y,origin.x,origin.y) || blocked(origin.x,origin.y,lock.x,lock.y))
+              return json(res,200,{ ok:false, far:true })
+          }
+        }
+        aim = lock ? { x:lock.x, y:lock.y } : point ? b : nearestSpot(pool.filter(m => visibleMob(map,me,m)),me)
+        if (!aim || (kind === 'circle' && !lock && (dist(me,aim) > range || blocked(me.x,me.y,aim.x,aim.y))))
           return json(res,200,{ ok:false, far:true })
         const direct = kind === 'single' || kind === 'chain'
         if (lock && direct && pool.includes(lock)) pool.unshift(lock)   // 同格時優先鎖定者，規則端依物件去重
-        picked = R.pickTargets(shape,me,aim,pool,blocked)
+        picked = R.pickTargets(shape,origin,aim,pool,blocked)
         targets = picked.map(hit => hit.m)
         if (kind !== 'circle' && (!targets.length || (direct && lock && targets[0] !== lock)))
           return json(res,200,{ ok:false, far:true })
