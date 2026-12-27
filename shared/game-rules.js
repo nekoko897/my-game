@@ -217,6 +217,7 @@
     dujie: { name: '渡劫靈符', icon: '🧧', type: 'talisman', rarity: '史詩', sell: 600, effect: { type: 'breakBonus', value: 0.3 }, desc: '以雷符護持，助渡難關的靈符' },
     kuangbao: { name: '狂暴丹', icon: '😤', type: 'pill', rarity: '精良', sell: 50, effect: { type: 'buff', stat: 'atk', value: 0.3, sec: 120 }, desc: '激發血氣的猛藥，服後戰意高昂' },
     jinzhong: { name: '金鐘符', icon: '🔔', type: 'talisman', rarity: '精良', sell: 50, effect: { type: 'buff', stat: 'def', value: 0.3, sec: 120 }, desc: '符成金鐘罩體，抵禦外傷' },
+    sectScroll: { name: '宗門回程符', icon: '📜', type: 'talisman', rarity: '普通', sell: 0, effect: { type: 'sectHome' }, noAuction: true, desc: '使用後立即回到本宗駐地，離開時回到主城。限本宗弟子使用（不可拍賣）' },
     wudaoTea: { name: '悟道茶', icon: '🍵', type: 'pill', rarity: '稀有', sell: 120, effect: { type: 'buff', stat: 'cultivate', value: 0.5, sec: 300 }, desc: '悟道古樹所產茶葉，飲之神思清明' },
     lingzhi: { name: '千年靈芝', icon: '🍄', type: 'pill', rarity: '稀有', sell: 260, effect: [{ type: 'restoreAll' }, { type: 'addXpPercent', value: 0.2 }], desc: '千年靈芝，補益氣血與修為' },
     beastPill: { name: '獸元丹', icon: '🟤', type: 'feed', rarity: '精良', sell: 40, effect: { type: 'feedPet', value: 150 }, desc: '以妖獸內丹煉成，靈寵視若珍饈' },
@@ -2033,8 +2034,21 @@
         { id: 'wbPearl', name: '奇珍異寶', desc: '貴客高價求購墨珠。', type: 'submit', item: 'inkPearl', qty: 1, cd: 120, reward: { contribution: 35, stones: 300 } },
       ],
     },
-    // ↑ 在這裡繼續加新宗門
+    // ↑ 在這裡繼續加新宗門（同時要在下面的 SECT_HOME_MAPS 加上駐地入口）
   ]
+  // 【宗門駐地】各宗入口所在的第 2 圈野外地圖 id（不可重複）
+  const SECT_HOME_MAPS = {
+    xuantian: 'f0705', danding: 'f0805', qingyun: 'f0906',
+    yushou: 'wanyao', wanbao: 'f0908', xuesha: 'f0809',
+    jingang: 'f0709', wandu: 'f0609', youming: 'youming',
+  }
+  // { 宗門 id: { map, name } }
+  const SECT_HOMES = Object.fromEntries(SECTS.map(({ id, name }) => [id, { map: SECT_HOME_MAPS[id], name: name + '駐地' }]))
+  // 散修、空值、不存在的宗門 id 一律回 null
+  const sectHomeOf = (sectId) => (typeof sectId === 'string' && Object.hasOwn(SECT_HOMES, sectId) ? SECT_HOMES[sectId] : null)
+  // 【宗門回程符】每宗寶庫第一格都有，用 sectBuy 兌換
+  const SECT_SCROLL_COST = 20
+  for (const x of SECTS) x.shop.unshift({ item: 'sectScroll', cost: SECT_SCROLL_COST })
   const MAX_ACTIVE_QUESTS = 3 // 擊殺任務最多同時接取數
   const QUEST_CD_KEY = 'zqqcd'   // 任務冷卻存檔：key = 'zqqcd' + 任務 id，value = 可再次承接的時間（伺服器時間，分鐘）
 
@@ -4186,6 +4200,8 @@
         return ACTIONS.feed(s, { uid: pet.uid, item: id }, out)
       }
       const effects = Array.isArray(def.effect) ? def.effect : [def.effect]
+      // 需要切換地圖，由伺服器呼叫 useSectScroll 處理；這裡不扣道具
+      if (effects.some((e) => e.type === 'sectHome')) fail(`「${def.name}」請從背包使用，由伺服器傳送回駐地。`)
       const restore = isRestorePill(id)
       if (restore && (s.cooldowns.pill || 0) > 0) fail(`丹藥冷卻中，${s.cooldowns.pill} 息後可再服用。`)
       const statFx = effects.filter((e) => e.type === 'stat')
@@ -4218,6 +4234,7 @@
     sell(s, p, out) {
       const id = String(p.id || ''), def = ITEMS[id]
       if (!def || have(s, id) <= 0) fail('沒有這個道具。')
+      if (def.sell === 0) fail(`「${def.name}」無法出售。`)   // 避免白白扣掉道具
       consumeItem(s, id)
       const price = sellPrice(s, id)
       s.stones += price
@@ -4573,6 +4590,15 @@
     return { stones, items, jade }
   }
 
+  // 【宗門回程符】檢查並扣 1 張，傳送由伺服器負責；失敗時不改動存檔
+  function useSectScroll(s) {
+    if (!sectOf(s)) return { ok: false, error: '散修沒有宗門駐地，請先加入宗門。' }
+    if (!sectHomeOf(s.sect)) return { ok: false, error: '本宗沒有駐地。' }
+    if (have(s, 'sectScroll') < 1) return { ok: false, error: `背包沒有「${ITEMS.sectScroll.name}」。` }
+    consumeItem(s, 'sectScroll')
+    return { ok: true }
+  }
+
   // 伺服器執行動作：先補算時間，再在「複本」上執行，成功才寫回（失敗不會留下半套修改）
   function runAction(save, type, p, now, extra) {   // extra：伺服器補充的情境（例如 inCave = 人在自己的洞府裡）
     const fn = Object.prototype.hasOwnProperty.call(ACTIONS, type) && ACTIONS[type]
@@ -4589,7 +4615,7 @@
     return out
   }
 
-  const API = { SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
