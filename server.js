@@ -1913,6 +1913,24 @@ function nearest(f, p) {
   }
   return target
 }
+function supportTarget(f, at, key, skill, target) {
+  const t = now()
+  let best, stacks = 0, distance = Infinity
+  for (const m of f.mons) {
+    if (m.st === 2) continue
+    const d = dist(m, at)
+    if (d > 7) continue
+    if (Number.isInteger(target) && m.i === target) return m
+    if (skill !== 'ddHui') continue
+    const burn = foeContext(m, key, t).burn
+    if (burn && (burn > stacks || (burn === stacks && d < distance))) {
+      best = m
+      stacks = burn
+      distance = d
+    }
+  }
+  return best || nearest(f, at)
+}
 function clearMonFx(m) { delete m.fx; delete m.slow; delete m.rootUntil }
 function leaveFx(key, p) {
   const f = fields[p?.m]
@@ -2021,7 +2039,7 @@ function tickFieldFx(id, online, t) {
     strike(key, nearest(f, positions.get(key)), 'summon', accrue(a, t))
     if (!a.left) f.ghosts.delete(key)
   }
-  for (const [key, hits] of packets) sendTo(key, 'dot', { hits })
+  for (const [key, hits] of packets) sendTo(key, 'dot', { m: id, hits })
   f.sent ||= new Map()
   for (const key of online) {
     if (!here(key)) continue
@@ -2037,7 +2055,7 @@ function tickFieldFx(id, online, t) {
       if (fx.length) list.push({ mi: m.i, fx })
     }
     const ghost = f.ghosts?.get(key)
-    const data = { list, ...(ghost && { summon: { left: ghost.left } }) }
+    const data = { m: id, list, ...(ghost && { summon: { left: ghost.left } }) }
     const sig = list.length || ghost ? JSON.stringify(data) : undefined
     if (f.sent.get(key) === sig) continue
     sendTo(key, 'foefx', data)
@@ -2130,11 +2148,18 @@ function hurtMon(map, m, key, dmg, { hits, extra, onHit } = {}) {
 
 function fieldExtras(map, key, main, base, bonus, fx, hits) {
   let total = 0
-  for (const extra of fx?.extra || []) {
-    const targets = main.st === 2 ? [] : [main]
+  if (!fx?.extra?.length || map.id === 'town') return 0
+  const mons = fields[map.id].mons
+  const origin = main
+  for (const extra of fx.extra) {
+    if (main.st === 2) {
+      main = nearestSpot(mons.filter(m => m.st !== 2 && dist(m, origin) <= 3), origin)
+      if (!main) break
+    }
+    const targets = [main]
     if (extra.aoe && targets.length < extra.targets) {
-      for (const m of fields[map.id].mons) {
-        if (m !== main && m.st !== 2 && Math.hypot(m.x - main.x, m.y - main.y) <= extra.aoe) targets.push(m)
+      for (const m of mons) {
+        if (m.st !== 2 && !targets.includes(m) && dist(m, main) <= extra.aoe) targets.push(m)
         if (targets.length >= extra.targets) break
       }
     }
@@ -3077,12 +3102,12 @@ async function handle(req, res) {
       return json(res, 410, { error: '遊戲已更新，請重新整理頁面。' })
     }
     if (p === '/api/heart') {
+      if (limited(key, 'heart', 1000)) return json(res, 429, { ok: false, error: '更換心法間隔至少一秒。' })
       const s = getSave(key)
       let error = null
       if (!skillV2) error = '心法尚未開放。'
       else if (inCombat(key)) error = '交戰中無法更換心法。'
       else if (typeof b.id !== 'string') error = '心法無效。'
-      else if (limited(key, 'heart', 1000)) error = '更換心法間隔至少一秒。'
       else {
         try { R.setHeart(s, b.id); s.v++; dirty = true }
         catch (e) { if (!e.game) throw e; error = e.message }
@@ -3102,9 +3127,10 @@ async function handle(req, res) {
       let fx, effective, main
       if (support) {
         if (typeof params.skill !== 'string') params.skill = ''
-        if (at && fields[at.m]) main = nearest(fields[at.m], at)
+        if (at && fields[at.m]) main = supportTarget(fields[at.m], at, key, params.skill, params.target)
         params.ctx = { inCombat: inCombat(key), foe: foeContext(main, key), offer: params.offer === true }
       }
+      if (type === 'cast') delete params.target
       const onSupport = (effects, valid) => { fx = effects; effective = valid }
       try { logs = R.runAction(s, type, params, now(), { onSupport, now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : type === 'setCasual' ? '' : 'town' }) }   // 休閒模式只能在主城切換，位置不明時不當成主城   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
@@ -3516,7 +3542,7 @@ async function handle(req, res) {
       if (!R.usableSkills(s).includes(k)) err = '目前無法施展這個功法'
       else if ((k.req || 0) > s.realm) err = `「${k.name}」需達到${R.REALMS[k.req]}期方能施展。`
       else if ((s.cooldowns[k.id] || 0) > 0) err = `「${k.name}」冷卻中。`
-      else if (s.mp < k.cost) err = '靈力不足。'
+      else if (s.mp < R.skillStats(s, k.id).cost) err = '靈力不足。'
       if (err) return json(res, 200, { ok: false, error: err, state: R.publicSave(s) })
       updatePosition(me, map, b.x, b.y, b.f, Date.now(), key)
       const ms = Math.round((k.cast || 0) * 1000)
