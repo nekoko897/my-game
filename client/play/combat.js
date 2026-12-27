@@ -561,7 +561,12 @@
     if (!skill && tg && fxTownOn()) impactAt = performance.now() + SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS + mobImpact(tg) }, { owner: net.name })   // 【招式動畫】普攻：御劍出擊
     const map = town.map
     const targets = skill && (R.skillV2() || skill.aoe) ? { ...town.mobs } : null
-    const r = await api('attack', { skill: skill ? skill.id : null, target: opt.target != null ? opt.target : null, x: opt.x, y: opt.y })
+    const body = { skill: skill ? skill.id : null, target: opt.target ?? null, x: opt.x, y: opt.y }
+    if (skill && R.skillV2() && roKind(skill) === 'circle') {
+      if (tg) { body.x = tg.x; body.y = tg.y }
+      else delete body.target
+    }
+    const r = await api('attack', body)
     if (r.state) applyServerState(r.state)
     for (const [t, tone] of r.logs || []) addLog(t, tone)
     if (!r.ok) {
