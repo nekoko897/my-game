@@ -53,6 +53,34 @@
     el.style.top = y + 'px'
   }
 
+  let roSeenOwner, roSeenArts
+  function roArtNotice() {
+    const got = state.arts?.got
+    if (!got || !net.name || !town.me || (townPhone() && !$('phTip'))) return
+    const key = 'roSeenArts:' + net.name
+    if (roSeenOwner !== net.name) {
+      roSeenOwner = net.name
+      roSeenArts = new Set()
+      try { roSeenArts = new Set(JSON.parse(localStorage.getItem(key))) } catch {}
+    }
+    const names = [], hearts = []
+    for (const id in got) {
+      if (!got[id] || roSeenArts.has(id)) continue
+      const skill = R.skillById(id)
+      const art = skill || R.HEARTS.find(h => h.id === id)
+      if (!art) continue
+      roSeenArts.add(id)
+      const group = skill ? names : hearts
+      group.push('「' + art.name + '」')
+    }
+    if (!names.length && !hearts.length) return
+    const parts = []
+    if (names.length) parts.push('共用功法' + names.join('、'))
+    if (hearts.length) parts.push('共用心法' + hearts.join('、'))
+    roTip('習得' + parts.join('、'), '#ffd27a')
+    try { localStorage.setItem(key, JSON.stringify([...roSeenArts])) } catch {}
+  }
+
   function roResBar() {
     if (!R.skillV2()) {
       town.resEl?.observer?.disconnect()
@@ -197,7 +225,7 @@
       const still = townNpcMotion.matches || gameSetting('gfx.animations') === false
       const simple = remote || still || gameSetting('gfx.skillFx') === 'lite'
       const dx = (at.tx-at.x)*TS, dy = (at.ty-at.y)*TS
-      const points = id === 'xtLei' || id === 'wbBiao'
+      const points = (skill.shape || shape).kind === 'chain'
         ? hits.filter(h => !h.x).map(h => ({x:(h.mx-at.x)*TS,y:(h.my-at.y)*TS}))
         : undefined
       const {r,len,w,deg} = skill.shape || shape
@@ -224,7 +252,7 @@
       if (!R.skillV2() || hd.active) return
       syncMap()
       zones.set(d.id,{x:d.x*TS,y:d.y*TS+9,r:d.r*TS,end:performance.now()+d.sec*1000,
-        color:d.s === 'ddZhen' ? '#ff7224' : d.s === 'ymYu' ? '#9782ff' : '#77ed63'})
+        color:d.s === 'gySha' ? '#d9b36a' : d.s === 'ddZhen' ? '#ff7224' : d.s === 'ymYu' ? '#9782ff' : '#77ed63'})
     }
     function draw(ctx,layer,x,y,w,h,now) {
       if (!R.skillV2() || hd.active) return false
@@ -513,7 +541,7 @@
   function stepFieldAttack(job, t) {
     const { skill, opt } = job
     const mob = town.mobs[opt.target]
-    if (town.map !== job.map || town.warping || !canFight() || state.hp <= 0 ||
+    if ((R.skillV2() && !usableSkills().includes(skill)) || town.map !== job.map || town.warping || !canFight() || state.hp <= 0 ||
         (opt.target != null && (town.target !== opt.target || !mob || mob.st === 2))) {
       town.pending = null
       return

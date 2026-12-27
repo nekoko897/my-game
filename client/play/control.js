@@ -884,6 +884,7 @@
 
   // 施展攻伐功法：有詠唱時間就先詠唱
   async function roCast(skill, opt) {
+    if (R.skillV2() && !usableSkills().includes(skill)) return
     gatherStop()
     if ((state.cooldowns[skill.id] || 0) > 0) return roTip(`「${skill.name}」冷卻中`)
     if (state.mp < roCost(skill)) return roTip('靈力不足')
@@ -963,6 +964,7 @@
     return best
   }
   function roUseSkill(s, auto = false) {
+    if (R.skillV2() && !usableSkills().includes(s)) return
     gatherStop()
     if (sendingSkills.has(s.id)) return
     if (!roAttackSkill(s)) { if (town.pending?.attack) town.pending = null; return castSkill(s) }   // 回復、增益：照舊直接施展
@@ -1244,18 +1246,34 @@
     } finally { roPillBusy = false }
   }
   function roHotbar() {
+    const bar = roStoredBar()
+    if (!R.skillV2()) return bar
+    const active = new Set(usableSkills().map(s => s.id))
+    return bar.map(id => active.has(id) || roSlotPill(id) ? id : '')
+  }
+  function roStoredBar() {
     const key = 'roHotbar:' + (net.name || '')
     let bar = null
     try { bar = JSON.parse(localStorage.getItem(key) || 'null') } catch (e) {}
     if (!Array.isArray(bar)) {
       const sk = usableSkills()
       bar = [...sk.filter(roAttackSkill), ...sk.filter(s => !roAttackSkill(s))].slice(0, RO_SLOTS).map((s) => s.id)
+      // 未手動編排時也保留卸下的格位，新招依序補入剩餘空格。
+      if (R.skillV2() && net.name) {
+        const autoKey = key + ':default:' + (state.sect || '')
+        try {
+          const saved = JSON.parse(localStorage.getItem(autoKey))
+          if (Array.isArray(saved)) bar = [...new Set([...saved, ...bar])].slice(0, RO_SLOTS)
+          if (bar.length !== saved?.length) localStorage.setItem(autoKey, JSON.stringify(bar))
+        } catch {}
+      }
     }
     while (bar.length < RO_SLOTS) bar.push('')
     return bar.slice(0, RO_SLOTS)
   }
   function roSetSlot(i, id) {
-    const bar = roHotbar()
+    if (R.skillV2() && id && !roSlotPill(id) && !usableSkills().some(s => s.id === id)) return
+    const bar = roStoredBar()
     if (id) bar.forEach((value, j) => { if (value === id) bar[j] = '' })
     bar[i] = id
     try { localStorage.setItem('roHotbar:' + (net.name || ''), JSON.stringify(bar)) } catch (e) {}
@@ -1329,7 +1347,8 @@
     }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="用選單設定快捷列（手機用）">設定</button>`
   }
   function roSwapSlots(a, b) {
-    const bar = roHotbar(); [bar[a], bar[b]] = [bar[b], bar[a]]
+    if (R.skillV2() && !roHotbar()[a]) return
+    const bar = roStoredBar(); [bar[a], bar[b]] = [bar[b], bar[a]]
     try { localStorage.setItem('roHotbar:' + (net.name || ''), JSON.stringify(bar)) } catch (e) {}
     town.barSig = ''
   }
@@ -1349,7 +1368,9 @@
     const d = e.dataTransfer.getData('text/plain') || '', to = Number(sl.dataset.fslot)
     if (d.startsWith('slot:')) { const from = Number(d.slice(5)); if (from !== to) roSwapSlots(from, to) }
     else if (d.startsWith('skill:')) {
-      const id = d.slice(6), bar = roHotbar(), was = bar.indexOf(id)
+      const id = d.slice(6)
+      if (R.skillV2() && !usableSkills().some(s => s.id === id)) return
+      const bar = roHotbar(), was = bar.indexOf(id)
       if (was >= 0 && was !== to) roSwapSlots(was, to); else if (was < 0) roSetSlot(to, id)
       roTip(`已放到快捷列第 ${to + 1} 格`, '#ffd27a')
     }
