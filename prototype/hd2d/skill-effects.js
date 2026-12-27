@@ -1,8 +1,10 @@
 ;(function(){
 'use strict'
+const ember=['#fff6ca','#ffb82f','#bf2404','#fff496','#ff6209']
+const storm=['#ffffff','#d2bcff','#641fe4','#accfff','#8b47ff']
 const skills={
- qyJian:['裁雲劍','長 5 格 × 寬 1.5 格',1200],
- qyGang:['雲鋒繞身','護身震波 · 半徑 2.5 格',2400],
+ qyJian:['裁雲劍','長 5 格 × 寬 1.5 格',1050,'青雲劍宗',undefined,[.35,.68]],
+ qyGang:['雲鋒繞身','護身震波 · 半徑 2.5 格',1250,'青雲劍宗',undefined,[.55]],
  qyWanjian:['千鋒墜雲','四波劍雨 · 半徑 4 格',2800],
  qyFeixian:['一劍開霄','長 11 格 × 寬 3 格',2100],
  ddZhen:['傾爐焚野','火湖 · 半徑 5 格',2200,'丹鼎谷',['#fffdee','#ff9b18','#cd1c03','#ffda52','#ff4306'],[.4,.54,.68]],
@@ -20,7 +22,15 @@ const skills={
  ymYu:['黃泉鬼潮','冥水 · 半徑 4 格',2000,'幽冥殿',['#fffedf','#95edff','#345492','#ffe595','#af651d'],[.32]],
  ysBen:['萬蹄踏荒','三波 · 長 10 格 × 寬 4 格',2100,'萬獸山莊',['#ffffed','#6affbd','#00735b','#ffda79','#b16726'],[.32,.51,.7]],
  wbCai:['寶雨傾盆','五波 · 半徑 4 格',2200,'萬寶商盟',['#fffce4','#ffcb53','#ac4905','#fff395','#ff7c21'],[.32,.435,.55,.665,.78]],
- wbBao:['八寶符樓','周身 · 半徑 5.5 格',2180,'萬寶商盟',['#fffce4','#ffcb53','#ac4905','#fff395','#ff7c21'],[.71]]
+ wbBao:['八寶符樓','周身 · 半徑 5.5 格',2180,'萬寶商盟',['#fffce4','#ffcb53','#ac4905','#fff395','#ff7c21'],[.71]],
+ flame:['雙燕離火','單體 · 兩段',1120,'基礎',ember,[.42,.69]],
+ wind:['踏葉流風','護體 · 半徑 2.5 格',1100,'基礎',['#ffffff','#afff74','#00845b','#edff90','#44cc61'],[.55]],
+ thunder:['野雲驚雷','落雷 · 半徑 3 格',1320,'基礎',['#ffffff','#acdeff','#2535aa','#ecfaff','#539aff'],[.32,.46,.59,.73]],
+ water:['寒潭映月','護體 · 半徑 2.5 格',1300,'基礎',undefined,[.48]],
+ xtTuna:['引霄納元','回靈 · 半徑 3 格',1150,'玄天道宮',storm,[.62]],
+ xtLei:['貫霄雷珠','連鎖 · 三跳',1180,'玄天道宮',storm,[.32,.55,.78]],
+ ddHui:['爐火生露','治療',1350,'丹鼎谷',['#ffffff','#75ffce','#009d82','#ffce46','#ff4805'],[.52]],
+ ddHuo:['鼎火連珠','三段 · 半徑 1.5 格',1260,'丹鼎谷',ember,[.39,.58,.77]]
 }
 const ids=Object.keys(skills)
 const clamp=x=>Math.max(0,Math.min(1,x)), tau=Math.PI*2
@@ -29,7 +39,9 @@ const shapes=[
  {kind:'circle',r:5},{kind:'fan',len:6,deg:120},{kind:'circle',r:5},
  ...[5.5,4.5,5.5,4.5].map(r=>({kind:'self',r})),
  {kind:'self',r:4.5},{kind:'line',len:9,w:4},{kind:'self',r:5.5},{kind:'circle',r:4},{kind:'self',r:5.5},
- {kind:'circle',r:4},{kind:'line',len:10,w:4},{kind:'circle',r:4},{kind:'self',r:5.5}
+ {kind:'circle',r:4},{kind:'line',len:10,w:4},{kind:'circle',r:4},{kind:'self',r:5.5},
+ {kind:'single'},{kind:'self',r:2.5},{kind:'circle',r:3},{kind:'self',r:2.5},
+ {kind:'self',r:3},{kind:'chain',r:3},{kind:'self',r:1},{kind:'circle',r:1.5}
 ]
 const cache=new Map(), loaded=new Map()
 function image(name){
@@ -60,13 +72,16 @@ const api=window.SkillEffects={
    const key=api.base+'|'+id
    if(loaded.has(key))return
    const i=ids.indexOf(id)
-   const pair=await Promise.all([i<4?image('fx2-qingyun-parts'):null,i>=3?image('fx2-big-'+id):null])
+   const pair=await Promise.all([i>=2&&i<4?image('fx2-qingyun-parts'):null,i!==2?image('fx2-big-'+id):null])
    if(!loaded.has(key))loaded.set(key,makeEffect(pair[0],id,skills[id][4],pair[1]))
  },
- create(id,{tile=48,dx=0,dy=0,simple=false,r,len,w,deg,mobile=false}={}){
+ create(id,{tile=48,dx=0,dy=0,simple=false,r,len,w,deg,mobile=false,points}={}){
    const paint=loaded.get(api.base+'|'+id)
    if(!paint)throw Error('功法尚未載入 '+id)
    const shape=api.info(id).shape
+   // 連鎖座標與 dx、dy 同為相對施法者的畫布位移。
+   const targets=(id==='xtLei'&&points?.length?points.slice(0,3):[{x:dx,y:dy}])
+     .map(p=>[(p.x??p[0])*48/tile,(p.y??p[1])*48/tile])
    return {draw(ctx,t,layer){
      ctx.save()
      try{
@@ -76,8 +91,8 @@ const api=window.SkillEffects={
          ctx.rotate(Math.atan2(dy,Math.abs(dx)))
          const reach=(len||shape.len)/shape.len
          ctx.scale(reach,shape.w?(w||shape.w)/shape.w:reach*(deg||shape.deg)/shape.deg)
-       }else if(r)ctx.scale(r/shape.r,r/shape.r)
-       paint(ctx,tile,clamp(t),layer==='ground',simple,mobile)
+       }else if(r&&shape.r&&shape.kind!=='chain')ctx.scale(r/shape.r,r/shape.r)
+       paint(ctx,tile,clamp(t),layer==='ground',simple,mobile,targets)
      }finally{ctx.restore()}
    }}
  }
@@ -442,7 +457,12 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
    g.globalCompositeOperation='source-in';g.drawImage(main,-x,-y,300,300)
    return canvas
  }
- const parts=id==='ymYu'?[
+ const parts=id==='flame'?[
+   piece(22,24,218,182,[[22,206],[22,50],[184,24],[242,124],[182,163],[135,145],[70,206]],.32)
+ ]:id==='qyGang'?[piece(125,8,50,122,[[150,8],[166,36],[163,75],[175,92],[162,101],[158,130],[142,130],[138,101],[125,92],[137,75],[134,36]],.17)]:
+ id==='wind'?[piece(83,79,32,40,[[83,119],[86,90],[115,79],[109,106]],.35)]:
+ id==='ddHuo'?[piece(2,96,160,137,null,.31)]:
+ id==='ymYu'?[
    piece(65,78,170,158,null,.34),
    piece(32,155,81,103,[[32,234],[67,180],[92,155],[110,165],[99,193],[113,201],[82,218],[57,258]],.22),
    piece(102,193,52,75,null,.22),piece(171,25,25,57,null,.35)
@@ -461,7 +481,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
    if(w<0)c.scale(-1,1)
    c.drawImage(img,-Math.abs(w)/2,-h/2,Math.abs(w),h);c.restore()
  }
- function muse(t,ground,detail,mobile){
+ function muse(t,ground,detail,mobile,targets){
    const fire=id==='ddZhen',palm=id==='jgZhang',wheel=id==='ymLun'
    const hit=skills[id][5][0],u=t-hit,open=clamp(t*5),burst=clamp(u*4)
    const R=palm?288:wheel||fire?240:264
@@ -502,6 +522,119 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
        const a=i*2.4,d=r*f*(.5+rnd(i+63)*.6),s=2+rnd(i+120)*6
        halo(x+d*cos(a),y+d*sin(a)*.62-65*sin(PI*f),s,s*1.7,1-f*f,i%3===0)
      }
+   }
+   if(row<2||row>=20){
+     const beats=skills[id][5],release=clamp((t-.55)/.35)
+     const ease=v=>1-(1-clamp(v))**3
+     function impact(x,y,r,b){
+       const v=(t-b)/.29
+       if(v<0||v>=1)return
+       if(ground)ring(x,y,r,v,.65)
+       else{
+         halo(x,y-24,r*.67,r*.52,.76*(1-v)**3,true)
+         spray(x,y-18,r,v)
+       }
+     }
+     if(id==='qyJian'){
+       beats.forEach((b,i)=>{
+         const v=(t-b+.2)/.39
+         if(v<0||v>=1)return
+         const x=240*clamp(v*1.26),side=i?-1:1
+         c.save();c.globalAlpha*=clamp(v*6)*clamp((1-v)*3)
+         if(ground)halo(x,0,85,32,.46)
+         else{
+           c.translate(x,-34);c.scale(1,side)
+           if(detail)ribbon(k=>[-x*(1-k),24*sin(PI*k)-10],5,cyan)
+           stamp(main,0,0,187+48*sin(PI*v),-1.25+v*1.45)
+         }
+         c.restore()
+       })
+     }else if(guard||id==='wind'){
+       const spin=8*t-3*t*t,rad=120*ease(t*4)
+       if(ground)ring(0,0,142,release)
+       if(!ground)stamp(main,0,-37,rad*(2.2+release*.65),spin,1-clamp(release*2.5))
+       const n=guard?6:detail?(mobile?13:26):0
+       for(let i=0;i<n;i++){
+         const a=spin+i*tau/n+(guard?0:rnd(i)*.5)
+         const d=guard?rad*.56+release*115:rad*(.58+.39*rnd(i))+release*(55+75*rnd(i+9))
+         const x=d*sin(a),y=-37-d*cos(a)*(guard?1:.78)
+         if(ground!==(y<-42))continue
+         stamp(parts[0],x,y,guard?47:10+14*rnd(i+7),guard?a:a+t*11,
+           (guard?clamp(release*5):open)*(1-release**3))
+       }
+     }else if(id==='water'){
+       if(ground){
+         stamp(main,0,4,310*ease(t*4),.035*sin(t*10),1,.95)
+         for(let i=0;i<4;i++)ring(0,12,147,(t-i*.15)*1.85,.56)
+       }else for(let i=0;i<count;i++){
+         const v=(t-rnd(i)*.54)*2,a=i*2.4
+         if(v>0&&v<1)halo(108*cos(a)+7*sin(v*6),40*sin(a)-v*(64+95*rnd(i+4)),4,7,sin(v*PI))
+       }
+     }else if(id==='xtTuna'){
+       const v=clamp(t/.62),r=150*(1-v**3)
+       if(ground)ring(0,0,156,u*2.8)
+       else{
+         stamp(main,0,-34,2.55*r,-7*v,.88)
+         if(detail&&r>4)for(let i=0;i<7;i++){
+           const a=i*2.4-t*4
+           bolt(r*cos(a),r*sin(a)-34,0,-34,i+Math.floor(t*22),.95)
+         }
+         halo(0,-34,24,24,clamp(1-Math.abs(u)*6))
+       }
+     }else if(id==='ddHui'){
+       if(ground)ring(0,0,85,u*2.3)
+       else{
+         const y=-119-25*sin(t*PI)
+         stamp(main,0,y,193*ease(t*5),.045*sin(t*11),clamp((.95-t)*4))
+         for(let i=0;i<count;i++){
+           const v=(t-rnd(i)*.25)/.38,a=i*2.4+v*3
+           if(v>0&&v<1)halo(119*(1-v)*cos(a),y+24+79*(1-v)*sin(a),8,11,sin(v*PI),true)
+           const f=(u+.09-rnd(i+13)*.22)*2.65
+           if(f>0&&f<1)halo(48*sin(i*9)*sin(f*2),y+25+114*f*f,5,10,sin(f*PI))
+         }
+       }
+     }else if(id==='thunder'){
+       if(!ground)stamp(main,0,-149+56*ease(t*3),355*ease(t*5),.04*sin(t*12),clamp((.94-t)*5))
+       beats.forEach((b,i)=>{
+         const x=[-98,44,104,-18][i],y=[-27,75,-40,0][i]
+         impact(x,y,77,b)
+         if(!ground&&Math.abs(t-b)<.09){
+           c.save();c.globalAlpha*=1-Math.abs(t-b)/.09
+           for(let j=0;j<(detail?3:1);j++)bolt(x*.55,-114,x+j*23,y-16,i*7+j+Math.floor(t*32),j?1:3)
+           c.restore()
+         }
+       })
+     }else{
+       const chain=id==='xtLei',bird=id==='flame'
+       const [dx,dy]=targets[0]
+       beats.forEach((b,i)=>{
+         if(chain&&!targets[i])return
+         const [X,Y]=chain?targets[i]:bird?[dx,dy]:[[0,-18],[-29,15],[28,13]][i]
+         impact(X,Y,bird?99:72,b)
+         const span=chain?(i?.23:.32):bird?.44:.39
+         const v=(t-b+span)/span
+         if(ground||v<=0||v>1.5)return
+         const [sx,sy]=chain?(i?targets[i-1]:[0,0]):bird?[0,-55-i*94]:[-dx,-dy]
+         const f=clamp(v),x=sx+(X-sx)*f
+         const y=sy+(Y-sy)*f-32-(bird?(i?-15:95):chain?44:112+i*16)*sin(PI*f)
+         const angle=Math.atan2(Y-sy-(bird?(i?-15:95):chain?44:112+i*16)*PI*cos(PI*f),X-sx)
+         c.save();c.globalAlpha*=clamp(v*5)*clamp((1.5-v)*2)
+         if(chain&&detail)bolt(sx,sy-32,x,y,i+Math.floor(t*39),2)
+         if(!chain&&detail&&v<1){
+           c.save();c.globalAlpha*=.48
+           ribbon(k=>{
+             const q=f*(.32+.68*k)
+             return [sx+(X-sx)*q,sy+(Y-sy)*q-32-(bird?(i?-15:95):112+i*16)*sin(PI*q)]
+           },2,orange)
+           c.restore()
+         }
+         c.translate(x,y);c.rotate(angle)
+         const size=(bird?202:chain?211:120)*(1-.5*clamp((v-1)*3))
+         stamp(chain?main:parts[0],-size*(bird?.33:chain?.17:.21),bird?-7:0,size)
+         c.restore()
+       })
+     }
+     return
    }
    if(id==='ymYu'){
      const size=510*clamp(t*4.2)*(1-.42*clamp((t-.8)*5))
@@ -956,14 +1089,14 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      c.restore()
    }
  }
- return function draw(context,grid,t,ground,simple,mobile){
+ return function draw(context,grid,t,ground,simple,mobile,targets){
    c=context
    const detail=!simple,R=rain?192:120,L=big?528:240,W=big?144:72
    const d=big?95+433*clamp((t-.2)/.35):L*clamp((t-.2)/.1),fade=clamp(t*8)*clamp((1-t)*4)
    c.save();c.scale(grid/48,grid/48)
    if(main&&!big){
      c.globalAlpha*=clamp(t*9)*clamp((1-t)*6)
-     muse(t,ground,detail,mobile);c.restore();return
+     muse(t,ground,detail,mobile,targets);c.restore();return
    }
 
    c.globalAlpha*=fade
