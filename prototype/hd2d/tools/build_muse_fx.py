@@ -13,7 +13,27 @@ def build(path):
     mask = Image.new('L', (300, 300))
     draw = ImageDraw.Draw(mask)
     small = path.parent.name == 'skillfx-3'
-    if name == 'ddHui':
+    if name == 'ymShi':
+        draw.polygon([(106,95),(150,68),(194,95),(180,104),(177,183),(150,205),(123,183),(119,103)],255)
+    elif name == 'ymZhua':
+        draw.line([(90,102),(56,158),(63,182),(107,194),(165,156),(191,134),(227,131),(246,153),(239,181),(216,205)],255,10)
+    elif name == 'wbBiao':
+        for x,y,r in [(68,174,11),(132,153,17),(219,132,24)]:
+            draw.ellipse((x-r,y-r,x+r,y+r),255)
+        for x,y,w in [(55,160,10),(104,125,16),(181,82,24)]:
+            draw.line([(x,y),(x+w*1.3,y+w*1.6)],255,w)
+    elif name == 'wbHu':
+        for x in (58,242):
+            for y in (72,228):
+                d=7 if (x<150)==(y<150) else -7
+                draw.line([(x+d,y-21),(x-d,y+21)],255,16)
+    elif name == 'jgQuan':
+        draw.ellipse((83,115,159,178),255)
+    elif name == 'wdGu':
+        draw.ellipse((57,61,239,231),255)
+        draw.ellipse((94,94,218,203),0)
+        draw.rectangle((207,124,242,151),0)
+    elif name == 'ddHui':
         draw.ellipse((99,148,201,215),255)
         draw.polygon([(94,154),(207,154),(189,204),(110,204)],255)
     elif name == 'thunder':
@@ -82,7 +102,7 @@ def save(image, out):
 if __name__ == '__main__':
     for folder in sys.argv[1:] or ['skillfx-1']:
         for src in (ART / 'muse-src' / folder).glob('*.png'):
-            if folder == 'skillfx-3' and src.stem not in ('flame','wind','thunder','water','qyJian','qyGang','xtTuna','xtLei','ddHui','ddHuo'):
+            if folder == 'skillfx-3' and src.stem not in ('flame','wind','thunder','water','qyJian','qyGang','xtTuna','xtLei','ddHui','ddHuo',*'jgShen jgQuan xsYing xsKuang wdYan wdGu ymZhua ymShi ysYu ysHou wbBiao wbHu'.split()):
                 continue
             if folder != 'skillfx-2' or src.stem in ('ymYu','ysBen','wbCai','wbBao','jgBu','xsHai','xsGui','wdXin','wdBu','qyFeixian','ddHuan','xtZhao','xtSanhua'):
                 build(src)

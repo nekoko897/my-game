@@ -2,6 +2,9 @@
 'use strict'
 const ember=['#fff6ca','#ffb82f','#bf2404','#fff496','#ff6209']
 const storm=['#ffffff','#d2bcff','#641fe4','#accfff','#8b47ff']
+const blood=['#ffdfb5','#ff3422','#970012','#ff7060','#ff1324']
+const jade=['#ffffce','#afff58','#007445','#ffd860','#19ee91']
+const soul=['#ecffff','#91eaff','#322bba','#ce9bff','#7332fe']
 const skills={
  qyJian:['裁雲劍','長 5 格 × 寬 1.5 格',1050,'青雲劍宗',undefined,[.35,.68]],
  qyGang:['雲鋒繞身','護身震波 · 半徑 2.5 格',1250,'青雲劍宗',undefined,[.55]],
@@ -30,7 +33,19 @@ const skills={
  xtTuna:['引霄納元','回靈 · 半徑 3 格',1150,'玄天道宮',storm,[.62]],
  xtLei:['貫霄雷珠','連鎖 · 三跳',1180,'玄天道宮',storm,[.32,.55,.78]],
  ddHui:['爐火生露','治療',1350,'丹鼎谷',['#ffffff','#75ffce','#009d82','#ffce46','#ff4805'],[.52]],
- ddHuo:['鼎火連珠','三段 · 半徑 1.5 格',1260,'丹鼎谷',ember,[.39,.58,.77]]
+ ddHuo:['鼎火連珠','三段 · 半徑 1.5 格',1260,'丹鼎谷',ember,[.39,.58,.77]],
+ jgShen:['梵音罩','護體 · 2.5 格',1180,'金剛寺',ember,[.35]],
+ jgQuan:['撼鐘拳','兩段 · 長 3 格 × 寬 1.5 格',960,'金剛寺',ember,[.35,.65]],
+ xsYing:['赤月血鐮','周身 · 半徑 2.2 格',980,'血煞宗',blood,[.5]],
+ xsKuang:['沸血祭身','增益 · 2.5 格',1120,'血煞宗',blood,[.45]],
+ wdYan:['腐螢毒瘴','瘴地 · 半徑 3 格',1400,'萬毒門',jade,[.39]],
+ wdGu:['千足蠱甲','護體 · 2.5 格',1280,'萬毒門',jade,[.6]],
+ ymZhua:['勾魂冥鉤','扇形 · 長 3 格 · 90 度',1060,'幽冥殿',soul,[.45]],
+ ymShi:['提燈攝魄','回靈 · 3 格',1350,'幽冥殿',soul,[.64]],
+ ysYu:['獸契同心','增益 · 2.5 格',1220,'萬獸山莊',jade,[.48]],
+ ysHou:['裂谷獸吼','扇形 · 長 5 格 · 90 度',1190,'萬獸山莊',jade,[.32,.5,.68]],
+ wbBiao:['疾符飛錢','連鎖 · 三跳',1180,'萬寶商盟',ember,[.32,.55,.78]],
+ wbHu:['散財符陣','護體 · 3 格',1270,'萬寶商盟',ember,[.52]]
 }
 const ids=Object.keys(skills)
 const clamp=x=>Math.max(0,Math.min(1,x)), tau=Math.PI*2
@@ -41,7 +56,10 @@ const shapes=[
  {kind:'self',r:4.5},{kind:'line',len:9,w:4},{kind:'self',r:5.5},{kind:'circle',r:4},{kind:'self',r:5.5},
  {kind:'circle',r:4},{kind:'line',len:10,w:4},{kind:'circle',r:4},{kind:'self',r:5.5},
  {kind:'single'},{kind:'self',r:2.5},{kind:'circle',r:3},{kind:'self',r:2.5},
- {kind:'self',r:3},{kind:'chain',r:3},{kind:'self',r:1},{kind:'circle',r:1.5}
+ {kind:'self',r:3},{kind:'chain',r:3},{kind:'self',r:1},{kind:'circle',r:1.5},
+ {kind:'self',r:2.5},{kind:'line',len:3,w:1.5},{kind:'self',r:2.2},{kind:'self',r:2.5},
+ {kind:'circle',r:3},{kind:'self',r:2.5},{kind:'fan',len:3,deg:90},{kind:'self',r:3},
+ {kind:'self',r:2.5},{kind:'fan',len:5,deg:90},{kind:'chain',r:3},{kind:'self',r:3}
 ]
 const cache=new Map(), loaded=new Map()
 function image(name){
@@ -80,7 +98,7 @@ const api=window.SkillEffects={
    if(!paint)throw Error('功法尚未載入 '+id)
    const shape=api.info(id).shape
    // 連鎖座標與 dx、dy 同為相對施法者的畫布位移。
-   const targets=(id==='xtLei'&&points?.length?points.slice(0,3):[{x:dx,y:dy}])
+   const targets=(shape.kind==='chain'&&points?.length?points.slice(0,3):[{x:dx,y:dy}])
      .map(p=>[(p.x??p[0])*48/tile,(p.y??p[1])*48/tile])
    return {draw(ctx,t,layer){
      ctx.save()
@@ -457,7 +475,11 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
    g.globalCompositeOperation='source-in';g.drawImage(main,-x,-y,300,300)
    return canvas
  }
- const parts=id==='flame'?[
+ const parts=id==='wbHu'?[piece(38,38,224,224,null,.05),piece(36,40,44,66,[[56,40],[80,46],[61,106],[36,98]])]:
+ id==='ysYu'?[piece(92,89,116,108,null,.16)]:
+ id==='wdGu'?[piece(112,50,34,49)]:
+ id==='ymShi'?[piece(53,66,31,44)]:
+ id==='flame'?[
    piece(22,24,218,182,[[22,206],[22,50],[184,24],[242,124],[182,163],[135,145],[70,206]],.32)
  ]:id==='qyGang'?[piece(125,8,50,122,[[150,8],[166,36],[163,75],[175,92],[162,101],[158,130],[142,130],[138,101],[125,92],[137,75],[134,36]],.17)]:
  id==='wind'?[piece(83,79,32,40,[[83,119],[86,90],[115,79],[109,106]],.35)]:
@@ -522,6 +544,129 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
        const a=i*2.4,d=r*f*(.5+rnd(i+63)*.6),s=2+rnd(i+120)*6
        halo(x+d*cos(a),y+d*sin(a)*.62-65*sin(PI*f),s,s*1.7,1-f*f,i%3===0)
      }
+   }
+   if(row>=28){
+     const shape=shapes[row],r=48*shape.r,f=clamp((1-t)*3),rise=1-(1-clamp(t*3))**3
+     const charge=clamp(t/hit),flash=Math.exp(-Math.abs(u)*16)
+     if(ground&&shape.r&&shape.kind!=='chain'){
+       halo(0,0,r*rise,r*.74*rise,.35*f)
+       ring(0,0,r,u*2.1)
+     }
+     if(id==='jgShen'){
+       if(ground){
+         ring(0,0,126,u*2.5)
+         spray(0,0,122,u*2)
+       }else{
+         const y=-52-168*(1-charge**3)+7*flash*sin(u*65)
+         picture(0,y,215+15*flash,.03*sin(u*50)*flash,(.87-.55*burst)*f)
+         ring(0,-30,124,u*2,1)
+       }
+     }else if(id==='jgQuan'){
+       for(const [i,b] of skills[id][5].entries()){
+         const v=t-b,p=clamp(1+v/.27),x=24+100*p*p,y=-34+(i?10:-10)*(1-p)
+         if(ground)halo(x,0,68,26,.44*clamp(1-Math.abs(v)*4))
+         else{
+           picture(x,y,115+60*p+i*15,0,clamp(p*3)*clamp(1-v*5))
+           ring(138,y,68,v*3,1)
+           ring(138,y,52,(v-.05)*3,1)
+           spray(138,y,78,v*3)
+         }
+       }
+     }else if(id==='xsYing'||id==='wdGu'){
+       const armor=id==='wdGu',a=tau*clamp((t-.08)/.71)+(armor?.5:0)
+       const y=armor?-9-37*charge:-24,size=(armor?204-99*burst:253)*rise
+       c.save();c.beginPath();c.rect(-180,ground?y-180:y,360,180);c.clip()
+       picture(0,y,size,a,armor?1-burst:f)
+       c.restore()
+       if(armor){
+         for(let i=0;i<12;i++){
+           const b=a+i*tau/12
+           if((sin(b)<0)===ground)stamp(parts[0],cos(b)*(73-48*burst),y+sin(b)*25,25,b+PI/2,burst*f)
+         }
+       }else if(!ground)spray(0,y,154,(t-.27)*1.48)
+     }else if(id==='xsKuang'){
+       if(ground){
+         c.save();c.scale(1,.64);picture(0,0,283*rise,-3*t,.88);c.restore()
+       }else{
+         const h=charge**2
+         picture(0,-60*h,203*rise,.14*sin(t*10),(.68+.21*sin(35*t))*f)
+         for(let i=0;i<count;i++){
+           const v=(rnd(i)+t*1.6)%1,x=sin(i*7)*90
+           halo(x+9*sin(v*6+i),-v*150*h,3,18,sin(v*PI)*f)
+         }
+       }
+     }else if(id==='wdYan'){
+       if(ground)stamp(main,0,0,343*rise,-.2*t,.83,.79)
+       else{
+         picture(0,-28-16*sin(t*PI),326*rise,.09*sin(8*t),.76*f)
+         for(let i=0;i<count;i++){
+           const a=i*2.4,d=135*Math.sqrt(rnd(i))*rise,s=1+5*(.5+.5*sin(i+22*t))
+           halo(d*cos(a)+11*sin(i+t*7),d*.57*sin(a)-64*t,s,s,1)
+         }
+       }
+     }else if(id==='ymZhua'){
+       const p=clamp((t-.14)/.59),a=(p*p*(3-2*p)-.5)*PI/2,d=rise*(1-.64*clamp((t-.72)*4))
+       if(!ground){
+         for(let i=0;i<(detail?9:1);i++){
+           c.save();c.globalAlpha*=.55*f*charge
+           ribbon(q=>{
+             const b=a-q*(.45+rnd(i))*p,l=(109+32*rnd(i))*(d+(1-d)*q)
+             return [cos(b)*l,sin(b)*l-27+7*sin(q*6+i)]
+           },1+rnd(i),cyan);c.restore()
+         }
+         picture(77*d*cos(a),77*d*sin(a)-27,181*d,a,f)
+       }
+     }else if(id==='ymShi'&&!ground){
+       const y=-39-65*rise+7*sin(t*9)
+       picture(0,y,172*rise,.11*sin(9*t),f)
+       halo(0,y,21,35,.48*charge)
+       for(let i=0;i<(detail?16:0);i++){
+         const v=clamp((t-rnd(i)*.32)*1.65),a=i*2.4+v*1.6,d=145*(1-v*v)
+         stamp(parts[0],cos(a)*d,y+(90+sin(a)*73)*(1-v*v),23+9*rnd(i),a,sin(v*PI))
+       }
+     }else if(id==='ysYu'){
+       if(ground){
+         c.save();c.scale(1,.76);picture(0,0,291*rise,3.8*rise+t,.9);c.restore()
+       }else{
+         stamp(parts[0],0,-79*charge,98*rise,0,charge*f)
+         spray(0,-25,104,u*2)
+       }
+     }else if(id==='ysHou'&&!ground){
+       picture(76+18*flash,-44,198*rise+27*flash,-.16*(1-charge),f)
+       for(const b of skills[id][5]){
+         const p=clamp((t-b+.1)*2.7),d=80+160*p
+         c.save();c.globalAlpha*=sin(PI*p)
+         for(const w of [12,2]){
+           c.globalAlpha=clamp(c.globalAlpha*(w===12?.23:4))
+           ribbon(q=>[d*cos((q-.5)*PI/2),d*sin((q-.5)*PI/2)-26],w,cyan)
+         }
+         c.restore()
+       }
+     }else if(id==='wbBiao'&&!ground){
+       targets.forEach(([x,y],i)=>{
+         const [X,Y]=targets[i-1]||[0,0],v=t-skills[id][5][i],p=clamp(1+v/.23)
+         if(!p||v>.36)return
+         const path=q=>[X+(x-X)*q,Y+(y-Y)*q-30-42*sin(PI*q)]
+         c.save();c.globalAlpha*=clamp(1-v*3)
+         ribbon(q=>path(q*p),3,gold)
+         const [cx,cy]=path(p)
+         picture(cx,cy,139+16*sin(PI*p),Math.atan2(y-Y,x-X)+tau*p,clamp(1-v*7))
+         c.restore()
+         ring(x,y-28,53,v*3,1)
+         spray(x,y-28,57,v*3)
+       })
+     }else if(id==='wbHu'){
+       if(ground){
+         c.save();c.scale(1,.76);stamp(parts[0],0,0,285*rise,t*3,.94);c.restore()
+       }
+       for(let i=0;i<4;i++){
+         if(ground!==(i<2))continue
+         const x=(i%2?108:-108)*rise,y=(i<2?-72:72)*rise,h=clamp((t-.15-i*.035)*4)
+         pillar(x,y,43,129,h*f*.55)
+         stamp(parts[1],x,y-39*h+4*sin(t*13+i),49*rise,.3+sin(i+t*8)*.09,h,.23+.77*h)
+       }
+     }
+     return
    }
    if(row<2||row>=20){
      const beats=skills[id][5],release=clamp((t-.55)/.35)
