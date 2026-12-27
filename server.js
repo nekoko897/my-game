@@ -1931,10 +1931,11 @@ function supportTarget(f, at, key, skill, target) {
   }
   return best || nearest(f, at)
 }
-function clearMonFx(m) { delete m.fx; delete m.slow; delete m.rootUntil }
+function clearMonFx(m) { delete m.fx; delete m.slow; delete m.rootUntil; delete m.rootReady }
 function leaveFx(key, p) {
   const f = fields[p?.m]
   if (!f || !activeFields.has(p.m)) return
+  f.zones?.delete(key)
   f.ghosts?.delete(key)
   f.sent?.delete(key)
   for (const m of f.mons) if (m.fx) delete m.fx[key]
@@ -1944,6 +1945,53 @@ function slowMon(map, m, slow) {
   const pct = slow.pct * (elite(map, m) ? 0.5 : 1), t = now()
   if (!(m.slow?.until > t && m.slow.pct > pct)) m.slow = { pct, until: t + slow.sec * 1000 }
   activeFields.add(map.id)
+}
+function skillBlocked(map, x, y, tx, ty) {
+  const steps = Math.ceil(Math.hypot(tx-x, ty-y) * 4)
+  for (let i = 1; i <= steps; i++) {
+    const tile = map.rows[Math.floor(y+(ty-y)*i/steps)]?.[Math.floor(x+(tx-x)*i/steps)]
+    if (!tile || '#BRWF'.includes(tile)) return true
+  }
+  return false
+}
+function visibleMob(map, p, m) {
+  return map.loc && map.id !== 'town' && !map.sectHome && m.st !== 2 &&
+    !skillBlocked(map, p.x, p.y, m.x, m.y)
+}
+function nearby(map, p, r, max) {
+  return fields[map.id].mons.filter(m => dist(p,m) <= r && visibleMob(map,p,m))
+    .sort((a,b) => dist(p,a)-dist(p,b)).slice(0,max)
+}
+function controlMon(map, m, cc) {
+  if (!cc || m.st === 2) return
+  if (cc.kind === 'slow') return slowMon(map,m,cc)
+  const t = now()
+  if (cc.kind !== 'root' || elite(map,m) || t < m.rootReady) return
+  m.rootUntil = t + cc.sec * 1000
+  m.rootReady = m.rootUntil + 3000
+  activeFields.add(map.id)
+}
+function castVisual(key, at, k, aim = at, zone, power) {
+  if (!at) return
+  const round = v => +v.toFixed(2)
+  const fxAt = { x:round(at.x), y:round(at.y), tx:round(aim.x), ty:round(aim.y) }
+  const n = nameOf(key), s = k.id, f = fields[at.m]
+  let area
+  if (zone && f) {
+    const { r, sec } = zone
+    area = { id:key, n, s, x:fxAt.tx, y:fxAt.ty, r, sec }
+    f.zones ||= new Map()
+    f.zones.set(key, { ...zone, x:aim.x, y:aim.y, name:k.name, power, next:now()+1000 })
+    activeFields.add(at.m)
+  }
+  const showSkill = !limited(key,'skillfx',300)
+  const showZone = area && !limited(key,'zone',300)
+  if (showSkill || showZone) for (const other of onlineKeys()) {
+    if (positions.get(other)?.m !== at.m) continue
+    if (showSkill && other !== key) sendTo(other,'skillfx',{ n, s, ...fxAt })
+    if (showZone) sendTo(other,'zone',area)
+  }
+  return fxAt
 }
 function addTimed(m, key, spec, base, t) {
   m.fx ||= Object.create(null)
@@ -1999,7 +2047,7 @@ function applyFieldFx(map, key, targets, base, fx, hits) {
   }
   if (fx.spread && fx.dot && main.st !== 2) {
     const dist = m => Math.hypot(m.x - main.x, m.y - main.y)
-    const near = f.mons.filter(m => m !== main && m.st !== 2 && dist(m) <= 2.5)
+    const near = f.mons.filter(m => m !== main && dist(m) <= 2.5 && visibleMob(map,main,m))
     near.sort((a,b) => foeContext(a,key,t).poison - foeContext(b,key,t).poison || dist(a) - dist(b))
     for (const m of near.slice(0,2)) addTimed(m, key, { ...fx.dot, add: 1 }, base, t)
   }
@@ -2014,6 +2062,21 @@ function tickFieldFx(id, online, t) {
     if (!dmg || !m || m.st === 2) return
     if (!packets.has(key)) packets.set(key, [])
     hurtMon(map, m, key, dmg, { hits: packets.get(key), extra: { kind, name: fxNames[kind] } })
+  }
+  if (f.zones) for (const [key,z] of f.zones) {
+    if (!here(key) || getSave(key).hp <= 0) { f.zones.delete(key); continue }
+    while (z.sec && z.next <= t && f.zones.get(key) === z) {
+      z.next += 1000
+      z.sec--
+      for (const m of nearby(map,z,z.r,8)) {
+        if (!packets.has(key)) packets.set(key, [])
+        hurtMon(map,m,key,Math.max(1,Math.round(z.power*z.mult)), {
+          hits:packets.get(key), extra:{ kind:'zone', name:z.name }
+        })
+        if (z.slow && m.st !== 2) slowMon(map,m,{ pct:z.slow, sec:1 })
+      }
+    }
+    if (!z.sec) f.zones.delete(key)
   }
   const visible = []
   for (const m of f.mons) {
@@ -2036,7 +2099,7 @@ function tickFieldFx(id, online, t) {
   }
   if (f.ghosts) for (const [key, a] of f.ghosts) {
     if (!here(key)) { f.ghosts.delete(key); continue }
-    strike(key, nearest(f, positions.get(key)), 'summon', accrue(a, t))
+    strike(key, nearby(map,positions.get(key),6,1)[0], 'summon', accrue(a, t))
     if (!a.left) f.ghosts.delete(key)
   }
   for (const [key, hits] of packets) sendTo(key, 'dot', { m: id, hits })
@@ -2062,7 +2125,7 @@ function tickFieldFx(id, online, t) {
     if (sig) f.sent.set(key, sig)
     else f.sent.delete(key)
   }
-  if (!visible.length && !f.ghosts?.size) activeFields.delete(id)
+  if (!visible.length && !f.zones?.size && !f.ghosts?.size) activeFields.delete(id)
 }
 if (skillV2) setInterval(() => {
   if (!activeFields.size) return
@@ -2149,7 +2212,7 @@ function hurtMon(map, m, key, dmg, { hits, extra, onHit } = {}) {
 function fieldExtras(map, key, main, base, bonus, fx, hits) {
   let total = 0
   if (!fx?.extra?.length || map.id === 'town') return 0
-  const mons = fields[map.id].mons
+  const mons = fields[map.id].mons.filter(m => visibleMob(map,positions.get(key),m))
   const origin = main
   for (const extra of fx.extra) {
     if (main.st === 2) {
@@ -2238,10 +2301,7 @@ function monHit(key, def, raw, m) {
     const base = 8 + s.realm * 10 + s.layer * 2
     const bonus = (1 + R.sectBonus(s, 'atk') + R.buffVal(s, 'atk')) * (1 + R.statBonus(s, 'soul'))
     hurtMon(map, m, key, Math.max(1, Math.round(base * mult * bonus)))
-    if (root > 0 && m.st !== 2 && !elite(map, m)) {
-      m.rootUntil = Math.max(m.rootUntil || 0, now() + root * 1000)
-      activeFields.add(map.id)
-    }
+    if (root > 0) controlMon(map,m,{ kind:'root', sec:root })
   }
   s.v++; dirty = true
   const g = pos?.gather
@@ -3124,10 +3184,10 @@ async function handle(req, res) {
       const params = b.p && typeof b.p === 'object' ? b.p : {}
       delete params.ctx
       const support = skillV2 && type === 'cast', hits = []
-      let fx, effective, main
+      let fx, effective, main, fxAt
       if (support) {
         if (typeof params.skill !== 'string') params.skill = ''
-        if (at && fields[at.m]) main = supportTarget(fields[at.m], at, key, params.skill, params.target)
+        if (at && fields[at.m]) main = supportTarget({ mons: fields[at.m].mons.filter(m => visibleMob(MAPS[at.m],at,m)) }, at, key, params.skill, params.target)
         params.ctx = { inCombat: inCombat(key), foe: foeContext(main, key), offer: params.offer === true }
       }
       if (type === 'cast') delete params.target
@@ -3136,14 +3196,30 @@ async function handle(req, res) {
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
       if (support && !error) {
         const map = at && MAPS[at.m]
-        if (fx && map?.loc && fields[map.id]) {
+        const k = R.skillById(params.skill)
+        const bonus = (1 + R.sectBonus(s, 'atk') + R.buffVal(s, 'atk')) * (1 + R.statBonus(s, 'soul')) - 1
+        const base = 8 + s.realm * 10 + s.layer * 2, power = base * (1 + bonus)
+        const field = fx && map?.loc && fields[map.id] && map.id !== 'town' && !map.sectHome
+        if (field) {
+          const { pulse, cc, ccR, pulseDot } = fx
+          if ((pulse || cc) && (params.ctx.inCombat || nearby(map,at,6,1).length)) {
+            const near = nearby(map,at,pulse?.r || ccR,12)
+            for (const m of near) controlMon(map,m,cc)
+            if (pulse) {
+              const wave = near.slice(0,pulse.max)
+              for (const m of wave) {
+                if (hurtMon(map,m,key,Math.max(1,Math.round(power*pulse.mult)),{ hits })) effective = true
+              }
+              if (pulseDot) applyFieldFx(map,key,wave,power,{ dot:pulseDot },hits)
+            }
+          }
           if (main) {
-            const bonus = (1 + R.sectBonus(s, 'atk') + R.buffVal(s, 'atk')) * (1 + R.statBonus(s, 'soul')) - 1
-            applyFieldFx(map, key, [main], (8 + s.realm * 10 + s.layer * 2) * (1 + bonus), fx, hits)
-            if (fieldExtras(map, key, main, 8 + s.realm * 10 + s.layer * 2, bonus, fx, hits)) effective = true
+            applyFieldFx(map,key,[main],power,fx,hits)
+            if (fieldExtras(map,key,main,base,bonus,fx,hits)) effective = true
           }
         }
-        finishSkill(s, R.skillById(params.skill), effective, params.ctx.inCombat, logs)
+        fxAt = castVisual(key,at,k,at,field && fx.zone,power)
+        finishSkill(s,k,effective,params.ctx.inCombat || inCombat(key),logs)
       }
       if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
       if (s.title !== titleBefore) posDirty = true   // 善惡稱號被自動卸下時也要通知
@@ -3161,7 +3237,7 @@ async function handle(req, res) {
         sendTo(key, 'caveMap', ev)
       }
       sectHomeCheck(key)   // 【宗門駐地】退宗或改投他宗：立即送回主城
-      return json(res, 200, { ok: !error, error, logs, ...(support && { hits }), ...(type === 'sync' && { skillV2 }), state: R.publicSave(s) })
+      return json(res, 200, { ok: !error, error, logs, ...(support && { hits }), ...(fxAt && { fxAt }), ...(type === 'sync' && { skillV2 }), state: R.publicSave(s) })
     }
     if (p === '/api/mail/ack') {
       // 傳書在送出時已入帳，這裡只是清掉已讀的通知
@@ -3535,7 +3611,7 @@ async function handle(req, res) {
       if (!map || !map.loc || !fields[me.m]) return json(res, 200, { ok: false, error: '攻伐功法只能在秘境野外施展' })
       if (limited(key, 'cast', 250)) return json(res, 200, { ok: false, cd: true })
       const k = R.skillById(String(b.skill || ''))
-      if (!k || !k.range) return json(res, 200, { ok: false, error: '這不是攻伐功法' })
+      if (!k || !k.range || (skillV2 && !k.effects.some(e => e.t === 'dmg'))) return json(res, 200, { ok: false, error: '這不是攻伐功法' })
       const s = getSave(key), out = []
       R.advance(s, now(), out)
       let err = null
@@ -3558,11 +3634,34 @@ async function handle(req, res) {
       delete me.gather
       if (limited(key, 'atk', 450)) return json(res, 200, { ok: false, cd: true })
       const skillId = b.skill ? String(b.skill) : null, k = skillId ? R.skillById(skillId) : null
-      if (skillId && (!k || !k.range)) return json(res, 200, { ok: false, error: '這不是攻伐功法' })
+      if (skillId && (!k || !k.range || (skillV2 && !k.effects.some(e => e.t === 'dmg')))) return json(res, 200, { ok: false, error: '這不是攻伐功法' })
       const range = k ? k.range : 2.0, SLACK = 0.8   // SLACK：網路延遲造成的位置誤差
       const mons = fields[me.m].mons, alive = (m) => m && m.st !== 2
       let targets = []
-      if (k && k.aoe) {
+      const shape = skillV2 && k?.shape
+      let picked, aim
+      if (shape) {
+        const { kind } = shape
+        const ti = typeof b.target === 'string' && /^\d+$/.test(b.target) ? Number(b.target) : b.target
+        const lock = Number.isSafeInteger(ti) && ti >= 0 && mons.find(m => m.i === ti)
+        if (ti != null && !alive(lock)) return json(res,200,{ ok:false, miss:true, dead:true })
+        const point = 'x' in b || 'y' in b
+        if ((point || kind === 'circle') && (!Number.isFinite(b.x) || !Number.isFinite(b.y) ||
+            b.x < 0 || b.y < 0 || b.x >= map.rows[0].length || b.y >= map.rows.length))
+          return json(res,200,{ ok:false, far:true })
+        const pool = mons.filter(m => alive(m) && map.id !== 'town' && !map.sectHome)
+        aim = kind === 'circle' ? b : lock || (point ? b : nearestSpot(pool.filter(m => visibleMob(map,me,m)),me))
+        const blocked = (...args) => skillBlocked(map,...args)
+        if (!aim || (kind === 'circle' && (dist(me,aim) > range || blocked(me.x,me.y,aim.x,aim.y))))
+          return json(res,200,{ ok:false, far:true })
+        const direct = kind === 'single' || kind === 'chain'
+        if (lock && direct && pool.includes(lock)) pool.unshift(lock)   // 同格時優先鎖定者，規則端依物件去重
+        picked = R.pickTargets(shape,me,aim,pool,blocked)
+        targets = picked.map(hit => hit.m)
+        if (kind !== 'circle' && (!targets.length || (direct && lock && targets[0] !== lock)))
+          return json(res,200,{ ok:false, far:true })
+        if (direct) aim = targets[0]
+      } else if (k && k.aoe) {
         const cx = Number(b.x), cy = Number(b.y)
         if (!isFinite(cx) || !isFinite(cy)) return json(res, 200, { ok: false, error: '請點選施放位置' })
         if (Math.hypot(cx - me.x, cy - me.y) > range + SLACK) return json(res, 200, { ok: false, far: true, error: '施放位置太遠' })
@@ -3589,22 +3688,26 @@ async function handle(req, res) {
       try { prm = R.fieldStrikeParams(s, skillId, skillV2 ? { foe: foeContext(targets[0], key), inCombat: inCombat(key) } : undefined) }   // 檢查功法、扣靈力、上冷卻、算加成（攻擊、神識、靈寵）
       catch (e) { if (!e.game) throw e; s.v++; dirty = true; return json(res, 200, { ok: false, error: e.message, logs: out, state: R.publicSave(s) }) }
       s.v++; dirty = true
-      const base = 8 + s.realm * 10 + s.layer * 2, scale = k && k.aoe ? R.RO_AOE_SCALE : 1
+      const base = 8 + s.realm * 10 + s.layer * 2, legacyScale = !shape && k && k.aoe ? R.RO_AOE_SCALE : 1
       const hits = []
       let total = 0
-      for (const tm of targets) {
-        const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * prm.mult * scale * (1 + prm.bonus))) + prm.pet
+      for (const [i,tm] of targets.entries()) {
+        const scale = shape ? picked[i].scale : legacyScale
+        const pet = !shape || !i || (shape.falloff[0] === 0.75 && i < 8) ? prm.pet : 0
+        const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * prm.mult * scale * (1 + prm.bonus))) + pet
         const onHit = skillId && !hits.length ? () => storyProgress(s, { t: 'skillHit' }, out) : null
         total += hurtMon(map, tm, key, dmg, { hits, onHit })
+        if (shape) controlMon(map,tm,prm.cc)
       }
       if (skillV2 && k && hits.length) {
         total += applyFieldFx(map, key, targets, base * (1 + prm.bonus), prm.fx, hits)
         total += fieldExtras(map, key, targets[0], base, prm.bonus, prm.fx, hits)
         finishSkill(s, k, total > 0, true, out)
       }
+      const fxAt = shape && castVisual(key,me,k,aim,prm.zone,base*(1+prm.bonus))
       const h0 = hits[0] || { mi: null, dmg: 0, hp: 0, mx: Number(b.x) || me.x, my: Number(b.y) || me.y }
       const def = h0.mi != null ? map.loc.monsters[targets[0].t] : null
-      return json(res, 200, { ok: true, ...h0, name: def ? def.name : '', hits, logs: out, state: R.publicSave(s) })
+      return json(res, 200, { ok: true, ...(fxAt && { fxAt }), ...h0, name: def ? def.name : '', hits, logs: out, state: R.publicSave(s) })
     }
     if (p === '/api/chat') {
       const raw = String(b.text || '').trim().slice(0, 100), text = filterText(raw)
@@ -3730,6 +3833,7 @@ async function handle(req, res) {
       try { prm = R.bossStrikeParams(s, b.skill ? String(b.skill) : null, skillV2 ? { foe: foeContext(boss, key), inCombat: true, offer: b.offer === true } : undefined) }   // 檢查氣血門檻、扣靈力或功法消耗、算倍率
       catch (e) { if (!e.game) throw e; s.v++; dirty = true; return json(res, 200, { ok: false, error: e.message, logs: out, state: R.publicSave(s) }) }
       s.v++; dirty = true
+      const fxAt = skillV2 && prm.skill && castVisual(key,positions.get(key),prm.skill)
       const r = atkRange(s), main = Math.round(rnd(r[0], r[1]) * 3 * prm.mult)
       let dmg = main
       const extras = []
@@ -3757,7 +3861,7 @@ async function handle(req, res) {
         leaveFx(key, positions.get(key))
         if (boss.fx) delete boss.fx[key]
       }
-      return json(res, 200, { ok: true, dmg, killed, logs: out, bossLog, state: R.publicSave(s) })
+      return json(res, 200, { ok: true, ...(fxAt && { fxAt }), dmg, killed, logs: out, bossLog, state: R.publicSave(s) })
     }
     return json(res, 404, { error: '未知的請求' })
   }
