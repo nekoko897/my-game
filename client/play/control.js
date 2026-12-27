@@ -596,8 +596,16 @@
     // 最近的 NPC
     let best = null, bd = 1.8
     for (const n of m.npcs) { const d = Math.hypot(n.x - town.me.x, n.y - town.me.y); if (d < bd) { bd = d; best = n } }
-    if (!town.warping) for (const n of sectSpots(m)) { const d = Math.hypot(n.x - town.me.x, n.y - town.me.y); if (d < bd) { bd = d; best = n } }   // 【宗門駐地】入口、建築、出口
-    if (!best && !town.warping && !m.trib) best = gatherNear(t)   // 【渡劫】渡劫台不能採集
+    if (!best && !town.warping && !m.trib) {   // 【渡劫】渡劫台不能採集
+      best = gatherNear(t)
+      if (best) bd = Math.hypot(best.x - town.me.x, best.y - town.me.y)
+    }
+    if (!town.warping) for (const n of sectSpots(m)) {   // 【宗門駐地】入口、建築、出口
+      // 野外入口不擋採集與剝皮：採集途中不提示；別宗與散修讓給採集點，本宗弟子取較近的
+      if (n.sectSpot === 'gate' && (gatherJob || (best?.resource && !sectGateMine(n)))) continue
+      const d = Math.hypot(n.x - town.me.x, n.y - town.me.y)
+      if (d < 1.8 && d < bd) { bd = d; best = n }
+    }
     const spot = best?.sectSpot ? sectSpotLabel(best) : ''   // 加入或離開宗門時，入口提示跟著改
     if (best !== town.near || spot !== (town.spotLabel || '')) {
       town.near = best
@@ -1096,7 +1104,7 @@
   let roPillNext = 0, roPillBusy = false
   async function roAutoPill(max) {
     const now = performance.now(), pct = state.hp * 100 / max
-    if (roPillBusy || now < roPillNext || state.cooldowns.pill > 0 || !town.curMap || !inFieldMap() || !isOnline() || !(pct > 0 && pct < roAutoLevel())) return
+    if (roPillBusy || now < roPillNext || state.cooldowns.pill > 0 || !town.curMap || !inFieldMap() || inSectHome() || !isOnline() || !(pct > 0 && pct < roAutoLevel())) return
     const pills = roBagPills(), normal = pills.filter(id => baseItem(id) !== 'bigHpPill')
     const id = normal.filter(k => ITEMS[k].effect.type === 'restoreHp')
       .sort((a,b) => ITEMS[a].effect.value - ITEMS[b].effect.value)[0]

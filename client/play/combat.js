@@ -53,9 +53,13 @@
     sectHomeBusy = town.warping = true
     roReset()   // 停下移動、施法與採集，避免等待時走離入口
     if (town.nav) town.nav.auto = false
+    let timer
     try {
-      const r = await api(path, payload)
-      if (!r?.ok || !r.map) {
+      // api 本身沒有時限，逾時就放開按鈕讓玩家重按；伺服器若其實已換圖，重按會回 already
+      const r = await Promise.race([api(path, payload), new Promise(done => {
+        timer = setTimeout(() => done({ ok: false, error: '連線逾時，請再試一次' }), 8000)
+      })])
+      if (!(r?.ok || r?.already) || !r.map) {
         const error = r?.error || '目前無法進出宗門駐地'
         if (r?.state) applyServerState(r.state)
         roTip(error)
@@ -67,9 +71,15 @@
       town.panelNpc = state.townPanel = null
       if (state.nav !== 'town') { town.big = true; state.lastNav = state.nav; state.nav = 'town' }
       town.inited = true
-      applyWarp(r)
+      if (r.already && r.map.id === town.curMap) {   // 畫面早已換好（例如重連時），只校正位置，不重複顯示訊息
+        if (r.state) applyServerState(r.state)
+        roReset()   // 作廢等待期間送出的移動
+        town.me.x = r.x; town.me.y = r.y; town.lastSent = ''; town.near = undefined
+        render()
+      } else applyWarp(r)
       renderNav(); renderInfo()
     } finally {
+      clearTimeout(timer)
       // 稍等再開放，避免連按時一到就折返
       setTimeout(() => { sectHomeBusy = town.warping = false }, 600)
     }
