@@ -755,7 +755,7 @@
     const np = navPortal()
     const blocked = []
     if (townPhone()) {
-      for (const el of town.wrap.querySelectorAll('#phTL,#phTask,#phTR,#phMenu,#phFight,#phStick,#orpgChat,#phTip,#townPrompt,#navBar')) {
+      for (const el of town.wrap.querySelectorAll('#phTL,#roResource,#phTask,#phTR,#phMenu,#phFight,#phStick,#orpgChat,#phTip,#townPrompt,#navBar')) {
         const r = el.getBoundingClientRect()
         if (r.width && r.height && !el.classList.contains('fade')) blocked.push(r)
       }
