@@ -2610,14 +2610,14 @@
   }
 
   const RES_TUNE = {
-    slash: 0.32, sword: 0.05, lightning: 0.22, ward: 0.03,
-    burn: 0.0075, ignite: 0.07, collect: 0.04, overflow: 0.5,
-    counter: 0.115, fist: 0.22, palm: 0.17, root: 1,
-    blood: 0.019, restore: 0.04, offer: 0.08, minimum: 0.2, low: 0.3, rage: 0.02,
-    poison: 0.0007, venom: 0.012, outbreak: 0.041, resist: 0.12,
-    ghost: 0.14, duration: 5, extend: 2, soul: 0.11,
+    slash: 0.27, sword: 0.05, lightning: 1.2, ward: 0.03,
+    burn: 0.005, ignite: 0.075, collect: 0.04, overflow: 0.5,
+    counter: 0.115, fist: 0.5, palm: 0.5, root: 1,
+    blood: 0.14, restore: 0.04, offer: 0.08, minimum: 0.2, low: 0.3, rage: 0.02,
+    poison: 0.004, venom: 0.075, outbreak: 0.25, resist: 0.12,
+    ghost: 0.2, duration: 5, extend: 2, soul: 0.16,
     combo: 0.039, formation: 0.09, talisman: 0.025, slow: 0.3, slowSec: 3,
-    cycle: 0.035, boost: 1.2, shield: 0.03, cap: 0.25, sec: 5, dotSec: 8
+    cycle: 0.135, boost: 1.2, shield: 0.03, cap: 0.25, sec: 5, dotSec: 8
   }
   const T = RES_TUNE
   const RESOURCES = [
