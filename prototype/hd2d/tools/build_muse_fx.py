@@ -22,21 +22,35 @@ def build(path):
     elif name == 'jgZhang':
         for box in [(53,226,76,244),(72,170,89,191),(107,193,116,201),(171,203,180,213),(203,219,220,236),(210,157,221,170)]:
             draw.ellipse(box,255)
+    elif name == 'ddHuan':
+        draw.ellipse((89,169,211,247),255)
+        draw.polygon([(92,92),(109,64),(143,45),(194,42),(216,62),(184,81),(107,98)],255)
+        draw.ellipse((128,18,153,43),255)
+    elif name == 'qyFeixian':
+        draw.polygon([(29,149),(93,141),(233,145),(261,149),(230,153),(94,158)],255)
     solid = np.asarray(mask.resize((768,768)).filter(ImageFilter.GaussianBlur(2)))
     alpha = np.maximum(rgb.max(axis=2), solid)
     rgba = np.dstack((rgb*255/np.maximum(alpha[:,:,None],1), alpha))
-    out = ART / f'fx2-big-{name}.png'
-    for levels in (255,127,63,47,31,23,15):
-        data = np.rint(np.rint(rgba*(levels/255))*(255/levels)).astype('uint8')
-        data[data[:,:,3]==0] = 0
-        Image.fromarray(data).save(out, compress_level=6)
-        if out.stat().st_size < 900000:
-            print(name, levels, out.stat().st_size)
+    y,x = np.indices(alpha.shape)
+    edge = np.minimum.reduce([x,y,767-x,767-y])
+    rgba[:,:,3] *= np.clip(edge/32,0,1)**1.5
+    save(Image.fromarray(np.rint(rgba).astype('uint8')), ART / f'fx2-big-{name}.webp')
+
+
+def save(image, out):
+    a = np.asarray(image.getchannel("A"), dtype=float)
+    for quality, levels in [(82,255),(82,63),(82,31),(80,15),(76,9),(82,7),(76,7),(70,7),(60,5)]:
+        image = image.copy()
+        image.putalpha(Image.fromarray(np.rint(np.rint(a*levels/255)*255/levels).astype('uint8')))
+        image.save(out, quality=quality, method=6, alpha_quality=85)
+        if out.stat().st_size < 220000:
+            print(out.name, quality, out.stat().st_size)
             return
-    raise ValueError(name)
+    raise ValueError(out)
 
 
 if __name__ == '__main__':
     for folder in sys.argv[1:] or ['skillfx-1']:
         for src in (ART / 'muse-src' / folder).glob('*.png'):
-            build(src)
+            if folder != 'skillfx-2' or src.stem in ('qyFeixian','ddHuan','xtZhao','xtSanhua'):
+                build(src)
