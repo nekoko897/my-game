@@ -197,6 +197,98 @@
     ctx.restore()
   }
 
+  /* ---------- 【宗門駐地】野外山門、駐地建築與出口 ---------- */
+  // 山門用青綠色，和紫色傳點、藍紫色小秘境區分；自己宗門的比較亮
+  function drawSectGate(ctx, p, time) {
+    const mine = sectGateMine(p), pulse = townNpcMotion.matches ? .5 : .5 + .5 * Math.sin(time * .003)
+    ctx.save()
+    ctx.translate(p.x * TS, p.y * TS)
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 62)
+    glow.addColorStop(0, mine ? `rgba(110,255,190,${.55 + .25 * pulse})` : 'rgba(150,190,175,.4)')
+    glow.addColorStop(1, 'rgba(110,255,190,0)')
+    ctx.save()
+    ctx.scale(1, .5)
+    ctx.fillStyle = glow
+    ctx.beginPath(); ctx.arc(0, 0, 62, 0, 7); ctx.fill()
+    ctx.restore()
+    // 門內光幕
+    const veil = ctx.createLinearGradient(0, -58, 0, 4)
+    veil.addColorStop(0, mine ? 'rgba(120,255,200,.15)' : 'rgba(160,190,180,.1)')
+    veil.addColorStop(1, mine ? `rgba(60,230,160,${.55 + .25 * pulse})` : 'rgba(130,165,155,.4)')
+    ctx.fillStyle = veil
+    ctx.fillRect(-26, -58, 52, 62)
+    // 石座、門柱、橫樑
+    for (const x of [-32, 26]) {
+      px1(ctx, x - 3, 0, '#8c8577', 12, 8); px1(ctx, x - 3, 0, '#d9d4c3', 12, 2)
+      px1(ctx, x, -60, '#8f2a23', 6, 60); px1(ctx, x, -60, '#d9534a', 2, 60)
+    }
+    px1(ctx, -32, -52, '#8f2a23', 64, 5)
+    px1(ctx, -13, -60, '#3a2412', 26, 14); px1(ctx, -11, -58, mine ? '#ffd257' : '#b9b3a0', 22, 10)
+    // 飛簷
+    ctx.fillStyle = '#1f6b56'
+    ctx.beginPath(); ctx.moveTo(-48, -60); ctx.quadraticCurveTo(-30, -64, -22, -80); ctx.lineTo(22, -80); ctx.quadraticCurveTo(30, -64, 48, -60); ctx.closePath(); ctx.fill()
+    px1(ctx, -24, -83, '#e9b53b', 48, 4); px1(ctx, -46, -61, '#e9b53b', 92, 2)
+    ctx.restore()
+  }
+  const sectRoofs = { lib: '#2f5f9a', hall: '#a5382c', vault: '#b07a1c', ward: '#2c7a5c' }
+  function drawSectBuild(ctx, b) {
+    ctx.save()
+    ctx.translate(b.x * TS, b.y * TS)
+    ctx.fillStyle = 'rgba(0,0,0,.28)'
+    ctx.beginPath(); ctx.ellipse(0, 8, 46, 11, 0, 0, 7); ctx.fill()
+    px1(ctx, -40, -4, '#8c8577', 80, 13); px1(ctx, -40, -4, '#dcd6c4', 80, 4)   // 石造底座
+    px1(ctx, -30, -46, '#ead9b6', 60, 42); px1(ctx, -30, -46, 'rgba(60,30,10,.25)', 60, 5)
+    for (const x of [-32, -13, 9, 28]) px1(ctx, x, -46, '#8f2a23', 4, 42)
+    ctx.fillStyle = sectRoofs[b.id] || '#5b5170'
+    ctx.beginPath(); ctx.moveTo(-50, -44); ctx.quadraticCurveTo(-32, -50, -22, -70); ctx.lineTo(22, -70); ctx.quadraticCurveTo(32, -50, 50, -44); ctx.closePath(); ctx.fill()
+    px1(ctx, -24, -73, '#e9b53b', 48, 4); px1(ctx, -48, -45, '#e9b53b', 96, 2)
+    ctx.font = '24px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#fff'
+    ctx.fillText(b.icon, 0, -22)
+    ctx.restore()
+  }
+  function drawSectExit(ctx, p, time) {
+    const still = townNpcMotion.matches, pulse = still ? .5 : .5 + .5 * Math.sin(time * .003)
+    ctx.save()
+    ctx.translate(p.x * TS, p.y * TS)
+    ctx.scale(1, .55)
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 52)
+    glow.addColorStop(0, `rgba(255,205,110,${.5 + .25 * pulse})`)
+    glow.addColorStop(1, 'rgba(255,205,110,0)')
+    ctx.fillStyle = glow
+    ctx.beginPath(); ctx.arc(0, 0, 52, 0, 7); ctx.fill()
+    if (!still) ctx.rotate(time * .0008)
+    ctx.strokeStyle = '#ffe9b0'; ctx.lineWidth = 3
+    ctx.beginPath(); ctx.arc(0, 0, 26, 0, 7); ctx.stroke()
+    ctx.setLineDash([7, 9])
+    ctx.strokeStyle = '#e9a442'; ctx.lineWidth = 2
+    ctx.beginPath(); ctx.arc(0, 0, 36, 0, 7); ctx.stroke()
+    ctx.restore()
+  }
+  // 名稱牌畫在角色與樹之上；等級每次即時取得，升級後立刻更新
+  function drawSectLabels(ctx, m, spots) {
+    for (const s of spots) {
+      const gate = s.sectSpot === 'gate', build = s.sectSpot === 'build'
+      const text = gate ? '🏯 ' + s.name : build ? `${s.name} Lv.${R.sectBuildLv?.(m.sectHome || state.sect, s.id) || 0}` : s.name
+      const image = tagImage(text, gate && sectGateMine(s) ? 'gold' : 'wood', 12, 12, 18, true)
+      tagDraw(ctx, image, s.x * TS, s.y * TS - (gate ? 98 : build ? 86 : 40))
+    }
+  }
+  // 小地圖與區域地圖共用的菱形標記
+  const sectSpotColors = { gate: '#18a878', build: '#e08a2a', exit: '#ffd257' }
+  function drawSectDot(ctx, spot, x, y, size) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(Math.PI / 4)
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(-size / 2 - 1, -size / 2 - 1, size + 2, size + 2)
+    ctx.fillStyle = sectSpotColors[spot.sectSpot]
+    ctx.fillRect(-size / 2, -size / 2, size, size)
+    ctx.restore()
+  }
+
   function townDraw(t = town.lastT, dt = 0) {
     const cv = town.cv, m = town.map, ctx = cv.getContext('2d')
     updateMijingNear(m)
@@ -252,6 +344,8 @@
     const deco = furnished ? {} : m.deco || {}
     if (deco.zones) townZones(ctx, deco.zones)
     for (const p of deco.portals || []) townPortal(ctx, p)
+    const spots = furnished ? [] : sectSpots(m)   // 【宗門駐地】
+    for (const s of spots) if (s.sectSpot === 'exit') drawSectExit(ctx, s, t)
     if (m.trib) tribDrawGround(ctx, cx, cy, W, H)   // 【渡劫】雷雨天色：地面壓暗
     if (m.tower || m.trib) towerDrawWarn(ctx)   // 【試煉塔 BOSS／渡劫】地上的紅色預警範圍
     if (!hasTownArt) for (const b of deco.buildings || []) if (b.x * TS < cx + W + 64 && (b.x + b.w) * TS > cx - 64 && b.y * TS < cy + H + 64 && (b.y + b.h) * TS > cy - 64) townBuilding(ctx, b)
@@ -260,6 +354,7 @@
     const acts = [], npcTime = performance.now()
     const gate = deco.mijing
     if (gate) acts.push({ y: gate.y, f: () => drawMijingGate(ctx, gate, t) })
+    for (const s of spots) if (s.sectSpot !== 'exit') acts.push({ y: s.y, f: () => s.sectSpot === 'gate' ? drawSectGate(ctx, s, t) : drawSectBuild(ctx, s) })
     if (furnished) {
       caveObjects(ctx, m.caveLayout, acts)
       // 作物與靈獸要蓋在田地與獸欄上
@@ -289,7 +384,7 @@
         townBubble(ctx, n, px, py, lk, null, tag)
       } })
     }
-    const tgt = inFieldMap() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
+    const tgt = canFight() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
     if (fallenMobs.length) drawFallenMobs(ctx)
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
@@ -297,6 +392,7 @@
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
     for (const p of deco.portals || []) if (p.to) townPortalLabel(ctx, p, m)   // 【野外世界】傳點名稱牌（畫在角色與樹之上）
     if (gate) tagDraw(ctx, tagImage('小秘境・' + gate.name, 'wood', 12, 12, 18, true), gate.x * TS, gate.y * TS - 78)
+    drawSectLabels(ctx, m, spots)
     if (m.id === 'cave') caveDrawTop(ctx, m)   // 【洞府】爐煙、閉關光環、設施名牌
     navDrawPortal(ctx)   // 【世界地圖】導航的下一個傳點亮金光
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
@@ -772,6 +868,7 @@
       ctx.fillRect(-3, -3, 6, 6)
       ctx.restore()
     }
+    for (const spot of sectSpots(m)) drawSectDot(ctx, spot, ox + spot.x * s, oy + spot.y * s, 6)   // 【宗門駐地】
     ctx.fillStyle = '#ffd27a'
     for (const n of m.npcs) {
       const mark = townStoryMark(n), x = ox + n.x * s, y = oy + n.y * s

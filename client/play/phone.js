@@ -26,7 +26,7 @@
     return best
   }
   function phoneDragValid(d) {
-    return townPhone() && inFieldMap() && town.curMap === d.map && !phoneFightBlocked() &&
+    return townPhone() && canFight() && town.curMap === d.map && !phoneFightBlocked() &&
       !document.hidden && d.button.skill === d.skill && !d.button.hidden
   }
   function phoneSkillReady(s, slot) {
@@ -67,7 +67,7 @@
       fight.append(b)
       return b
     })
-    town.refreshFight = (bar = roHotbar(), skills = usableSkills(), field = inFieldMap()) => {
+    town.refreshFight = (bar = roHotbar(), skills = usableSkills(), field = canFight()) => {
       slots.forEach((b,j) => {
         const i = offset + j
         b.hidden = i >= bar.length
@@ -182,10 +182,10 @@
       } else if (!b.skill) {
         resetTownTouches()
         town.hotEdit = true
-        editor.innerHTML = '<h3 style="margin:0 0 10px">快捷列設定</h3>' + roHotbarHtml(inFieldMap())
+        editor.innerHTML = '<h3 style="margin:0 0 10px">快捷列設定</h3>' + roHotbarHtml(canFight())
         editor.showModal()
         editor.querySelectorAll('select')[Number(b.dataset.phoneSlot) || 0].focus()
-      } else if (b.skill.range > 0 && inFieldMap()) {
+      } else if (b.skill.range > 0 && canFight()) {
         if (!town.skillDrag) phoneReleaseSkill({skill:b.skill,slot:Number(b.dataset.phoneSlot),aimed:false})
       } else if (town.aim?.id === b.skill.id) {
         town.aim = null
@@ -201,7 +201,7 @@
       if (owners.has(b) || (town.skillDrag && b.skill)) return
       owners.set(b,e.pointerId)
       b.setPointerCapture(e.pointerId)
-      if (b.skill?.range > 0 && inFieldMap() && gameSetting('ctl.dragAim') !== false) return startDrag(b,e)
+      if (b.skill?.range > 0 && canFight() && gameSetting('ctl.dragAim') !== false) return startDrag(b,e)
       trigger(b,true)
     }, true)
     for (const type of ['pointerup','pointercancel','lostpointercapture']) {
@@ -244,7 +244,7 @@
       }
     }
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== (window.I18N ? I18N.t(town.map.name) : town.map.name)) ti.textContent = town.map.name
-    const bar = roHotbar(), sk = usableSkills(), inField = inFieldMap()
+    const bar = roHotbar(), sk = usableSkills(), inField = canFight()
     if (townPhone()) return town.refreshFight(bar, sk, inField)
     const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, bar.map(id => state.inventory[roSlotPill(id)] || 0), bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && document.activeElement?.tagName === 'SELECT' && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
@@ -279,7 +279,7 @@
   function townBasicAttack(keyboard = false) {
     gatherStop()   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
     if (townStoryOpen()) return
-    if (!inFieldMap() || town.casting) return
+    if (!canFight() || town.casting) return
     if (townPhone() && town.pending) return
     let o = roMob()
     if (!o || o.st === 2 || (keyboard && Math.hypot(o.x - town.me.x, o.y - town.me.y) > 8)) {
