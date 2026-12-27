@@ -28,6 +28,19 @@ def build(path):
         draw.ellipse((128,18,153,43),255)
     elif name == 'qyFeixian':
         draw.polygon([(29,149),(93,141),(233,145),(261,149),(230,153),(94,158)],255)
+    elif name == 'jgBu':
+        draw.ellipse((83,125,216,209),255)
+    elif name == 'xsHai':
+        draw.polygon([(55,141),(93,89),(152,60),(209,62),(247,92),(180,85),(153,124),(167,164),(229,198),(170,238),(91,256),(139,211),(69,191)],255)
+    elif name == 'xsGui':
+        draw.ellipse((79,94,219,196),255)
+    elif name == 'wdXin':
+        draw.ellipse((96,67,206,231),255)
+        draw.polygon([(106,110),(150,55),(193,106)],255)
+    elif name == 'wdBu':
+        draw.ellipse((85,77,214,204),255)
+        for x in (81,219):
+            draw.ellipse((x-29,146,x+29,215),255)
     solid = np.asarray(mask.resize((768,768)).filter(ImageFilter.GaussianBlur(2)))
     alpha = np.maximum(rgb.max(axis=2), solid)
     rgba = np.dstack((rgb*255/np.maximum(alpha[:,:,None],1), alpha))
@@ -52,5 +65,5 @@ def save(image, out):
 if __name__ == '__main__':
     for folder in sys.argv[1:] or ['skillfx-1']:
         for src in (ART / 'muse-src' / folder).glob('*.png'):
-            if folder != 'skillfx-2' or src.stem in ('qyFeixian','ddHuan','xtZhao','xtSanhua'):
+            if folder != 'skillfx-2' or src.stem in ('jgBu','xsHai','xsGui','wdXin','wdBu','qyFeixian','ddHuan','xtZhao','xtSanhua'):
                 build(src)

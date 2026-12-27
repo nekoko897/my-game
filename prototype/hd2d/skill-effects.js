@@ -11,14 +11,20 @@ const skills={
  ysLong:['荒龍臨身','周身 · 半徑 5.5 格',2150,'萬獸山莊',['#ffffee','#39ffba','#008666','#ffdf54','#98ce21'],[.72]],
  xtZhao:['雷幕天衣','周身 · 半徑 4.5 格',1900,'玄天道宮',['#ffffff','#adadff','#5424cd','#f8deff','#995aff'],[.5]],
  xtSanhua:['霆輪歸頂','周身 · 半徑 5.5 格',2150,'玄天道宮',['#ffffff','#b5caff','#5414cf','#f7daff','#884aff'],[.65]],
- ddHuan:['鼎開萬春','周身 · 半徑 4.5 格',2100,'丹鼎谷',['#ffffed','#63ffb1','#00885c','#ffe593','#ff9923'],[.5]]
+ ddHuan:['鼎開萬春','周身 · 半徑 4.5 格',2100,'丹鼎谷',['#ffffed','#63ffb1','#00885c','#ffe593','#ff9923'],[.5]],
+ jgBu:['蓮座千鈞','周身 · 半徑 4.5 格',2000,'金剛寺',['#fffbd1','#ffdf57','#9b4006','#fff697','#ffa817'],[.45]],
+ xsHai:['血潮吞岸','長 9 格 × 寬 4 格',2100,'血煞宗',['#970320','#81001c','#330016','#ff4533','#d50013'],[.72]],
+ xsGui:['血蓮返生','周身 · 半徑 5.5 格',2100,'血煞宗',['#fff0ca','#ff2635','#800017','#ff8572','#dc1231'],[.48]],
+ wdXin:['萬蟲破繭','三波 · 半徑 4 格',2150,'萬毒門',['#ebffcc','#60ff78','#135532','#ce82ff','#6500ca'],[.39,.55,.71]],
+ wdBu:['碧蟾毒域','周身毒域 · 半徑 5.5 格',2200,'萬毒門',['#ddffba','#47ff90','#005938','#bc72ff','#751bcf'],[.48]]
 }
 const ids=Object.keys(skills)
 const clamp=x=>Math.max(0,Math.min(1,x)), tau=Math.PI*2
 const shapes=[
  {kind:'line',len:5,w:1.5},{kind:'self',r:2.5},{kind:'circle',r:4},{kind:'line',len:11,w:3},
  {kind:'circle',r:5},{kind:'fan',len:6,deg:120},{kind:'circle',r:5},
- ...[5.5,4.5,5.5,4.5].map(r=>({kind:'self',r}))
+ ...[5.5,4.5,5.5,4.5].map(r=>({kind:'self',r})),
+ {kind:'self',r:4.5},{kind:'line',len:9,w:4},{kind:'self',r:5.5},{kind:'circle',r:4},{kind:'self',r:5.5}
 ]
 const cache=new Map(), loaded=new Map()
 function image(name){
@@ -407,6 +413,13 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
    const [a,b]=path(.5)
    ribbon(v=>[a+(X-a+42*cos(seed))*v+5*sin(v*47),b+(Y-b+52*sin(seed))*v],width*.54,gold)
  }
+ const aureole=id==='jgBu'&&texture(768,g=>{
+   g.drawImage(main,-384,-312)
+   g.globalCompositeOperation='destination-in'
+   const fade=g.createRadialGradient(0,0,156,0,0,247)
+   fade.addColorStop(0,'transparent');fade.addColorStop(.55,'white');fade.addColorStop(1,'transparent')
+   g.fillStyle=fade;g.fillRect(-384,-384,768,768)
+ })
  function muse(t,ground,detail,mobile){
    const fire=id==='ddZhen',palm=id==='jgZhang',wheel=id==='ymLun'
    const hit=skills[id][5][0],u=t-hit,open=clamp(t*5),burst=clamp(u*4)
@@ -434,6 +447,165 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      edge.addColorStop(0,cyan+'00');edge.addColorStop(.8,cyan+'55')
      edge.addColorStop(.86,gold);edge.addColorStop(1,cyan+'00')
      c.fillStyle=edge;c.fillRect(-r,-r,r*2,r*2);c.restore()
+   }
+   // 原畫座標以三百格縮圖為準，裁取花瓣、輪緣與蟲翼。
+   const rnd=i=>Math.abs(sin(i*78.233+9)*43758.54)%1
+   const count=detail?(mobile?28:55):0
+   function ring(x,y,r,v,h=.84){
+     c.save();c.globalAlpha*=.29;wave(x,y,r*2,v,h);c.restore()
+   }
+   function spray(x,y,r,v){
+     for(let i=0;i<count;i++){
+       const f=(v-rnd(i)*.24)*1.34
+       if(f<=0||f>=1)continue
+       const a=i*2.4,d=r*f*(.5+rnd(i+63)*.6),s=2+rnd(i+120)*6
+       halo(x+d*cos(a),y+d*sin(a)*.62-65*sin(PI*f),s,s*1.7,1-f*f,i%3===0)
+     }
+   }
+   if(id==='jgBu'){
+     const lift=sin(PI*clamp(t/.45)),size=365*(.44+.56*open),y=6-32*lift
+     if(ground){
+       halo(0,y,235,135,.43)
+       // 上半輪獨立轉動，蓮台掩住輪底。
+       picture(0,y,size)
+       picture(0,y-size*.094,size,t*2.6,.85,null,aureole)
+       const f=1-(1-clamp(u*3))**3
+       ring(0,0,225,u*2.2)
+       if(f>0){
+         c.save();c.scale(1,.84);c.globalAlpha*=clamp((1-t)*3)
+         for(let i=0;i<12;i++){
+           c.rotate(tau/12)
+           const d=216*f*(.77+.23*rnd(i))
+           if(detail)for(let j=0;j<5;j++){
+             const x=d*(.29+j*.14),z=sin(i+j*7)*11
+             ribbon(k=>[x+d*.17*k,z+(sin(i+j*7+7)*11-z)*k],2.6-j*.33,orange)
+           }
+           for(const sign of [-1,1])ribbon(k=>[f*(45+165*k),sign*40*sin(PI*k)*f],3,cyan)
+         }
+         c.restore()
+       }
+     }else{
+       picture(0,y,size,0,1,()=>{c.moveTo(-96,-12);c.quadraticCurveTo(0,42,96,-12);c.lineTo(96,100);c.lineTo(-96,100)})
+       spray(0,25,222,u*2)
+     }
+     return
+   }
+   if(id==='xsHai'){
+     const x=48+384*clamp((t-.1)/.62),fall=clamp((t-.69)/.17)
+     if(ground){
+       for(let i=0;i<24;i++){
+         const X=18*i
+         if(X>x)break
+         halo(X,22*sin(i*4),100,78+rnd(i)*22,.35)
+         if(detail)ribbon(k=>[X-46*k,65*sin(i)+9*sin(k*4+t*12)],2+rnd(i)*4,orange)
+       }
+       ring(x,0,120,fall,.76)
+     }else{
+       const h=(92+217*clamp(t*3)+16*sin(32*t))*(1-.72*fall)
+       c.save();c.translate(x-50,65);c.rotate(.14*sin(18*t)+fall*.46)
+       c.globalAlpha*=1-fall
+       // 逐條偏移浪峰，浪底固定在水痕上。
+       const n=detail?48:1
+       for(let i=0;i<n;i++){
+         const z=detail?10*sin(i*.2-t*24):0
+         c.drawImage(main,i*768/n,0,768/n,768,-150+i*300/n,-h+z,300/n+.55,h-z)
+       }
+       c.restore()
+       spray(x,-36,152,(t-.69)*3.3)
+     }
+     return
+   }
+   if(id==='xsGui'){
+     const back=clamp((t-.61)/.32),s=490*(.22+.78*clamp(t*2.13))*(1-back*back)
+     if(ground){
+       halo(0,-30,280,224,.48)
+       ring(0,0,280,u*2.7)
+       c.save();c.translate(0,-28);c.rotate(t*1.45-.69)
+       c.beginPath()
+       for(let i=0;i<144;i++){
+         const a=i*tau/144,r=s*(.09+.61*clamp((t-.055-.075*sin(8*a+t*5)-.03*cos(5*a))*2.6))
+         c.lineTo(r*cos(a),r*sin(a))
+       }
+       c.clip();picture(0,0,s);c.restore()
+     }else{
+       spray(0,0,275,u*3)
+       if(back>0&&back<1)for(let i=0;i<(detail?14:4);i++){
+         const a=i*2.4+back*2,d=260*(1-back)*(.6+.4*rnd(i))
+         ribbon(k=>[d*(1-k)*cos(a+k),-44+d*(1-k)*sin(a+k)*.82],3.2*sin(PI*back),i%2?cyan:gold)
+       }
+     }
+     return
+   }
+   if(id==='wdXin'){
+     const split=clamp(u*6),y=-240*(1-clamp(t*6))**2-45,size=290*(.73+.27*open+.05*sin(t*44)+split*.22)
+     if(ground){
+       for(let i=0;i<15;i++){
+         const a=i*2.4+t,d=(30+135*burst)*rnd(i)
+         halo(d*cos(a),d*sin(a),110,88,.135,i%2===0)
+       }
+       for(const beat of skills[id][5])ring(0,0,204,(t-beat)*4)
+       for(const sign of [-1,1]){
+         picture(sign*split*86,y,size,sign*split*.68,1-split,()=>{
+           c.moveTo(sign*160,-160)
+           for(let j=-15;j<=15;j++)c.lineTo(-j*2+6*sin(j*4),j*10)
+           c.lineTo(sign*160,160)
+         })
+       }
+       if(!split)ribbon(k=>[27-55*k+5*sin(k*35),y-73+141*k],9*t,cyan)
+     }else{
+       const insects=[[31,51,52,49],[207,50,66,53],[39,209,54,41],[221,174,49,43],[42,119,26,31]]
+       for(let j=0;j<3;j++)for(let i=0;i<(detail?count/2:4);i++){
+         const f=(u-j*.16-rnd(i)*.043)*3.7
+         if(f<=0||f>=1)continue
+         const a=i*2.4+j+sin(f*7+i)*.15,d=202*(1-(1-f)**2),[x,Y,w,h]=insects[i%5]
+         c.save();c.translate(d*cos(a),d*sin(a)-32*(1-f));c.rotate(a+1.57)
+         c.scale(.32+.68*Math.abs(cos(f*18+i)),1);c.globalAlpha*=clamp((1-f)*4)
+         c.beginPath()
+         if(i%5===4){
+           c.ellipse(0,0,w*.32,h*.46,0,0,tau)
+           for(const side of [-1,1])for(let leg=-1;leg<=1;leg++)
+             c.ellipse(side*w*.32,leg*6,5,1.4,side*leg*.6,0,tau)
+         }else{
+         c.moveTo(0,-h*.1)
+         for(const side of [1,-1]){
+           c.quadraticCurveTo(side*w*.18,-h*.42,side*w*.44,-h*.44)
+           c.quadraticCurveTo(side*w*.52,-h*.08,side*w*.29,0)
+           c.quadraticCurveTo(side*w*.37,h*.47,side*w*.12,h*.29)
+           c.lineTo(0,h*.11);c.lineTo(0,-h*.1)
+         }
+         }
+         c.clip()
+         c.drawImage(main,x*2.56,Y*2.56,w*2.56,h*2.56,-w/2,-h/2,w,h);c.restore()
+       }
+     }
+     return
+   }
+   if(id==='wdBu'){
+     const puff=sin(tau*clamp(t/.48))**2
+     if(ground){
+       const d=264*(.28+.72*(1-(1-burst)**3))
+       halo(0,0,d,d,.49,true)
+       for(let i=0;i<count;i++){
+         const a=i*2.4,r=d*Math.sqrt(rnd(i)),x=r*cos(a),y=r*sin(a)
+         halo(x,y,77,55,.32,i%3===0)
+         if(u>0){
+           const f=(u*3+rnd(i+99))%1,b=11*sin(PI*f)
+           halo(x,y-27*f,b,b,.89)
+           halo(x-2,y-27*f-2,2,2,.8,true)
+         }
+       }
+       c.save();c.translate(0,-95-19*open+12*burst);c.scale(1+.1*puff,1+.13*puff)
+       picture(0,0,258*(.6+.4*open+.19*sin(PI*burst)),0,clamp((.88-t)*4));c.restore()
+       ring(0,-110,159,u*4,1);ring(0,0,283,u*2)
+     }
+     if(u>0)for(let i=0;i<(detail?38:10);i++){
+       const a=i*2.4,f=(u-.09*rnd(i))*3
+       if(f<=0||f>=1||ground!==(sin(a)<0))continue
+       const r=55+194*(1-(1-f)**3),x=r*cos(a),y=r*sin(a),h=(45+122*rnd(i+60))*sin(PI*f)
+       halo(x,y-h*.4,25,h*.75,.55,i%2===0)
+       ribbon(k=>[x+22*k*k*cos(a),y-h*k],5,i%2?gold:cyan)
+     }
+     return
    }
    if(row>=8){
      const radius=rings?264:216
