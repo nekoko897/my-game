@@ -86,6 +86,9 @@
       return b
     })
     town.refreshFight = (bar = roHotbar(), skills = usableSkills(), field = canFight()) => {
+      if (R.skillV2() && editor.open && editor.dataset.skills !== skills.map(s => s.id).join(',')) {
+        renderEditor(skills)
+      }
       slots.forEach((b,j) => {
         const i = offset + j
         b.hidden = i >= bar.length
@@ -184,6 +187,10 @@
       finishEdit()
       if (townPhone()) town.refreshFight()
     })
+    function renderEditor(skills) {
+      if (R.skillV2()) editor.dataset.skills = skills.map(s => s.id).join(',')
+      editor.innerHTML = '<h3 style="margin:0 0 10px">快捷列設定</h3>' + roHotbarHtml(canFight())
+    }
     function trigger(b, pointer) {
       if (b.id === 'phChat') return town.expandChat(true)
       if (editor.contains(b)) return finishEdit()
@@ -202,7 +209,7 @@
       } else if (!b.skill) {
         resetTownTouches()
         town.hotEdit = true
-        editor.innerHTML = '<h3 style="margin:0 0 10px">快捷列設定</h3>' + roHotbarHtml(canFight())
+        renderEditor(usableSkills())
         editor.showModal()
         editor.querySelectorAll('select')[Number(b.dataset.phoneSlot) || 0].focus()
       } else if (roAttackSkill(b.skill) && canFight()) {
@@ -252,6 +259,7 @@
   function townBarUpdate(t) {
     const el = town.wrap && town.wrap.querySelector('#townBar'); if (!el || t - town.barAt < 200) return
     town.barAt = t
+    if (R.skillV2()) roArtNotice()
     if (R.skillV2() || town.resEl) roResBar()
     const hp = maxHp(), mp = maxMp()
     roAutoPill(hp)
@@ -266,6 +274,11 @@
     }
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== (window.I18N ? I18N.t(town.map.name) : town.map.name)) ti.textContent = town.map.name
     const bar = roHotbar(), sk = usableSkills(), inField = canFight()
+    if (R.skillV2()) {
+      if (town.aim && !sk.includes(town.aim)) town.aim = null
+      if (town.pending?.skill && !sk.includes(town.pending.skill)) town.pending = null
+      if (town.casting && !sk.includes(town.casting.skill)) town.casting = null
+    }
     if (townPhone()) return town.refreshFight(bar, sk, inField)
     const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, bar.map(id => state.inventory[roSlotPill(id)] || 0), bar.join(','), sk.map((s) => s.id + (R.skillV2() ? roCost(s) : "") + (state.mp >= roCost(s) ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && document.activeElement?.tagName === 'SELECT' && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
