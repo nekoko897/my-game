@@ -275,6 +275,72 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
    mask.addColorStop(0,'white');mask.addColorStop(1,'transparent')
    g.globalCompositeOperation='destination-in';g.fillStyle=mask;g.fillRect(0,0,384,384)
  }
+ // ???????????????
+ function texture(size,paint){
+   const sheet=document.createElement('canvas')
+   sheet.width=sheet.height=size
+   const g=sheet.getContext('2d')
+   g.translate(size/2,size/2);paint(g)
+   return sheet
+ }
+ const circle=main&&!vortex&&texture(640,g=>{
+   const lotus=id==='jgZhang'
+   const wash=g.createRadialGradient(0,0,110,0,0,320)
+   wash.addColorStop(0,cyan+'00');wash.addColorStop(.72,cyan+'22');wash.addColorStop(1,cyan+'00')
+   g.fillStyle=wash;g.fillRect(-320,-320,640,640)
+   function glow(w){
+     for(const [width,color] of [[w+12,cyan+'12'],[w+5,cyan+'38'],[w,gold],[w*.42,white]]){
+       g.lineWidth=width;g.strokeStyle=color;g.stroke()
+     }
+   }
+   for(const [r,w] of [[183,1.6],[198,3],[279,2.6],[298,1]]){
+     g.beginPath();g.arc(0,0,r,0,tau);glow(w)
+   }
+   g.beginPath()
+   for(let i=0;i<96;i++){
+     g.rotate(tau/96);g.moveTo(0,283);g.lineTo(0,i%4?289:296)
+   }
+   glow(1.6)
+   g.beginPath()
+   for(let i=0;i<16;i++){
+     g.rotate(tau/16)
+     if(lotus){
+       g.moveTo(0,199);g.bezierCurveTo(-58,218,-19,249,0,277)
+       g.bezierCurveTo(19,249,58,218,0,199)
+       g.moveTo(0,211);g.quadraticCurveTo(-20,228,0,254);g.quadraticCurveTo(20,228,0,211)
+     }else if(lava){
+       g.moveTo(-7,203);g.bezierCurveTo(-52,222,-3,240,-10,274)
+       g.bezierCurveTo(21,249,1,235,26,241);g.quadraticCurveTo(33,218,4,203)
+       g.quadraticCurveTo(14,224,-6,238);g.quadraticCurveTo(0,216,-7,203)
+     }else if(i%2){
+       for(const y of [210,232]){g.moveTo(-40,y);g.quadraticCurveTo(0,y+67,40,y)}
+     }else{
+       g.moveTo(-22,217);g.quadraticCurveTo(0,262,22,217);g.quadraticCurveTo(0,202,-22,217)
+       for(let j=-1;j<=1;j++){g.moveTo(j*19,240);g.quadraticCurveTo(j*26-12,251,j*24,269-Math.abs(j)*9);g.lineTo(j*19+5,241)}
+     }
+   }
+   glow(2.4)
+ })
+ const sound=id==='jgZhang'&&texture(640,g=>{
+   const rim=g.createRadialGradient(0,0,215,0,0,317)
+   for(const [v,col] of [[0,'#ff890000'],[.68,'#ff980059'],[.78,'#ffe569aa'],[.8,'#fffdda'],[.83,'#ffbc4488'],[1,'#ff930000']])rim.addColorStop(v,col)
+   g.fillStyle=rim;g.fillRect(0,-320,320,640)
+   const sides=g.createConicGradient(0,0,0)
+   for(const v of [0,.09,1/6,5/6,.91,1])sides.addColorStop(v,v===1/6||v===5/6?'transparent':'white')
+   g.globalCompositeOperation='destination-in';g.fillStyle=sides;g.fillRect(0,-320,320,640)
+ })
+ const stream=lava&&texture(768,g=>{
+   g.drawImage(main,-384,-384)
+   const mask=g.createLinearGradient(-16,-202,-166,-95)
+   mask.addColorStop(0,'white');mask.addColorStop(1,'transparent')
+   g.globalCompositeOperation='destination-in';g.fillStyle=mask;g.fillRect(-384,-384,768,768)
+ })
+ const lotus=id==='jgZhang'&&texture(768,g=>{
+   g.drawImage(main,-384,-384)
+   const mask=g.createRadialGradient(0,19,16,0,19,82)
+   mask.addColorStop(0,'white');mask.addColorStop(1,'transparent')
+   g.globalCompositeOperation='destination-in';g.fillStyle=mask;g.fillRect(-384,-384,768,768)
+ })
  function muse(t,ground,detail,mobile){
    const fire=id==='ddZhen',palm=id==='jgZhang',wheel=id==='ymLun'
    const hit=skills[id][5][0],u=t-hit,open=clamp(t*5),burst=clamp(u*4)
@@ -286,20 +352,38 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
      if(clip){c.beginPath();clip();c.clip()}
      c.drawImage(source,-150,-150,300,300);c.restore()
    }
-   function fan(){
-     c.beginPath();c.moveTo(0,0);c.arc(0,0,R,-PI/3,PI/3);c.closePath();c.clip()
+   function pillar(x,y,w,h,a){
+     c.save();c.globalCompositeOperation='lighter'
+     halo(x,y-h*.43,w*.53,h*.68,a*.63)
+     halo(x,y-h*.37,w*.19,h*.7,a*.83,true)
+     halo(x,y-h*.36,w*.055,h*.68,a)
+     c.restore()
+   }
+   function wave(x,y,size,v,aspect){
+     if(v<=0||v>=1)return
+     const r=size*.5*(1-.84*(1-v)**3)
+     c.save();c.translate(x,y);c.scale(1,aspect);c.globalCompositeOperation='lighter'
+     c.globalAlpha*=1-v*v
+     const edge=c.createRadialGradient(0,0,r*.73,0,0,r)
+     edge.addColorStop(0,cyan+'00');edge.addColorStop(.8,cyan+'55')
+     edge.addColorStop(.86,gold);edge.addColorStop(1,cyan+'00')
+     c.fillStyle=edge;c.fillRect(-r,-r,r*2,r*2);c.restore()
    }
    if(ground){
+     if(circle){
+       c.save();c.globalCompositeOperation='lighter';c.translate(0,palm?-48:0)
+       c.scale(1,palm?1:.82)
+       picture(0,0,(palm?206:R*2.15)*open,t*.85,palm?clamp((.86-t)*4):.74,null,circle)
+       c.restore()
+     }
      if(palm){
-       seal(0,-54,272*open,1,t*3,clamp((.68-t)*4),detail)
-       halo(0,-54,146,146,.5,true)
-       c.save();fan()
-       crack(218,0,520,u*2)
-       wave(0,0,635,u*2,1)
-       wave(0,0,660,(u-.07)*2.5,1)
+       c.save();c.globalCompositeOperation='lighter'
+       for(let i=0;i<(detail?5:2);i++){
+         const v=clamp((t-.12-i*.095)/.49)
+         picture(0,0,625*(.14+.86*v),0,Math.sin(PI*v)**.6,null,sound)
+       }
        c.restore()
      }else{
-       seal(0,0,R*2.15*open,.82,t*3,wheel?.36:.62,detail)
        if(fire)wave(0,0,R*2.4,u*2.7,.84)
        if(fire&&u>0){
          const r=R*(1-(1-burst)**3)
@@ -326,12 +410,9 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
      const tilt=clamp((t-.12)*4),s=1.58*open,a=1.02*(1-tilt)
      c.save();c.translate(-171*(1-tilt),-196*(1-tilt));c.rotate(a);c.scale(s,s)
      const pour=clamp((t-.23)/.17)
-     picture(50,-65,300,0,clamp((.74-t)*6),()=>{
-       c.moveTo(15-180*pour,-150);c.lineTo(150,-150);c.lineTo(150,150)
-       c.lineTo(87-279*pour,150);c.lineTo(28-220*pour,9)
-       c.lineTo(-29-180*pour,-26);c.lineTo(-9-180*pour,-87)
-       c.lineTo(-15-180*pour,-107);c.closePath()
-     })
+     const opacity=clamp((.74-t)*6)
+     picture(50,-65,300,0,opacity*(1-pour),null,stream)
+     picture(50,-65,300,0,opacity*pour)
      c.restore()
      if(detail)for(let i=0;i<10;i++){
        const b=i*2.4,k=(u-i*.032)*4
@@ -339,31 +420,38 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
      }
    }
    if(palm&&!ground){
-     const k=clamp(t/.5)**2,x=54+234*k,y=-51-37*k+56*burst,d=(75+244*k)*open
-     const fade=clamp((.77-t)*5)
-     picture(x,y,d,0,fade)
-     c.save();c.globalCompositeOperation='lighter'
-     seal(x,y+d*.03,d*.25,1,t*10,fade,false)
-     halo(x,y,d*.2,d*.2,fade*.38,true);c.restore()
-     if(detail&&u>0)for(let i=0;i<16;i++){
-       const a=i*2.4,v=clamp(u*(2+i%4*.3)),r=65+123*v
-       c.save();c.translate(225+r*cos(a),r*sin(a)-140*sin(v*PI));c.rotate(i+v*7)
-       c.globalAlpha*=1-v*v
-       c.drawImage(main,127,567,79,73,-20,-18,40,36);c.restore()
+     const fade=clamp((.91-t)*6)
+     for(let i=detail?3:0;i>=0;i--){
+       const v=clamp((t-i*.046)/.5),k=v*v*(3-2*v)
+       const d=(93+258*k)*open,x=49+239*k,y=-d*.025
+       if(i)picture(x,y,d,0,fade*.24/i*clamp((.63-t)*9))
+       else{
+         picture(x,y,d,0,fade)
+         c.save();c.globalCompositeOperation='lighter'
+         picture(x,y,d,0,fade*(.055+.055*sin(t*29)),null,lotus);c.restore()
+       }
+     }
+     if(detail)for(let i=0;i<19;i++){
+       const a=sin(i*17)*.97,r=84+147*(i*.618%1)
+       const v=(t-.32-r*.00053-.08*cos(i*4))/(.23+.17*(i*.37%1))
+       if(v<=0||v>=1)continue
+       const w=13+32*(i*.73%1)**2
+       c.save();c.translate((r+65*v)*cos(a),(r+65*v)*sin(a)-(75+54*sin(i*7))*4*v*(1-v))
+       c.rotate(i+v*7);c.globalAlpha*=clamp(v*9)*clamp((1-v)*6)
+       c.drawImage(main,127,567,79,73,-w/2,-w*.46,w,w*.92);c.restore()
      }
    }
    if(!fire&&!palm){
      if(!wheel){
-       const dive=clamp((t-.57)/.15)**2,a=tau*clamp(t/.57)+.4
-       const d=558*open*(1-dive)
-       c.save();c.translate(0,-51-100*sin(PI*dive)+44*sin(a*2)*(1-dive));c.scale(1,.8+.07*sin(a))
-       c.beginPath();c.rect(-420,ground?-420:0,840,420);c.clip()
-       c.transform(1,.08*sin(a),.09*cos(a),ground?.93:1.09,0,0)
-       picture(0,0,d,a+dive*2,1,null,dragon)
-       c.restore()
-       if(ground&&u>0){
-         seal(0,-45,168,1,-t*4,1,false)
-         halo(0,-42,94,119,.65,true)
+       const dive=clamp((t-.55)/.17),drop=dive*dive
+       const a=tau*clamp(t/.55)+.52,d=502*open*(1-.82*drop)
+       // ???????????????????????
+       const x=-.235*d*dive,y=-54-121*sin(PI*dive)+17*drop+24*sin(a-.52)*(1-dive)
+       if(u<0){
+         c.save();c.translate(x,y);c.scale(1,.8+.045*sin(a-.52))
+         c.beginPath();c.rect(-400,(ground?-400:0)-350*dive,800,400+350*dive*(ground?0:1));c.clip()
+         picture(0,0,d,a,clamp(-u*70),null,dragon)
+         c.restore()
        }
      }
      if(!ground&&u>=0){
@@ -377,7 +465,7 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
    if(!ground&&detail){
      c.save();c.globalCompositeOperation='lighter'
      for(let i=0;i<(mobile?42:94);i++){
-       const v=(i*.618+t*1.6)%1,a=i*2.4+(wheel?t*6:0)
+       const v=(i*.754877666+t*(1.1+.57*sin(i*13)))%1,a=i*2.4+.47*sin(i*31)+(wheel?t*6:0)
        let r=R*(wheel&&u<0?1-v:Math.sqrt(v)),x=r*cos(a),y=r*.8*sin(a)
        if(palm){x=Math.abs(x)*open;y*=.67}
        if(fire)y-=v*125
@@ -555,10 +643,10 @@ async function init(){
    }else fx(start,target,48,t,true,simple)
    const actors=[[start.x,start.y,hero]]
    for(let i=0;i<10;i++){
-     const a=i*tau/10,r=row===1?(i%2?111:168):(i%2?157:86)
+     const a=i*tau/10,r=row===7?(i%2?241:211):row===1?(i%2?111:168):(i%2?157:86)
      const [x,y]=row===0?[start.x+64+i%4*76,390+[0,-91,100][Math.floor(i/4)]]:
        row===3?[start.x+65+i*49,390+(i%2?51:-42)]:
-       row===5?[start.x+115+i%5*33,390+(i<5?-1:1)*(26+i%5*34)]:
+       row===5?[start.x+[96,162,219,123,261,202,82,178,249,145][i],390+[-90,32,-104,132,77,186,43,-188,-23,-52][i]]:
        [(row===1||row===7?640:700)+r*Math.cos(a),390+r*Math.sin(a)]
      actors.push([x,y,mobs[i%5]])
    }
@@ -587,7 +675,7 @@ async function init(){
    }
    for(const a of actors)actor(a,false)
    if(!still)fx(start,target,48,t,false,simple,innerWidth<760)
-   if(!still&&t<.95){
+   if(!still&&t<.95&&row!==5&&row!==7){
      ctx.globalAlpha=(row>=4?.24:.51)*clamp(t*5)*clamp((.95-t)*4)
      for(const a of actors)actor(a,true)
    }
