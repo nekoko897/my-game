@@ -2239,7 +2239,7 @@
     }
   }
 
-  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'mastery', 'masteryDay', 'heart', 'skillVer', 'quests', 'questCd', 'buffs', 'debuffs', 'adv', 'karma', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
+  const STATE_KEYS = ['codex', 'title', 'fate', 'tools', 'life', 'story', 'realm', 'layer', 'xp', 'hp', 'mp', 'stones', 'jade', 'inventory', 'sect', 'contribution', 'attrs', 'learned', 'res', 'shield', 'mastery', 'masteryDay', 'heart', 'skillVer', 'quests', 'questCd', 'buffs', 'debuffs', 'adv', 'karma', 'breakBonus', 'cooldowns', 'pets', 'activePet', 'equipped', 'secluded', 'selectedLocation', 'battle', 'cave', 'look', 'sectWin']
 
   const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
   const fail = (msg) => { const e = new Error(msg); e.game = true; throw e }
@@ -2398,7 +2398,7 @@
   // 被天雷擊中一次的傷害，至少 1
   const tribHit = (s) => {
     const t = TRIB[Math.min(TRIB.length - 1, Math.max(0, s.realm))]
-    return Math.max(1, Math.round(maxHp(s) * t.dmg * (1 - tribGuard(s))))
+    return absorb(s, Math.max(1, Math.round(maxHp(s) * t.dmg * (1 - tribGuard(s)) * (1-guard(s)))))
   }
   // 雷劫結算：ok = 是否撐過；out 為 log 陣列（可省略）
   const tribResult = (s, ok, out) => {
@@ -2428,7 +2428,7 @@
   const ticketCost = (s, loc) => (s.gm ? 0 : Math.max(0, loc.ticket || 0))
   const bossAtkCost = (s) => Math.round(10 * mpRatio(s))
   const realmText = (realm, layer) => `${REALMS[realm]}期第${NUM[layer - 1]}層`
-  const BUFF_LABELS = { atk: '攻擊', def: '減傷', cultivate: '打怪修為', petAtk: '靈寵攻擊' }
+  const BUFF_LABELS = { venomReady: '蠱蟲', venomGuard: '百毒不侵', beastFree: '龍魂', atk: '攻擊', def: '減傷', cultivate: '打怪修為', petAtk: '靈寵攻擊' }
   const rewardText = (r) => [`貢獻 ${r.contribution}`, r.stones ? `靈石 ${r.stones}` : '', r.xp ? `修為 ${Math.round(r.xp * 100)}%` : ''].filter(Boolean).join('、')
   const bonusText = (x) => x.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')
   const findLoc = (id) => LOCATIONS.find((l) => l.id === id) || null
@@ -2595,13 +2595,214 @@
     const effects = k.effects.map(ef => {
       if (ef.t === 'dmg') return { ...ef, mult: ef.mult * scale }
       if (ef.t === 'heal' || ef.t === 'mp') return { ...ef, pct: ef.pct * scale }
-      if (ef.t === 'buff') return { ...ef, sec: ef.sec * (100 + 2 * (layer - 1)) / 100 }
+      if (ef.t === 'buff') return { ...ef, sec: layer === 1 ? ef.sec : Math.round(ef.sec * (100 + 2 * (layer - 1)) / 100) }
       return { ...ef }
     })
     return { layer, cost, cooldown: k.cooldown, effects }
   }
 
-  function castCore(s, skillId) {
+  const RES_TUNE = {
+    slash: 0.58, sword: 0.11, lightning: 0.72, ward: 0.03,
+    burn: 0.011, ignite: 0.16, collect: 0.04, overflow: 0.5,
+    counter: 0.115, fist: 0.16, palm: 0.13, root: 1,
+    blood: 0.075, restore: 0.04, offer: 0.08, minimum: 0.2, low: 0.3, rage: 0.02,
+    poison: 0.004, venom: 0.07, outbreak: 0.24, resist: 0.12,
+    ghost: 0.14, duration: 5, extend: 2, soul: 0.11,
+    combo: 0.071, formation: 0.09, talisman: 0.025, slow: 0.3, slowSec: 3,
+    cycle: 0.143, boost: 1.2, shield: 0.03, cap: 0.25, sec: 5, dotSec: 8
+  }
+  const T = RES_TUNE
+  const RESOURCES = [
+    ['sword','劍氣','青雲劍訣集滿斬出劍氣'],
+    ['thunder','雷珠','紫霄神雷集滿引天雷'],
+    ['burn','丹火','灼燒可收取或引爆'],
+    ['gold','金身','受擊消耗金身反擊'],
+    ['blood','精血','精血可增傷或回血'],
+    ['poison','中毒','滿層再中毒時毒發'],
+    ['soul','魂魄','幽冥鬼爪集滿召鬼將'],
+    ['bond','默契','消耗默契發動合擊'],
+    ['charm','符籙','消耗符籙發動符陣'],
+    ['cycle','相生','改用不同基礎功法累積相生']
+  ].map(([key,name,desc], i) => ({
+    sect: HEARTS[i].sect, key, name, desc, icon: i + 10, max: key === 'cycle' ? 2 : 5,
+    where: ['burn','poison'].includes(key) ? 'foe' : 'self'
+  }))
+  const entry = ['qyJian','xtLei','ddHuo','jgQuan','xsYing','wdYan','ymZhua','ysHou','wbBiao','flame']
+  const finale = ['斬後留1點','天雷另擊2隻','引爆留1層','反擊定身'+T.root+'秒',
+    '本宗攻伐在氣血低於'+T.low*100+'%時增傷'+T.rage*100+'%','毒發擴散至2隻','鬼將延長'+T.extend+'秒','合擊2次','符陣減速'+T.slow*100+'%，持續'+T.slowSec+'秒','耗用後留1點']
+  const schoolIndex = new Map(HEARTS.map((h,i) => [h.sect,i]))
+  const school = s => schoolIndex.get(s.sect) ?? HEARTS.length-1
+  const complete = s => skillsEnabled && skillLayer(s, entry[school(s)]) === 10
+  const enhance = (s,id) => skillsEnabled && skillLayer(s,id) >= 7 ? T.boost : 1
+  const count = (n,max=5) => Number.isFinite(n) ? Math.min(max, Math.max(0, Math.floor(n))) : 0
+  function resourceOf(s) {
+    const r = RESOURCES[school(s)]
+    return { ...r, n: r.where === 'self' && s.res?.key === r.key ? count(s.res.n,r.max) : 0 }
+  }
+  function resetResource(s, load = false) {
+    const r = resourceOf(s), last = s.res?.last
+    s.res = { key: r.where === 'self' ? r.key : '', n: load ? r.n : 0 }
+    if (load && !s.sect && skillById(last)?.grade === 'basic') s.res.last = last
+    if (!load) for (const key of ['venomReady','venomGuard','beastFree']) delete s.buffs[key]
+  }
+  function addShield(s, pct, sec) {
+    if (!skillsEnabled || !Number.isFinite(sec) || !(pct > 0 && sec > 0)) return 0
+    const hp = maxHp(s)
+    const v = Math.min(Math.floor(hp*T.cap), Math.max(s.shield?.v || 0, Math.round(hp*pct)))
+    s.shield = { v, left: Math.max(s.shield?.left || 0, Math.ceil(sec)) }
+    return v
+  }
+  function absorb(s, dmg) {
+    if (!skillsEnabled || !s.shield?.left) return dmg
+    const used = Math.min(s.shield.v, dmg)
+    s.shield.v -= used
+    if (!s.shield.v) s.shield.left = 0
+    return dmg - used
+  }
+  const heartPower = s => skillsEnabled && s.sect && s.heart === HEARTS[school(s)].id ? (heartLayer(s)+2)/300 : 0
+  const heartAttack = s => ['jingang','danding','xuantian'].includes(s.sect) ? 0 : heartPower(s)
+  const guard = s => s.sect === 'jingang' ? heartPower(s) : 0
+  const pctText = v => +(v*100).toFixed(3)+'%'
+  function heartInfo(s) {
+    const h = HEARTS.find(h => h.id === s.heart) || HEARTS[9]
+    if (!h.sect) return '周天：交戰每10秒回復靈力'+heartMp(s)+'點（'+pctText(skillsEnabled ? (heartLayer(s)+2)/300 : 0)+'）。'
+    return h.name+'：'+({jingang:'受傷減少',danding:'治療提升',xuantian:'回靈與雷盾提升'}[s.sect] || '攻擊傷害提升')+pctText(heartPower(s))+'。'
+  }
+
+  const gains = { qyJian:1, qyGang:2, xtLei:1, xtTuna:2, xtSanhua:5, jgShen:3, jgBu:5,
+    xsYing:1, xsKuang:1, ymZhua:1, ymShi:3, ymYu:1, ysHou:1, wbBiao:1, wbBao:5 }
+  const triggers = ['qyJian','xtLei','ymZhua']
+  const spends = { qyWanjian:T.sword, qyFeixian:T.sword, jgQuan:T.fist, jgZhang:T.palm, xsHai:T.blood, ymLun:T.soul, flame:T.cycle, thunder:T.cycle }
+  const belongs = (s,k) => k && (k.sect || '') === (s.sect || '')
+  function onCastHit(s,id,{effective,inCombat} = {}) {
+    const k = skillById(id)
+    if (!skillsEnabled || !k || !usableSkills(s).includes(k)) return gainMastery(s,id,0)
+    const attack = k.effects.some(e => e.t === 'dmg')
+    const active = attack ? effective : inCombat
+    if (active && belongs(s,k)) {
+      const r = resourceOf(s)
+      if (r.where === 'self') {
+        if (s.res?.key !== r.key) resetResource(s)
+        let add = gains[id] || 0
+        if (!s.sect) {
+          add = s.res.last && s.res.last !== id ? 1 : 0
+          s.res.last = id
+        }
+        s.res.n = Math.min(r.max,r.n+add)
+        if (triggers.includes(id) && s.res.n === r.max) s.res.n = id === 'qyJian' && complete(s) ? 1 : 0
+      }
+    }
+    return gainMastery(s,id,active && effective ? Math.max(3,k.cooldown) : 0)
+  }
+
+  const hasScaling = id => spends[id] || triggers.includes(id) ||
+    ['xtZhao','ddHuo','ddHui','ddHuan','ddZhen','jgShen','xsGui','wdYan','wdXin','wdBu','ysYu','ysBen','wbHu','wbCai'].includes(id)
+  function resourceFx(s,k,ctx = {}, before = s.hp) {
+    if (!skillsEnabled) return { scale:1, fx:null }
+    const id = k.id, b = enhance(s,id), own = belongs(s,k)
+    if (b > 1 && (!own || !hasScaling(id))) addShield(s,T.shield,T.sec)
+    if (!own) return { scale:1, fx:null }
+    const { n } = resourceOf(s), full = complete(s), fx = {}
+    const extra = (kind,name,mult,targets=1,aoe=0) => {
+      if (!fx.extra) fx.extra = []
+      fx.extra.push({kind,name,mult:mult*b,targets,aoe})
+    }
+    let scale = 1
+    // 轉成主招倍率，讓每點資源追加固定的基礎傷害，避免再乘招式倍率。
+    if (n && spends[id]) {
+      const used = id === 'jgQuan' ? 1 : n
+      scale += used*spends[id]*b/k.effects.find(e => e.t === 'dmg').mult
+      s.res.n = !s.sect && full ? 1 : n-used
+    }
+    if (s.sect === 'xuesha' && full && before < maxHp(s)*T.low) scale *= 1+T.rage
+    if (n >= 4) {
+      if (id === 'qyJian') extra('sword','劍氣',T.slash)
+      if (id === 'xtLei') extra('thunder','天雷',T.lightning,full ? 3 : 1,full ? 2.5 : 0)
+      if (id === 'ymZhua') fx.summon = { name:'鬼將', mult:T.ghost*b, sec:T.duration+(full ? T.extend : 0) }
+    }
+    if (id === 'xtZhao') addShield(s,n*T.ward*b*(1+heartPower(s)),T.sec)
+    if (id === 'ddHuo' || id === 'wdYan') {
+      const kind = id === 'ddHuo' ? 'burn' : 'poison'
+      fx.dot = {kind,add:1,max:5,sec:T.dotSec,mult:T[kind]*b}
+      if (kind === 'poison') {
+        if (s.buffs.venomReady) { fx.dot.add += 2; delete s.buffs.venomReady }
+        if (count(ctx.foe?.poison) === 5) {
+          extra('poison','毒發',T.outbreak,8,k.aoe)
+          if (full) fx.spread = true
+        }
+      }
+    }
+    if (id === 'ddZhen') fx.burst = {kind:'burn',mult:T.ignite*b,keep:full ? 1 : 0}
+    if (id === 'wdXin') fx.burst = {kind:'poison',mult:T.venom*b,keep:0}
+    if (id === 'wdGu') addBuff(s,'venomReady',1,k.effects[0].sec)
+    if (id === 'wdBu') addBuff(s,'venomGuard',T.resist*b,k.effects[0].sec)
+    if (id === 'ysLong') addBuff(s,'beastFree',1,k.effects[0].sec)
+    if (n && (id === 'ysYu' || id === 'ysBen')) {
+      for (let i=0;i<(full ? 2 : 1);i++) extra('combo',activePet(s) ? '靈寵合擊' : '獸魂合擊',n*T.combo,k.aoe ? 8 : 1,k.aoe || 0)
+      if (!s.buffs.beastFree) s.res.n = 0
+    }
+    if (n && (id === 'wbHu' || id === 'wbCai')) {
+      extra('formation',id === 'wbHu' ? '符陣' : '符籙引爆',n*T.formation,8,2.5)
+      if (id === 'wbHu') {
+        addShield(s,n*T.talisman*b,T.sec)
+        if (full) fx.slow = {pct:T.slow,sec:T.slowSec}
+      }
+      s.res.n = 0
+    }
+    if (id === 'xsKuang' && ctx.offer === true && ctx.inCombat && s.hp >= maxHp(s)*T.minimum) {
+      s.hp -= Math.round(s.hp*T.offer)
+      s.res = {key:'blood',n:5}
+    }
+    if (id === 'ddHui' && count(ctx.foe?.burn)) fx.consume = 'burn'
+    if (id === 'xsGui' && n) s.res.n = 0
+    return { scale, fx:Object.keys(fx).length ? fx : null }
+  }
+
+  function castSupport(s,id,ctx = {}) {
+    const k = skillById(id)
+    if (!k || k.effects.some(e => e.t === 'dmg')) fail('這不是輔助功法')
+    const c = castCore(s,id,ctx)
+    return {notes:c.notes,fx:c.fx}
+  }
+
+  function skillText(s,id) {
+    const k = skillById(id)
+    if (!k) return ''
+    const l = skillsEnabled ? skillLayer(s,id) : 1
+    const b = enhance(s,id), i = school(s), full = complete(s)
+    const rate = x => +(x*b).toFixed(4)+'倍'
+    const details = {
+      qyJian:'滿時斬出'+rate(T.slash), xtLei:'滿時天雷'+rate(T.lightning),
+      xtZhao:'每珠護盾'+pctText(T.ward*b*(1+heartPower(s)))+'，持續5秒',
+      ddHuo:'灼燒+1，8秒內每層每秒'+rate(T.burn), ddHui:'收目標全部灼燒，每層治療提升'+pctText(T.collect*b),
+      ddHuan:'溢補的'+pctText(T.overflow*b)+'轉為5秒護盾', ddZhen:'引爆灼燒，每層'+rate(T.ignite),
+      jgShen:'受擊耗1反擊'+rate(T.counter), jgBu:'受擊耗1反擊'+ +(T.counter*enhance(s,'jgShen')).toFixed(4)+'倍',
+      xsKuang:'氣血至少20%可獻目前氣血8%集滿', xsGui:'耗盡，每點回復最大氣血'+pctText(T.restore*b),
+      wdYan:'中毒+1，8秒內每層每秒'+rate(T.poison)+'，滿層再中毒發'+rate(T.outbreak),
+      wdGu:'下次毒煙多2層', wdXin:'引爆中毒，每層'+rate(T.venom), wdBu:'中毒者傷害降低'+pctText(T.resist*b),
+      ymZhua:'滿時召鬼將'+(T.duration+(full ? T.extend : 0))+'秒，每秒'+rate(T.ghost),
+      ysYu:'耗盡合擊，每點'+rate(T.combo), ysBen:'耗盡範圍合擊，每點'+rate(T.combo),
+      ysLong:'增益期間合擊不消耗默契', wbHu:'耗盡，每點護盾'+pctText(T.talisman*b)+'及符陣'+rate(T.formation),
+      wbCai:'耗盡引爆，每點'+rate(T.formation)
+    }
+    const own = belongs(s,k), scaled = own && hasScaling(id)
+    const parts = []
+    if (!own) parts.push(k.sect ? '非本宗，已封存' : '入宗後不累積相生')
+    else {
+      if (!s.sect) parts.push('換用不同基礎功法相生+1')
+      if (gains[id]) parts.push(RESOURCES[i].name+'+'+gains[id])
+      if (spends[id]) parts.push((id === 'jgQuan' ? '耗1' : '耗盡')+'，每點追加基礎傷害'+rate(spends[id]))
+      if (details[id]) parts.push(details[id])
+      if (full && id !== 'ymZhua') parts.push('十層特效：'+finale[i])
+    }
+    if (!scaled && l >= 7) parts.push('附3%氣血護盾5秒')
+    const next = l < 4 ? '第4層靈力消耗減10%' : l < 7 ? '第7層'+(scaled ? '資源效果提升20%' : '附3%氣血護盾5秒')
+      : l < 10 ? '第10層'+(id === entry[i] ? finale[i] : '達到滿層，宗門特效由'+skillById(entry[i]).name+'解鎖') : '已滿層'
+    return parts.join('，')+'。'+next+'。'
+  }
+
+  function castCore(s, skillId, ctx = {}) {
+    const before = s.hp
     const base = skillById(skillId)
     if (!base || !usableSkills(s).includes(base)) fail('目前無法施展這個功法')
     const k = { ...base, ...skillStats(s, skillId) }
@@ -2612,11 +2813,19 @@
     s.cooldowns[k.id] = k.cooldown
     const notes = []
     for (const ef of k.effects) {
-      if (ef.t === 'heal') { const v = Math.round(maxHp(s) * ef.pct * (1 + statBonus(s, 'soul'))); s.hp = Math.min(maxHp(s), s.hp + v); notes.push(`氣血 +${v}`) }
-      else if (ef.t === 'mp') { const v = Math.round(maxMp(s) * ef.pct); s.mp = Math.min(maxMp(s), s.mp + v); notes.push(`靈力 +${v}`) }
+      if (ef.t === 'heal') {
+        const b = enhance(s,k.id), hp = maxHp(s)
+        const collect = skillsEnabled && k.id === 'ddHui' ? count(ctx.foe?.burn)*T.collect*b : 0
+        const restore = skillsEnabled && k.id === 'xsGui' ? resourceOf(s).n*T.restore*b : 0
+        const v = Math.round(hp * (ef.pct*(1+collect) * (1 + statBonus(s, 'soul')) + restore) * (1+(s.sect === 'danding' ? heartPower(s) : 0)))
+        if (k.id === 'ddHuan') addShield(s,(s.hp+v-hp)/hp*T.overflow*b,T.sec)
+        s.hp = Math.min(hp,s.hp+v)
+        notes.push(`氣血 +${v}`)
+      }
+      else if (ef.t === 'mp') { const v = Math.round(maxMp(s) * ef.pct * (1+(s.sect === 'xuantian' ? heartPower(s) : 0))); s.mp = Math.min(maxMp(s), s.mp + v); notes.push(`靈力 +${v}`) }
       else if (ef.t === 'buff') { addBuff(s, ef.stat, ef.value, ef.sec); notes.push(`${BUFF_LABELS[ef.stat]} +${Math.round(ef.value * 100)}%，${ef.sec} 息`) }
     }
-    return { skill: k, dmgFx: k.effects.find((e) => e.t === 'dmg') || null, notes }
+    return { ...resourceFx(s,k,ctx,before), skill: k, dmgFx: k.effects.find((e) => e.t === 'dmg') || null, notes }
   }
   const skillById = (id) => SKILLS.find((x) => x.id === id) || null
 
@@ -2669,6 +2878,7 @@
 
   /* ---------- 時間流逝：每一息（秒）的自然變化，伺服器依真實時間補算 ---------- */
   function tickSecond(s, out) {
+    if (skillsEnabled && s.shield?.left && --s.shield.left <= 0) s.shield.v = 0
     if (s.secluded) s.secluded = false   // 【停用修煉】閉關已停用
     s.acc = s.acc || { hp: 0, mp: 0 }
     s.acc.mp += ((s.secluded ? 1 : 2) + sectBonus(s, 'mpRegen')) * mpRatio(s) * REGEN_SCALE
@@ -3883,7 +4093,7 @@
   function newSave() {
     return { codex: cleanCodex(), title: '', fate: {}, tools: cleanTools(), life: cleanLife(), story: { i: 0, on: false, n: 0 }, fmt: SAVE_FMT, realm: 0, layer: 1, xp: 120, hp: 220, mp: 86, stones: 1000, jade: 1,
       inventory: { qi: 5, foundation: 2, spiritGrass: 3, commonEgg: 1, commonFeed: 5 },
-      sect: '', contribution: 0, attrs: {}, learned: {}, mastery: {}, masteryDay: { day: advDay(Date.now()), pts: {} }, heart: 'heartCycle', skillVer: 1, quests: {}, questCd: {}, buffs: {}, debuffs: {}, adv: cleanAdv(null), karma: 0, breakBonus: 0, cooldowns: {},
+      sect: '', contribution: 0, attrs: {}, learned: {}, res: { key: 'cycle', n: 0 }, shield: { v: 0, left: 0 }, mastery: {}, masteryDay: { day: advDay(Date.now()), pts: {} }, heart: 'heartCycle', skillVer: 1, quests: {}, questCd: {}, buffs: {}, debuffs: {}, adv: cleanAdv(null), karma: 0, breakBonus: 0, cooldowns: {},
       pets: [], activePet: null, equipped: {}, secluded: false, selectedLocation: null, battle: null, cave: null, look: null, sectWin: null, casual: cleanCasual(null), mijing: cleanMijing(null), sectDonate: cleanSectDonate(null), acc: { hp: 0, mp: 0 }, t: 0, v: 0 }
   }
   const N = (c) => c.charCodeAt(0) - 97
@@ -3942,6 +4152,10 @@
     s.layer = Math.min(MAX_LAYER, Math.max(1, Math.floor(Number(s.layer) || 1)))
     for (const k of ['xp', 'hp', 'mp', 'stones', 'jade', 'contribution', 'breakBonus']) s[k] = Math.max(0, Number(s[k]) || 0)
     s.xp = Math.min(s.xp, required(s)); s.hp = Math.min(s.hp, maxHp(s)); s.mp = Math.min(s.mp, maxMp(s))
+    resetResource(s, true)
+    const left = count(s.shield?.left, Number.MAX_SAFE_INTEGER)
+    const v = left ? count(s.shield?.v, Math.floor(maxHp(s)*T.cap)) : 0
+    s.shield = { v, left: v ? left : 0 }
     if (!s.acc || typeof s.acc !== 'object') s.acc = { hp: 0, mp: 0 }
     s.tools = cleanTools(s.tools)
     s.life = cleanLife(s.life)
@@ -4037,16 +4251,22 @@
     return ring === 3 ? 0.75 : 1
   }
 
-  function fieldHit(s, rawDmg, mapRealm) {
+  function fieldHit(s, rawDmg, mapRealm, ctx = {}) {
     const mitigation = Math.round(s.realm * 2 * hpRatio(s))
     const reduce = Math.min(0.8, sectBonus(s, 'def') + buffVal(s, 'def'))
     // 境界壓制：玩家境界每高於地圖一級，傷害少 15%，最多少 45%。
     const suppress = typeof mapRealm === 'number' && s.realm > mapRealm
       ? Math.min(REALM_SUPPRESS_MAX, REALM_SUPPRESS * (s.realm - mapRealm))
       : 0
-    const dmg = Math.max(1, Math.round((rawDmg - mitigation) * (1 - reduce) * (1 - suppress)))
+    const resist = skillsEnabled && ctx.poisoned && s.sect === 'wandu' ? buffVal(s,'venomGuard') : 0
+    const dmg = absorb(s, Math.max(1, Math.round((rawDmg - mitigation) * (1 - reduce) * (1 - suppress) * (1-resist) * (1-guard(s)))))
     s.hp = Math.max(0, s.hp - dmg)
-    return { dmg, dead: s.hp <= 0 }
+    let counter = null
+    if (skillsEnabled && s.sect === 'jingang' && resourceOf(s).n) {
+      s.res.n--
+      counter = { mult:T.counter*enhance(s,'jgShen'), root:complete(s) ? T.root : 0 }
+    }
+    return { dmg, dead: s.hp <= 0, ...(skillsEnabled ? {counter} : {}) }
   }
   function fieldDefeat(s, out) {
     log(out, '你在野外不敵妖獸，身受重傷，被傳送陣送回主城。', 'danger')
@@ -4069,33 +4289,34 @@
     return exp
   }
   // 野外出手：回傳伺服器計算的傷害參數（取代舊版由前端傳來的 bonus／pet／lm）
-  function fieldStrikeParams(s, skillId) {
+  function fieldStrikeParams(s, skillId, ctx) {
     let skill = null, notes = []
     if (skillId) {
       const k = skillById(skillId)
       if (!k || !k.effects.some((e) => e.t === 'dmg')) fail('這不是攻伐功法')
-      const c = castCore(s, skillId); skill = c; notes = c.notes
+      const c = castCore(s, skillId, ctx); skill = c; notes = c.notes
     }
     const atkB = sectBonus(s, 'atk') + buffVal(s, 'atk')
     const bonus = skill ? (1 + atkB) * (1 + statBonus(s, 'soul')) - 1 : atkB
     const pet = activePet(s)
-    return { mult: (skill ? skill.dmgFx.mult : 1) * (1 + codexBonus(s, 'atk')), bonus, pet: pet ? petStrike(s, pet) : 0, lm: 1 + sectBonus(s, 'loot'), skill: skill && skill.skill, notes }
+    return { ...(skillsEnabled ? {fx:skill?.fx || null} : {}), mult: (skill ? skill.dmgFx.mult * skill.scale : 1) * (1 + codexBonus(s, 'atk')) * (1+heartAttack(s)), bonus, pet: pet ? petStrike(s, pet) : 0, lm: 1 + sectBonus(s, 'loot'), skill: skill && skill.skill, notes }
   }
 
   /* ---------- 世界王 ---------- */
   function bossBlock(s) { return s.hp < maxHp(s) * BOSS_MIN_HP_RATIO ? `氣血過低（需高於 ${Math.ceil(maxHp(s) * BOSS_MIN_HP_RATIO)}），再戰恐有性命之憂，先服丹療傷吧。` : '' }
   // 出手前：檢查並扣除消耗，回傳傷害倍率
-  function bossStrikeParams(s, skillId) {
+  function bossStrikeParams(s, skillId, ctx = {}) {
     const block = bossBlock(s); if (block) fail(block)
     if (skillId) {
       const k = skillById(skillId)
-      if (!k || !k.effects.some((e) => e.t === 'dmg')) fail('這不是攻伐功法')
-      const c = castCore(s, skillId)
-      return { mult: c.dmgFx.mult * (1 + statBonus(s, 'soul')), skill: c.skill }
+      if (!k || (!skillsEnabled && !k.effects.some(e => e.t === 'dmg'))) fail('這不是攻伐功法')
+      const c = castCore(s, skillId, {inCombat:true,...ctx})
+      const mult = c.dmgFx ? c.dmgFx.mult * c.scale * (1 + statBonus(s, 'soul')) * (1+heartAttack(s)) : 1
+      return { mult, skill:c.skill, ...(skillsEnabled ? {fx:c.fx} : {}) }
     }
     if (s.mp < bossAtkCost(s)) fail('靈力不足，無法出手。')
     s.mp -= bossAtkCost(s)
-    return { mult: 1, skill: null }
+    return { mult: 1+heartAttack(s), skill: null, ...(skillsEnabled ? {fx:null} : {}) }
   }
   // 出手後：魔蛟反擊
   function bossCounter(s, bossName, rage, out) {
@@ -4107,6 +4328,7 @@
     let text = `${rage ? '【狂暴】' : ''}「${bossName}」施展「${sk.name}」`
     const pet = activePet(s)
     if (pet && Math.random() < 0.25) { dmg = Math.max(1, Math.round(dmg * 0.4)); text += `，靈寵「${petTpl(pet).name}」捨身擋下大半` }
+    dmg = absorb(s,Math.round(dmg*(1-guard(s))))
     s.hp = Math.max(0, s.hp - dmg)
     text += `，你受到 ${dmg} 點傷害`
     if (sk.mp) { const lost = Math.min(s.mp, Math.round(sk.mp * mpRatio(s))); s.mp -= lost; if (lost) text += `，靈力被震散 ${lost} 點` }
@@ -4275,8 +4497,9 @@
       if (!k) fail('功法無效')
       const isDmg = k.effects.some((e) => e.t === 'dmg')
       if (isDmg) fail(`「${k.name}」是攻伐功法，需在野外，或在「魔蛟」分頁對世界王施展。`)
-      const c = castCore(s, k.id)
+      const c = castSupport(s, k.id, p.ctx)
       log(out, `施展「${k.name}」—— ${k.description}（${c.notes.join('，')}）。`, 'success')
+      if (skillsEnabled) return c
     },
 
     use(s, p, out) {
@@ -4459,7 +4682,8 @@
       if (old) log(out, `你離開了「${old.name}」，宗門貢獻歸零。`, 'danger')
       // 換宗時保留 s.questCd：冷卻 key 帶任務 id，保留可防退宗再入宗跳過冷卻重複領獎
       s.sect = x.id; s.contribution = 0; s.quests = {}
-      s.heart = old ? 'heartCycle' : usableHearts(s)[0].id
+      s.heart = old && !skillsEnabled ? 'heartCycle' : usableHearts(s)[0].id
+      resetResource(s)
       storyEvent(s, { t: 'sect' }, out)
       log(out, `你拜入「${x.name}」，獲得宗門特色：${bonusText(x)}。`, 'gold')
       log(out, `習得宗門功法：${SKILLS.filter((k) => k.sect === x.id && k.grade === 'sect').map((k) => `「${k.name}」`).join('、')}。`, 'gold')
@@ -4470,6 +4694,7 @@
       // 退宗不清除 s.questCd，避免退宗再入宗即可重置宗門任務冷卻
       s.sect = ''; s.contribution = 0; s.quests = {}
       s.heart = 'heartCycle'
+      resetResource(s)
       resetJoinSectProgress(s)
       log(out, `你離開了「${x.name}」，重歸散修，宗門貢獻歸零，宗門功法暫時封存。`, 'danger')
     },
@@ -4712,7 +4937,7 @@
     return out
   }
 
-  const API = { HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { RESOURCES, RES_TUNE, resourceOf, addShield, absorb, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
