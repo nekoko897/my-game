@@ -353,7 +353,48 @@
     render()
     if (bagOpen()) renderBagPanel(true)
   }
-  async function fieldAttack(skill, opt = {}) {
+  const sendingSkills = new Set()
+  function fieldAttack(skill, opt = {}, deadline = Infinity) {
+    if (!skill) {
+      if (!town.pending && !town.casting) return sendFieldAttack(null, opt)
+      return
+    }
+    // ????? pending??????????????????
+    const job = town.pending = { attack: true, skill, opt, map: town.map, deadline,
+      ready: town.atkAt ? town.atkAt + 480 : 0, retry: false, sending: false }
+    stepFieldAttack(job, performance.now())
+  }
+
+  function stepFieldAttack(job, t) {
+    const { skill, opt } = job
+    const mob = town.mobs[opt.target]
+    if (town.map !== job.map || town.warping || !canFight() || state.hp <= 0 ||
+        (opt.target != null && (town.target !== opt.target || !mob || mob.st === 2))) {
+      town.pending = null
+      return
+    }
+    if (job.sending) return true
+    if (t >= job.deadline) {
+      town.pending = null
+      roTip('??????????')
+      return
+    }
+    if (t < job.ready) return true
+    if (state.cooldowns[skill.id] > 0 || state.mp < roCost(skill)) {
+      town.pending = null
+      roTip(state.cooldowns[skill.id] > 0 ? '?' + skill.name + '????' : '????')
+      return
+    }
+    job.sending = true
+    sendingSkills.add(skill.id)
+    sendFieldAttack(skill, opt, job).finally(() => {
+      sendingSkills.delete(skill.id)
+      if (town.pending === job && job.sending) town.pending = null
+    })
+    return true
+  }
+
+  async function sendFieldAttack(skill, opt, job) {
     gatherStop()   // 【RO 操作】opt.target：妖獸編號；opt.x/opt.y：範圍功法的施放位置
     town.atkAt = performance.now()
     const tg = opt.target != null ? town.mobs[opt.target] : null
@@ -367,6 +408,14 @@
     if (r.state) applyServerState(r.state)
     for (const [t, tone] of r.logs || []) addLog(t, tone)
     if (!r.ok) {
+      if (r.cd) {
+        if (!skill || town.pending !== job) return
+        if (job.retry) return roTip('??????????')
+        job.retry = true
+        job.ready = performance.now() + 200
+        job.sending = false
+        return
+      }
       if (r.dead) { town.stopPhoneAttack?.(); town.resetStick?.(); town.target = null; return }
       if (r.far) { if (skill) roTip(r.error || '距離太遠'); return }   // 普攻：下一格畫面會自動再走近
       if (r.error) { roTip(r.error); if (!r.interrupted) addLog(r.error, 'danger') }

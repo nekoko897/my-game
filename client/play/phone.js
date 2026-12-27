@@ -42,6 +42,7 @@
   function phoneReleaseSkill(d) {
     gatherStop()
     const {skill,slot,aimed} = d
+    if (sendingSkills.has(skill.id)) return
     if (!phoneSkillReady(skill,slot)) return
     if (!aimed && !skill.aoe) return roUseSlot(slot)
     const ground = aimed && skill.aoe
@@ -49,6 +50,7 @@
     if (!p) return roTip(ground ? '那裡無法施放' : aimed ? '這個方向沒有妖獸' : '附近沒有妖獸')
     if (town.nav) town.nav.auto = false
     town.goalNpc = town.path = town.aim = null
+    town.selectionOnly = false
     town.target = skill.aoe ? null : p.i
     town.pending = skill.aoe ? { skill, ground:true, x:p.x, y:p.y } : { skill }
   }
@@ -115,7 +117,8 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) town.cancelSkillDrag() })
     function startDrag(button,e) {
       const skill = button.skill, slot = Number(button.dataset.phoneSlot)
-      if (!phoneSkillReady(skill,slot)) return
+      if (sendingSkills.has(skill.id)) return
+    if (!phoneSkillReady(skill,slot)) return
       const rect = button.getBoundingClientRect()
       wheel.style.transform = 'translate(' + (rect.left + rect.width/2 - 48) + 'px,' + (rect.top + rect.height/2 - 48) + 'px)'
       wheel.firstChild.style.transform = 'translate(0,0)'
@@ -282,7 +285,7 @@
     gatherStop()   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
     if (townStoryOpen()) return
     if (!canFight() || town.casting) return
-    if (townPhone() && town.pending) return
+    if (town.pending) return
     let o = roMob()
     if (!o || o.st === 2 || (keyboard && Math.hypot(o.x - town.me.x, o.y - town.me.y) > 8)) {
       if (keyboard && town.target != null) town.target = town.path = null

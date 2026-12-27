@@ -808,11 +808,16 @@
     const me = town.me
     if (town.casting) {   // 詠唱中：不動，時間到就出招
       const c = town.casting
-      if (!c.waiting && t - c.t0 >= c.ms) { town.casting = null; fieldAttack(c.skill, c.opt) }
+      if (!c.waiting && t - c.t0 >= c.ms) { town.casting = null; fieldAttack(c.skill, c.opt, c.t0 + c.ms + 3800) }
       return true
     }
     if (gatherJob) return gatherTick(dt, t)
     const pending = town.pending
+    if (pending?.attack) {
+      if (manual) town.pending = town.target = null
+      else return stepFieldAttack(pending, t)
+      return
+    }
     if (manual && !pending) return
     if (manual && pending.until == null) pending.until = t + 1500
     if (!manual && pending) pending.until = null
@@ -849,6 +854,7 @@
     gatherStop()
     if ((state.cooldowns[skill.id] || 0) > 0) return roTip(`「${skill.name}」冷卻中`)
     if (state.mp < roCost(skill)) return roTip('靈力不足')
+    if (sendingSkills.has(skill.id)) return
     if (!skill.cast) return fieldAttack(skill, opt)
     town.path = null
     town.moveEpoch = (town.moveEpoch || 0) + 1
@@ -899,7 +905,8 @@
   }
   function roUseSkill(s) {
     gatherStop()
-    if (!s.range) return castSkill(s)   // 回復、增益：照舊直接施展
+    if (sendingSkills.has(s.id)) return
+    if (!s.range) { if (town.pending?.attack) town.pending = null; return castSkill(s) }   // 回復、增益：照舊直接施展
     if (!canFight()) return roTip('攻伐功法只能在野外施展')
     if (town.casting) return
     if ((state.cooldowns[s.id] || 0) > 0) return roTip(`「${s.name}」冷卻中`)
