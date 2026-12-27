@@ -1,4 +1,14 @@
 /* 手機橫向版樣式 */
+#townWrap #roResource {
+  position:absolute; z-index:2; pointer-events:none; display:flex; align-items:center;
+  gap:4px; padding:1px 8px 1px 3px; white-space:nowrap; border:1px solid #d7a65c;
+  border-radius:14px; color:#ffe5ab; font:bold 12px/22px serif;
+  background:linear-gradient(#643f23ee,#30180cf5); box-shadow:0 2px 5px #21110288;
+  & i { width:22px; height:22px; background:url(/hd2d/art/ui-skills2.png) 0 0/176px 66px }
+  & b { width:9px; height:9px; border-radius:50%; background:#251307; border:1px solid #a97740 }
+  & .lit { background:radial-gradient(at 35% 30%,#fff9cf,#ffbc47 55%,#b15d13); border-color:#ffda88 }
+  &.full { box-shadow:0 0 9px #ffa82f,inset 0 0 6px #f6b54a }
+}
 #townWrap .phoneSlot { display:none; pointer-events:none }
 html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; overscroll-behavior:none }
 #townWrap.orpg.phoneUi {

@@ -219,23 +219,64 @@ const SkillFX = (() => {
   const numbers = { world: [], screen: [] }
   const smallWidths = [18, 16, 17, 17, 18, 17, 18, 17, 17, 18, 17, 17, 8]
   const largeWidths = [28, 24, 27, 27, 28, 27, 28, 27, 27, 27, 27, 27, 8]
-  function number(layer, at, value, row, delay = 0, suffix = '', target) {
+  const extraColors = { sword:'#8deaff', thunder:'#ddd0ff', poison:'#baff73', combo:'#ff99b8', formation:'#ffe675', burst:'#ff7856', burn:'#ffba87', summon:'#cdb6ff' }
+  function extraStrike(kind, p, color, delay, map) {
+    if (gameSetting('gfx.quality') === 'low' || reduce) return
+    add('world', 360, (ctx,k) => {
+      if (town.map !== map || !R.skillV2() || gameSetting('gfx.quality') === 'low') return
+      ctx.translate(p.x,p.y)
+      ctx.globalAlpha = 1-k
+      ctx.strokeStyle = color; ctx.lineWidth = 3
+      ctx.shadowColor = color; ctx.shadowBlur = 6
+      ctx.beginPath()
+      if (kind === 'summon') {
+        const me = fxMe()
+        ctx.moveTo(me.x-28-p.x,me.y-16-p.y); ctx.lineTo(0,0)
+      } else if (kind === 'thunder') {
+        ctx.moveTo(10,-85); ctx.lineTo(-9,-40); ctx.lineTo(8,-45); ctx.lineTo(0,0)
+      } else if (kind === 'sword' || kind === 'combo') {
+        const r = 18+20*k
+        ctx.moveTo(-r,r); ctx.lineTo(r,-r)
+        if (kind === 'combo') { ctx.moveTo(-r,-r); ctx.lineTo(r,r) }
+      } else if (kind === 'formation') {
+        ctx.rotate(k)
+        ctx.arc(0,0,26,0,Math.PI*2)
+        ctx.rect(-18,-18,36,36)
+      } else {
+        for (let j=0;j<8;j++) {
+          ctx.rotate(Math.PI/4)
+          ctx.moveTo(10+k*25,0)
+          if (kind === 'poison') ctx.arc(6+k*25,0,4,0,Math.PI*2)
+          else ctx.lineTo(24+k*25,0)
+        }
+      }
+      ctx.stroke()
+    },delay)
+  }
+  function number(layer, at, value, row, delay = 0, suffix = '', target, extra) {
     if (!Number.isFinite(value) || value < 0 || (row < 3 && !Number.isSafeInteger(value))) return
     const p = P(at)
     if (!p) return
     const list = numbers[layer], t0 = now() + delay
+    const dot = extra?.dot, kind = extra?.h.x
+    const tint = extraColors[kind] || '#ffdc93'
+    if (extra && (!dot || kind === 'summon')) extraStrike(kind, p, tint, delay, extra.map)
+    if (dot) {
+      const prev = list.find(e => e.dot && e.kind === kind && e.target === target && e.mob === extra.mob && e.map === extra.map && t0-e.t0 < 2000)
+      if (prev) { prev.total += value; return prev.lane * 26 }
+    }
     const text = (row === 2 ? '-' : row >= 3 ? '+' : '') + Number(value.toFixed(2))
     const small = row === 2, widths = small ? smallWidths : largeWidths
     const sheetName = small ? 'digits-s' : 'digits-l', cw = small ? 20 : 30, h = small ? 24 : 36
     const chars = Array.from(text, ch => '0123456789+-.'.indexOf(ch))
     const width = chars.reduce((w, i) => w + widths[i] - 2, 2)
     const color = ['#ffffff', '#ffb347', '#de99ff', '#94ff98', '#89daff'][row]
-    const step = small ? 18 : 26, span = width + (suffix ? 40 : 0)
+    const step = small ? 18 : 26, span = extra ? 110 : width + (suffix ? 40 : 0)
     // 各層記錄最近佔用的數字，時間相同時以加入順序判斷。
     const occupied = Array(small ? 3 : 5).fill(-1)
     for (let j = 0; j < list.length; j++) {
       const n = list[j]
-      if (n.row !== row || Math.abs(t0 - n.t0) > 500) continue
+      if (extra || n.kind ? (row > 1 || n.row > 1 || Math.abs(t0 - n.t0) > (n.dot ? 2000 : 950)) : (n.row !== row || Math.abs(t0 - n.t0) > 500)) continue
       const same = target != null && target === n.target
       const near = Math.abs(n.x - p.x) < (span + n.span) / 2 + 4
       if (!same && !near) continue
@@ -251,7 +292,7 @@ const SkillFX = (() => {
       lane = occupied.indexOf(oldest)
     }
     const useDigits = loaded(sheetName), offset = lane * step
-    list.push({ t0, dur: 950, lane, row, target, x: p.x, baseY: p.y - offset, span, draw(ctx, k) {
+    list.push({ t0, dur: dot ? 2000 : 950, dot, kind, mob: extra?.mob, map: extra?.map, total: value, lane, row, target, x: p.x, baseY: p.y - offset, span, draw(ctx, k) {
       if (row < 4 && gameSetting('gfx.dmgNumbers') === false) return   // 第 0–3 列是傷害與治療，修為與靈力照常
       if (layer === 'world' && window.town?.view3d.active) {
         const point = typeof at === 'function' ? P(at) : hdPoint(p.x / 32, (p.y + 6) / 32, 1)
@@ -269,6 +310,15 @@ const SkillFX = (() => {
       ctx.fillStyle = color
       ctx.textBaseline = 'middle'
       ctx.textAlign = 'center'
+      if (extra) {
+        if (!R.skillV2() || extra.map !== town.map) return
+        const label = (extra.h.n || '') + ' ' + this.total
+        ctx.font = dot ? 'bold 13px sans-serif' : '900 17px sans-serif'
+        ctx.fillStyle = tint
+        if (dot) ctx.globalAlpha *= .78
+        ctx.strokeText(label,p.x,y); ctx.fillText(label,p.x,y)
+        return
+      }
       if (!useDigits) {
         ctx.strokeText(text + suffix, p.x, y)
         ctx.fillText(text + suffix, p.x, y)
@@ -304,7 +354,7 @@ const SkillFX = (() => {
     if (layer === 'screen') startOverlay()
     return offset
   }
-  const drawWorld = ctx => { run(ctx, layers.world); run(ctx, numbers.world) }
+  const drawWorld = ctx => { if (town.ghost) roGhost(ctx); run(ctx, layers.world); run(ctx, numbers.world) }
 
   // 覆蓋層（魔蛟、回合制戰鬥用）：有效果時才建立並跑動畫迴圈
   let ov = null, ovRaf = 0
