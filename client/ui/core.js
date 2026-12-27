@@ -154,7 +154,8 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   // 目前宗門某種特色狀態的總值（沒有宗門 = 0）
   /* ---------- 功法可用性 ---------- */
   // 目前可施展：基礎功法 + 現任宗門的宗門功法 + 現任宗門且已兌換的高階功法（依 SKILLS 順序，也是快捷欄 1~9 號鍵順序）
-  const skillEffectText = (s) => s.effects.map((e) =>
+  const uiSkillStats = s => R.skillV2() ? R.skillStats(state, s.id) : s
+  const skillEffectText = (s) => uiSkillStats(s).effects.map((e) =>
     e.t === 'dmg' ? `造成 ${Math.round(e.mult * 100)}% 傷害`
     : e.t === 'heal' ? `回復 ${Math.round(e.pct * 100)}% 氣血`
     : e.t === 'mp' ? `回復 ${Math.round(e.pct * 100)}% 靈力`
@@ -334,3 +335,16 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
 
   /* ---------- 裝備 ---------- */
 
+
+  function skillOffer() {
+    return R.skillV2() && localStorage.getItem('skillOffer:' + net.name) === '1'
+  }
+  function skillPayload(skill) {
+    const data = { skill: skill.id }
+    if (R.skillV2() && skill.id === 'xsKuang') data.offer = skillOffer()
+    return data
+  }
+  function buffText(k, b, gap = '') {
+    if (R.skillV2() && ['venomReady', 'venomGuard', 'beastFree'].includes(k)) return R.BUFF_LABELS[k]
+    return (BUFF_LABELS[k] || k) + gap + '+' + Math.round(b.value * 100) + '%'
+  }

@@ -785,3 +785,14 @@ body > #bgmControls { position:fixed; top:calc(6px + var(--safe-t)); left:calc(8
 .pollChoice span, .pollChoice progress { display:block; width:100%; margin-top:4px }
 .pollChoice progress { height:8px; accent-color:var(--accent) }
 #pollOptions:not(:has(> :nth-child(3))) [data-remove-option] { display:none }
+
+.skillStudy { font-size:13px; line-height:1.55; overflow-wrap:anywhere }
+.skillStudy .studyLine { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin:3px 0 }
+.skillStudy progress { flex:1; min-width:42px; width:0; height:10px; accent-color:var(--primary) }
+.skillStudy strong { color:var(--primary) }
+.skillStudy .btn { min-height:34px; padding:4px 14px }
+.studyIcon { flex:none; width:42px; height:42px; background:url('../../prototype/hd2d/art/ui-skills2.png') no-repeat; background-size:800% 300% }
+.offerChoice { display:block; padding:8px 0; cursor:pointer }
+.offerChoice input { width:18px; height:18px; vertical-align:middle; accent-color:var(--primary) }
+dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(360px,88vw); max-height:75vh; overflow:auto; padding:20px; z-index:90; text-align:center; color:var(--foreground) }
+.skillIntro p { margin:12px 0; line-height:1.7 }

@@ -120,6 +120,8 @@
       render()
     })
     on('mon', (d) => townSetMobs(d))
+    on('dot', d => { if (R.skillV2() && typeof roDot === 'function') roDot(d) })
+    on('foefx', d => { if (R.skillV2() && typeof roFoeFx === 'function') roFoeFx(d) })
     on('hit', (d) => fieldHit(d))
     on('corpse', d => { if (typeof corpseAdd === 'function') corpseAdd(d) })
     on('kill', (d) => fieldKill(d))
@@ -322,3 +324,11 @@
     if (!r.ok) addLog(r.error, 'danger')
   }
 
+
+  function receiveSkillMode(r) {
+    if (typeof r?.skillV2 !== 'boolean' || typeof R.setSkillV2 !== 'function') return false
+    const changed = R.skillV2() !== r.skillV2
+    R.setSkillV2(r.skillV2)
+    if (changed && !r.skillV2 && typeof roResBar === 'function') roResBar()
+    return changed
+  }

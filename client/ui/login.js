@@ -17,6 +17,7 @@
     if (r.error || !r.token) { err.textContent = r.error || '登入失敗'; return }
     net.token = r.token; net.name = r.name
     state.isGM = !!r.gm
+    receiveSkillMode(r)
     applyServerState(r.save)
     $('login-screen').classList.add('hidden')
     enterOnline(r)
@@ -30,6 +31,7 @@
     renderNav(); renderInfo(); render(); setNet(false)
     connectStream()
     applyMail(r.mail)
+    if (R.skillV2()) setTimeout(skillIntro, 1100)
     if (!state.look) setTimeout(() => lookOpen(!!r.created), 400)   // 【人物造型】新帳號、還沒創建造型的舊帳號
   }
 
@@ -133,3 +135,18 @@
   }
 
 
+
+  function skillIntro() {
+    if (!R.skillV2() || localStorage.getItem('skillIntroV2') || $('game-screen').classList.contains('hidden')) return
+    if ($('lookWin') || document.querySelector('dialog[open]') || mailPopup.el?.style.display === 'flex' || infoView() !== 'town') {
+      setTimeout(skillIntro, 1000)
+      return
+    }
+    const notice = document.createElement('dialog')
+    notice.className = 'panel skillIntro'
+    notice.innerHTML = '<h2 class="panel-title">功法開新篇</h2><p>舊功法全數保留，每門都能修至第十層。打開「功法」面板，就能查看宗門玩法、運轉心法與修練進度。</p><form method="dialog"><button class="btn btn-gold">知道了</button></form>'
+    document.body.append(notice)
+    notice.onclose = () => notice.remove()
+    notice.show()
+    localStorage.setItem('skillIntroV2', '1')
+  }
