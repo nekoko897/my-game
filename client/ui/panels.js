@@ -349,10 +349,10 @@
           <div class="row" style="align-items:baseline"><span class="bold">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
           <span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>
-          <span class="xs muted">消耗 ${s.cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
+          <span class="xs muted">消耗 ${uiSkillStats(s).cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
           ${drag ? `<span class="xs" style="color:var(--tone-gold-2)">${townPhone() ? '在快捷列設定中選用' : '⇩ 拖到下方快捷列'}${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
           ${s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
-          ${extra}
+          ${R.skillV2() ? skillDetails(s) : ''}${extra}
         </div>
       </li>`
   }
@@ -360,7 +360,7 @@
     const sect = currentSect()
     const title = (t) => `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${t}</h3>`
     const basics = SKILLS.filter((s) => s.grade === 'basic')
-    let html = title('基礎功法') + '<ul class="stack">' + basics.map((s) => skillCard(s)).join('') + '</ul>'
+    let html = (R.skillV2() ? heartSection(title) : '') + title('基礎功法') + '<ul class="stack">' + basics.map((s) => skillCard(s)).join('') + '</ul>'
     if (!sect) {
       html += title('宗門功法') + '<p class="xs muted" style="line-height:1.7">你目前是散修，只會基礎功法。拜入宗門即可習得宗門專屬功法，並能以貢獻在宗門寶庫兌換高階功法。</p>'
       return html
@@ -1101,7 +1101,7 @@
   }
   function renderStatus() {
     const s = currentSect()
-    const buffs = Object.entries(state.buffs).map(([k, b]) => `${BUFF_LABELS[k] || k} +${Math.round(b.value * 100)}%（剩 ${b.left} 息）`)
+    const buffs = Object.entries(state.buffs).map(([k, b]) => `${buffText(k, b, ' ')}（剩 ${b.left} 息）`)
     if (state.breakBonus) buffs.push(`下一次突破機率 +${Math.round(state.breakBonus * 100)}%`)
     const warBonus = R.sectWarText?.(state)
     if (warBonus) buffs.push(esc(warBonus))
@@ -1128,13 +1128,13 @@
     $('skills').innerHTML = usableSkills().map((s, i) => {
       const cd = state.cooldowns[s.id] || 0
       const locked = (s.req || 0) > state.realm
-      const disabled = cd > 0 || state.mp < s.cost || locked
+      const disabled = cd > 0 || state.mp < uiSkillStats(s).cost || locked
       const g = SKILL_GRADES[s.grade]
       return `
         <li><button type="button" class="skill" data-skill="${i}" ${disabled ? 'disabled' : ''} title="${s.name}：${skillEffectText(s)}"
-            aria-label="${s.name}，消耗 ${s.cost} 靈力${cd > 0 ? `，冷卻 ${cd} 秒` : ''}${locked ? `，需${REALMS[s.req]}期` : ''}">
+            aria-label="${s.name}，消耗 ${uiSkillStats(s).cost} 靈力${cd > 0 ? `，冷卻 ${cd} 秒` : ''}${locked ? `，需${REALMS[s.req]}期` : ''}">
           <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
-          <span class="skill-text"><span class="bold">${s.name}</span><span class="xs muted">${locked ? `需${REALMS[s.req]}期` : `${s.cost} 靈力`} · <kbd>${keyText(String(i + 1))}</kbd></span></span>
+          <span class="skill-text"><span class="bold">${s.name}</span><span class="xs muted">${locked ? `需${REALMS[s.req]}期` : `${uiSkillStats(s).cost} 靈力`} · <kbd>${keyText(String(i + 1))}</kbd></span></span>
           ${cd > 0 ? `<span class="cd" aria-hidden="true">${cd}</span>` : ''}
         </button></li>`
     }).join('')
@@ -1192,7 +1192,7 @@
     const sec = $('btnSeclude')
     sec.textContent = state.secluded ? '出關' : '閉關'
     sec.setAttribute('aria-pressed', state.secluded)
-    const buffs = Object.entries(state.buffs).map(([k, b]) => `${BUFF_LABELS[k] || k}+${Math.round(b.value * 100)}%(${b.left})`)
+    const buffs = Object.entries(state.buffs).map(([k, b]) => `${buffText(k, b)}(${b.left})`)
     if (state.breakBonus) buffs.push(`突破+${Math.round(state.breakBonus * 100)}%`)
     const hint = trib
       ? (ready ? '修為已圓滿，可以前往渡劫台迎接雷劫！' : '擊殺妖獸、服用丹藥、擊敗 BOSS 累積修為；修為圓滿方可渡劫')
@@ -1314,5 +1314,61 @@
     if (codexMonsters && infoView() === 'codex' && codexBook === 'm' && codexEntry) {
       renderInfo()
       $('infoBody').querySelector('.codexDetail')?.scrollIntoView({ block: 'nearest' })
+    }
+  })
+
+  function skillDetails(s) {
+    const known = s.grade !== 'advanced' || state.learned[s.id]
+    return `<div class="skillStudy">${known ? masteryLine(s.id) : ''}
+      <div>${R.skillText(state, s.id)}</div>
+      ${s.id === 'xsKuang' ? `<label class="offerChoice"><input type="checkbox" data-skill-offer ${skillOffer() ? 'checked' : ''}> <b>獻血</b>　交戰中施展時，扣 8% 目前氣血，直接集滿精血</label>` : ''}</div>`
+  }
+  function masteryLine(id) {
+    const m = R.masteryInfo(state, id)
+    return `<div class="studyLine"><b>第 ${m.layer} 層</b>
+      <progress aria-label="熟練度" value="${m.need ? m.cur : 1}" max="${m.need || 1}"></progress>
+      ${m.need ? m.cur + ' / ' + m.need : '已圓滿'}</div>
+      ${m.need ? `<div class="muted">${m.todayLeft ? '今日還可累積 ' + m.todayLeft + ' 點' : '今日已達上限'}</div>` : ''}`
+  }
+  function studyIcon(i) {
+    return `<span class="studyIcon" aria-hidden="true" style="background-position:${i % 8 * 100 / 7}% ${Math.floor(i / 8) * 50}%"></span>`
+  }
+  let heartBusy = false
+  function heartSection(title) {
+    const r = R.resourceOf(state)
+    return title('宗門玩法') + `<div class="tech skillStudy">${studyIcon(r.icon)}
+      <div><b>${r.name}　${r.where === 'self' ? r.n + ' / ' + r.max : '見妖獸血條 · 上限 ' + r.max + ' 層'}</b><div>${r.desc}</div></div></div>` +
+      title('心法') + '<ul class="stack">' + R.usableHearts(state).map(h => {
+        const active = h.id === state.heart
+        return `<li class="tech skillStudy">${studyIcon(R.HEARTS.indexOf(h))}
+          <div style="flex:1"><div class="studyLine"><b>${h.name}</b>
+          ${active ? '<strong>運轉中</strong>' : `<button type="button" class="btn btn-gold" data-heart="${h.id}" ${heartBusy ? 'disabled' : ''}>運轉</button>`}</div>
+          ${active ? R.heartInfo(state) : h.desc}${masteryLine(h.id)}</div></li>`
+      }).join('') + '</ul>'
+  }
+  $('infoBody').addEventListener('change', e => {
+    if (R.skillV2() && e.target.matches('[data-skill-offer]')) localStorage.setItem('skillOffer:' + net.name, e.target.checked ? '1' : '0')
+  })
+  $('infoBody').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-heart]')
+    if (!btn || heartBusy || !R.skillV2()) return
+    heartBusy = btn.disabled = true
+    const cooldown = new Promise(resolve => setTimeout(resolve, 1000))
+    try {
+      const r = await api('heart', { id: btn.dataset.heart })
+      if (r.ok) showResult(r)
+      else {
+        const error = document.createElement('div')
+        error.setAttribute('role', 'alert')
+        error.style.color = 'var(--destructive)'
+        error.textContent = r.error || '心法切換失敗'
+        const row = $('infoBody').querySelector('[data-heart]')?.parentElement
+        if (row?.nextElementSibling?.matches('[role=alert]')) row.nextElementSibling.remove()
+        row?.after(error)
+      }
+    } finally {
+      await cooldown
+      heartBusy = false
+      $('infoBody').querySelectorAll('[data-heart]').forEach(b => { b.disabled = false })
     }
   })

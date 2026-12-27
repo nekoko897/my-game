@@ -1,8 +1,10 @@
 // 世界王、每秒更新、面板事件
   /* ---------- 世界王 ---------- */
   async function attackBoss(skill = null) {
-    const r = await api('boss/attack', skill ? { skill: skill.id } : {})
-    for (const t of (r && r.bossLog) || []) bossLogPush(t)
+    const r = await api('boss/attack', skill ? skillPayload(skill) : {})
+    const lines = r?.bossLog || []
+    if (R.skillV2()) net.bossLog = [...lines, ...net.bossLog].slice(0, Math.max(6, lines.length))
+    else for (const t of lines) bossLogPush(t)
     showResult(r, { info: infoView() === 'boss' })
     if (r && r.ok) fxBossHit(skill, r)   // 【招式動畫】
   }
@@ -336,6 +338,8 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (pv) return challengePlayer(pv.dataset.pvp)
     const wh = e.target.closest('[data-whisper]')
     if (wh) { const i = $('chatInput'); if (i) { i.value = `/w ${wh.dataset.whisper} `; i.focus() } return }
+    const support = e.target.closest('[data-boss-support]')
+    if (support && R.skillV2()) return castSkill(R.skillById(support.dataset.bossSupport))
     if (e.target.closest('[data-boss-attack]')) return attackBoss()
   })
   $('infoBody').addEventListener('submit', (e) => {

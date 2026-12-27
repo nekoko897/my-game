@@ -14,6 +14,7 @@
     if (!sv) return
     if (state.v != null && sv.v != null && sv.v < state.v) return   // 比目前舊的回應（網路先後順序），忽略
     Object.assign(state, sv)   // 伺服器狀態不含介面欄位（目前分頁等），不會被蓋掉
+    if (R.skillV2() && typeof roResBar === 'function') roResBar()
   }
   function showResult(r, opt = {}) {
     if (!r) return r
@@ -29,6 +30,14 @@
   async function act(type, p = {}, opt) {
     if (!isOnline()) { addLog('需要登入連線。', 'danger'); return null }
     const r = await api('act', { type, p })
+    if (type === 'sync') {
+      const changed = receiveSkillMode(r)
+      if (changed) opt = { ...opt, info: true }
+      else if (R.skillV2() && infoView() === 'techniques' && r.state) {
+        const progress = s => [s.heart, s.sect, s.mastery, s.masteryDay, s.res, s.learned]
+        if (JSON.stringify(progress(state)) !== JSON.stringify(progress(r.state))) opt = { ...opt, info: true }
+      }
+    }
     if (r && !r.state && (type === 'sync' || r.error === '操作太快')) return r   // 點太快被伺服器擋下：安靜略過，不洗版
     return showResult(r, opt)
   }
@@ -89,17 +98,17 @@
   /* ---------- 功法 ---------- */
   function castSkill(skill) {
     if (!skill || !usableSkills().includes(skill)) return
-    if ((state.cooldowns[skill.id] || 0) > 0 || state.mp < skill.cost) return
+    if ((state.cooldowns[skill.id] || 0) > 0 || state.mp < uiSkillStats(skill).cost) return
     if ((skill.req || 0) > state.realm) { addLog(`「${skill.name}」需達到${REALMS[skill.req]}期方能施展。`, 'danger'); return }
     const isDmg = skill.effects.some((e) => e.t === 'dmg')
     // 回合制戰鬥已移除：攻伐功法只能在野外或對世界王施展
     const bossMode = infoView() === 'boss' && net.boss && net.boss.alive
     const fieldMode = state.nav === 'town' && inFieldMap()
-    if (isDmg && bossMode) return attackBoss(skill)
+    if (bossMode && (isDmg || R.skillV2())) return attackBoss(skill)
     if (isDmg && fieldMode) return roUseSkill(skill)   // 【RO 操作】選目標／選位置、詠唱
     if (isDmg) { addLog(`「${skill.name}」是攻伐功法，需在野外，或在「魔蛟」分頁對世界王施展。`, 'danger'); return }
     const before = { hp: state.hp, mp: state.mp, v: state.v }
-    return act('cast', { skill: skill.id }).then((r) => { if (r && r.ok !== false && !r.error) fxSkillCast(skill, r, before); return r })   // 【招式動畫】
+    return act('cast', skillPayload(skill)).then((r) => { if (r && r.ok !== false && !r.error) fxSkillCast(skill, r, before); return r })   // 【招式動畫】
   }
 
   /* ---------- 背包、交易所 ---------- */
