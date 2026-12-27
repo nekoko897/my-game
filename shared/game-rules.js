@@ -4690,7 +4690,7 @@
       if (old) log(out, `你離開了「${old.name}」，宗門貢獻歸零。`, 'danger')
       // 換宗時保留 s.questCd：冷卻 key 帶任務 id，保留可防退宗再入宗跳過冷卻重複領獎
       s.sect = x.id; s.contribution = 0; s.quests = {}
-      s.heart = old && !skillsEnabled ? 'heartCycle' : usableHearts(s)[0].id
+      s.heart = usableHearts(s)[0].id
       resetResource(s)
       storyEvent(s, { t: 'sect' }, out)
       log(out, `你拜入「${x.name}」，獲得宗門特色：${bonusText(x)}。`, 'gold')
@@ -4759,7 +4759,8 @@
       if (s.contribution < k.shopCost) fail('宗門貢獻不足。')
       s.contribution -= k.shopCost
       s.learned[k.id] = true
-      delete s.mastery[k.id]
+      if (skillsEnabled) delete s.mastery[k.id]
+      else s.mastery[k.id] = 2400
       log(out, `以 ${k.shopCost} 點貢獻兌換高階功法「${k.name}」${k.req > s.realm ? `（需${REALMS[k.req]}期方能施展）` : '，已可施展'}。`, 'gold')
     },
 
