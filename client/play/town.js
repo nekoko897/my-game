@@ -690,6 +690,7 @@
     return image
   }
   function tagDraw(ctx, image, x, y) {
+    if (town.fxTags) { town.fxTags.push([image,x,y]); return }
     const { cv, w, h } = image
     ctx.drawImage(cv, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
   }
