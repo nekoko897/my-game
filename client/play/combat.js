@@ -6,7 +6,8 @@
     const level = R.skillLayer(state, s.id)
     const cached = roCosts.get(s.id)
     if (cached?.level === level) return cached.cost
-    const cost = R.skillStats(state, s.id)?.cost ?? s.cost
+    const adjusted = R.skillStats(state, s.id)?.cost
+    const cost = adjusted == null ? s.cost : adjusted
     roCosts.set(s.id, { level, cost })
     return cost
   }
@@ -106,7 +107,7 @@
   }
 
   function roFoeFx(d) {
-    if (!R.skillV2()) return
+    if (!R.skillV2() || (d.m != null && d.m !== town.curMap)) return
     for (const o of Object.values(town.mobs)) o.roFx = null
     for (const { mi, fx } of d.list) {
       const o = town.mobs[mi]
@@ -165,7 +166,7 @@
   }
 
   function roDot(d) {
-    if (!R.skillV2()) return
+    if (!R.skillV2() || (d.m != null && d.m !== town.curMap)) return
     roShowHits(d.hits, town.map, null, null, null, 0, true)
     roResBar()
   }
@@ -335,7 +336,7 @@
     if (index >= 0) {
       const [other] = queue.splice(index, 1)
       clearTimeout(other.timer)
-      show(reward || other.reward, due ?? other.due)
+      show(reward || other.reward, due == null ? other.due : due)
       return
     }
     const entry = { map, name, due, reward }
@@ -353,7 +354,7 @@
     render()
     if (bagOpen()) renderBagPanel(true)
   }
-  const sendingSkills = new Set()
+  const sendingSkills = new Map()
   function fieldAttack(skill, opt = {}, deadline = Infinity) {
     if (!skill) {
       if (!town.pending && !town.casting) return sendFieldAttack(null, opt)
@@ -386,10 +387,22 @@
       return
     }
     job.sending = true
-    sendingSkills.add(skill.id)
-    sendFieldAttack(skill, opt, job).finally(() => {
-      sendingSkills.delete(skill.id)
+    sendingSkills.set(skill.id, job)
+    const release = () => {
+      if (sendingSkills.get(skill.id) === job) sendingSkills.delete(skill.id)
       if (town.pending === job && job.sending) town.pending = null
+    }
+    const timer = setTimeout(() => {
+      job.timedOut = true
+      release()
+      roTip('施放逾時，請再試一次')
+    }, 6000)
+    sendFieldAttack(skill, opt, job).catch(err => {
+      console.error(err)
+      if (town.pending === job) roTip('施放失敗，請再試一次')
+    }).finally(() => {
+      clearTimeout(timer)
+      if (!job.timedOut) release()
     })
     return true
   }
@@ -408,6 +421,7 @@
     if (r.state) applyServerState(r.state)
     for (const [t, tone] of r.logs || []) addLog(t, tone)
     if (!r.ok) {
+      if (job?.timedOut) return
       if (r.cd) {
         if (!skill || town.pending !== job) return
         if (job.retry) return roTip('出手太快，請再試一次')
@@ -431,7 +445,7 @@
     if (impactAt) hitMs = Math.max(0, impactAt - performance.now())
     roShowHits(hits, map, skill, targets, tg, hitMs, false, r)
     if (R.skillV2()) roResBar()
-    if (skill && skill.aoe && !hits.length) roTip('範圍內沒有妖獸')
+    if (!job?.timedOut && skill && skill.aoe && !hits.length) roTip('範圍內沒有妖獸')
     render()
   }
 
