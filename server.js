@@ -395,6 +395,7 @@ const bossMaxHpNow = () => Math.min(500000, 30000 + 20000 * Math.max(1, onlineKe
 function topDamage(n) { return Object.entries(boss.damage).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, d]) => ({ name: (playerOf(k) || {}).name || k, dmg: d })) }
 function atkRange(s) { const base = 8 + (s.realm || 0) * 10 + (s.layer || 1) * 2, v = Math.round(base * 0.3); return [Math.max(1, base - v), base + v] }
 function killBoss() {
+  if (skillV2) delete boss.fx
   boss.alive = false; boss.respawnAt = now() + 120000
   const total = Object.values(boss.damage).reduce((a, b) => a + b, 0) || 1
   const top = topDamage(1)[0]
@@ -422,7 +423,7 @@ function killBoss() {
   broadcast('boss', pubBoss())
 }
 setInterval(() => {
-  if (!boss.alive && now() >= boss.respawnAt) { boss.maxHp = bossMaxHpNow(); Object.assign(boss, { hp: boss.maxHp, alive: true, damage: {}, lastHit: null, respawnAt: 0 }); sysChat(`「${boss.name}」再次現世，速往魔蛟頁籤討伐！`); broadcast('boss', pubBoss()) }
+  if (!boss.alive && now() >= boss.respawnAt) { if (skillV2) delete boss.fx; boss.maxHp = bossMaxHpNow(); Object.assign(boss, { hp: boss.maxHp, alive: true, damage: {}, lastHit: null, respawnAt: 0 }); sysChat(`「${boss.name}」再次現世，速往魔蛟頁籤討伐！`); broadcast('boss', pubBoss()) }
 }, 1000)
 
 /* ---------- 拍賣 ---------- */
@@ -887,6 +888,7 @@ function renamePlayer(old, name) {
     if (tower && Object.hasOwn(tower, old)) { tower[key] = tower[old]; delete tower[old] }
   }
   for (const [t, s] of sessions) if (s.key === old) revokeSession(t)
+  if (skillV2) leaveFx(old, positions.get(old))
   positions.delete(old)
   partyRename(old, key)   // 【組隊】隊伍、邀請、申請跟著改名
   if (key !== old) mjRename(old, key)   // 【小秘境】副本成員與等待中的隊友邀請跟著改名（mijingRun 在存檔裡，已隨帳號搬移）
@@ -1285,7 +1287,7 @@ function towerBossTick(mapId, map, m, def, players, dt) {
   players = players.filter(([, p]) => !isAway(p, t))
   // 觸碰傷害：每位玩家每秒最多一次
   for (const [k, p] of players) {
-    if (Math.hypot(p.x - m.x, p.y - m.y) <= (def.touchR || 1.1) && (ai.touch[k] || 0) <= t) { ai.touch[k] = t + 1000; monHit(k, def, tbRoll(def.atk, def.touch || 0.6)) }
+    if (Math.hypot(p.x - m.x, p.y - m.y) <= (def.touchR || 1.1) && (ai.touch[k] || 0) <= t) { ai.touch[k] = t + 1000; monHit(k, def, tbRoll(def.atk, def.touch || 0.6), m); if (m.st === 2) return }
   }
   const near = players.filter(([, p]) => Math.hypot(p.x - m.x, p.y - m.y) < (def.aggro || 12))
   m.st = near.length ? 1 : 0
@@ -1351,7 +1353,10 @@ function towerBossResolve(mapId, map, m, def, c) {   // 預警結束：判定命
   if (sk.heal) m.hp = Math.min(m.maxHp || def.hp, m.hp + (m.maxHp || def.hp) * sk.heal)
   if (sk.kind === 'guard') m.guardUntil = now() + (sk.sec || 5) * 1000
   towerSend(mapId, 'bfx', { m: mapId, i: m.i, kind: sk.kind, fx: sk.fx || '', rage: !!sk.rage, at: c.at, line: c.line, from, to: c.to, heal: sk.heal || 0, guard: sk.kind === 'guard' ? (sk.sec || 5) : 0 })
-  if (hit.length) setTimeout(() => { for (const k of hit) if ((positions.get(k) || {}).m === mapId) monHit(k, def, tbRoll(def.atk, sk.mul)) }, 250)   // 等動畫打到才扣血
+  if (hit.length) setTimeout(() => {
+    if (skillV2 && (m.st === 2 || !fields[mapId]?.mons.includes(m))) return
+    for (const k of hit) if ((positions.get(k) || {}).m === mapId) monHit(k, def, tbRoll(def.atk, sk.mul), m)
+  }, 250)   // 等動畫打到才扣血
 }
 
 function makeTowerField(map) {   // 試煉塔樓層只生成一隻 BOSS，站在 bossAt、不遊蕩
@@ -1378,7 +1383,7 @@ function safeSpot(map, x, y) {
 // 把玩家座標設到 map 的 (x, y)，必要時移到旁邊的安全落點
 function placeAt(me, map, x, y) { const at = safeSpot(map, x, y); me.x = at.x; me.y = at.y }
 // 換地圖前一律先呼叫（所有改 me.m 的地方）：清掉只在原地圖有效的獸屍與宗門駐地進入紀錄
-function clearSpot(me, key) { combat.delete(key); delete me.corpses; delete me.homeFrom }
+function clearSpot(me, key) { if (skillV2) leaveFx(key, me); combat.delete(key); delete me.corpses; delete me.homeFrom }
 
 loadGameData()
 loadTower()   // 【試煉塔】
@@ -1878,6 +1883,10 @@ function makeField(map) {
   return { mons, acc: 0 }
 }
 function stepMon(map, m, tx, ty, speed, dt) {
+  if (skillV2) {
+    if (m.rootUntil && m.rootUntil > now()) return
+    if (m.slow && m.slow.until > now()) speed *= 1 - m.slow.pct
+  }
   const d = Math.hypot(tx - m.x, ty - m.y); if (d < 0.05) return
   const k = Math.min(d, speed * dt) / d, dx = (tx - m.x) * k, dy = (ty - m.y) * k
   if (!mapCollide(map, m.x + dx, m.y, MON_R)) m.x += dx
@@ -1887,7 +1896,183 @@ function stepMon(map, m, tx, ty, speed, dt) {
 const SHARE_WAR = 0.2, SHARE_TOWER = 0.1
 const combat = new Map()
 const inCombat = key => now() - combat.get(key) < 6000
-const foeContext = () => ({ burn: 0, poison: 0 })
+const activeFields = new Set()
+const kinds = ['burn', 'poison']
+const fxNames = { burn: '灼燒', poison: '中毒', summon: '鬼將' }
+function foeContext(m, key, t = now()) {
+  const own = m?.fx?.[key]
+  const count = k => own?.[k] && own[k].until > t ? own[k].n : 0
+  return { burn: count('burn'), poison: count('poison') }
+}
+function nearest(f, p) {
+  let best = 6, target
+  for (const m of f.mons) {
+    if (m.st === 2) continue
+    const d = Math.hypot(m.x - p.x, m.y - p.y)
+    if (d <= best) { best = d; target = m }
+  }
+  return target
+}
+function clearMonFx(m) { delete m.fx; delete m.slow; delete m.rootUntil }
+function leaveFx(key, p) {
+  const f = fields[p?.m]
+  if (!f || !activeFields.has(p.m)) return
+  f.ghosts?.delete(key)
+  f.sent?.delete(key)
+  for (const m of f.mons) if (m.fx) delete m.fx[key]
+}
+function elite(map, m) { return map.tower || (map.mijing && m.t === map.loc.monsters.length - 1) }
+function slowMon(map, m, slow) {
+  const pct = slow.pct * (elite(map, m) ? 0.5 : 1), t = now()
+  if (!(m.slow?.until > t && m.slow.pct > pct)) m.slow = { pct, until: t + slow.sec * 1000 }
+  activeFields.add(map.id)
+}
+function addTimed(m, key, spec, base, t) {
+  m.fx ||= Object.create(null)
+  const own = m.fx[key] ||= {}
+  const kind = spec.kind || 'summon'
+  own[kind] = timedEffect(own[kind], spec, base, t)
+}
+function timedEffect(old, spec, base, t) {
+  const prev = old?.until > t ? old : null
+  const n = spec.kind ? Math.min(spec.max, (prev?.n || 0) + spec.add) : 1
+  return { n, base, mult: spec.mult, left: spec.sec, until: t + spec.sec * 1000,
+    last: prev?.last ?? t, carry: prev?.carry || 0 }
+}
+// 保留不足一秒與不足一點的餘數，魔蛟可一次補算多秒。
+function accrue(a, t) {
+  const seconds = Math.min(a.left, Math.floor((t - a.last) / 1000))
+  if (seconds <= 0) return 0
+  a.last += seconds * 1000
+  a.left -= seconds
+  const value = a.carry + seconds * a.n * a.base * a.mult
+  const dmg = Math.floor(value + 1e-9)
+  a.carry = value - dmg
+  return dmg
+}
+function burstDamage(m, key, burst, base, t) {
+  const a = m.fx?.[key]?.[burst.kind]
+  if (!a || a.until <= t) return 0
+  const dmg = Math.round(a.n * base * burst.mult)
+  if (burst.keep) a.n = Math.min(a.n, burst.keep)
+  else delete m.fx[key][burst.kind]
+  return dmg
+}
+function applyFieldFx(map, key, targets, base, fx, hits) {
+  if (!fx) return 0
+  const f = fields[map.id], main = targets[0], t = now()
+  let total = 0
+  if (fx.consume && main?.fx?.[key]) delete main.fx[key][fx.consume]
+  if (fx.summon) {
+    activeFields.add(map.id)
+    f.ghosts ||= new Map()
+    f.ghosts.set(key, timedEffect(f.ghosts.get(key), fx.summon, base, t))
+  }
+  if (fx.dot || fx.burst) for (const m of targets) {
+    if (m.st === 2) continue
+    if (fx.burst) {
+      const dmg = burstDamage(m, key, fx.burst, base, t)
+      if (dmg) total += hurtMon(map, m, key, dmg, { hits, extra: { kind: 'burst', name: '引爆' } })
+    }
+    if (fx.dot && m.st !== 2) {
+      activeFields.add(map.id)
+      addTimed(m, key, fx.dot, base, t)
+    }
+  }
+  if (fx.spread && fx.dot && main.st !== 2) {
+    const dist = m => Math.hypot(m.x - main.x, m.y - main.y)
+    const near = f.mons.filter(m => m !== main && m.st !== 2 && dist(m) <= 2.5)
+    near.sort((a,b) => foeContext(a,key,t).poison - foeContext(b,key,t).poison || dist(a) - dist(b))
+    for (const m of near.slice(0,2)) addTimed(m, key, { ...fx.dot, add: 1 }, base, t)
+  }
+  return total
+}
+function tickFieldFx(id, online, t) {
+  const f = fields[id], map = MAPS[id]
+  if (!f || !map) return activeFields.delete(id)
+  const here = key => online.has(key) && positions.get(key)?.m === id
+  const packets = new Map()
+  function strike(key, m, kind, dmg) {
+    if (!dmg || !m || m.st === 2) return
+    if (!packets.has(key)) packets.set(key, [])
+    hurtMon(map, m, key, dmg, { hits: packets.get(key), extra: { kind, name: fxNames[kind] } })
+  }
+  const visible = []
+  for (const m of f.mons) {
+    if (m.st === 2) continue
+    if (m.slow?.until <= t) delete m.slow
+    if (m.rootUntil <= t) delete m.rootUntil
+    if (m.fx) for (const [key, own] of Object.entries(m.fx)) {
+      if (!here(key)) { delete m.fx[key]; continue }
+      for (const k of kinds) {
+        const a = own[k]
+        if (!a) continue
+        strike(key, m, k, accrue(a, t))
+        if (!a.left || t >= a.until) delete own[k]
+      }
+      if (!m.fx) break
+      if (!own.burn && !own.poison) delete m.fx[key]
+    }
+    if (m.fx && !Object.keys(m.fx).length) delete m.fx
+    if (m.fx || m.slow || m.rootUntil) visible.push(m)
+  }
+  if (f.ghosts) for (const [key, a] of f.ghosts) {
+    if (!here(key)) { f.ghosts.delete(key); continue }
+    strike(key, nearest(f, positions.get(key)), 'summon', accrue(a, t))
+    if (!a.left) f.ghosts.delete(key)
+  }
+  for (const [key, hits] of packets) sendTo(key, 'dot', { hits })
+  f.sent ||= new Map()
+  for (const key of online) {
+    if (!here(key)) continue
+    const list = []
+    for (const m of visible) {
+      const fx = []
+      for (const k of kinds) {
+        const a = m.fx?.[key]?.[k]
+        if (a) fx.push({ k, n: a.n, left: a.left })
+      }
+      if (m.slow) fx.push({ k: 'slow', n: 1, left: Math.ceil((m.slow.until-t)/1000) })
+      if (m.rootUntil) fx.push({ k: 'root', n: 1, left: Math.ceil((m.rootUntil-t)/1000) })
+      if (fx.length) list.push({ mi: m.i, fx })
+    }
+    const ghost = f.ghosts?.get(key)
+    const data = { list, ...(ghost && { summon: { left: ghost.left } }) }
+    const sig = list.length || ghost ? JSON.stringify(data) : undefined
+    if (f.sent.get(key) === sig) continue
+    sendTo(key, 'foefx', data)
+    if (sig) f.sent.set(key, sig)
+    else f.sent.delete(key)
+  }
+  if (!visible.length && !f.ghosts?.size) activeFields.delete(id)
+}
+if (skillV2) setInterval(() => {
+  if (!activeFields.size) return
+  const online = new Set(onlineKeys()), t = now()
+  for (const id of activeFields) {
+    try { tickFieldFx(id, online, t) } catch (e) { console.error('field fx', id, e) }
+  }
+}, 1000)
+function bossEffects(key, fx, base, t, logs) {
+  let total = 0
+  const own = boss.fx?.[key]
+  if (own) for (const k of [...kinds, 'summon']) {
+    const a = own[k]
+    if (!a) continue
+    const dmg = accrue(a, t)
+    if (dmg) { total += dmg; logs.push(fxNames[k] + '造成 ' + dmg + ' 點傷害。') }
+    if (!a.left || t >= a.until) delete own[k]
+  }
+  if (fx?.burst) {
+    const dmg = burstDamage(boss, key, fx.burst, base, t)
+    if (dmg) { total += dmg; logs.push('引爆造成 ' + dmg + ' 點傷害。') }
+  }
+  if (fx?.consume && own) delete own[fx.consume]
+  if (fx?.dot) addTimed(boss, key, fx.dot, base, t)
+  if (fx?.summon) addTimed(boss, key, fx.summon, base, t)
+  if (own && !Object.keys(own).length) delete boss.fx[key]
+  return total
+}
 
 if (skillV2) {
   setInterval(() => {
@@ -1956,12 +2141,14 @@ function fieldExtras(map, key, main, base, bonus, fx, hits) {
     for (const m of targets) {
       const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * extra.mult * (1 + bonus)))
       total += hurtMon(map, m, key, dmg, { hits, extra })
+      if (fx.slow && extra.kind === 'formation' && m.st !== 2) slowMon(map, m, fx.slow)
     }
   }
   return total
 }
 
 function killMon(map, f, m) {
+  if (skillV2) clearMonFx(m)
   const def = map.loc.monsters[m.t]
   m.st = 2; m.rs = 10 + Math.random() * 6; m.tg = null
   // 有效傷害（rec.e，不含溢傷）的占比；分母取「總有效傷害」與「最大血量」較大者：BOSS 回過血、或有人離層被清掉紀錄時都不會灌高別人的占比
@@ -2013,12 +2200,24 @@ function killMon(map, f, m) {
   }
 }
 // 妖獸打中玩家：伺服器扣氣血；氣血歸零就重傷、送回主城
-function monHit(key, def, raw) {
+function monHit(key, def, raw, m) {
+  if (skillV2 && m.st === 2) return
   if (isAway(positions.get(key), now())) return
   const s = getSave(key), out = []
   R.advance(s, now(), out)
   const pos = positions.get(key), world = MAPS[pos?.m]?.world
-  const r = world ? R.fieldHit(s, raw, world.realm) : R.fieldHit(s, raw)
+  const r = skillV2 ? R.fieldHit(s, raw, world?.realm, { poisoned: foeContext(m, key).poison > 0 })
+    : world ? R.fieldHit(s, raw, world.realm) : R.fieldHit(s, raw)
+  if (skillV2 && r.counter) {
+    const map = MAPS[pos.m], { mult, root } = r.counter
+    const base = 8 + s.realm * 10 + s.layer * 2
+    const bonus = (1 + R.sectBonus(s, 'atk') + R.buffVal(s, 'atk')) * (1 + R.statBonus(s, 'soul'))
+    hurtMon(map, m, key, Math.max(1, Math.round(base * mult * bonus)))
+    if (root > 0 && m.st !== 2 && !elite(map, m)) {
+      m.rootUntil = Math.max(m.rootUntil || 0, now() + root * 1000)
+      activeFields.add(map.id)
+    }
+  }
   s.v++; dirty = true
   const g = pos?.gather
   if (g) delete pos.gather
@@ -2026,7 +2225,7 @@ function monHit(key, def, raw) {
     if (r.dead) combat.delete(key)
     else combat.set(key, now())
   }
-  if (!r.dead) return sendTo(key, 'hit', { ...(g && now() <= g.end + 4000 ? { gatherStop: true } : {}), name: def.name, icon: def.icon, dmg: r.dmg, hp: s.hp, v: s.v, logs: out })
+  if (!r.dead) return sendTo(key, 'hit', { ...(skillV2 && { shield: s.shield?.v || 0, res: s.res?.n || 0 }), ...(g && now() <= g.end + 4000 ? { gatherStop: true } : {}), name: def.name, icon: def.icon, dmg: r.dmg, hp: s.hp, v: s.v, logs: out })
   R.fieldDefeat(s, out); s.v++
   const me = positions.get(key)
   if (me) leaveTower(key, me.m)
@@ -2105,7 +2304,7 @@ function tribResolve(key, tr, me, c) {   // 預警結束：用伺服器記錄的
   s.hp = Math.max(0, s.hp - dmg)
   s.v = (s.v || 0) + 1; dirty = true
   out.push([`「${c.name}」轟然劈落，你受到 ${dmg} 點傷害！`, 'danger'])
-  sendTo(key, 'hit', { name: c.name, icon: '⚡', dmg, hp: s.hp, v: s.v, logs: out })
+  sendTo(key, 'hit', { ...(skillV2 && { shield: s.shield?.v || 0, res: s.res?.n || 0 }), name: c.name, icon: '⚡', dmg, hp: s.hp, v: s.v, logs: out })
   if (s.hp <= 0) tribFinish(key, false, '你被天雷擊倒，肉身崩毀……')
 }
 function tribTick(t) {   // 由遊戲迴圈每 0.1 秒呼叫
@@ -2465,7 +2664,7 @@ function mjClose(map, logs) {   // 把還在裡面的人送回入口旁，刪除
   mjDrop(map)
 }
 function mjDrop(map) {
-  mjMaps.delete(map.id); delete MAPS[map.id]; delete fields[map.id]
+  mjMaps.delete(map.id); delete MAPS[map.id]; delete fields[map.id]; if (skillV2) activeFields.delete(map.id)
   tickErrs.delete(map.id); tickErrs.delete(map.id + '#step')
   for (const k of map.mijing.members) mjRunEnd(map, k)
 }
@@ -2535,7 +2734,7 @@ setInterval(() => {
   try { tribTick(tickTime) } catch (e) { tickFail('trib', null, e) }   // 【渡劫】
   mjTick(tickTime)     // 【小秘境】裡面每個副本各自有錯誤保護
   for (const [k, p] of positions) if (p.m !== 'town' && onlineKeys().includes(k)) (byMap[p.m] = byMap[p.m] || []).push([k, p])
-  for (const id of Object.keys(fields)) if (!byMap[id] && !MAPS[id]?.mijing) delete fields[id]   // 小秘境副本由 mjTick 管理（全員短暫斷線時保留）
+  for (const id of Object.keys(fields)) if (!byMap[id] && !MAPS[id]?.mijing) { delete fields[id]; if (skillV2) activeFields.delete(id) }   // 小秘境副本由 mjTick 管理（全員短暫斷線時保留）
   for (const id of Object.keys(byMap)) {
     const map = MAPS[id]; if (!map || !map.loc) continue
     try {   // 每張地圖各自保護：一張出錯不影響其他地圖，也不會中斷主迴圈
@@ -2544,8 +2743,8 @@ setInterval(() => {
     for (const m of f.mons) {
       const def = defs[m.t]
       if (m.st === 2 && map.mijing) continue   // 【小秘境】副本妖獸不重生
-      if (m.st === 2) { m.rs -= dt; if (m.rs <= 0) { m.st = 0; m.hp = def.hp; m.x = m.sx; m.y = m.sy; m.dmg = {} } continue }
-      m.cd -= dt
+      if (m.st === 2) { m.rs -= dt; if (m.rs <= 0) { if (skillV2) clearMonFx(m); m.st = 0; m.hp = def.hp; m.x = m.sx; m.y = m.sy; m.dmg = {} } continue }
+      m.cd -= skillV2 && !map.tower && m.slow?.until > tickTime ? dt / (1 + m.slow.pct) : dt
       if (map.tower) { towerBossTick(id, map, m, def, byMap[id], dt); continue }   // 【試煉塔 BOSS】技能 AI
       // 練氣、築基妖獸只追擊傷害處理指定的玩家，失去目標後直接回家。
       const PASSIVE_MAX_RING = 2
@@ -2566,11 +2765,11 @@ setInterval(() => {
         m.tg = tgt[0]; m.st = 1
         const d = Math.hypot(tgt[1].x - m.x, tgt[1].y - m.y)
         if (d > 1.0) stepMon(map, m, tgt[1].x, tgt[1].y, 2.6, dt)
-        if (d < 1.25 && m.cd <= 0) { m.cd = 1.5 + Math.random() * 0.4; monHit(tgt[0], def, rint(def.atkMin, def.atkMax)) }
+        if (d < 1.25 && m.cd <= 0) { m.cd = 1.5 + Math.random() * 0.4; monHit(tgt[0], def, rint(def.atkMin, def.atkMax), m) }
       } else {
         m.tg = null
         const away = Math.hypot(m.x - m.sx, m.y - m.sy)
-        if (m.st === 1 || away > LEASH) { m.st = 1; stepMon(map, m, m.sx, m.sy, 4, dt); m.hp = Math.min(def.hp, m.hp + def.hp * 0.05 * dt); if (away < 0.6) { m.st = 0; m.hp = def.hp; m.dmg = {} } }   // 回滿血時傷害紀錄一併清空
+        if (m.st === 1 || away > LEASH) { m.st = 1; stepMon(map, m, m.sx, m.sy, 4, dt); m.hp = Math.min(def.hp, m.hp + def.hp * 0.05 * dt); if (away < 0.6) { if (skillV2) clearMonFx(m); m.st = 0; m.hp = def.hp; m.dmg = {} } }   // 回滿血時傷害紀錄一併清空
         else {
           m.wt -= dt
           if (m.wt <= 0) {
@@ -2790,7 +2989,7 @@ async function handle(req, res) {
       clearInterval(hb); clients.delete(cid)
       const me = positions.get(key)
       if (me?.gather?.token === token && ![...clients.values()].some(c => c.token === token)) delete me.gather
-      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { combat.delete(key); positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
+      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { if (skillV2) leaveFx(key, me); combat.delete(key); positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
     })
     return
   }
@@ -2900,21 +3099,21 @@ async function handle(req, res) {
       const params = b.p && typeof b.p === 'object' ? b.p : {}
       delete params.ctx
       const support = skillV2 && type === 'cast', hits = []
-      let fx, effective
+      let fx, effective, main
       if (support) {
         if (typeof params.skill !== 'string') params.skill = ''
-        params.ctx = { inCombat: inCombat(key), foe: foeContext(), offer: params.offer === true }
+        if (at && fields[at.m]) main = nearest(fields[at.m], at)
+        params.ctx = { inCombat: inCombat(key), foe: foeContext(main, key), offer: params.offer === true }
       }
       const onSupport = (effects, valid) => { fx = effects; effective = valid }
       try { logs = R.runAction(s, type, params, now(), { onSupport, now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : type === 'setCasual' ? '' : 'town' }) }   // 休閒模式只能在主城切換，位置不明時不當成主城   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
       if (support && !error) {
         const map = at && MAPS[at.m]
-        if (fx?.extra && map?.loc && fields[map.id]) {
-          const dist = m => Math.hypot(m.x - at.x, m.y - at.y)
-          const main = fields[map.id].mons.filter(m => m.st !== 2 && dist(m) <= 6).sort((a, b) => dist(a) - dist(b))[0]
+        if (fx && map?.loc && fields[map.id]) {
           if (main) {
             const bonus = (1 + R.sectBonus(s, 'atk') + R.buffVal(s, 'atk')) * (1 + R.statBonus(s, 'soul')) - 1
+            applyFieldFx(map, key, [main], (8 + s.realm * 10 + s.layer * 2) * (1 + bonus), fx, hits)
             if (fieldExtras(map, key, main, 8 + s.realm * 10 + s.layer * 2, bonus, fx, hits)) effective = true
           }
         }
@@ -3361,7 +3560,7 @@ async function handle(req, res) {
       const s = getSave(key), out = []
       R.advance(s, now(), out)
       let prm
-      try { prm = R.fieldStrikeParams(s, skillId, skillV2 ? { foe: foeContext(), inCombat: inCombat(key) } : undefined) }   // 檢查功法、扣靈力、上冷卻、算加成（攻擊、神識、靈寵）
+      try { prm = R.fieldStrikeParams(s, skillId, skillV2 ? { foe: foeContext(targets[0], key), inCombat: inCombat(key) } : undefined) }   // 檢查功法、扣靈力、上冷卻、算加成（攻擊、神識、靈寵）
       catch (e) { if (!e.game) throw e; s.v++; dirty = true; return json(res, 200, { ok: false, error: e.message, logs: out, state: R.publicSave(s) }) }
       s.v++; dirty = true
       const base = 8 + s.realm * 10 + s.layer * 2, scale = k && k.aoe ? R.RO_AOE_SCALE : 1
@@ -3373,6 +3572,7 @@ async function handle(req, res) {
         total += hurtMon(map, tm, key, dmg, { hits, onHit })
       }
       if (skillV2 && k && hits.length) {
+        total += applyFieldFx(map, key, targets, base * (1 + prm.bonus), prm.fx, hits)
         total += fieldExtras(map, key, targets[0], base, prm.bonus, prm.fx, hits)
         finishSkill(s, k, total > 0, true, out)
       }
@@ -3501,13 +3701,14 @@ async function handle(req, res) {
       const s = getSave(key), out = []
       R.advance(s, now(), out)
       let prm
-      try { prm = R.bossStrikeParams(s, b.skill ? String(b.skill) : null, skillV2 ? { foe: foeContext(), inCombat: true, offer: b.offer === true } : undefined) }   // 檢查氣血門檻、扣靈力或功法消耗、算倍率
+      try { prm = R.bossStrikeParams(s, b.skill ? String(b.skill) : null, skillV2 ? { foe: foeContext(boss, key), inCombat: true, offer: b.offer === true } : undefined) }   // 檢查氣血門檻、扣靈力或功法消耗、算倍率
       catch (e) { if (!e.game) throw e; s.v++; dirty = true; return json(res, 200, { ok: false, error: e.message, logs: out, state: R.publicSave(s) }) }
       s.v++; dirty = true
       const r = atkRange(s), main = Math.round(rnd(r[0], r[1]) * 3 * prm.mult)
       let dmg = main
       const extras = []
       if (skillV2) {
+        dmg += bossEffects(key, prm.fx, (r[0] + r[1]) * 1.5, now(), extras)
         for (const extra of prm.fx?.extra || []) {
           const amount = Math.round(rnd(r[0], r[1]) * 3 * extra.mult)
           dmg += amount
@@ -3525,7 +3726,11 @@ async function handle(req, res) {
       const killed = boss.hp <= 0
       if (killed) killBoss()
       else { bossLog.push(R.bossCounter(s, boss.name, boss.hp / boss.maxHp < 0.3, out)); broadcast('boss', pubBoss()) }
-      if (skillV2 && !killed && s.hp <= 1) combat.delete(key)
+      if (skillV2 && !killed && s.hp <= 1) {
+        combat.delete(key)
+        leaveFx(key, positions.get(key))
+        if (boss.fx) delete boss.fx[key]
+      }
       return json(res, 200, { ok: true, dmg, killed, logs: out, bossLog, state: R.publicSave(s) })
     }
     return json(res, 404, { error: '未知的請求' })
