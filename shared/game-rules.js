@@ -2524,7 +2524,7 @@
     { id: 'heartSoul', name: '聚魂', sect: 'youming', desc: '聚幽冥魂氣。' },
     { id: 'heartBeast', name: '通靈', sect: 'yushou', desc: '與靈獸心意相通。' },
     { id: 'heartTreasure', name: '御寶', sect: 'wanbao', desc: '以神識駕馭法寶。' },
-    { id: 'heartCycle', name: '周天', sect: '', desc: '戰鬥中每十秒回復最大靈力的百分之一至四。' },
+    { id: 'heartCycle', name: '周天', sect: '', desc: '戰鬥中自然回靈增加2%至8%，每十秒結算一次。' },
   ]
   const usableHearts = s => HEARTS.filter(h => !h.sect || h.sect === s.sect)
   function setHeart(s, id) {
@@ -2582,8 +2582,16 @@
     return { gained, layer, up: layer > before.layer }
   }
   const heartLayer = s => skillLayer(s, s.heart)
-  // 周天每十秒回靈，第一至十層由百分之一線性增加至百分之四。
-  const heartMp = s => skillsEnabled && s.heart === 'heartCycle' ? Math.round(maxMp(s) * (heartLayer(s) + 2) / 300) : 0
+  const naturalMp = s => ((s.secluded ? 1 : 2) + sectBonus(s, 'mpRegen')) * mpRatio(s) * REGEN_SCALE
+  const cycleRate = s => (heartLayer(s) + 2) / 150
+  // 交戰每十秒呼叫一次，整點由呼叫端發放，餘數留給自然回靈。
+  function heartMp(s) {
+    if (!skillsEnabled || s.heart !== 'heartCycle') return 0
+    s.acc.mp += naturalMp(s) * 10 * cycleRate(s)
+    const points = Math.floor(s.acc.mp + 1e-12)
+    s.acc.mp = Math.max(0, s.acc.mp - points)
+    return points
+  }
 
   // 複製效果，避免不同角色施法時改寫共用的功法表。
   function skillStats(s, id) {
@@ -2602,14 +2610,14 @@
   }
 
   const RES_TUNE = {
-    slash: 0.58, sword: 0.11, lightning: 0.72, ward: 0.03,
-    burn: 0.011, ignite: 0.16, collect: 0.04, overflow: 0.5,
-    counter: 0.115, fist: 0.16, palm: 0.13, root: 1,
-    blood: 0.075, restore: 0.04, offer: 0.08, minimum: 0.2, low: 0.3, rage: 0.02,
-    poison: 0.004, venom: 0.07, outbreak: 0.24, resist: 0.12,
+    slash: 0.32, sword: 0.05, lightning: 0.22, ward: 0.03,
+    burn: 0.0075, ignite: 0.07, collect: 0.04, overflow: 0.5,
+    counter: 0.115, fist: 0.22, palm: 0.17, root: 1,
+    blood: 0.019, restore: 0.04, offer: 0.08, minimum: 0.2, low: 0.3, rage: 0.02,
+    poison: 0.0007, venom: 0.012, outbreak: 0.041, resist: 0.12,
     ghost: 0.14, duration: 5, extend: 2, soul: 0.11,
-    combo: 0.071, formation: 0.09, talisman: 0.025, slow: 0.3, slowSec: 3,
-    cycle: 0.143, boost: 1.2, shield: 0.03, cap: 0.25, sec: 5, dotSec: 8
+    combo: 0.039, formation: 0.09, talisman: 0.025, slow: 0.3, slowSec: 3,
+    cycle: 0.035, boost: 1.2, shield: 0.03, cap: 0.25, sec: 5, dotSec: 8
   }
   const T = RES_TUNE
   const RESOURCES = [
@@ -2665,7 +2673,7 @@
   const pctText = v => +(v*100).toFixed(3)+'%'
   function heartInfo(s) {
     const h = HEARTS.find(h => h.id === s.heart) || HEARTS[9]
-    if (!h.sect) return '周天：交戰每10秒回復靈力'+heartMp(s)+'點（'+pctText(skillsEnabled ? (heartLayer(s)+2)/300 : 0)+'）。'
+    if (!h.sect) return '周天：交戰時自然回靈增加'+pctText(skillsEnabled ? cycleRate(s) : 0)+'，每10秒結算一次。'
     return h.name+'：'+({jingang:'受傷減少',danding:'治療提升',xuantian:'回靈與雷盾提升'}[s.sect] || '攻擊傷害提升')+pctText(heartPower(s))+'。'
   }
 
@@ -2881,7 +2889,7 @@
     if (skillsEnabled && s.shield?.left && --s.shield.left <= 0) s.shield.v = 0
     if (s.secluded) s.secluded = false   // 【停用修煉】閉關已停用
     s.acc = s.acc || { hp: 0, mp: 0 }
-    s.acc.mp += ((s.secluded ? 1 : 2) + sectBonus(s, 'mpRegen')) * mpRatio(s) * REGEN_SCALE
+    s.acc.mp += naturalMp(s)
     s.acc.hp += (1 + sectBonus(s, 'hpRegen')) * hpRatio(s) * REGEN_SCALE
     const gMp = Math.floor(s.acc.mp), gHp = Math.floor(s.acc.hp)
     s.acc.mp -= gMp; s.acc.hp -= gHp
