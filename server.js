@@ -10,6 +10,8 @@ const PORT = process.env.PORT || 3000
 // 【第二、三階段】遊戲規則與資料全部來自共用檔 shared/game-rules.js（前端載入同一份）。
 // 伺服器是唯一計算與保存數值的地方：前端只送出「我要做什麼」，結果由這裡算好、存檔，再傳回前端顯示。
 const R = require('./shared/game-rules.js')
+const skillV2 = process.env.SKILL_V2 === '1'
+if (skillV2) R.setSkillV2(true)
 const TOWER = require('./tower.js')   // 【試煉塔】樓層地圖與 BOSS 設定
 const CAVE_MAP = require('./cave.json')   // 【洞府】個人洞府地圖（由地圖產生器輸出：碰撞、設施位置）
 const WORLD = require('./world.json')   // 【野外世界】15×15 棋盤、主城在正中央，第 N 圈有 8N 張地圖（共 224 張），上下左右互通（由地圖產生器輸出：碰撞、傳點、妖獸）
@@ -1256,7 +1258,7 @@ function towerTimeout(key) {   // 時間到：送回主城（不扣修為，進�
   towerEnterAt.delete(key)
   const me = positions.get(key); if (!me) return
   leaveTower(key, me.m)
-  clearSpot(me); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+  clearSpot(me, key); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true
   const s = getSave(key); s.v = (s.v || 0) + 1; dirty = true
   sendTo(key, 'defeat', { dmg: 0, logs: [[`試煉時間已到（${Math.round((TOWER.TIME_LIMIT || 600) / 60)} 分鐘），你被傳送回主城。整理裝備再來挑戰吧！`, 'danger']], state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
@@ -1376,7 +1378,7 @@ function safeSpot(map, x, y) {
 // 把玩家座標設到 map 的 (x, y)，必要時移到旁邊的安全落點
 function placeAt(me, map, x, y) { const at = safeSpot(map, x, y); me.x = at.x; me.y = at.y }
 // 換地圖前一律先呼叫（所有改 me.m 的地方）：清掉只在原地圖有效的獸屍與宗門駐地進入紀錄
-function clearSpot(me) { delete me.corpses; delete me.homeFrom }
+function clearSpot(me, key) { combat.delete(key); delete me.corpses; delete me.homeFrom }
 
 loadGameData()
 loadTower()   // 【試煉塔】
@@ -1883,6 +1885,82 @@ function stepMon(map, m, tx, ty, speed, dt) {
 }
 // 【宗門爭鋒】【試煉塔】計分與推進塔層的個人傷害門檻（占比）
 const SHARE_WAR = 0.2, SHARE_TOWER = 0.1
+const combat = new Map()
+const inCombat = key => now() - combat.get(key) < 6000
+const foeContext = () => ({ burn: 0, poison: 0 })
+
+if (skillV2) {
+  setInterval(() => {
+    for (const key of combat.keys()) {
+      if (!inCombat(key) || !Object.hasOwn(db.players, key)) { combat.delete(key); continue }
+      const s = getSave(key)
+      if (s.heart !== 'heartCycle') continue
+      const logs = []
+      R.advance(s, now(), logs)
+      s.mp = Math.min(R.maxMp(s), s.mp + R.heartMp(s))
+      s.v++; dirty = true
+      if (logs.length) sendTo(key, 'state', { logs, state: R.publicSave(s) })
+    }
+  }, 10000)
+
+  // runAction 在 advance 後的副本上施法；透過伺服器的回呼取回效果，保留原檢查、日誌與失敗回復。
+  const cast = R.ACTIONS.cast
+  R.ACTIONS.cast = (s, p, out, ctx) => {
+    const hp = s.hp, mp = s.mp, shield = s.shield?.v || 0, buffs = { ...s.buffs }
+    const result = cast(s, p, out, ctx)
+    const effective = s.hp > hp || s.mp > mp || (s.shield?.v || 0) > shield ||
+      Object.entries(s.buffs).some(([stat, b]) => (buffs[stat]?.left || 0) < b.left / 2)
+    ctx?.onSupport?.(result.fx, effective)
+    return result
+  }
+}
+
+function finishSkill(s, k, effective, active, logs) {
+  const result = R.onCastHit(s, k.id, { effective, inCombat: active })
+  const report = (name, r) => {
+    if (r.up) logs.push([`「${name}」熟練度提升至第 ${r.layer} 層`, 'gold'])
+  }
+  report(k.name, result)
+  if (!effective || !active || (!result.gained && R.masteryInfo(s, k.id).todayLeft)) return
+  const heart = R.usableHearts(s).find(h => h.id === s.heart)
+  if (heart) report(heart.name, R.gainMastery(s, heart.id, Math.max(3, k.cooldown)))
+}
+
+// 回傳不含溢傷的有效傷害。持續傷害可省略 hits。
+function hurtMon(map, m, key, dmg, { hits, extra, onHit } = {}) {
+  if (m.st === 2) return 0
+  const dealt = m.guardUntil > now() ? Math.max(1, Math.round(dmg * 0.5)) : dmg
+  const eff = Math.min(dealt, Math.max(0, m.hp))
+  m.hp -= dealt; m.tg = key; m.st = 1
+  const rec = m.dmg[key] || (m.dmg[key] = { d: 0, e: 0 })
+  rec.d += dmg; rec.e += eff
+  if (map.mijing) map.mijing.dmg.set(key, (map.mijing.dmg.get(key) || 0) + eff)
+  hits?.push({ mi: m.i, dmg: dealt, hp: Math.max(0, Math.ceil(m.hp)), mx: m.x, my: m.y,
+    ...(extra && { x: extra.kind, n: extra.name }) })
+  if (skillV2 && eff && positions.get(key)?.m === map.id) combat.set(key, now())
+  onHit?.()
+  if (m.hp <= 0) killMon(map, fields[map.id], m)
+  return eff
+}
+
+function fieldExtras(map, key, main, base, bonus, fx, hits) {
+  let total = 0
+  for (const extra of fx?.extra || []) {
+    const targets = main.st === 2 ? [] : [main]
+    if (extra.aoe && targets.length < extra.targets) {
+      for (const m of fields[map.id].mons) {
+        if (m !== main && m.st !== 2 && Math.hypot(m.x - main.x, m.y - main.y) <= extra.aoe) targets.push(m)
+        if (targets.length >= extra.targets) break
+      }
+    }
+    for (const m of targets) {
+      const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * extra.mult * (1 + bonus)))
+      total += hurtMon(map, m, key, dmg, { hits, extra })
+    }
+  }
+  return total
+}
+
 function killMon(map, f, m) {
   const def = map.loc.monsters[m.t]
   m.st = 2; m.rs = 10 + Math.random() * 6; m.tg = null
@@ -1944,11 +2022,15 @@ function monHit(key, def, raw) {
   s.v++; dirty = true
   const g = pos?.gather
   if (g) delete pos.gather
+  if (skillV2) {
+    if (r.dead) combat.delete(key)
+    else combat.set(key, now())
+  }
   if (!r.dead) return sendTo(key, 'hit', { ...(g && now() <= g.end + 4000 ? { gatherStop: true } : {}), name: def.name, icon: def.icon, dmg: r.dmg, hp: s.hp, v: s.v, logs: out })
   R.fieldDefeat(s, out); s.v++
   const me = positions.get(key)
   if (me) leaveTower(key, me.m)
-  if (me) { clearSpot(me); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
+  if (me) { clearSpot(me, key); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
   sendTo(key, 'defeat', { dmg: r.dmg, logs: out, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
 /* ---------- 【渡劫】雷劫小關卡（大境界突破：第 9 層 → 下一境界）----------
@@ -1982,7 +2064,7 @@ function tribFinish(key, ok, reason) {   // 結算並送回主城
   R.tribResult(s, ok, logs)
   s.v = (s.v || 0) + 1; dirty = true
   const me = positions.get(key)
-  if (me) { delete me.gather; clearSpot(me); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
+  if (me) { delete me.gather; clearSpot(me, key); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
   casting.delete(key)
   sendTo(key, 'defeat', { dmg: 0, logs, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })   // 沿用試煉塔時間到的送回主城事件
   sendTo(key, 'trib', { done: true, ok })
@@ -2338,7 +2420,7 @@ function mjMove(key, map, at, logs) {
   const me = ensurePos(key), s = getSave(key)
   s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
   casting.delete(key)
-  delete me.gather; clearSpot(me)
+  delete me.gather; clearSpot(me, key)
   me.m = map.id; placeAt(me, map, at.x, at.y); me.t = Date.now(); me.f = 'd'; posDirty = true
   return { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) }
 }
@@ -2692,10 +2774,10 @@ async function handle(req, res) {
     } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
       delete me.gather
       const tr = tribs.get(key), mj = mjOf(key)
-      if (tr) { tr.off = true; clearSpot(me); me.m = 'trib'; placeAt(me, MAPS.trib, tr.x, tr.y); here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
-      else if (mj) { const at = mj.mijing.last.get(key); clearSpot(me); me.m = mj.id; placeAt(me, mj, at.x, at.y); here = { map: mapInfo(mj), x: me.x, y: me.y } }   // 【小秘境】斷線 60 秒內重連：回到副本繼續
-      else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); clearSpot(me); me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
-      else { clearSpot(me); me.m = 'town'; placeAt(me, MAPS.town, TOWN_SPAWN.x, TOWN_SPAWN.y) }
+      if (tr) { tr.off = true; clearSpot(me, key); me.m = 'trib'; placeAt(me, MAPS.trib, tr.x, tr.y); here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
+      else if (mj) { const at = mj.mijing.last.get(key); clearSpot(me, key); me.m = mj.id; placeAt(me, mj, at.x, at.y); here = { map: mapInfo(mj), x: me.x, y: me.y } }   // 【小秘境】斷線 60 秒內重連：回到副本繼續
+      else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); clearSpot(me, key); me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
+      else { clearSpot(me, key); me.m = 'town'; placeAt(me, MAPS.town, TOWN_SPAWN.x, TOWN_SPAWN.y) }
       me.t = Date.now(); posDirty = true }
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
     send(res, 'hello', { party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
@@ -2708,7 +2790,7 @@ async function handle(req, res) {
       clearInterval(hb); clients.delete(cid)
       const me = positions.get(key)
       if (me?.gather?.token === token && ![...clients.values()].some(c => c.token === token)) delete me.gather
-      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
+      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { combat.delete(key); positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
     })
     return
   }
@@ -2767,7 +2849,7 @@ async function handle(req, res) {
       const logs = []   // 離線煉製、出關等訊息，交給前端寫進修仙日誌
       R.advance(sv, now(), logs)   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定，並結算洞府
       sv.v = (sv.v || 0) + 1; dirty = true
-      return json(res, 200, { token, name: pl.name, created, gm: isGMKey(key), save: R.publicSave(sv), mail: pl.mail || [], logs })
+      return json(res, 200, { token, skillV2, name: pl.name, created, gm: isGMKey(key), save: R.publicSave(sv), mail: pl.mail || [], logs })
     }
     const key = sessionKey(b.token)
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
@@ -2784,7 +2866,7 @@ async function handle(req, res) {
     // 排除同步、輪詢及原地回報。
     if ((p === '/api/act' && b.type !== 'sync') || p.startsWith('/api/party/') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear', '/api/mijing/enter', '/api/mijing/answer',
-      '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
+      '/api/heart', '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
       '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/sect/donate', '/api/sect/home/enter', '/api/sect/home/leave', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
       const me = positions.get(key)
@@ -2795,6 +2877,19 @@ async function handle(req, res) {
       // 【第二、三階段】已停用：存檔完全由伺服器保存，前端上傳的存檔一律不收（舊版網頁快取請重新整理）
       return json(res, 410, { error: '遊戲已更新，請重新整理頁面。' })
     }
+    if (p === '/api/heart') {
+      const s = getSave(key)
+      let error = null
+      if (!skillV2) error = '心法尚未開放。'
+      else if (inCombat(key)) error = '交戰中無法更換心法。'
+      else if (typeof b.id !== 'string') error = '心法無效。'
+      else if (limited(key, 'heart', 1000)) error = '更換心法間隔至少一秒。'
+      else {
+        try { R.setHeart(s, b.id); s.v++; dirty = true }
+        catch (e) { if (!e.game) throw e; error = e.message }
+      }
+      return json(res, 200, { ok: !error, error, state: R.publicSave(s) })
+    }
     if (p === '/api/act') {
       // 所有會改變數值的操作都走這裡：前端送 { type, p }，規則在 shared/game-rules.js 的 ACTIONS
       const type = String(b.type || '')
@@ -2802,8 +2897,29 @@ async function handle(req, res) {
       const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect, titleBefore = s.title
       let logs, error = null
       const at = positions.get(key)
-      try { logs = R.runAction(s, type, b.p && typeof b.p === 'object' ? b.p : {}, now(), { now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : type === 'setCasual' ? '' : 'town' }) }   // 休閒模式只能在主城切換，位置不明時不當成主城   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
+      const params = b.p && typeof b.p === 'object' ? b.p : {}
+      delete params.ctx
+      const support = skillV2 && type === 'cast', hits = []
+      let fx, effective
+      if (support) {
+        if (typeof params.skill !== 'string') params.skill = ''
+        params.ctx = { inCombat: inCombat(key), foe: foeContext(), offer: params.offer === true }
+      }
+      const onSupport = (effects, valid) => { fx = effects; effective = valid }
+      try { logs = R.runAction(s, type, params, now(), { onSupport, now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : type === 'setCasual' ? '' : 'town' }) }   // 休閒模式只能在主城切換，位置不明時不當成主城   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
+      if (support && !error) {
+        const map = at && MAPS[at.m]
+        if (fx?.extra && map?.loc && fields[map.id]) {
+          const dist = m => Math.hypot(m.x - at.x, m.y - at.y)
+          const main = fields[map.id].mons.filter(m => m.st !== 2 && dist(m) <= 6).sort((a, b) => dist(a) - dist(b))[0]
+          if (main) {
+            const bonus = (1 + R.sectBonus(s, 'atk') + R.buffVal(s, 'atk')) * (1 + R.statBonus(s, 'soul')) - 1
+            if (fieldExtras(map, key, main, 8 + s.realm * 10 + s.layer * 2, bonus, fx, hits)) effective = true
+          }
+        }
+        finishSkill(s, R.skillById(params.skill), effective, params.ctx.inCombat, logs)
+      }
       if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
       if (s.title !== titleBefore) posDirty = true   // 善惡稱號被自動卸下時也要通知
       dirty = true
@@ -2820,7 +2936,7 @@ async function handle(req, res) {
         sendTo(key, 'caveMap', ev)
       }
       sectHomeCheck(key)   // 【宗門駐地】退宗或改投他宗：立即送回主城
-      return json(res, 200, { ok: !error, error, logs, state: R.publicSave(s) })
+      return json(res, 200, { ok: !error, error, logs, ...(support && { hits }), ...(type === 'sync' && { skillV2 }), state: R.publicSave(s) })
     }
     if (p === '/api/mail/ack') {
       // 傳書在送出時已入帳，這裡只是清掉已讀的通知
@@ -3109,7 +3225,7 @@ async function handle(req, res) {
       const changedMap = me.m !== id
       if (changedMap) leaveTower(key, me.m)
       delete me.gather
-      clearSpot(me); me.m = id; placeAt(me, map, back ? CAVE_EXIT.x : map.spawn.x, back ? CAVE_EXIT.y : map.spawn.y); me.t = Date.now(); me.f = 'd'; posDirty = true
+      clearSpot(me, key); me.m = id; placeAt(me, map, back ? CAVE_EXIT.x : map.spawn.x, back ? CAVE_EXIT.y : map.spawn.y); me.t = Date.now(); me.f = 'd'; posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
@@ -3128,7 +3244,7 @@ async function handle(req, res) {
       const changedMap = me.m !== map.id
       if (changedMap) leaveTower(key, me.m)
       delete me.gather
-      clearSpot(me); me.m = map.id; placeAt(me, map, pt.ax, pt.ay); me.t = Date.now(); posDirty = true
+      clearSpot(me, key); me.m = map.id; placeAt(me, map, pt.ax, pt.ay); me.t = Date.now(); posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
@@ -3147,7 +3263,7 @@ async function handle(req, res) {
       leaveTower(key, me.m)
       delete me.gather
       const cm = caveMapFor(key), sp = caveSpawnOf(cm)
-      clearSpot(me); me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); me.t = Date.now(); me.f = 'u'; posDirty = true
+      clearSpot(me, key); me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); me.t = Date.now(); me.f = 'u'; posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(cm), x: me.x, y: me.y, state: R.publicSave(s) })   // 用自己的洞府佈局
     }
     if (p === '/api/trib/start') {   // 【渡劫】進入雷劫：檢查條件、記錄狀態、把玩家移到渡劫台
@@ -3168,7 +3284,7 @@ async function handle(req, res) {
       casting.delete(key)
       leaveTower(key, me.m)
       delete me.gather
-      clearSpot(me); me.m = 'trib'; placeAt(me, MAPS.trib, MAPS.trib.spawn.x, MAPS.trib.spawn.y); me.t = Date.now(); me.f = 'u'; markActive(me, t); posDirty = true
+      clearSpot(me, key); me.m = 'trib'; placeAt(me, MAPS.trib, MAPS.trib.spawn.x, MAPS.trib.spawn.y); me.t = Date.now(); me.f = 'u'; markActive(me, t); posDirty = true
       tribs.set(key, { realm: s.realm, start: t, end: t + def.secs * 1000, nextWave: t + TRIB_FIRST, wave: 0, waves, hits: 0, casts: [], hitWaves: new Set(), syncAt: t, seen: t, last: t, off: false, x: me.x, y: me.y })
       logs.push([`天雷滾滾，${R.REALMS[s.realm]}期雷劫降臨！撐過 ${def.secs} 秒即可晉入${R.REALMS[s.realm + 1]}期。`, 'gold'])
       return json(res, 200, { ok: true, map: 'trib', x: me.x, y: me.y, secs: def.secs, realm: s.realm, mapInfo: mapInfo(MAPS.trib), logs, state: R.publicSave(s) })
@@ -3245,21 +3361,20 @@ async function handle(req, res) {
       const s = getSave(key), out = []
       R.advance(s, now(), out)
       let prm
-      try { prm = R.fieldStrikeParams(s, skillId) }   // 檢查功法、扣靈力、上冷卻、算加成（攻擊、神識、靈寵）
+      try { prm = R.fieldStrikeParams(s, skillId, skillV2 ? { foe: foeContext(), inCombat: inCombat(key) } : undefined) }   // 檢查功法、扣靈力、上冷卻、算加成（攻擊、神識、靈寵）
       catch (e) { if (!e.game) throw e; s.v++; dirty = true; return json(res, 200, { ok: false, error: e.message, logs: out, state: R.publicSave(s) }) }
       s.v++; dirty = true
       const base = 8 + s.realm * 10 + s.layer * 2, scale = k && k.aoe ? R.RO_AOE_SCALE : 1
       const hits = []
+      let total = 0
       for (const tm of targets) {
         const dmg = Math.max(1, Math.round(rint(Math.round(base * 0.7), Math.round(base * 1.3)) * prm.mult * scale * (1 + prm.bonus))) + prm.pet
-        const dealt = tm.guardUntil > now() ? Math.max(1, Math.round(dmg * 0.5)) : dmg   // 【試煉塔 BOSS】護體時傷害減半
-        const eff = Math.min(dealt, Math.max(0, tm.hp))   // 有效傷害：最後一擊的溢傷不算，避免補刀灌高占比
-        tm.hp -= dealt; tm.tg = key; tm.st = 1
-        const rec = tm.dmg[key] || (tm.dmg[key] = { d: 0, e: 0 }); rec.d += dmg; rec.e += eff
-        if (map.mijing) map.mijing.dmg.set(key, (map.mijing.dmg.get(key) || 0) + eff)   // 【小秘境】整場累計，通關時判斷是否掛機
-        hits.push({ mi: tm.i, dmg: dealt, hp: Math.max(0, Math.ceil(tm.hp)), mx: tm.x, my: tm.y })
-        if (skillId && hits.length === 1) storyProgress(s, { t: 'skillHit' }, out)
-        if (tm.hp <= 0) killMon(map, fields[me.m], tm)
+        const onHit = skillId && !hits.length ? () => storyProgress(s, { t: 'skillHit' }, out) : null
+        total += hurtMon(map, tm, key, dmg, { hits, onHit })
+      }
+      if (skillV2 && k && hits.length) {
+        total += fieldExtras(map, key, targets[0], base, prm.bonus, prm.fx, hits)
+        finishSkill(s, k, total > 0, true, out)
       }
       const h0 = hits[0] || { mi: null, dmg: 0, hp: 0, mx: Number(b.x) || me.x, my: Number(b.y) || me.y }
       const def = h0.mi != null ? map.loc.monsters[targets[0].t] : null
@@ -3386,19 +3501,31 @@ async function handle(req, res) {
       const s = getSave(key), out = []
       R.advance(s, now(), out)
       let prm
-      try { prm = R.bossStrikeParams(s, b.skill ? String(b.skill) : null) }   // 檢查氣血門檻、扣靈力或功法消耗、算倍率
+      try { prm = R.bossStrikeParams(s, b.skill ? String(b.skill) : null, skillV2 ? { foe: foeContext(), inCombat: true, offer: b.offer === true } : undefined) }   // 檢查氣血門檻、扣靈力或功法消耗、算倍率
       catch (e) { if (!e.game) throw e; s.v++; dirty = true; return json(res, 200, { ok: false, error: e.message, logs: out, state: R.publicSave(s) }) }
       s.v++; dirty = true
-      const r = atkRange(s), dmg = Math.round(rnd(r[0], r[1]) * 3 * prm.mult)
+      const r = atkRange(s), main = Math.round(rnd(r[0], r[1]) * 3 * prm.mult)
+      let dmg = main
+      const extras = []
+      if (skillV2) {
+        for (const extra of prm.fx?.extra || []) {
+          const amount = Math.round(rnd(r[0], r[1]) * 3 * extra.mult)
+          dmg += amount
+          extras.push(`「${extra.name}」造成 ${amount} 點傷害。`)
+        }
+        combat.set(key, now())
+        if (prm.skill) finishSkill(s, prm.skill, dmg > 0, true, out)
+      }
       boss.hp = Math.max(0, boss.hp - dmg); boss.damage[key] = (boss.damage[key] || 0) + dmg; boss.lastHit = key
       out.push([prm.skill ? `你施展「${prm.skill.name}」轟向「${boss.name}」，造成 ${dmg} 點傷害。` : `你向「${boss.name}」發出一擊，造成 ${dmg} 點傷害。`, 'success'])
-      const bossLog = [prm.skill ? `你施展「${prm.skill.name}」，造成 ${dmg} 點傷害。` : `你出手造成 ${dmg} 點傷害。`]
+      const bossLog = [prm.skill ? `你施展「${prm.skill.name}」，造成 ${main} 點傷害。` : `你出手造成 ${main} 點傷害。`, ...extras]
       if (s.realm >= BOSS_LOOT_MIN_REALM) {
         for (const l of BOSS_PET_LOOT) if (Math.random() < l.chance) mail(key, { kind: 'item', item: l.item, qty: 1, text: `魔蛟鱗甲崩落之間，你眼明手快拾得 ${(ITEM_DEFS[l.item] || {}).icon || ''}「${(ITEM_DEFS[l.item] || {}).name || l.item}」！` })
       }
       const killed = boss.hp <= 0
       if (killed) killBoss()
       else { bossLog.push(R.bossCounter(s, boss.name, boss.hp / boss.maxHp < 0.3, out)); broadcast('boss', pubBoss()) }
+      if (skillV2 && !killed && s.hp <= 1) combat.delete(key)
       return json(res, 200, { ok: true, dmg, killed, logs: out, bossLog, state: R.publicSave(s) })
     }
     return json(res, 404, { error: '未知的請求' })
