@@ -404,6 +404,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
         if (map?.tower) return 'tower'
         // 魔蛟沒有所在地圖，以「正開著魔蛟面板」代表在場；沒有 boss 曲時維持原場合的音樂。
         if (tracks.has('boss') && net.boss?.alive && infoView() === 'boss') return 'boss'
+        if (map?.sectHome) return 'town'
         if (town.curMap === 'town' || town.curMap === 'cave') return town.curMap
         const ring = map?.world?.ring
         return ring >= 1 && ring <= 7 ? 'ring' + ring : null
