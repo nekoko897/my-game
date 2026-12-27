@@ -339,9 +339,15 @@ document.getElementById('bagModalBody').addEventListener('click', (e) => {
   function skillOffer() {
     return R.skillV2() && localStorage.getItem('skillOffer:' + net.name) === '1'
   }
-  function skillPayload(skill) {
+  function skillPayload(skill, { boss = false } = {}) {
     const data = { skill: skill.id }
-    if (R.skillV2() && skill.id === 'xsKuang') data.offer = skillOffer()
+    if (!R.skillV2()) return data
+    if (skill.id === 'xsKuang') data.offer = skillOffer()
+    if (!boss && !skill.effects.some((e) => e.t === 'dmg') && town.target != null) {
+      const mob = town.mobs[town.target]
+      const target = Number(town.target)
+      if (mob && mob.st !== 2 && mob.hp > 0 && Number.isInteger(target)) data.target = target
+    }
     return data
   }
   function buffText(k, b, gap = '') {
