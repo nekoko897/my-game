@@ -47,6 +47,18 @@ const skills={
  wbBiao:['疾符飛錢','連鎖 · 三跳',1180,'萬寶商盟',ember,[.32,.55,.78]],
  wbHu:['散財符陣','護體 · 3 格',1270,'萬寶商盟',ember,[.52]]
 }
+Object.assign(skills,{
+ gyXing:['星芒穿林','直線 · 長 5 格 · 寬 1.2 格',1090,'共用',null,[.32,.49,.66]],
+ gyFeng:['回風散葉','扇形 · 長 3 格 · 90 度',1180,'共用',null,[.28,.47,.66]],
+ gyXi:['溪聲潤脈','自身治療',1300,'共用',null,[.52]],
+ gyShi:['石衣覆身','自身護體',1150,'共用',null,[.62]],
+ gyDian:['遊絲引電','連鎖 · 三跳',1120,'共用',null,[.28,.49,.7]],
+ gySha:['沉沙陷野','圓形 · 半徑 3 格',1380,'共用',null,[.47,.72]],
+ gyShuang:['清霜縛足','圓形 · 半徑 2.5 格',1400,'共用',null,[.48,.74]],
+ gyHong:['歸鴻斷影','單體 · 三段',1290,'共用',null,[.24,.49,.74]],
+ gyHu:['星落平湖','圓形 · 半徑 4.5 格',2100,'共用',null,[.31,.51,.75]],
+ gyLai:['萬籟歸寂','周身 · 半徑 4.5 格',1940,'共用',null,[.56,.71,.86]]
+})
 const ids=Object.keys(skills)
 const clamp=x=>Math.max(0,Math.min(1,x)), tau=Math.PI*2
 const shapes=[
@@ -61,6 +73,9 @@ const shapes=[
  {kind:'circle',r:3},{kind:'self',r:2.5},{kind:'fan',len:3,deg:90},{kind:'self',r:3},
  {kind:'self',r:2.5},{kind:'fan',len:5,deg:90},{kind:'chain',r:3},{kind:'self',r:3}
 ]
+shapes.push({kind:'line',len:5,w:1.2},{kind:'fan',len:3,deg:90},
+ {kind:'self',r:1},{kind:'self',r:1},{kind:'chain',r:3},
+ {kind:'circle',r:3},{kind:'circle',r:2.5},{kind:'single'},{kind:'circle',r:4.5},{kind:'self',r:4.5})
 const cache=new Map(), loaded=new Map()
 function image(name){
  const url=api.base.replace(/\/?$/,'/')+name+'.webp'
@@ -91,7 +106,7 @@ const api=window.SkillEffects={
    if(loaded.has(key))return
    const i=ids.indexOf(id)
    const pair=await Promise.all([i>=2&&i<4?image('fx2-qingyun-parts'):null,i!==2?image('fx2-big-'+id):null])
-   if(!loaded.has(key))loaded.set(key,makeEffect(pair[0],id,skills[id][4],pair[1]))
+   if(!loaded.has(key))loaded.set(key,id.startsWith("gy")?sharedEffect(id,pair[1]):makeEffect(pair[0],id,skills[id][4],pair[1]))
  },
  create(id,{tile=48,dx=0,dy=0,simple=false,r,len,w,deg,mobile=false,points}={}){
    const paint=loaded.get(api.base+'|'+id)
@@ -113,6 +128,177 @@ const api=window.SkillEffects={
        paint(ctx,tile,clamp(t),layer==='ground',simple,mobile,targets)
      }finally{ctx.restore()}
    }}
+ }
+}
+function sharedEffect(id,main){
+ const {sin,cos,PI}=Math
+ // 從原畫擷取葉、冰尖與流星，邊緣以漸層淡出。
+ function fragment(x,y,w,h){
+   const part=document.createElement('canvas')
+   part.width=2*w;part.height=2*h
+   const g=part.getContext('2d')
+   g.scale(w,h)
+   g.drawImage(main,x*2.048,y*2.048,w*2.048,h*2.048,0,0,2,2)
+   g.globalCompositeOperation='destination-in'
+   const fade=g.createRadialGradient(1,1,.48,1,1,1)
+   fade.addColorStop(0,'white');fade.addColorStop(1,'transparent')
+   g.fillStyle=fade;g.fillRect(0,0,2,2)
+   return part
+ }
+ const chip=id==='gyFeng'?fragment(113,74,35,32):id==='gyXing'?fragment(169,98,36,22):
+   id==='gyShuang'?fragment(104,24,42,79):id==='gyHu'?fragment(49,16,63,72):null
+ // 以水面下半部鏡射成湖，保留完整落星作為最後一擊。
+ const lake=id==='gyHu'?document.createElement('canvas'):null
+ if(lake){
+   lake.width=lake.height=512
+   const g=lake.getContext('2d')
+   g.translate(0,256)
+   for(let i=0;i<2;i++){
+     g.drawImage(main,0,327,512,185,0,0,512,374)
+     g.scale(1,-1)
+   }
+   const fade=g.createRadialGradient(256,0,157,256,0,239)
+   fade.addColorStop(0,'white');fade.addColorStop(1,'transparent')
+   g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,-256,512,512)
+ }
+ const ink=id==='gyLai'?fragment(0,0,250,250):null
+ if(ink){
+   const g=ink.getContext('2d')
+   g.globalCompositeOperation='source-in';g.fillStyle='#090d21';g.fillRect(0,0,2,2)
+   g.globalCompositeOperation='destination-out'
+   const hole=g.createRadialGradient(1,1,.17,1,1,.42)
+   hole.addColorStop(0,'white');hole.addColorStop(1,'transparent')
+   g.fillStyle=hole;g.fillRect(0,0,2,2)
+ }
+ return function(c,grid,t,ground,simple,mobile,targets){
+   const n=simple?7:mobile?16:32
+   const rise=clamp(t*6),end=clamp((1-t)*5)
+   c.scale(grid/48,grid/48)
+   c.globalAlpha*=rise*end
+   function stamp(x,y,w,h,a=1,angle=0,img=main){
+     if(a<=0||!w||!h)return
+     c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha*=clamp(a)
+     c.drawImage(img,-w/2,-h/2,w,h);c.restore()
+   }
+   function ring(x,y,r,u,color='#a1faff',aspect=.52){
+     if(u<=0||u>=1)return
+     c.save();c.translate(x,y);c.scale(1,aspect)
+     c.globalAlpha*=sin(PI*u)
+     const g=c.createRadialGradient(0,0,0,0,0,r*u)
+     g.addColorStop(0,color+'00');g.addColorStop(.84,color+'00')
+     g.addColorStop(.96,color+'ab');g.addColorStop(1,color+'00')
+     c.fillStyle=g;c.fillRect(-r,-r,2*r,2*r);c.restore()
+   }
+   function spark(x,y,r,a,color,angle=0,stretch=1){
+     if(a<=0)return
+     c.save();c.translate(x,y);c.rotate(angle);c.scale(r,r*stretch)
+     c.globalAlpha*=clamp(a)
+     const g=c.createRadialGradient(0,0,0,0,0,1)
+     g.addColorStop(0,'white');g.addColorStop(.33,color);g.addColorStop(1,color+'00')
+     c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
+   }
+   const blue='#91dcff',gold='#ffbd54'
+   if(id==='gyXing'||id==='gyFeng'){
+     if(ground)return
+     const wind=id==='gyFeng',u=clamp((t-.12)/.54),a=wind?(u-.5)*PI/2:0
+     const d=wind?88*rise:240*u
+     c.save();c.translate(0,-22);c.rotate(a)
+     stamp(wind?87*rise:d-66*u,0,wind?190*rise:64*rise+124*u,wind?164:104,clamp((.88-t)*5))
+     c.restore()
+     for(let i=0;i<n;i++){
+       const k=(i*.618)%1,v=clamp((t-.1-k*.52)/.41),b=(k-.5)*PI/2
+       const x=wind?(52+102*v)*cos(b):k*240+35*v
+       const y=wind?(52+102*v)*sin(b):0
+       stamp(x,y-22+(20+34*v)*sin(i*17+v*4),20,6+12*Math.abs(cos(i+v*7)),sin(v*PI),i+v*6,chip)
+     }
+     if(!wind){
+       const v=clamp((t-.64)/.34)
+       for(let i=0;i<8;i++)spark(240+v*66*cos(i*PI/4),-22+v*66*sin(i*PI/4),3,sin(PI*v),blue,i*PI/4+PI/2,6+4*cos(i*PI))
+       spark(d,-22,5,1-v,blue,0,4+v*6)
+     }
+   }else if(id==='gyXi'){
+     if(ground){
+       for(let i=0;i<3;i++)ring(0,0,77,(t-i*.22)*1.8)
+       return
+     }
+     c.save();c.translate(0,-69*t);c.scale(1,.63)
+     stamp(0,0,155,155,.94,t*6);c.restore()
+     for(let i=0;i<n;i++){
+       const u=(t+i*.617)%1
+       spark(51*cos(i*13+t*5),-96*u+12*sin(i),3,sin(PI*u),blue,.25,1.6)
+     }
+   }else if(id==='gyShi'){
+     if(ground)return ring(0,0,90,(t-.59)*3,gold)
+     for(let i=0;i<10;i++){
+       const a=i*tau/10,u=clamp((t-i*.033)/.32),v=(1-u)**2
+       c.save();c.translate(44*v*cos(a),-31+v*(43-40*sin(a)))
+       c.beginPath();c.moveTo(0,0);c.arc(0,0,120,a-.317,a+.317);c.closePath();c.clip()
+       stamp(0,0,144,158,u);c.restore()
+     }
+   }else if(id==='gyDian'){
+     if(ground)return
+     let x=0,y=-30
+     targets.forEach(([tx,ty],i)=>{
+       const u=t-i*.21,dx=tx-x,dy=ty-26-y,v=clamp((u-.09)/.19)
+       const len=Math.hypot(dx,dy)*v
+       stamp(x+dx*v/2,y+dy*v/2,len*1.61,112+42*sin(t*77+i),clamp((.61-u)*4),Math.atan2(dy,dx))
+       spark(x+dx*v,y+dy*v,10,v*clamp((.49-u)*6),blue)
+       x=tx;y=ty-26
+     })
+   }else if(id==='gyHong'){
+     if(ground)return
+     const [x,y]=targets[0]
+     for(let i=0;i<3;i++){
+       const u=(t-.24-i*.25)/.34+.5,b=i===1?.55:-.49,d=(u-.5)*363
+       if(u>0&&u<1)stamp(x+d*cos(b),y-32+d*sin(b),170+i*46,145+i*40,sin(PI*u),b+.2)
+     }
+   }else if(id==='gySha'){
+     if(ground){
+       const d=393*clamp(t*3.6)*(1-.65*clamp((t-.73)*3))
+       stamp(0,0,d,d,.92,t*5)
+     }else for(let i=0;i<n;i++){
+       const u=(t+i*.618)%1,a=i*8+t*4,r=143*(1-u)
+       spark(r*cos(a),r*sin(a)-58*sin(PI*u),4+i%9,.52*sin(PI*u),gold)
+     }
+   }else if(id==='gyShuang'){
+     const v=clamp((t-.73)*4)
+     if(ground){
+       const d=303*clamp(t*2.25)
+       stamp(0,0,d,d,.84*(1-v),.28*rise)
+     }else for(let i=0;i<n;i++){
+       const a=i*2.4,r=53+i%5*14+v*49,h=clamp((t-.22-i%5*.046)*7)*(49+i%4*10)
+       stamp(r*cos(a),r*sin(a)-h*.36-40*sin(v*PI),34,h,1-v,a*.08+v*i,chip)
+     }
+   }else if(id==='gyHu'){
+     const d=610*clamp(t*4)
+     if(ground){
+       stamp(0,0,d,d,.74,t*.38,lake)
+     }
+     for(let i=0;i<n;i++){
+       const last=i===0,a=i*2.4,r=last?0:62+i%6*25,x=r*cos(a),y=r*sin(a)
+       const u=t-(last?.75:i%2?.31:.51)-(last?0:.055*sin(i))
+       if(ground)ring(x,y,last?235:71,u*(last?3.7:4.8),gold,.85)
+       else if(u<0){
+         const size=last?139:44
+         stamp(x+u*405,y+u*1310,size,size,clamp((u+.22)*12),.27,chip)
+         spark(x+u*405,y+u*1310, size*.056,clamp((u+.22)*12),gold,-.3,4)
+       }else{
+         const v=clamp(u*4)
+         spark(x,y-48*sin(v*PI),4,1-v,blue,sin(a)*.32,6)
+         if(last)stamp(0,-59,401,401,1-v*v)
+       }
+     }
+   }else if(id==='gyLai'){
+     if(!ground)return
+     const u=clamp(t/.43),d=534*(1-u*u)
+     stamp(0,0,d,d,.77,-u*3)
+     stamp(0,0,d*1.12,d*1.12,1,u*4,ink)
+     for(let i=0;i<3;i++){
+       const v=clamp((t-.49-i*.15)/.29),w=556*v
+       stamp(0,0,w,w,sin(v*PI),v*3,ink)
+       ring(0,0,226,v,gold,1)
+     }
+   }
  }
 }
 // 青雲劍宗特效開始。傳入畫布、圖集及招式，回傳可分層繪製的函式。
