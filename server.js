@@ -1218,6 +1218,29 @@ const towerInfo = (key) => ({ best: towerBest(key), floors: TOWER.FLOORS.map((f)
 function storyProgress(s, ev, logs) {
   return typeof R.storyEvent === 'function' && R.storyEvent(s, ev, logs)
 }
+// 同秒內的進度合併補查，避免最後一次達標被限流略過。
+const artChecks = new WeakMap()
+function checkArts(key, s, logs, login = false) {
+  if (!skillV2) return
+  const prev = artChecks.get(s), t = now()
+  if (!login && prev && t < prev.next) {
+    if (!prev.timer) prev.timer = setTimeout(() => {
+      prev.timer = null
+      if (playerOf(key)?.save === s) pushArtCheck(key, s)
+    }, prev.next - t)
+    return
+  }
+  if (prev?.timer) clearTimeout(prev.timer)
+  artChecks.set(s, { next: t + 1000 })
+  return R.artEvent(s, { t: 'check', towerBest: towerBest(key) }, logs).length
+}
+function pushArtCheck(key, s) {
+  const logs = []
+  if (checkArts(key, s, logs)) {
+    s.v++; dirty = true
+    sendTo(key, 'state', { logs, state: R.publicSave(s) })
+  }
+}
 function towerClear(key, floor, s, logs) {
   const p = playerOf(key); if (!p) return
   const t = p.tower || (p.tower = { best: 0 })
@@ -1662,6 +1685,7 @@ function gather(key, me, b) {
     return { ok: true, ms }
   }
   const logs = [], reward = R.gatherReward(s, node.t, logs, point.r)
+  checkArts(key, s, logs)
   if (corpse) me.corpses.delete(i)
   const remaining = corpse ? { left: 0, max: 1, wait: 0, reset: 0, gone: true } : consumeNode(key, m, i, t, point)
   me.gatherUntil = t + 1000   // 保留連續採集之間的短暫空檔
@@ -2278,6 +2302,9 @@ function killMon(map, f, m) {
     // 【組隊】修為依範圍內的隊員人數打折
     if (inTeam) kdef = Object.assign({}, def, { exp: (def.exp || 0) * partyShare(Math.max(1, partyNear(k, map, m).length)) })
     const exp = R.fieldKill(s, kdef, mine, out)
+    if (skillV2 && teamMap && !map.mijing && !map.sectHome && m.t === map.loc.monsters.length - 1)
+      R.artEvent(s, { t: 'kill', strong: true }, out)
+    checkArts(k, s, out)
     // 【宗門爭鋒】爭奪地圖擊殺妖獸 +圈數分；試煉塔守關 BOSS 本週每層首次 +towerPts × 層數；都要達到傷害門檻
     const swPts = !scored ? 0 : map.tower ? (map.tower.boss ? sectWarTower(k, map.tower.floor) : 0)
       : isWarMap(map.id) && map.world ? sectWarAdd(k, map.world.ring) : 0
@@ -2728,8 +2755,14 @@ function mjWave(map) {   // 生成下一波；三波之後是 BOSS
 }
 function mjReward(map, key, online) {   // 通關寶箱：在線直接入帳；斷線中的成員改寄傳書（背包沒有上限，不會放不下）
   const reward = R.mijingReward(map.mijing.ring)
+  const logs = []
+  if (skillV2 && reward) {
+    const s = getSave(key)
+    R.artEvent(s, { t: 'mijing' }, logs)
+    if (!online) { s.v++; dirty = true }
+  }
   if (!online) {
-    const text = `小秘境「${map.name}」通關寶箱`
+    const text = `小秘境「${map.name}」通關寶箱` + (logs.length ? '，' + logs.map(([msg]) => msg).join(' ') : '')
     mail(key, { kind: 'reward', stones: reward.stones, jade: reward.jade, text: `${text}：靈石 ${reward.stones}${reward.jade ? `、仙玉 ${reward.jade}` : ''}` })
     for (const { item, qty } of reward.items) if (R.ITEMS[item]) mail(key, { kind: 'item', item, qty, text: `${text}：${R.ITEMS[item].name} × ${qty}` })
     return
@@ -2739,7 +2772,7 @@ function mjReward(map, key, online) {   // 通關寶箱：在線直接入帳；�
   s.jade = (Number(s.jade) || 0) + reward.jade
   for (const { item, qty } of reward.items) if (R.ITEMS[item]) s.inventory[item] = (s.inventory[item] || 0) + qty
   s.v = (s.v || 0) + 1; dirty = true
-  sendTo(key, 'mijingDone', { win: true, reward, state: R.publicSave(s) })
+  sendTo(key, 'mijingDone', { win: true, reward, ...(skillV2 && { logs }), state: R.publicSave(s) })
 }
 function mjClose(map, logs) {   // 把還在裡面的人送回入口旁，刪除副本
   const src = MAPS[map.mijing.from], gate = map.mijing.gate
@@ -3064,7 +3097,7 @@ async function handle(req, res) {
       else { clearSpot(me, key); me.m = 'town'; placeAt(me, MAPS.town, TOWN_SPAWN.x, TOWN_SPAWN.y) }
       me.t = Date.now(); posDirty = true }
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
-    send(res, 'hello', { party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
+    send(res, 'hello', { ...(skillV2 && { towerInfo: towerInfo(key) }), party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
     mjRefund(key)   // 【小秘境】伺服器重啟中斷的副本退還次數
     const mjHere = MAPS[positions.get(key)?.m]
     if (mjHere?.mijing && !mjHere.mijing.done) send(res, 'mijing', mjStatus(mjHere))   // 【小秘境】補送目前波次與剩餘時間
@@ -3132,6 +3165,7 @@ async function handle(req, res) {
       if (!onlineKeys().includes(key)) { sv.t = now(); sv.battle = null; sv.selectedLocation = null; sv.secluded = false }
       const logs = []   // 離線煉製、出關等訊息，交給前端寫進修仙日誌
       R.advance(sv, now(), logs)   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定，並結算洞府
+      checkArts(key, sv, logs, true)
       sv.v = (sv.v || 0) + 1; dirty = true
       return json(res, 200, { token, skillV2, name: pl.name, created, gm: isGMKey(key), save: R.publicSave(sv), mail: pl.mail || [], logs })
     }
@@ -3150,7 +3184,7 @@ async function handle(req, res) {
     // 排除同步、輪詢及原地回報。
     if ((p === '/api/act' && b.type !== 'sync') || p.startsWith('/api/party/') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear', '/api/mijing/enter', '/api/mijing/answer',
-      '/api/heart', '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
+      ...(skillV2 ? ['/api/loadout'] : []), '/api/heart', '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
       '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/sect/donate', '/api/sect/home/enter', '/api/sect/home/leave', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
       const me = positions.get(key)
@@ -3160,6 +3194,18 @@ async function handle(req, res) {
     if (p === '/api/save') {
       // 【第二、三階段】已停用：存檔完全由伺服器保存，前端上傳的存檔一律不收（舊版網頁快取請重新整理）
       return json(res, 410, { error: '遊戲已更新，請重新整理頁面。' })
+    }
+    if (skillV2 && p === '/api/loadout') {
+      if (limited(key, 'loadout', 1000)) return json(res, 429, { ok: false, error: '更換出戰配置間隔至少一秒。' })
+      const s = getSave(key)
+      let error = null
+      if (inCombat(key)) error = '交戰中無法更換出戰配置。'
+      else if (!Array.isArray(b.ids) || b.ids.length > R.LOADOUT_MAX || b.ids.some(id => typeof id !== 'string' || id.length > 64)) error = '出戰配置無效。'
+      else {
+        try { R.setLoadout(s, b.ids); s.v++; dirty = true }
+        catch (e) { if (!e.game) throw e; error = e.message }
+      }
+      return json(res, 200, { ok: !error, error, state: R.publicSave(s) })
     }
     if (p === '/api/heart') {
       if (limited(key, 'heart', 1000)) return json(res, 429, { ok: false, error: '更換心法間隔至少一秒。' })
@@ -3194,6 +3240,7 @@ async function handle(req, res) {
       const onSupport = (effects, valid) => { fx = effects; effective = valid }
       try { logs = R.runAction(s, type, params, now(), { onSupport, now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : type === 'setCasual' ? '' : 'town' }) }   // 休閒模式只能在主城切換，位置不明時不當成主城   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
+      if (!error) checkArts(key, s, logs)
       if (support && !error) {
         const map = at && MAPS[at.m]
         const k = R.skillById(params.skill)
@@ -3604,6 +3651,7 @@ async function handle(req, res) {
       if (Math.hypot(me.x - (b.x + 0.5), me.y - (b.y + 0.5)) > 2.5) return json(res, 400, { error: '請走到試煉石碑旁' })
       const already = map.tower.floor <= towerBest(key)
       towerClear(key, map.tower.floor)
+      if (skillV2 && !already) pushArtCheck(key, getSave(key))
       return json(res, 200, Object.assign({ ok: true, already }, towerInfo(key)))
     }
     if (p === '/api/cast') {   // 【RO 戰鬥】開始詠唱攻伐功法：先檢查能不能放，記下開始位置與結束時間；時間到前端再呼叫 /api/attack 出招
@@ -3862,6 +3910,7 @@ async function handle(req, res) {
         if (prm.skill) finishSkill(s, prm.skill, dmg > 0, true, out)
       }
       boss.hp = Math.max(0, boss.hp - dmg); boss.damage[key] = (boss.damage[key] || 0) + dmg; boss.lastHit = key
+      if (skillV2) R.artEvent(s, { t: 'boss', share: Math.min(1, boss.damage[key] / boss.maxHp) }, out)
       out.push([prm.skill ? `你施展「${prm.skill.name}」轟向「${boss.name}」，造成 ${dmg} 點傷害。` : `你向「${boss.name}」發出一擊，造成 ${dmg} 點傷害。`, 'success'])
       const bossLog = [prm.skill ? `你施展「${prm.skill.name}」，造成 ${main} 點傷害。` : `你出手造成 ${main} 點傷害。`, ...extras]
       if (s.realm >= BOSS_LOOT_MIN_REALM) {
