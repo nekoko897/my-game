@@ -2901,13 +2901,14 @@
   }
 
   // 複製效果，避免不同角色施法時改寫共用的功法表。
+  const sectSharedAttack = (s,k) => skillsEnabled && s.sect && k.grade === 'shared' && k.type === 'attack'
   function skillStats(s, id) {
     const k = skillById(id)
     if (!k) return null
     const layer = skillsEnabled ? skillLayer(s, id) : 1
     const cost = layer >= 4 ? Math.max(1, Math.round(k.cost * 0.9)) : k.cost
     const boost = k.grade === 'shared' && layer >= 7 && !(belongs(s,k) && spends[id]) ? 1.05 : 1
-    const scale = (1000 + 16 * (layer - 1)) / 1000 * boost
+    const scale = (1000 + 16 * (layer - 1)) / 1000 * boost * (sectSharedAttack(s,k) ? .75 : 1)
     const effects = k.effects.map(ef => {
       if (ef.t === 'dmg') return { ...ef, mult: ef.mult * scale }
       if (ef.t === 'heal' || ef.t === 'mp') return { ...ef, pct: ef.pct * scale }
@@ -2970,8 +2971,7 @@
   function addShield(s, pct, sec) {
     if (!skillsEnabled || !Number.isFinite(sec) || !(pct > 0 && sec > 0)) return 0
     const hp = maxHp(s)
-    const v = Math.min(Math.floor(hp*T.cap), Math.round(hp*pct))
-    if (s.shield?.v > v) return s.shield.v
+    const v = Math.min(Math.floor(hp*T.cap), Math.max(s.shield?.v || 0, Math.round(hp*pct)))
     s.shield = { v, left: Math.max(s.shield?.left || 0, Math.ceil(sec)) }
     return v
   }
@@ -3125,6 +3125,7 @@
       if (scaled) parts.push('耗盡相生，每點追加基礎傷害'+rate(spends[id]))
       if (!s.sect && cycleBuilder(k)) parts.push('換用不同功法相生+1')
       parts.push('四層耗靈減10%',scaled ? '七層相生效果提升20%' : '七層主效果提升5%')
+      if (sectSharedAttack(s,k)) parts.push('宗門弟子施展威力為75%')
       return spatialText(s,id)+parts.join('，')+'。'
     }
     if (!own) parts.push(k.sect ? '非本宗，已封存' : '入宗後不累積相生')
