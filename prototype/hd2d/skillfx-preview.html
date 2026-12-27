@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -38,10 +38,31 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
  const row=ids.indexOf(id),guard=row===1,rain=row===2,big=row===3
  const [white,cyan,violet,gold,orange]=palette
  const {cos,sin,PI}=Math
+ // 保留劍身原色，讓半透明光緣帶有宗門配色。
+ const light=document.createElement('canvas')
+ light.width=atlas.width;light.height=atlas.height
+ const ink=light.getContext('2d')
+ ink.drawImage(atlas,0,0)
+ ink.globalCompositeOperation='source-atop'
+ for(let n=1;n<8;n++){
+   const x=n%4*512,y=(n>>2)*512
+   const tint=ink.createLinearGradient(x,y,x+512,y+(n===4?0:512))
+   tint.addColorStop(0,n===5?gold:cyan)
+   tint.addColorStop(.55,n===5?gold:n===4?cyan:violet)
+   tint.addColorStop(1,n===4?gold:cyan)
+   ink.fillStyle=tint;ink.globalAlpha=n===5?.72:.48
+   ink.fillRect(x,y,512,512)
+ }
  function tile(n,x,y,w,h,a=1,angle=0){
    if(a<=0||!w||!h)return
    c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha*=clamp(a)
-   c.drawImage(atlas,n%4*512,(n>>2)*512,512,512,-w/2,-h/2,w,h)
+   const paint=()=>c.drawImage(n?light:atlas,n%4*512,(n>>2)*512,512,512,-w/2,-h/2,w,h)
+   if(n)c.globalAlpha*=[1,.84,.85,.76,.84,.83,.83,.69][n]
+   paint()
+   if(n!==0){
+     c.globalCompositeOperation='lighter';c.globalAlpha*=n===7?.5:.65
+     paint()
+   }
    c.restore()
  }
  function halo(x,y,w,h,a,warm=false){
@@ -71,25 +92,26 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
  }
  function blade(x,y,h,angle,a){
    c.save();c.translate(x,y);c.rotate(angle)
-   c.save();c.globalAlpha*=clamp(a)
+   if(guard){
+     c.save();c.globalAlpha*=clamp(a)
+     c.beginPath();c.moveTo(0,2);c.lineTo(-7,-h*.72);c.lineTo(0,-h*.94);c.lineTo(7,-h*.72)
+     c.fillStyle='#082154';c.fill();c.restore()
+   }
+   c.save();c.translate(0,-h*.48);c.scale(h*.24,h*.6)
    const rim=c.createRadialGradient(0,0,0,0,0,1)
-   rim.addColorStop(0,violet);rim.addColorStop(1,violet+'00')
-   c.translate(0,-h*.48);c.scale(h*.25,h*.62)
-   c.fillStyle=rim;c.fillRect(-1,-1,2,2);c.restore()
-   tile(0,0,-h*.47,h*1.09,h*1.1,a);c.restore()
+   rim.addColorStop(0,cyan);rim.addColorStop(.45,violet+'94');rim.addColorStop(1,cyan+'00')
+   c.globalAlpha*=clamp(a)*.8;c.fillStyle=rim;c.fillRect(-1,-1,2,2)
+   c.globalCompositeOperation='lighter';c.globalAlpha*=.6;c.fillRect(-1,-1,2,2);c.restore()
+   tile(0,0,-h*.47,h*(guard?1.42:1.09),h*1.1,a);c.restore()
  }
  function orbit(t,count,radius,back,detail){
-   const shot=clamp((t-.57)/.18),r=radius+94*shot
+   const shot=clamp((t-.57)/.37),r=radius+41+64*shot
    for(let i=0;i<count;i++){
      const a=Math.min(t,.57)*tau*1.5+i*tau/count,z=sin(a)
      if((z<0)!==back)continue
-     const x=r*cos(a),y=-30+r*.83*z
-     if(detail&&shot<1){
-       c.beginPath();c.ellipse(0,-30,r,r*.83,0,a-.84,a)
-       c.strokeStyle=cyan+'ae';c.lineWidth=2;c.stroke()
-       halo(x,y,34,34,.65)
-     }
-     blade(x,y,99+22*z,a-PI/2+.52*(1-shot),1-shot**5)
+     const x=r*cos(a),y=-30+r*.74*z
+     if(detail&&shot<1)ribbon(u=>[r*cos(a+u-1),-30+r*.74*sin(a+u-1)],3,cyan)
+     blade(x,y,82,Math.atan2(.74*z,cos(a))-PI/2,1-shot**5)
    }
  }
  function shower(t,count,radius,ground,detail){
@@ -107,34 +129,71 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
      const h=(1-Math.min(1,u)**2)*(y+211)
      if(detail&&u<1)tile(6,x+.19*h+19,y-h-100,30,218,.48*clamp((211+y-h)/95),.19)
      blade(x+.19*h,y-h,55+i%3*18,.19,clamp((1.85-u)*2)*clamp(u*5))
-     if(u>=1)halo(x,y,47,28,1-(u-1)*3,true)
+     if(u>=1&&detail){
+       c.save();c.globalAlpha*=clamp(1-(u-1)*2)
+       c.drawImage(sparks[7],x-20,y-20,40,40);c.restore()
+     }
    }
  }
+ // 沿曲線法向展開，兩端收尖。
+ function ribbon(path,width,color){
+   const left=[],right=[]
+   let p=path(0)
+   for(let i=0;i<=32;i++){
+     const u=i/32,q=path(u+1/32),[x,y]=path(u)
+     const a=Math.atan2(q[1]-p[1],q[0]-p[0]),w=width*sin(PI*u)*(.25+u)
+     left.push([x-w*sin(a),y+w*cos(a)]);right.push([x+w*sin(a),y-w*cos(a)])
+     p=[x,y]
+   }
+   const g=c.createLinearGradient(...left[0],...left[32])
+   g.addColorStop(0,color+'00');g.addColorStop(.52,color);g.addColorStop(.9,white)
+   c.beginPath()
+   for(const p of left.concat(right.reverse()))c.lineTo(...p)
+   c.fillStyle=g;c.fill()
+ }
+ const sparks=[white,cyan,gold].flatMap(color=>[0,1,2].map(kind=>{
+   const sprite=document.createElement('canvas')
+   sprite.width=sprite.height=40
+   const g=sprite.getContext('2d'),light=g.createRadialGradient(20,20,0,20,20,20)
+   light.addColorStop(0,white);light.addColorStop(.27,color+'bb');light.addColorStop(1,color+'00')
+   g.fillStyle=light;g.fillRect(0,0,40,40)
+   if(kind){
+     g.translate(20,20);g.beginPath()
+     for(let i=0;i<4;i++){
+       g.lineTo(0,-19)
+       if(kind===1)g.quadraticCurveTo(1,-1,19,0)
+       else g.lineTo(6,0)
+       g.rotate(kind===1?PI/2:PI)
+     }
+     g.fillStyle=color;g.fill()
+   }
+   return sprite
+ }))
  function pierce(d,w,t,detail){
-   if(!d)return
-   halo(d/2,0,d*.74,w*.82,.75,true)
-   tile(4,d/2,0,d*1.09,w*1.4)
-   if(!detail)return
-   for(let i=0;i<4;i++){
-     const f=.28+i*.18
-     tile(4,d*f,12*sin(t*35+i),d*.62,w*(1+.24*cos(i+t*32)),.83,.08*sin(i+t*27))
+   const burst=(t-.55)/.42
+   if(burst>=0){
+     wave(528,0,398,burst,.88)
+     tile(2,528,0,258,258,1-burst**2)
    }
-   for(const sign of [-1,1]){
-     c.beginPath()
-     for(let i=0;i<=64;i++){
-       const u=i/64
-       c.lineTo(d*u,sign*w*.42*sin(u*13-t*28)*sin(PI*u)**.45)
+   const tail=d-185
+   tile(4,tail-71,0,350,w*1.57,.94)
+   if(detail)for(const sign of [-1,1]){
+     for(let i=0;i<5;i++){
+       const k=(i+t*6)%5
+       ribbon(u=>[tail-105-(1-u)*(145+k*29),sign*(15+(1-u)*(37+k*14)+10*sin(5*u+t*24+i))],9-i, i===0?gold:cyan)
      }
-     for(const [color,width] of [[violet+'64',10],[cyan,4],[white,1.6]]){
-       c.strokeStyle=color;c.lineWidth=width;c.stroke()
-     }
-     if(d<528)tile(4,d-28,sign*31,128,50,.95,-sign*.78)
+     ribbon(u=>[d+10-78*(1-u)**2,sign*69*(1-u)],5,cyan)
    }
+   const wrap=sign=>ribbon(u=>[tail-175+u*356,sign*48*sin(u*7-t*12)*sin(PI*u)],7,sign>0?gold:cyan)
+   if(detail)wrap(-1)
+   blade(d,0,240,-PI/2,1)
+   if(detail)wrap(1)
+   c.drawImage(sparks[7],d-22,-22,44,44)
  }
  function motes(t,count,d,L,R){
-   const colors=[white,gold,cyan,white,gold,'#ffadda','#92ffbf','#b8acff']
+   c.save();c.globalCompositeOperation='lighter'
    for(let i=0;i<count;i++){
-     const a=i*2.4,v=i*.618%1,u=(v+t*(1+i%5*.36))%1
+     const a=i*2.4,v=(i*37%127)/127,u=(v+t*(1+i%5*.36))%1
      let x,y
      if(t<.2){
        const r=(1-t*5)*(65+v*162)
@@ -149,33 +208,27 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
        const r=(guard||rain?R:90)*u
        x=(guard||rain?0:d)+r*cos(a);y=r*sin(a)-30
      }
-     c.save();c.translate(x,y);c.rotate(a+t*5)
-     c.globalAlpha*=sin(PI*u);c.fillStyle=colors[i%8]
-     const s=1+i%5*.65
-     if(big&&t>.55&&i%3===0){
-       c.beginPath();c.moveTo(-10,0);c.quadraticCurveTo(0,-6,11,2)
-       c.quadraticCurveTo(0,1,-10,0);c.fill()
-     }else{
-       c.fillRect(-s,-.8,2*s,1.6);c.fillRect(-.8,-s*1.7,1.6,s*3.4)
-     }
-     c.restore()
+     const size=7+14*(i*.371%1)
+     c.globalAlpha=clamp(t*8)*clamp((1-t)*4)*sin(PI*u)
+     c.drawImage(sparks[i%9],x-size/2,y-size/2,size,size)
    }
+   c.restore()
  }
  return function draw(start,target,grid,t,ground=false,simple=false,mobile=false){
    const center=rain?target:start,detail=!simple,R=rain?192:120,L=big?528:240,W=big?144:72
-   const d=L*clamp((t-.2)/(big?.35:.1)),fade=clamp(t*8)*clamp((1-t)*4)
+   const d=big?95+433*clamp((t-.2)/.35):L*clamp((t-.2)/.1),fade=clamp(t*8)*clamp((1-t)*4)
    c.save();c.translate(center.x,center.y);c.scale(grid/48,grid/48)
    if(!guard&&!rain)c.rotate(Math.atan2(target.y-start.y,target.x-start.x))
    c.globalAlpha=fade
    if(ground){
-     if(detail)halo(guard||rain?0:d/2,0,guard||rain?R*1.55:d*.78,guard||rain?R*1.4:W,.37)
+     if(detail&&rain)halo(0,0,R*1.55,R*1.4,.37)
      if(guard){
-       seal(0,0,265,.84,t*5,.72,detail)
+       seal(0,0,245,.84,t*5,.5,false)
        if(detail){
-         pillar(0,40,250,310,.72)
-         tile(7,0,-28,277,220,.28,-t*7)
+         pillar(0,40,187,324,.75)
+         tile(7,0,-28,277,220,.08,-t*7)
        }
-       orbit(t,6,91,true,detail)
+
      }else if(rain){
        const open=clamp(t*6)*clamp((.79-t)*5)
        if(detail)tile(7,0,-239,536,222,open,-t*5)
@@ -183,17 +236,19 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
        shower(t,60,R,true,detail)
        crack(0,0,450,(t-.54)/.47)
      }else if(big){
-       seal(-40,-38,230*clamp(t*6),1,-t*5,clamp((.61-t)*4),detail)
-       for(let i=0;i<9;i++)crack((i+.5)*L/9,0,158,(t-.2-.35*(i+.5)/9)/.68)
+       seal(-91,-26,204,1,-t*3,clamp((.95-t)*4),false)
+       for(let i=0;i<9;i++)crack((i+.5)*L/9,38,194,(t-.2-.35*Math.max(0,((i+.5)*L/9-95)/433))/.75)
      }else seal(0,0,139,.65,t*7,clamp((.7-t)*3),detail)
    }else if(guard){
      if(detail)for(let i=0;i<3;i++){
-       c.beginPath();c.ellipse(0,15-((t*3+i/3)%1)*135,84,32,-.26,t*21+i*2,t*21+i*2+4)
-       c.strokeStyle=i?cyan:gold;c.lineWidth=3;c.stroke()
+       ribbon(u=>{
+         const a=t*15+i*2+u*4.6
+         return [86*cos(a),8-((t*2+i/3)%1)*116+32*sin(a)-28*u]
+       },4,i?cyan:gold)
      }
-     orbit(t,6,91,false,detail)
      wave(0,-30,405,(t-.57)/.37,.83)
-     if(detail)wave(0,-30,355,(t-.625)/.36,.83)
+     orbit(t,6,106,true,detail)
+     orbit(t,6,106,false,detail)
    }else if(rain){
      shower(t,60,R,false,detail)
      if(t>.44){
@@ -208,30 +263,27 @@ function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0',
      }
    }else if(big){
      c.translate(0,-26)
-     c.save();c.globalAlpha*=clamp((.87-t)*4)
      pierce(d,W,t,detail)
-     blade(d,0,215,-PI/2,clamp(t*5))
-     c.restore()
-     halo(d,0,85,85,clamp((.8-t)*4),true)
-     if(t>=.54)tile(2,L,0,345,345,1-(t-.54)*3)
    }else{
      c.translate(0,-22+29*(t-.4))
      if(detail)for(let i=0;i<4;i++)for(const sign of [-1,1]){
        const u=clamp((t-.2-.024*i)*2)
-       tile(7,36+56*i,sign*(13+60*u),116,65,(1-u)*.49,sign*u*4)
+       tile(7,36+56*i,sign*(13+60*u),116,65,(1-u)*.13,sign*u*4)
      }
-     tile(4,d-125,0,291,173,clamp((.78-t)*3),-.19)
+     tile(4,d-125,0,304,252,.89*clamp((.78-t)*3),-.38)
+     if(detail)ribbon(u=>[d-263+263*u,54-108*u],5,cyan)
      if(detail&&t>.29){
        c.save();c.translate(L*(1-clamp((t-.29)*7)),0);c.scale(-1,1)
-       tile(4,-124,0,290,124,clamp((.86-t)*3),-.24);c.restore()
+       tile(4,-124,0,304,186,.92*clamp((.91-t)*3),-.43)
+       ribbon(u=>[-263+263*u,60-120*u],6,gold);c.restore()
      }
-     halo(d,-16,70,70,clamp((.8-t)*3))
+     if(t>=.29)halo(d,-16,46,46,clamp((.62-t)*3))
      if(t>=.29){
-       tile(2,L,-16,176,176,clamp((.85-t)*2))
+       tile(2,L,-16,150,150,clamp((.52-t)*5))
        wave(L,-16,211,(t-.29)/.64,1)
      }
    }
-   if(!ground&&detail)motes(t,mobile?84:168,d,L,R)
+   if(!ground&&detail)motes(t,mobile?60:120,d,L,R)
    c.restore()
  }
 }
@@ -284,8 +336,8 @@ async function init(){
    const zoom=1+.01*shake
    ctx.translate(640,360);ctx.scale(zoom,zoom);ctx.translate(-640,-360)
    for(const fill of [field,shade]){ctx.fillStyle=fill;ctx.fillRect(-5,-5,1290,730)}
-   if(row===2&&!simple){
-     ctx.fillStyle='rgba(12,8,54,'+.57*clamp(t*8)*clamp((.74-t)*4)+')'
+   if((row===2||row===3)&&!simple){
+     ctx.fillStyle='rgba(12,8,54,'+(row===2?.57:.4)*clamp(t*8)*clamp((.74-t)*4)+')'
      ctx.fillRect(-5,-5,1290,730)
    }
    if(still){
@@ -313,14 +365,14 @@ async function init(){
      else{
        const dx=x-start.x
        const hit=row===0?Math.abs(y-390)<36&&dx<=240:row===1?Math.hypot(dx,y-390)<120:true
-       const times=row===3?[.2+.35*dx/528]:row===0?[.2+.1*dx/240]:beats
+       const times=row===3?[.2+.35*Math.max(0,(dx-95)/433)]:row===0?[.2+.1*dx/240]:beats
        const age=simple||!hit?Infinity:Math.min(...times.map(b=>t>=b?(t-b)*ms:Infinity))
        const kick=Math.sin(Math.PI*clamp(age/190))
        ctx.scale(x<(row===2?target.x:start.x)?-1:1,1)
        ctx.translate(kick*5,0);ctx.rotate(.18*kick)
        ctx.drawImage(img,0,0,img.width/4,img.height/3,-43,-59,86,65)
        if(age<110){
-         ctx.globalAlpha=1-age/110
+         ctx.globalAlpha*=1-age/110
          ctx.drawImage(white[mobs.indexOf(img)],-43,-59,86,65)
        }
      }
@@ -329,7 +381,7 @@ async function init(){
    for(const a of actors)actor(a,false)
    if(!still)fx(start,target,48,t,false,simple,innerWidth<760)
    if(!still&&t<.95){
-     ctx.globalAlpha=.39*clamp(t*5)*clamp((.95-t)*4)
+     ctx.globalAlpha=.51*clamp(t*5)*clamp((.95-t)*4)
      for(const a of actors)actor(a,true)
    }
    ctx.globalAlpha=simple?0:pulse*.09;ctx.fillStyle='white';ctx.fillRect(-5,-5,1290,730)
