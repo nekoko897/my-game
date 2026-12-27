@@ -96,7 +96,7 @@
   const toggleSeclusion = () => act('seclude', {}, { info: false })
 
   /* ---------- 功法 ---------- */
-  function castSkill(skill) {
+  function castSkill(skill, { bossSupport = false } = {}) {
     if (!skill || !usableSkills().includes(skill)) return
     if ((state.cooldowns[skill.id] || 0) > 0 || state.mp < uiSkillStats(skill).cost) return
     if ((skill.req || 0) > state.realm) { addLog(`「${skill.name}」需達到${REALMS[skill.req]}期方能施展。`, 'danger'); return }
@@ -104,7 +104,7 @@
     // 回合制戰鬥已移除：攻伐功法只能在野外或對世界王施展
     const bossMode = infoView() === 'boss' && net.boss && net.boss.alive
     const fieldMode = state.nav === 'town' && inFieldMap()
-    if (bossMode && (isDmg || R.skillV2())) return attackBoss(skill)
+    if (bossMode && (isDmg || (bossSupport && R.skillV2()))) return attackBoss(skill)
     if (isDmg && fieldMode) return roUseSkill(skill)   // 【RO 操作】選目標／選位置、詠唱
     if (isDmg) { addLog(`「${skill.name}」是攻伐功法，需在野外，或在「魔蛟」分頁對世界王施展。`, 'danger'); return }
     const before = { hp: state.hp, mp: state.mp, v: state.v }
