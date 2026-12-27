@@ -6,7 +6,7 @@ window.gameSettings = (() => {
 
   // 鍵名供其他部門讀取，不可更名。options 為 [值, 顯示文字]，第一次使用時採用 def。
   const FIELDS = {
-    lang: { def: 'zh-Hant', options: [['zh-Hant', '繁體中文'], ['zh-Hans', '简体中文'], ['en', 'English']] },
+    lang: { def: 'zh-Hant', options: [['zh-Hant', '繁體中文'], ['zh-Hans', '简体中文']] },
     'gfx.quality': { def: 'high', label: '畫質', options: [['high', '高'], ['medium', '中'], ['low', '低']] },
     'gfx.dmgNumbers': { def: true, label: '傷害數字', options: ON_OFF },
     'gfx.nameplates': { def: true, label: '名牌', options: ON_OFF },
@@ -206,8 +206,8 @@ window.gameSettings = (() => {
     pick.id = 'langPick'
     pick.className = 'wood'
     pick.setAttribute('translate', 'no')
-    pick.setAttribute('aria-label', '選擇語言 / 选择语言 / Choose your language')
-    pick.innerHTML = `<h2>語言 / 语言 / Language</h2><div class="langList">${options('lang')}</div>`
+    pick.setAttribute('aria-label', '選擇語言 / 选择语言')
+    pick.innerHTML = `<h2>語言 / 语言</h2><div class="langList">${options('lang')}</div>`
     let done = false
     pick.addEventListener('click', (e) => {
       const b = e.target.closest('[data-set]')

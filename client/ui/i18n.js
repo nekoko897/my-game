@@ -1,14 +1,12 @@
-// 【多語言】翻譯引擎（window.I18N）：原文一律是繁體中文，在「顯示到畫面上」的時候才翻譯
+// 【多語言】翻譯引擎（window.I18N）：原文一律是繁體中文，在「顯示到畫面上」的時候才轉成簡體
 // 在 index.html 緊接 settings.js 之後同步載入，比其他 client 程式早，因此不可使用其他檔案的全域變數。
 // 語言是 zh-Hant 時不載入資料、不監看畫面、不包裝任何瀏覽器函式。
 // 不想被翻譯的元素加上 translate="no"（聊天內容、玩家名字）。
 window.I18N = (() => {
-  const BASE = '/content/i18n/'
+  const DATA = '/content/i18n/zh-hans.json'
   const WAIT_MS = 3000      // 翻譯資料最多等這麼久，之後先顯示畫面
   const CACHE_MAX = 20000
   const HAN = /\p{Script=Han}/u
-  const HAN_ALL = /\p{Script=Han}/gu
-  const WORD = /[A-Za-z0-9]/
   const ATTRS = ['title', 'placeholder', 'aria-label', 'alt']
 
   let lang = 'zh-Hant'
@@ -33,7 +31,7 @@ window.I18N = (() => {
   }
 
   // 逐段替換：長的優先、不重疊；「玩家名字」保留原樣。rest 處理沒有替換到的部分。
-  function replaceParts(text, index, map, rest, spaced) {
+  function replaceParts(text, index, map, rest) {
     const hits = [], used = new Uint8Array(text.length)
     if (names.size) {
       for (const m of text.matchAll(/「([^「」]+)」/g)) {
@@ -59,17 +57,12 @@ window.I18N = (() => {
     hits.sort((a, b) => a.at - b.at)
 
     let result = '', at = 0
-    const add = (part) => {
-      // 中文詞之間沒有空格，換成英文後要補上
-      if (spaced && result && part && WORD.test(result.at(-1)) && WORD.test(part[0])) result += ' '
-      result += part
-    }
     for (const hit of hits) {
-      if (hit.at > at) add(rest(text.slice(at, hit.at)))
-      add(hit.out)
+      if (hit.at > at) result += rest(text.slice(at, hit.at))
+      result += hit.out
       at = hit.at + hit.key.length
     }
-    if (at < text.length) add(rest(text.slice(at)))
+    if (at < text.length) result += rest(text.slice(at))
     return result
   }
 
@@ -87,82 +80,13 @@ window.I18N = (() => {
     return out
   }
   // 詞的結果不再逐字轉換，例如「乾坤」不可變成「干坤」
-  const toHans = (text) => names.has(text) ? text : replaceParts(text, phraseIndex, phrases, hansChars, false)
-
-  /* ---------- 英文 ---------- */
-  let exact = new Map(), exactIndex = new Map()
-  let buckets = new Map()   // 樣板用固定文字裡最少見的字分組，比對時只看文字裡有出現的組
-  function loadEn(files) {
-    exact = new Map()
-    const templates = new Map()
-    for (const file of files) {
-      for (const [src, out] of Object.entries(file?.exact || {})) {
-        if (typeof out === 'string' && out) exact.set(src.trim(), out.trim())
-      }
-      for (const [src, out] of Object.entries(file?.patterns || {})) {
-        if (typeof out === 'string' && out) templates.set(src.trim(), out.trim())
-      }
-    }
-    exactIndex = buildIndex(exact.keys())
-
-    const patterns = [], count = new Map()
-    for (const [src, out] of templates) {
-      const parts = src.split(/\{(\d+)\}/)   // 固定文字與編號交錯
-      const fixed = parts.filter((_, i) => i % 2 === 0), ids = parts.filter((_, i) => i % 2)
-      const size = fixed.join('').length
-      if (!size || !ids.length) continue
-      const han = [...new Set(fixed.join('').match(HAN_ALL))]
-      for (const ch of han) count.set(ch, (count.get(ch) || 0) + 1)
-      patterns.push({ fixed, ids, out, size, han, regex: null })
-    }
-    patterns.sort((a, b) => b.size - a.size)
-    buckets = new Map()
-    patterns.forEach((p, order) => {
-      p.order = order
-      const head = p.han.reduce((a, b) => !a || count.get(b) < count.get(a) ? b : a, '')
-      if (buckets.has(head)) buckets.get(head).push(p)
-      else buckets.set(head, [p])
-    })
-  }
-
-  function matchPattern(p, text) {
-    const { fixed } = p, last = fixed.length - 1
-    if (text.length < p.size + p.ids.length || !text.startsWith(fixed[0]) || !text.endsWith(fixed[last])) return null
-    // 固定文字沒有依序出現就不必執行正規表示式
-    let at = fixed[0].length
-    for (let i = 1; i < last; i++) {
-      at = text.indexOf(fixed[i], at)
-      if (at < 0) return null
-      at += fixed[i].length
-    }
-    p.regex ||= new RegExp('^' + fixed.map((s) => s.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')).join('(.+?)') + '$', 's')
-    return p.regex.exec(text)
-  }
-  function byPattern(text) {
-    const list = [...(buckets.get('') || [])]
-    for (const ch of new Set(text)) if (buckets.has(ch)) list.push(...buckets.get(ch))
-    list.sort((a, b) => a.order - b.order)
-    for (const p of list) {
-      const m = matchPattern(p, text)
-      if (!m) continue
-      const values = {}
-      p.ids.forEach((id, i) => { values[id] ??= translate(m[i + 1]) })
-      return p.out.replace(/\{(\d+)\}/g, (all, id) => values[id] ?? all)
-    }
-  }
-  function toEn(text) {
-    const core = text.trim()
-    const out = exact.get(core) ?? (names.has(core) ? core : byPattern(core)) ??
-      replaceParts(core, exactIndex, exact, (part) => part, true)
-    const start = text.indexOf(core)
-    return text.slice(0, start) + out + text.slice(start + core.length)
-  }
+  const toHans = (text) => names.has(text) ? text : replaceParts(text, phraseIndex, phrases, hansChars)
 
   function translate(text) {
     if (!HAN.test(text)) return text
     let out = cache.get(text)
     if (out === undefined) {
-      out = lang === 'en' ? toEn(text) : toHans(text)
+      out = toHans(text)
       if (cache.size >= CACHE_MAX) cache.clear()
       cache.set(text, out)
     }
@@ -287,28 +211,8 @@ window.I18N = (() => {
   }
 
   /* ---------- 載入 ---------- */
-  const getJson = (path) => fetch(BASE + path).then((r) => r.ok ? r.json() : null).catch(() => null)
-  // 每拿到一份就放進 files，逾時的時候可以先用已經到的部分
-  async function loadFiles(files) {
-    if (lang === 'zh-Hans') {
-      const data = await getJson('zh-hans.json')
-      if (data) files.push(data)
-      return
-    }
-    const index = await getJson('index.json')
-    const areas = Array.isArray(index?.areas) ? index.areas : []
-    await Promise.all(areas.map(async (area, i) => {
-      const data = await getJson('en/' + encodeURIComponent(area) + '.json')
-      if (data) files[i] = data
-    }))
-  }
-  function build(files) {
-    const list = files.filter(Boolean)
-    if (!list.length) return   // 沒有資料就照原文顯示
-    if (lang === 'en') loadEn(list)
-    else loadHans(list[0])
-    activate()
-  }
+  const loadData = () => fetch(DATA).then((r) => r.ok ? r.json() : null)
+    .catch((e) => console.warn('翻譯資料載入失敗', e))
 
   // 開始使用目前設定的語言。settings.js 在第一次選好語言時會再呼叫一次。
   function start() {
@@ -321,19 +225,15 @@ window.I18N = (() => {
     const show = () => root.classList.remove('i18n-loading')
     wrapBrowser()
 
-    const files = []
-    let complete = false
-    const data = loadFiles(files).catch((e) => console.warn('翻譯資料載入失敗', e)).then(() => { complete = true })
-    const timeout = new Promise((resolve) => setTimeout(resolve, WAIT_MS))
-    timeout.then(show)   // 不論發生什麼事，時間到一定顯示畫面
+    setTimeout(show, WAIT_MS)   // 不論發生什麼事，時間到一定顯示畫面；資料之後才到仍會翻譯
     const parsed = new Promise((resolve) => {
       if (document.readyState !== 'loading') resolve()
       else document.addEventListener('readystatechange', resolve, { once: true })
     })
-    Promise.all([parsed, Promise.race([data, timeout])]).then(() => {
-      const late = !complete
-      if (late) data.then(() => build(files)).catch(console.error)   // 逾時後才到的資料：到齊再翻一次
-      build(files)
+    Promise.all([loadData(), parsed]).then(([data]) => {
+      if (!data) return   // 沒有資料就照原文顯示
+      loadHans(data)
+      activate()
     }).catch(console.error).finally(show)
   }
 
