@@ -425,7 +425,21 @@ button { white-space:nowrap; flex-shrink:0 }
   :is(:disabled,.itemShort,.locked,.unavailable) .itemArt { filter:grayscale(1) }
 
   .skillArt { display:grid; place-items:center; width:100%; height:100%; border-radius:18%; background-size:800% 600%; font-weight:bold }
-  .skillsLoaded .skillArt.mapped { background-image:url(/hd2d/art/ui-skills.png); font-size:0 }
+  .skillsLoaded .skillArt.mapped:where(:not(.v3)) { background-image:url(/hd2d/art/ui-skills.png); font-size:0 }
+  .skillArt.mapped.v3 {
+    background-image:url(/hd2d/art/ui-skills3.webp);
+    background-size:800% 900%;
+    background-color:transparent !important;
+    box-shadow:none !important;
+    border-radius:0 !important;
+  }
+  .skillArtV3Ready .skillArt.mapped.v3 { font-size:0 }
+  body :is(.tech,.skill) .seal.skillFrame:has(> .skillArt.v3) {
+    padding:0; border:0; background:none; box-shadow:none; border-radius:0;
+  }
+  .skillTags { display:flex; flex-wrap:wrap; gap:3px; line-height:1.45 }
+  .skillTags > span { padding:0 4px; border-radius:4px; background:rgba(173,124,34,.15) }
+  .tech .advancedSkill { color:#ffda70; background:#59370e; padding:0 5px; border-radius:4px }
   body .tech .seal.skillFrame, body .skill .seal.skillFrame { width:44px; height:44px; border-image:none; border-radius:9px; border-width:2px }
   #townWrap.orpg #townBar {
     & button.skillSlot { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; padding:0 !important; position:relative; container-type:inline-size }

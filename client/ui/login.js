@@ -137,16 +137,16 @@
 
 
   function skillIntro() {
-    if (!R.skillV2() || localStorage.getItem('skillIntroV2') || $('game-screen').classList.contains('hidden')) return
+    if (!R.skillV2() || localStorage.getItem('skillIntroV3') || $('game-screen').classList.contains('hidden')) return
     if ($('lookWin') || document.querySelector('dialog[open]') || mailPopup.el?.style.display === 'flex' || infoView() !== 'town') {
       setTimeout(skillIntro, 1000)
       return
     }
     const notice = document.createElement('dialog')
     notice.className = 'panel wood skillIntro'
-    notice.innerHTML = '<h2 class="panel-title">功法開新篇</h2><p>舊功法全數保留，每門都能修至第十層。打開「功法」面板，就能查看宗門玩法、運轉心法與修練進度。</p><form method="dialog"><button class="btn btn-gold">知道了</button></form>'
+    notice.innerHTML = '<h2 class="panel-title">功法開新篇</h2><p>40 門功法全部重作，名稱與圖示全新。招式涵蓋單體、直線、扇形、圓形、周身與連鎖，高階功法的範圍更大。</p><p>你學過的功法已自動換成對應的新功法，十層熟練度與心法照舊。</p><form method="dialog"><button class="btn btn-gold">知道了</button></form>'
     document.body.append(notice)
     notice.onclose = () => notice.remove()
     notice.show()
-    localStorage.setItem('skillIntroV2', '1')
+    localStorage.setItem('skillIntroV3', '1')
   }
