@@ -12,7 +12,14 @@ def build(path):
     rgb = np.asarray(Image.open(path).convert('RGB').resize((768, 768), Image.Resampling.LANCZOS), dtype=np.float32)
     mask = Image.new('L', (300, 300))
     draw = ImageDraw.Draw(mask)
-    if name == 'ddZhen':
+    small = path.parent.name == 'skillfx-3'
+    if name == 'ddHui':
+        draw.ellipse((99,148,201,215),255)
+        draw.polygon([(94,154),(207,154),(189,204),(110,204)],255)
+    elif name == 'thunder':
+        draw.ellipse((65,82,232,159),255)
+        draw.ellipse((104,63,191,137),255)
+    elif name == 'ddZhen':
         draw.polygon([(138,110),(151,72),(141,54),(157,54),(186,41),(192,22),(211,43),(234,48),(246,77),(235,109),(219,129),(239,149),(233,155),(209,135),(175,147)],255)
     elif name == 'ymLun':
         draw.ellipse((31,31,269,269),255)
@@ -48,13 +55,16 @@ def build(path):
     elif name == 'wbCai':
         for box in [(58,183,99,209),(75,67,112,94),(139,129,166,158),(185,27,213,54),(163,68,186,88),(143,206,165,228),(176,148,188,161),(114,109,132,128)]:
             draw.ellipse(box,255)
-    solid = np.asarray(mask.resize((768,768)).filter(ImageFilter.GaussianBlur(2)))
+    solid = np.asarray(mask.resize((768,768)).filter(ImageFilter.GaussianBlur(23 if name == "thunder" else 2)))
     alpha = np.maximum(rgb.max(axis=2), solid)
     rgba = np.dstack((rgb*255/np.maximum(alpha[:,:,None],1), alpha))
     y,x = np.indices(alpha.shape)
     edge = np.minimum.reduce([x,y,767-x,767-y])
     rgba[:,:,3] *= np.clip(edge/32,0,1)**1.5
-    save(Image.fromarray(np.rint(rgba).astype('uint8')), ART / f'fx2-big-{name}.webp')
+    image = Image.fromarray(np.rint(rgba).astype('uint8'))
+    if small:
+        image = image.resize((512,512), Image.Resampling.LANCZOS)
+    save(image, ART / f'fx2-big-{name}.webp')
 
 
 def save(image, out):
@@ -63,7 +73,7 @@ def save(image, out):
         image = image.copy()
         image.putalpha(Image.fromarray(np.rint(np.rint(a*levels/255)*255/levels).astype('uint8')))
         image.save(out, quality=quality, method=6, alpha_quality=85)
-        if out.stat().st_size < 220000:
+        if out.stat().st_size < (120000 if image.width == 512 else 220000):
             print(out.name, quality, out.stat().st_size)
             return
     raise ValueError(out)
@@ -72,5 +82,7 @@ def save(image, out):
 if __name__ == '__main__':
     for folder in sys.argv[1:] or ['skillfx-1']:
         for src in (ART / 'muse-src' / folder).glob('*.png'):
+            if folder == 'skillfx-3' and src.stem not in ('flame','wind','thunder','water','qyJian','qyGang','xtTuna','xtLei','ddHui','ddHuo'):
+                continue
             if folder != 'skillfx-2' or src.stem in ('ymYu','ysBen','wbCai','wbBao','jgBu','xsHai','xsGui','wdXin','wdBu','qyFeixian','ddHuan','xtZhao','xtSanhua'):
                 build(src)
