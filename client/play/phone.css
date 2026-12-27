@@ -16,6 +16,15 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
   & #townCol > canvas { border:0 !important; border-radius:0 !important }
   & .phoneSlot { display:block; position:absolute; z-index:3 }
   & .phoneSlot :is(button,input,select,textarea,a,[role=button],[data-control]) { pointer-events:auto }
+  & #roResource.mobile {
+    left:var(--sl); top:calc(var(--st) + 58px); width:max-content;
+    transform-origin:left center; gap:2px; padding-inline:3px 5px;
+    & b { width:7px; height:8px }
+  }
+  &:has(#roResource.mobile) #phTask {
+    top:calc(var(--st) + 88px);
+    & section { max-height:clamp(44px,100dvh - var(--st) - var(--sb) - var(--stick) - 96px,132px) }
+  }
   & #phTL { left:var(--sl); top:var(--st) }
   & #phTR { right:var(--sr); top:var(--st); width:var(--map-size); height:var(--map-size) }
   & #phMenu { right:var(--sr); top:calc(var(--st) + var(--map-size) + var(--edge)) }

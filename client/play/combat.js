@@ -23,19 +23,33 @@
   function roPlaceBar(el, anchor) {
     const wrap = town.wrap
     if (!el.isConnected || !anchor.offsetWidth) return
+    if (anchor.id === 'phTL') {
+      // 額外狀態過長時才壓縮至角色框寬度。
+      const scale = Math.min(1, anchor.offsetWidth / el.offsetWidth)
+      el.style.transform = scale < 1 ? 'scaleX(' + scale + ')' : ''
+      return
+    }
     const bounds = wrap.getBoundingClientRect(), bar = anchor.getBoundingClientRect()
     const w = el.offsetWidth, h = el.offsetHeight
     const x = Math.max(4, bar.right - bounds.left - w)
-    let y = bar.top - bounds.top - h - (townPhone() ? 20 : 5)
-    // 導航、互動提示與手機分頁鍵可能伸出快捷列。
-    const obstacles = wrap.querySelectorAll('#townPrompt button, #navBar button, #phFight button, #phMenu button, #orpgMenu button, #phTR button')
+    let y = bar.top - bounds.top - h - 5
+    // 導航與互動提示可能伸出快捷列。
+    const obstacles = wrap.querySelectorAll('#townPrompt button, #navBar button, #orpgMenu button')
     for (const b of obstacles) {
       const rect = b.getBoundingClientRect()
       if (!rect.width || rect.right <= bounds.left+x || rect.left >= bounds.left+x+w) continue
       if (rect.top < bounds.top+y+h && rect.bottom > bounds.top+y) y = rect.top - bounds.top - h - 4
     }
+    y = Math.max(4, y)
+    const left = bounds.left + x, top = bounds.top + y
+    const covered = el.panels.some(panel => {
+      const rect = panel.getBoundingClientRect()
+      return rect.width && rect.height && rect.left < left+w && rect.right > left &&
+        rect.top < top+h && rect.bottom > top
+    })
+    el.style.visibility = covered ? 'hidden' : ''
     el.style.left = x + 'px'
-    el.style.top = Math.max(4, y) + 'px'
+    el.style.top = y + 'px'
   }
 
   function roResBar() {
@@ -78,14 +92,16 @@
     el.className = (phone ? 'mobile ' : '') + (n === r.max ? 'full' : '')
     const icon = i => '<i style="background-position:-' + i%8*22 + 'px -' + Math.floor(i/8)*22 + 'px"></i>'
     el.innerHTML = icon(r.icon) + r.name + Array.from({ length: r.max }, (_, j) => j < n ? '<b class="lit"></b>' : '<b></b>').join('') +
-      (shield ? icon(22) + Number(shield) : '') + (left ? '　鬼將 ' + Number(left) + '秒' : '')
-    const anchor = town.wrap.querySelector(phone ? '#phFight' : '#townBar')
+      (shield ? icon(22) + Number(shield) : '') + (left ? (phone ? '鬼將 ' : '　鬼將 ') + Number(left) + '秒' : '')
+    const anchor = town.wrap.querySelector(phone ? '#phTL' : '#townBar')
     if (anchor && el.anchor !== anchor) {
       el.anchor = anchor
       el.observer?.disconnect()
+      el.style.cssText = ''
+      el.panels = phone ? [] : [...town.wrap.querySelectorAll('#townSide, #orpgCoreWin, #wmWin')]
       el.observer = new ResizeObserver(() => roPlaceBar(el, anchor))
-      for (const node of [town.wrap, anchor, el, ...town.wrap.querySelectorAll('#townPrompt, #navBar')]) el.observer.observe(node)
-      roPlaceBar(el, anchor)
+      const extra = phone ? [] : [town.wrap, ...el.panels, ...town.wrap.querySelectorAll('#townPrompt, #navBar')]
+      for (const node of [anchor, el, ...extra]) el.observer.observe(node)
     }
   }
 
