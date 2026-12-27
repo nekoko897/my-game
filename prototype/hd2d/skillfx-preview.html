@@ -34,195 +34,219 @@ const ids=Object.keys(skills), params=new URLSearchParams(location.search)
 const clamp=x=>Math.max(0,Math.min(1,x)), tau=Math.PI*2
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 // 青雲劍宗特效開始。傳入畫布、圖集及招式，回傳可分層繪製的函式。
-function makeEffect(c,atlas,id){
- const row=['qyJian','qyGang','qyWanjian','qyFeixian'].indexOf(id)
- const guard=row===1,rain=row===2,big=row===3,round=guard||rain
- const gold='#ffe39a',ice='#cbffff',jade='#25f4df'
- function path(points,color,width=0){
-   c.beginPath()
-   for(const p of points)c.lineTo(...p)
-   if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke()}
-   else{c.fillStyle=color;c.fill()}
+function makeEffect(c,atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#ff862e']){
+ const row=ids.indexOf(id),guard=row===1,rain=row===2,big=row===3
+ const [white,cyan,violet,gold,orange]=palette
+ const {cos,sin,PI}=Math
+ function tile(n,x,y,w,h,a=1,angle=0){
+   if(a<=0||!w||!h)return
+   c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha*=clamp(a)
+   c.drawImage(atlas,n%4*512,(n>>2)*512,512,512,-w/2,-h/2,w,h)
+   c.restore()
  }
- function ring(x,y,r,h,color,width,angle=0,len=tau){
-   c.beginPath();c.ellipse(x,y,r,h,0,angle,angle+len)
-   c.strokeStyle=color;c.lineWidth=width;c.stroke()
+ function halo(x,y,w,h,a,warm=false){
+   if(a<=0||!w)return
+   c.save();c.translate(x,y);c.scale(w,h);c.globalAlpha*=clamp(a)
+   const g=c.createRadialGradient(0,0,0,0,0,1)
+   g.addColorStop(0,white);g.addColorStop(.25,warm?gold:cyan)
+   g.addColorStop(.67,(warm?orange:violet)+'77');g.addColorStop(1,violet+'00')
+   c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
  }
- function spark(x,y,r){
-   path([[x-r,y],[x-r*.18,y-r*.2],[x,y-r*1.6],[x+r*.18,y-r*.2],[x+r,y],[x+r*.18,y+r*.2],[x,y+r*1.6],[x-r*.18,y+r*.2]],'#fff6bf')
+ function seal(x,y,size,aspect,angle,a,detail){
+   c.save();c.translate(x,y);c.scale(1,aspect)
+   tile(1,0,0,size,size,a,angle)
+   if(detail)tile(1,0,0,size*.69,size*.69,a,-angle*1.6)
+   c.restore()
  }
- const clamp=x=>Math.max(0,Math.min(1,x)),tau=2*Math.PI
- const duration=[1200,2400,2800,2500][row]
- function glowMap(color,core){
-   const tile=document.createElement('canvas')
-   tile.width=tile.height=96
-   const g=tile.getContext('2d'),grad=g.createRadialGradient(48,48,0,48,48,48)
-   grad.addColorStop(0,core);grad.addColorStop(.38,color+'aa');grad.addColorStop(1,color+'00')
-   g.fillStyle=grad;g.fillRect(0,0,96,96)
-   return tile
+ function pillar(x,y,w,h,a){tile(6,x,y-h*.42,w,h,a)}
+ function wave(x,y,size,u,aspect=.58){
+   if(u<0||u>=1)return
+   const d=size*(1-.84*(1-u)**3)
+   tile(3,x,y,d,d*aspect,1-u*u)
  }
- const blue=glowMap('#009aff','#cdffff'),sun=glowMap('#ffac32','#fffde2'),dark=glowMap('#021435','#010924')
- function light(tile,x,y,w,h,alpha){
-   const old=c.globalAlpha;c.globalAlpha=old*clamp(alpha)
-   c.drawImage(tile,x-w/2,y-h/2,w,h);c.globalAlpha=old
+ function crack(x,y,d,u){
+   if(u<0||u>=1)return
+   d*=clamp(.38+u*5)
+   tile(5,x,y,d,d*.74,1-u*u)
  }
- function sword(x,y,a,s){
-   c.save();c.translate(x,y);c.rotate(a);c.scale(s,s)
-   light(blue,0,-34,42,103,1)
-   path([[0,0],[-6,-15],[-5,-48],[5,-48],[6,-15]],'#043f75')
-   path([[0,0],[-4,-16],[-4,-48],[4,-48],[4,-16]],'white')
-   path([[0,-4],[1,-47],[4,-47],[4,-16]],'#38dffa')
-   path([[0,-62],[0,-47]],gold,4)
-   path([[-13,-52],[0,-48],[13,-52],[7,-45],[0,-43],[-7,-45]],'#985624')
-   path([[-13,-52],[0,-48],[13,-52],[0,-44]],gold)
-   spark(0,-47,4);c.restore()
+ function blade(x,y,h,angle,a){
+   c.save();c.translate(x,y);c.rotate(angle)
+   c.save();c.globalAlpha*=clamp(a)
+   const rim=c.createRadialGradient(0,0,0,0,0,1)
+   rim.addColorStop(0,violet);rim.addColorStop(1,violet+'00')
+   c.translate(0,-h*.48);c.scale(h*.25,h*.62)
+   c.fillStyle=rim;c.fillRect(-1,-1,2,2);c.restore()
+   tile(0,0,-h*.47,h*1.09,h*1.1,a);c.restore()
  }
- function crack(len){
-   path([[0,0],[len,0]],'#271935',9)
-   for(let i=1;i*31<len;i++){
-     const x=i*31,d=i%2?1:-1
-     path([[x,0],[x-8,d*11],[x-5,d*17],[x-23,d*(26+9*Math.sin(i))],[x-10,d*18],[x-13,d*10]],gold)
-   }
-   light(sun,len/2,0,len*1.4,38,.9)
-   path([[0,0],[len,0]],gold,5);path([[0,0],[len,0]],'white',2)
- }
- return function draw(start,target,grid,t,ground=false,simple=false,mobile=false){
-   const center=rain?target:start,R=rain?192:120,L=big?528:240,W=big?144:72
-   const power=clamp(t*5)*clamp((.85-t)/.25),fade=clamp((1-t)/.45)
-   const reach=clamp((t-.2)/(big?.35:.1)),d=L*reach
-   c.save();c.translate(center.x,center.y);c.scale(grid/48,grid/48)
-   if(!round)c.rotate(Math.atan2(target.y-start.y,target.x-start.x))
-   if(ground){
-     c.globalAlpha=simple?1-t:.38*clamp(1-t*duration/200)
-     if(round)ring(0,0,R,R,ice,2)
-     else{c.strokeStyle=ice;c.lineWidth=2;c.strokeRect(0,-W/2,L,W)}
-     if(!simple){
-       c.globalAlpha=clamp(t*6)*fade
-       light(dark,round?0:L/2,0,round?R*3:L*1.7,round?R*3:W*2.7,1)
-       c.globalAlpha*=clamp((t-.19)*24)
-       light(big?sun:blue,round?0:d/2,0,round?R*2.5:d*1.5,round?R*2.5:W*1.7,.78)
-       if(!round)crack(d)
-       else if(t>(rain?.54:.58)){
-         for(let i=0;i<9;i++){
-           c.rotate(tau/9);crack(R*(.55+.32*Math.sin(i*7))*clamp((t-(rain?.54:.58))*16))
-         }
-       }
+ function orbit(t,count,radius,back,detail){
+   const shot=clamp((t-.57)/.18),r=radius+94*shot
+   for(let i=0;i<count;i++){
+     const a=Math.min(t,.57)*tau*1.5+i*tau/count,z=sin(a)
+     if((z<0)!==back)continue
+     const x=r*cos(a),y=-30+r*.83*z
+     if(detail&&shot<1){
+       c.beginPath();c.ellipse(0,-30,r,r*.83,0,a-.84,a)
+       c.strokeStyle=cyan+'ae';c.lineWidth=2;c.stroke()
+       halo(x,y,34,34,.65)
      }
-     c.restore();return
+     blade(x,y,99+22*z,a-PI/2+.52*(1-shot),1-shot**5)
    }
-   if(simple||t>=1){c.restore();return}
-   c.globalAlpha=power
-   function sprite(x,y,w,h,u=t,cloud=false){
-     const f=Math.min(7,Math.floor(u<.2?u*15:3+(u-.2)*5))
-     c.save()
-     c.drawImage(atlas,f*256,row*256,256,cloud?102:256,x,y,w,h)
-     c.globalCompositeOperation='lighter';c.globalAlpha*=.6
-     c.drawImage(atlas,f*256,row*256,256,cloud?102:256,x,y,w,h)
+ }
+ function shower(t,count,radius,ground,detail){
+   for(let i=0;i<count;i++){
+     const u=(t-.13-i%4*.105-.062*(i*37%59)/59)/.143
+     if(u<0||u>1.85)continue
+     const a=i*2.4,r=radius*Math.sqrt((i+.5)/count),x=r*cos(a),y=r*sin(a)
+     if(ground){
+       if(u>=1){
+         crack(x,y,104,(u-1)/.85)
+         if(detail)wave(x,y,85,(u-1)/.8)
+       }
+       continue
+     }
+     const h=(1-Math.min(1,u)**2)*(y+211)
+     if(detail&&u<1)tile(6,x+.19*h+19,y-h-100,30,218,.48*clamp((211+y-h)/95),.19)
+     blade(x+.19*h,y-h,55+i%3*18,.19,clamp((1.85-u)*2)*clamp(u*5))
+     if(u>=1)halo(x,y,47,28,1-(u-1)*3,true)
+   }
+ }
+ function pierce(d,w,t,detail){
+   if(!d)return
+   halo(d/2,0,d*.74,w*.82,.75,true)
+   tile(4,d/2,0,d*1.09,w*1.4)
+   if(!detail)return
+   for(let i=0;i<4;i++){
+     const f=.28+i*.18
+     tile(4,d*f,12*sin(t*35+i),d*.62,w*(1+.24*cos(i+t*32)),.83,.08*sin(i+t*27))
+   }
+   for(const sign of [-1,1]){
+     c.beginPath()
+     for(let i=0;i<=64;i++){
+       const u=i/64
+       c.lineTo(d*u,sign*w*.42*sin(u*13-t*28)*sin(PI*u)**.45)
+     }
+     for(const [color,width] of [[violet+'64',10],[cyan,4],[white,1.6]]){
+       c.strokeStyle=color;c.lineWidth=width;c.stroke()
+     }
+     if(d<528)tile(4,d-28,sign*31,128,50,.95,-sign*.78)
+   }
+ }
+ function motes(t,count,d,L,R){
+   const colors=[white,gold,cyan,white,gold,'#ffadda','#92ffbf','#b8acff']
+   for(let i=0;i<count;i++){
+     const a=i*2.4,v=i*.618%1,u=(v+t*(1+i%5*.36))%1
+     let x,y
+     if(t<.2){
+       const r=(1-t*5)*(65+v*162)
+       x=r*cos(a)-(big?200*v:0);y=r*sin(a)-28
+     }else if(rain&&t>.54){
+       const k=t-.54,r=520*k*(.5+v)
+       x=r*cos(a);y=r*sin(a)-k*160
+       if(t>.647&&i%2){x=sin(a)*(14+k*85);y=-v*280-(t-.647)*330}
+     }else if(big&&t>.55){
+       x=L*v+18*sin(a+t*9);y=sin(a)*57+(t-.55)*(100+i%7*23)-70
+     }else{
+       const r=(guard||rain?R:90)*u
+       x=(guard||rain?0:d)+r*cos(a);y=r*sin(a)-30
+     }
+     c.save();c.translate(x,y);c.rotate(a+t*5)
+     c.globalAlpha*=sin(PI*u);c.fillStyle=colors[i%8]
+     const s=1+i%5*.65
+     if(big&&t>.55&&i%3===0){
+       c.beginPath();c.moveTo(-10,0);c.quadraticCurveTo(0,-6,11,2)
+       c.quadraticCurveTo(0,1,-10,0);c.fill()
+     }else{
+       c.fillRect(-s,-.8,2*s,1.6);c.fillRect(-.8,-s*1.7,1.6,s*3.4)
+     }
      c.restore()
    }
-   if(guard){
-     sprite(-78,-112,156,156)
-     const shot=clamp((t-.57)/.18),r=91+shot*94
-     if(shot>0){
-       light(blue,0,-30,r*2.6,r*2.1,.6)
-       ring(0,-30,r,r*.83,ice,6*(1-shot)+1)
+ }
+ return function draw(start,target,grid,t,ground=false,simple=false,mobile=false){
+   const center=rain?target:start,detail=!simple,R=rain?192:120,L=big?528:240,W=big?144:72
+   const d=L*clamp((t-.2)/(big?.35:.1)),fade=clamp(t*8)*clamp((1-t)*4)
+   c.save();c.translate(center.x,center.y);c.scale(grid/48,grid/48)
+   if(!guard&&!rain)c.rotate(Math.atan2(target.y-start.y,target.x-start.x))
+   c.globalAlpha=fade
+   if(ground){
+     if(detail)halo(guard||rain?0:d/2,0,guard||rain?R*1.55:d*.78,guard||rain?R*1.4:W,.37)
+     if(guard){
+       seal(0,0,265,.84,t*5,.72,detail)
+       if(detail){
+         pillar(0,40,250,310,.72)
+         tile(7,0,-28,277,220,.28,-t*7)
+       }
+       orbit(t,6,91,true,detail)
+     }else if(rain){
+       const open=clamp(t*6)*clamp((.79-t)*5)
+       if(detail)tile(7,0,-239,536,222,open,-t*5)
+       seal(0,-240,478*clamp(t*6),.39,t*4,open,detail)
+       shower(t,60,R,true,detail)
+       crack(0,0,450,(t-.54)/.47)
+     }else if(big){
+       seal(-40,-38,230*clamp(t*6),1,-t*5,clamp((.61-t)*4),detail)
+       for(let i=0;i<9;i++)crack((i+.5)*L/9,0,158,(t-.2-.35*(i+.5)/9)/.68)
+     }else seal(0,0,139,.65,t*7,clamp((.7-t)*3),detail)
+   }else if(guard){
+     if(detail)for(let i=0;i<3;i++){
+       c.beginPath();c.ellipse(0,15-((t*3+i/3)%1)*135,84,32,-.26,t*21+i*2,t*21+i*2+4)
+       c.strokeStyle=i?cyan:gold;c.lineWidth=3;c.stroke()
      }
-     for(let i=0;i<6;i++){
-       const a=Math.min(t,.57)*tau*1.5+i*tau/6
-       for(let j=0;j<4;j++)ring(0,-30,r-j*2,r*.83-j*2,['white','#65efffc0','#41ccff80','#238bff50'][j],3,a-.85+j*.12,.85-j*.12)
-       sword(r*Math.cos(a),-30+r*.83*Math.sin(a),a-Math.PI/2+.52*(1-shot),1.05)
-     }
+     orbit(t,6,91,false,detail)
+     wave(0,-30,405,(t-.57)/.37,.83)
+     if(detail)wave(0,-30,355,(t-.625)/.36,.83)
    }else if(rain){
-     for(let i=0;i<4;i++){
-       const u=t-i*.105
-       if(u<=0)continue
-       c.globalAlpha=power*clamp(u*7)*clamp((.44-u)*7)
-       sprite([-205,0,-134,-105][i],[-245,-211,-122,-188][i],211,232,u)
-     }
-     c.globalAlpha=power
-     sprite(-230,-327,460,136,Math.min(t,.5),true)
-     light(sun,0,-252,230,95,.8)
-     for(let i=0;i<60;i++){
-       const a=i*2.4,r=189*Math.sqrt((i+.5)/60),x=r*Math.cos(a),y=r*Math.sin(a)
-       const u=(t-.13-(i%4)*.105-.062*((i*37)%59)/59)/.143
-       if(u<0||u>1.85)continue
-       const h=(1-Math.min(1,u)**2)*(y+211),px=x+.19*h,py=y-h
-       c.globalAlpha=power*clamp((1.85-u)*2)
-       if(u<1)path([[px+8,py-46],[px+32,py-167],[px+17,py-46]],'#90faff99')
-       sword(px,py,.19,1.15+.22*Math.cos(i))
-       if(u>=1){
-         const k=clamp(1-(u-1)*2)
-         light(sun,x,y,88,56,k);spark(x,y,14*k)
-       }
-     }
+     shower(t,60,R,false,detail)
      if(t>.44){
-       const h=255*clamp((.54-t)*10)
-       c.globalAlpha=power*clamp((t-.44)*18)
-       if(!h){
-         light(sun,0,-109,161,430,1)
-         path([[-8,0],[-25,-250],[25,-250],[8,0]],'#fffbd4ca')
-         light(sun,0,0,343,117,1);spark(0,0,32)
+       const u=t-.54
+       if(detail&&u>=0){
+         pillar(0,50,232,510,clamp(1-u*4))
+         tile(2,0,-27,343,314,1-u*5)
+         wave(0,0,436,(u-.045)/.39,.83)
        }
-       sword(0,-h,0,3.12)
+       wave(0,0,525,u/.43,.8)
+       blade(0,-255*clamp(-u*10),288,0,clamp((t-.44)*18)*clamp(1-(u-.3/2.8)*9))
      }
    }else if(big){
      c.translate(0,-26)
-     if(d>0){
-       light(sun,d/2,0,d*1.6,204,1)
-       for(let i=0;i<32;i++){
-         const x=d*(i+1)/32,y=(i%2?1:-1)*(42+25*Math.sin(i*4+t*30))
-         c.beginPath();c.moveTo(x,0);c.quadraticCurveTo(x-13,y*.76,x-82,y)
-         c.quadraticCurveTo(x-31,y*.38,x-116,0)
-         c.fillStyle=i%3?'#ffbe4566':'#fffcc699';c.fill()
-       }
-       for(const [w,col] of [[64,'#ffcf6677'],[34,'#fff6bbcc'],[12,'white']])path([[0,0],[d,0]],col,w)
-     }
-     sprite(d-240,-72,240,144)
-     light(sun,d-171,0,106,115,.76)
-     path([[d-170,-11],[d-24,-6],[d,0],[d-24,7],[d-170,11]],'#b47422')
-     path([[d-170,-9],[d-24,-4],[d,0],[d-170,8]],'white')
-     path([[d-170,0],[d,0],[d-170,8]],'#76e8ea')
-     path([[d-186,-35],[d-161,0],[d-186,35],[d-174,0]],gold)
-     spark(d-171,0,14);spark(d,0,23)
+     c.save();c.globalAlpha*=clamp((.87-t)*4)
+     pierce(d,W,t,detail)
+     blade(d,0,215,-PI/2,clamp(t*5))
+     c.restore()
+     halo(d,0,85,85,clamp((.8-t)*4),true)
+     if(t>=.54)tile(2,L,0,345,345,1-(t-.54)*3)
    }else{
      c.translate(0,-22+29*(t-.4))
-     for(let i=3;i>=0;i--){
-       c.globalAlpha=power*(i?.42/i:1)
-       const x=d-i*14
-       if(!i)sprite(x-240,-53,240,106)
-       c.beginPath();c.moveTo(x-240,23-i*11)
-       c.quadraticCurveTo(x-108,-65-i*11,x,-16-i*11)
-       c.quadraticCurveTo(x-119,-39-i*11,x-240,23-i*11)
-       c.fillStyle=i?'#68edff':'white';c.fill()
-       c.strokeStyle='#51cfff';c.lineWidth=2;c.stroke()
+     if(detail)for(let i=0;i<4;i++)for(const sign of [-1,1]){
+       const u=clamp((t-.2-.024*i)*2)
+       tile(7,36+56*i,sign*(13+60*u),116,65,(1-u)*.49,sign*u*4)
      }
-     light(blue,d,-16,95,95,1);spark(d,-16,20)
-   }
-   const count=(rain?32:96)/(mobile?2:1)
-   for(let i=0;i<count;i++){
-     const a=i*2.4,u=(.618*i+t*2)%1,dx=Math.cos(a),dy=Math.sin(a)
-     let x,y
-     if(t<.2){
-       const r=(1-t*5)*(60+u*128)
-       x=r*dx;y=r*dy-28
-     }else if(t<.55){
-       const r=round?R*u:68*u
-       x=(round?0:d)+r*dx;y=-22+r*dy
-     }else{
-       x=round?R*dx:((i*.618)%1)*L;y=(round?R:W*.4)*dy-u*100
+     tile(4,d-125,0,291,173,clamp((.78-t)*3),-.19)
+     if(detail&&t>.29){
+       c.save();c.translate(L*(1-clamp((t-.29)*7)),0);c.scale(-1,1)
+       tile(4,-124,0,290,124,clamp((.86-t)*3),-.24);c.restore()
      }
-     c.globalAlpha=clamp(t*14)*fade*Math.sin(Math.PI*u)
-     spark(x,y,2+3*u)
+     halo(d,-16,70,70,clamp((.8-t)*3))
+     if(t>=.29){
+       tile(2,L,-16,176,176,clamp((.85-t)*2))
+       wave(L,-16,211,(t-.29)/.64,1)
+     }
    }
+   if(!ground&&detail)motes(t,mobile?84:168,d,L,R)
    c.restore()
  }
 }
+
 // 青雲劍宗特效結束
 async function load(name){
- const img=new Image();img.src='art/'+name+'.png';await img.decode();return img
+ const img=new Image()
+ await new Promise((resolve,reject)=>{
+   img.onload=resolve;img.onerror=reject
+   img.src='art/'+name+'.png'
+ })
+ return img
 }
 async function init(){
- const [grass,hero,atlas,...mobs]=await Promise.all(['town/grass','hero-m','fx2-qingyun','mon-bluewolf','mon-antlerdeer','mon-crystalfox','mon-boar','mon-armorbear'].map(load))
+ const [grass,hero,atlas,...mobs]=await Promise.all(['town/grass','hero-m','fx2-qingyun-parts','mon-bluewolf','mon-antlerdeer','mon-crystalfox','mon-boar','mon-armorbear'].map(load))
  const field=ctx.createPattern(grass,'repeat')
  const shade=ctx.createRadialGradient(640,360,110,640,360,730)
  shade.addColorStop(0,'#04292d33');shade.addColorStop(1,'#001e24da')
@@ -236,16 +260,16 @@ async function init(){
  })
  const meter=document.querySelector('output')
  let total=0,frames=0
- let id,begin,freeze,base,fx
+ let id,begin,freeze,fx
  function choose(key,still){
    total=frames=0;id=key;begin=performance.now();freeze=still
-   base=makeEffect(ctx,atlas,id);fx=makeEffect(ctx,atlas,id)
+   fx=makeEffect(ctx,atlas,id)
    document.querySelector('span').textContent=skills[id][1]
    for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',b.id===id)
  }
  for(const key of ids){
-   const b=document.createElement('button');b.total=frames=0;id=key;b.textContent=skills[key][0]
-   b.onclick=()=>choose(key,null);document.querySelector('nav').append(b)
+   const b=document.createElement('button');b.id=key;b.textContent=skills[key][0]
+   b.onclick=()=>{const paused=freeze!==null;choose(key,null);if(paused)requestAnimationFrame(render)};document.querySelector('nav').append(b)
  }
  choose(ids.includes(params.get('skill'))?params.get('skill'):ids[0],params.has('t')?clamp(Number(params.get('t'))||0):null)
  function render(now){
@@ -254,10 +278,23 @@ async function init(){
    const row=ids.indexOf(id),start={x:[520,640,383,376][row],y:390},target={x:700,y:390}
    const beats=[[.27],[.22,.59],[.3,.405,.51,.615],[.24,.54]][row]
    const pulse=Math.max(0,...beats.map(b=>1-Math.abs(t-b)*ms/66))
-   const simple=reduced.matches,shake=simple?0:pulse*3
+   const impact=row===2?Math.max(pulse,1-Math.abs(t-.54)*ms/85):pulse
+   const still=reduced.matches,simple=still||params.get('simple')==='1',shake=simple?0:impact*3
    ctx.save();ctx.translate(shake*Math.sin(t*200),shake*Math.cos(t*170))
+   const zoom=1+.01*shake
+   ctx.translate(640,360);ctx.scale(zoom,zoom);ctx.translate(-640,-360)
    for(const fill of [field,shade]){ctx.fillStyle=fill;ctx.fillRect(-5,-5,1290,730)}
-   base(start,target,48,t,true,simple)
+   if(row===2&&!simple){
+     ctx.fillStyle='rgba(12,8,54,'+.57*clamp(t*8)*clamp((.74-t)*4)+')'
+     ctx.fillRect(-5,-5,1290,730)
+   }
+   if(still){
+     ctx.strokeStyle='#bcffff';ctx.globalAlpha=1-t;ctx.lineWidth=3
+     ctx.beginPath()
+     if(row===1||row===2)ctx.arc(row===1?640:700,390,row===1?120:192,0,tau)
+     else ctx.rect(start.x,390-(row?72:36),row?528:240,row?144:72)
+     ctx.stroke();ctx.globalAlpha=1
+   }else fx(start,target,48,t,true,simple)
    const actors=[[start.x,start.y,hero]]
    for(let i=0;i<10;i++){
      const a=i*tau/10,r=row===1?(i%2?111:168):(i%2?157:86)
@@ -290,16 +327,17 @@ async function init(){
      ctx.restore()
    }
    for(const a of actors)actor(a,false)
-   fx(start,target,48,t,false,simple,innerWidth<760)
-   if(!simple&&t<.85){
-     ctx.globalAlpha=.39*clamp(t*5)*clamp((.85-t)*4)
-     for(const a of actors)if(a[2]!==hero)actor(a,true)
+   if(!still)fx(start,target,48,t,false,simple,innerWidth<760)
+   if(!still&&t<.95){
+     ctx.globalAlpha=.39*clamp(t*5)*clamp((.95-t)*4)
+     for(const a of actors)actor(a,true)
    }
    ctx.globalAlpha=simple?0:pulse*.09;ctx.fillStyle='white';ctx.fillRect(-5,-5,1290,730)
    ctx.restore()
    total+=performance.now()-clock
    if(++frames===1||frames%30===0)meter.textContent='平均繪製 '+(total/frames).toFixed(2)+' 毫秒'
-   requestAnimationFrame(render)
+   if(freeze!==null)document.title="ready"
+   else requestAnimationFrame(render)
  }
  requestAnimationFrame(render)
 }
