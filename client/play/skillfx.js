@@ -166,7 +166,7 @@ const SkillFX = (() => {
   function styleOf(skill) {
     if (!skill) return { kind: 'sword', c: KINDS.sword, power: 1, tier: 0 }
     let kind = OVERRIDE[skill.id]
-    if (!kind) for (const ch of String(skill.element || '') + String(skill.name || '')) if (CHAR_KIND[ch]) { kind = CHAR_KIND[ch]; break }
+    if (!kind) for (const ch of String(skill.element || '') + (R.skillV2() ? '' : String(skill.name || ''))) if (CHAR_KIND[ch]) { kind = CHAR_KIND[ch]; break }
     kind = KINDS[kind] ? kind : 'orb'
     const dmg = (skill.effects || []).find((e) => e.t === 'dmg')
     return { kind, c: KINDS[kind], power: dmg ? Math.max(1, Math.min(3, dmg.mult || 1)) : 1, tier: skill.grade === 'advanced' ? 2 : skill.grade === 'sect' ? 1 : 0 }

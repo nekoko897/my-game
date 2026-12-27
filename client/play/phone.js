@@ -44,15 +44,31 @@
     const {skill,slot,aimed} = d
     if (sendingSkills.has(skill.id)) return
     if (!phoneSkillReady(skill,slot)) return
-    if (!aimed && !skill.aoe) return roUseSlot(slot)
-    const ground = aimed && skill.aoe
-    const p = ground ? phoneAimPoint(town.me,d,townBlocked) : phoneAimTarget(town.me,town.mobs,d,town.target)
+    if (R.skillV2()) {
+      const kind = roKind(skill)
+      if (!aimed || kind === 'self') return roUseSkill(skill,true)
+      if (kind === 'line' || kind === 'cone') {
+        const {x,y} = town.me
+        const length = Math.hypot(d.dx,d.dy) || 1
+        const edge = (pos,delta,size) => delta ? (delta > 0 ? size-.01-pos : -pos)/delta : Infinity
+        const scale = Math.min(skill.shape.len/length,edge(x,d.dx,town.map.w),edge(y,d.dy,town.map.h))
+        if (town.nav) town.nav.auto = false
+        town.target = town.pending = town.goalNpc = town.path = town.aim = null
+        const point = {x:x+d.dx*scale,y:y+d.dy*scale}
+        roFace(point.x,point.y)
+        return roCast(skill,point)
+      }
+    }
+    const circle = roKind(skill) === 'circle'
+    if (!aimed && !circle) return roUseSlot(slot)
+    const ground = aimed && circle
+    const p = ground ? phoneAimPoint(town.me,d,roGroundBlocked) : phoneAimTarget(town.me,town.mobs,d,town.target)
     if (!p) return roTip(ground ? '那裡無法施放' : aimed ? '這個方向沒有妖獸' : '附近沒有妖獸')
     if (town.nav) town.nav.auto = false
     town.goalNpc = town.path = town.aim = null
     town.selectionOnly = false
-    town.target = skill.aoe ? null : p.i
-    town.pending = skill.aoe ? { skill, ground:true, x:p.x, y:p.y } : { skill }
+    town.target = circle ? null : p.i
+    town.pending = circle ? { skill, ground:true, x:p.x, y:p.y } : { skill }
   }
   function bindPhoneFight(w) {
     const fight = w.querySelector('#phFight'), editor = w.querySelector('#phEditor')
@@ -85,14 +101,14 @@
           b.classList.remove('cooling')
           b.style.filter = pill && !count ? 'grayscale(1)' : ''
           b.classList.toggle('empty', !s && !pill)
-          b.setAttribute('aria-label', (i+1) + ' ' + (s ? s.name + ' 靈力' + roCost(s) : '設定空格'))
+          b.setAttribute('aria-label', (i+1) + ' ' + (s ? s.name + (R.skillV2() ? ' ' + roTag(s) : '') + ' 靈力' + roCost(s) : '設定空格'))
           b.innerHTML = s ? `<span class="skillFace">${skillArt(s.id,s.element)}<small>${roCost(s)}</small><em></em></span>` : '＋'
           if (pill) {
             b.setAttribute('aria-label', ITEMS[pill].name + ' × ' + count)
             b.innerHTML = roPillFace(pill)
           }
         }
-        b.classList.toggle('dim', pill ? !count : !!s && (state.mp < roCost(s) || !!s.range && !field))
+        b.classList.toggle('dim', pill ? !count : !!s && (state.mp < roCost(s) || roAttackSkill(s) && !field))
         b.classList.toggle('chant', !!s && town.casting?.skill.id === s.id)
         b.classList.toggle('aiming', !!s && town.aim?.id === s.id)
       })
@@ -189,7 +205,7 @@
         editor.innerHTML = '<h3 style="margin:0 0 10px">快捷列設定</h3>' + roHotbarHtml(canFight())
         editor.showModal()
         editor.querySelectorAll('select')[Number(b.dataset.phoneSlot) || 0].focus()
-      } else if (b.skill.range > 0 && canFight()) {
+      } else if (roAttackSkill(b.skill) && canFight()) {
         if (!town.skillDrag) phoneReleaseSkill({skill:b.skill,slot:Number(b.dataset.phoneSlot),aimed:false})
       } else if (town.aim?.id === b.skill.id) {
         town.aim = null
@@ -205,7 +221,7 @@
       if (owners.has(b) || (town.skillDrag && b.skill)) return
       owners.set(b,e.pointerId)
       b.setPointerCapture(e.pointerId)
-      if (b.skill?.range > 0 && canFight() && gameSetting('ctl.dragAim') !== false) return startDrag(b,e)
+      if (roAttackSkill(b.skill) && canFight() && gameSetting('ctl.dragAim') !== false) return startDrag(b,e)
       trigger(b,true)
     }, true)
     for (const type of ['pointerup','pointercancel','lostpointercapture']) {
