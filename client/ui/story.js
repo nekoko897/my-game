@@ -297,6 +297,7 @@
     let map = s.on && !ready && q.goal.map || 'town'
     destination = null
     if (s.on && !ready && q.goal.type === 'skillHit' && !q.goal.map) {
+      if (town.map?.sectHome) return roTip('請先離開宗門駐地，到野外對妖獸施展功法，擊中三次即可')
       // 野外與試煉塔都能直接練習功法。
       if (town.map?.tower || (town.curMap !== 'town' && town.curMap !== 'cave')) {
         return roTip('對妖獸施展功法，擊中三次即可')

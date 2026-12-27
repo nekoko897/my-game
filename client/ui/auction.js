@@ -111,7 +111,7 @@ const auctionUI = (() => {
       html = '<p>成交物品、款項與退款會以傳書寄到。</p>'+group('我上架的',listed)+group('我領先的競標',leading)
     } else {
       const all = selling() ? Object.entries(state.inventory)
-        .filter(([id,q])=>q>0 && ITEMS[id] && /^[a-z]+$/i.test(id) && !SHOP_ITEMS.includes(id))
+        .filter(([id,q])=>q>0 && ITEMS[id] && !ITEMS[id].noAuction && /^[a-z]+$/i.test(id) && !SHOP_ITEMS.includes(id))
         .map(([id,qty])=>({id,item:id,qty})) : net.auctions.filter(a=>ITEMS[a.item])
       const matches = (a,i) => !i || category(a.item)===cats[i]
       get('cats').querySelectorAll('button').forEach((b,i)=>{
