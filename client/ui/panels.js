@@ -338,7 +338,27 @@
     tickTimers()
   }
 
+  function skillTags(s) {
+    const { kind, len, w, deg, r, max, hop } = s.shape
+    const shape = {
+      single: '單體', line: `直線 ${len}×${w} 格`, cone: `扇形 ${len} 格·${deg}°`,
+      circle: `圓形 半徑 ${r} 格`, self: r ? `周身 半徑 ${r} 格` : '自身',
+      chain: `連鎖最多 ${max} 隻`
+    }[kind]
+    const tags = [shape]
+    if (s.range) tags.push(`射程 ${s.range} 格`)
+    if (hop) tags.push(`每跳 ${hop} 格`)
+    tags.push(s.cast ? `詠唱 ${s.cast} 秒` : '瞬發')
+    if (max > 1 && kind !== 'chain') tags.push(`最多 ${max} 隻`)
+    if (s.segments > 1) tags.push(`${s.segments} 段`)
+    if (s.zone) tags.push(`地面持續 ${s.zone.sec} 秒`)
+    if (s.pulse) tags.push('震波')
+    if (s.cc) tags.push(`${s.cc.kind === 'root' ? '定身' : '減速'} ${s.cc.sec} 秒`)
+    return `<div class="xs skillTags">${tags.map(t => `<span>${t}</span>`).join('')}</div>`
+  }
+
   function skillCard(s, extra = '') {
+    const v3 = R.skillV2()
     const g = SKILL_GRADES[s.grade]
     const battleOnly = s.effects.some((e) => e.t === 'dmg')
     const drag = ORPG && usableSkills().includes(s)   // 【RO 操作】已會的功法可以拖到快捷列
@@ -346,13 +366,13 @@
       <li class="tech" ${drag && !townPhone() ? `draggable="true" data-skill-drag="${s.id}" title="拖到下方快捷列的格子" style="cursor:grab"` : ''}>
         <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
         <div class="col" style="flex:1;min-width:0">
-          <div class="row" style="align-items:baseline"><span class="bold">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
+          <div class="row" style="align-items:baseline${v3 ? ';flex-wrap:wrap' : ''}"><span class="bold${v3 && s.grade === 'advanced' ? ' advancedSkill' : ''}">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
-          <span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>
+          ${v3 ? skillTags(s) : `<span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>`}
           <span class="xs muted">消耗 ${uiSkillStats(s).cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
           ${drag ? `<span class="xs" style="color:var(--tone-gold-2)">${townPhone() ? '在快捷列設定中選用' : '⇩ 拖到下方快捷列'}${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
-          ${s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
-          ${R.skillV2() ? skillDetails(s) : ''}${extra}
+          ${!v3 && s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
+          ${v3 ? skillDetails(s) : ''}${extra}
         </div>
       </li>`
   }
@@ -1319,7 +1339,14 @@
 
   function skillDetails(s) {
     const known = s.grade !== 'advanced' || state.learned[s.id]
+    // 標籤已顯示形狀、上限與時間，保留倍率、衰減和地面每秒上限。
     const text = R.skillText(state, s.id)
+      .replace(/^(?:單體射程|連鎖首擊|射程|自身|直線長|扇形長)[^，。]*(?:，(?:每跳|圓形半徑)[\d.]+格)?，/, '')
+      .replace(/，最多\d+隻/, '')
+      .replace(/震波最多\d+隻，各/, '震波每隻')
+      .replace(/，定身持續\d+秒/, '')
+      .replace(/(減速\d+%)持續\d+秒/, '$1')
+      .replace(/地面半徑[\d.]+格，持續\d+秒，/, '地面')
     const description = state.sect && !s.sect ? text.replace(/^入宗後不累積相生[，。]/, '') : text
     return `<div class="skillStudy">${known ? masteryLine(s.id) : ''}
       <div>${description}</div>

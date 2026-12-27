@@ -325,10 +325,17 @@
   }
 
 
+  let skillArtV3Sheet
   function receiveSkillMode(r) {
     if (typeof r?.skillV2 !== 'boolean' || typeof R.setSkillV2 !== 'function') return false
     const changed = R.skillV2() !== r.skillV2
     R.setSkillV2(r.skillV2)
+    if (r.skillV2 && !skillArtV3Sheet) {
+      skillArtV3Sheet = new Image()
+      skillArtV3Sheet.onload = () => document.documentElement.classList.add('skillArtV3Ready')
+      skillArtV3Sheet.onerror = () => { skillArtV3Sheet = null }
+      skillArtV3Sheet.src = '/hd2d/art/ui-skills3.webp'
+    }
     if (changed && !r.skillV2 && typeof roResBar === 'function') roResBar()
     return changed
   }
