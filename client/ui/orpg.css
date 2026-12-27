@@ -791,8 +791,13 @@ body > #bgmControls { position:fixed; top:calc(6px + var(--safe-t)); left:calc(8
 .skillStudy progress { flex:1; min-width:42px; width:0; height:10px; accent-color:var(--primary) }
 .skillStudy strong { color:var(--primary) }
 .skillStudy .btn { min-height:34px; padding:4px 14px }
-.studyIcon { flex:none; width:42px; height:42px; background:url('../../prototype/hd2d/art/ui-skills2.png') no-repeat; background-size:800% 300% }
+.studyIcon { flex:none; width:42px; height:42px; background:url('/hd2d/art/ui-skills2.png') no-repeat; background-size:800% 300% }
 .offerChoice { display:block; padding:8px 0; cursor:pointer }
 .offerChoice input { width:18px; height:18px; vertical-align:middle; accent-color:var(--primary) }
 dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(360px,88vw); max-height:75vh; overflow:auto; padding:20px; z-index:90; text-align:center; color:var(--foreground) }
+#infoBody .actions .btn[data-boss-support] {
+  display:inline-flex; flex-wrap:wrap; align-items:center; justify-content:center;
+  gap:4px 10px; height:auto; max-width:100%; white-space:normal;
+}
+.btn[data-boss-support] small { font:500 12px/1.5 var(--sans); letter-spacing:0; white-space:normal }
 .skillIntro p { margin:12px 0; line-height:1.7 }

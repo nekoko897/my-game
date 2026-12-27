@@ -1319,8 +1319,10 @@
 
   function skillDetails(s) {
     const known = s.grade !== 'advanced' || state.learned[s.id]
+    const text = R.skillText(state, s.id)
+    const description = state.sect && !s.sect ? text.replace(/^入宗後不累積相生[，。]/, '') : text
     return `<div class="skillStudy">${known ? masteryLine(s.id) : ''}
-      <div>${R.skillText(state, s.id)}</div>
+      <div>${description}</div>
       ${s.id === 'xsKuang' ? `<label class="offerChoice"><input type="checkbox" data-skill-offer ${skillOffer() ? 'checked' : ''}> <b>獻血</b>　交戰中施展時，扣 8% 目前氣血，直接集滿精血</label>` : ''}</div>`
   }
   function masteryLine(id) {

@@ -143,7 +143,7 @@
       return
     }
     const notice = document.createElement('dialog')
-    notice.className = 'panel skillIntro'
+    notice.className = 'panel wood skillIntro'
     notice.innerHTML = '<h2 class="panel-title">功法開新篇</h2><p>舊功法全數保留，每門都能修至第十層。打開「功法」面板，就能查看宗門玩法、運轉心法與修練進度。</p><form method="dialog"><button class="btn btn-gold">知道了</button></form>'
     document.body.append(notice)
     notice.onclose = () => notice.remove()
