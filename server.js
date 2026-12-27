@@ -1256,7 +1256,7 @@ function towerTimeout(key) {   // 時間到：送回主城（不扣修為，進�
   towerEnterAt.delete(key)
   const me = positions.get(key); if (!me) return
   leaveTower(key, me.m)
-  delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true
+  clearSpot(me); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true
   const s = getSave(key); s.v = (s.v || 0) + 1; dirty = true
   sendTo(key, 'defeat', { dmg: 0, logs: [[`試煉時間已到（${Math.round((TOWER.TIME_LIMIT || 600) / 60)} 分鐘），你被傳送回主城。整理裝備再來挑戰吧！`, 'danger']], state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
@@ -1356,7 +1356,7 @@ function makeTowerField(map) {   // 試煉塔樓層只生成一隻 BOSS，站在
   const b = map.tower.bossAt, def = map.loc.monsters[0], x = b.x + 0.5, y = b.y + 0.5
   return { mons: [{ i: 0, t: 0, x, y, sx: x, sy: y, hp: def.hp, st: 0, tg: null, cd: 1, wt: 1e9, wx: x, wy: y, rs: 0, dmg: {} }], acc: 0 }
 }
-const mapInfo = (m) => ({ id: m.id, name: m.name, w: m.rows[0].length, h: m.rows.length, rows: m.rows, npcs: m.npcs, speed: MOVE_SPEED, r: MOVE_R, theme: m.theme, types: m.types || null, deco: m.deco || null, bg: m.bg || null, occ: m.occ || null, world: m.world || null, tower: m.tower ? { floor: m.tower.floor } : null, trib: !!m.trib, mijing: m.mijing ? { ring: m.mijing.ring } : null, war: isWarMap(m.id), caveLayout: m.cave ? (m.caveLayout || null) : undefined })   // caveLayout：洞府佈局（只有洞府帶）；war：本週宗門爭鋒爭奪地圖；trib：渡劫台旗標，前端據此畫紅圈預警、落雷、暗色與倒數條
+const mapInfo = (m) => ({ id: m.id, name: m.name, w: m.rows[0].length, h: m.rows.length, rows: m.rows, npcs: m.npcs, speed: MOVE_SPEED, r: MOVE_R, theme: m.theme, types: m.types || null, deco: m.deco || null, bg: m.bg || null, occ: m.occ || null, world: m.world || null, tower: m.tower ? { floor: m.tower.floor } : null, trib: !!m.trib, mijing: m.mijing ? { ring: m.mijing.ring } : null, war: isWarMap(m.id), sectHome: m.sectHome || null, caveLayout: m.cave ? (m.caveLayout || null) : undefined })   // caveLayout：洞府佈局（只有洞府帶）；war：本週宗門爭鋒爭奪地圖；trib：渡劫台旗標，前端據此畫紅圈預警、落雷、暗色與倒數條
 const tileBlocked = (m, x, y) => {
   const tx = Math.floor(x), ty = Math.floor(y)
   if (tx < 0 || ty < 0 || ty >= m.rows.length || tx >= m.rows[0].length) return true
@@ -1375,6 +1375,8 @@ function safeSpot(map, x, y) {
 }
 // 把玩家座標設到 map 的 (x, y)，必要時移到旁邊的安全落點
 function placeAt(me, map, x, y) { const at = safeSpot(map, x, y); me.x = at.x; me.y = at.y }
+// 換地圖前一律先呼叫（所有改 me.m 的地方）：清掉只在原地圖有效的獸屍與宗門駐地進入紀錄
+function clearSpot(me) { delete me.corpses; delete me.homeFrom }
 
 loadGameData()
 loadTower()   // 【試煉塔】
@@ -1668,7 +1670,8 @@ const townInfo = () => mapInfo(MAPS.town)
 let WORLD_INFO = null
 function worldInfo() {   // warMaps：本週宗門爭鋒爭奪地圖（每次即時帶上，其餘內容快取）
   const warMaps = (db.sectWar && Array.isArray(db.sectWar.maps)) ? db.sectWar.maps.slice() : []
-  return Object.assign({}, worldInfoBase(), { warMaps })
+  const sectHomes = Object.entries(R.SECT_HOMES).map(([sect, { map, name }]) => ({ sect, map, name }))   // 【宗門駐地】map：入口所在的野外地圖
+  return Object.assign({}, worldInfoBase(), { warMaps, sectHomes })
 }
 function worldInfoBase() {
   if (WORLD_INFO) return WORLD_INFO
@@ -1945,7 +1948,7 @@ function monHit(key, def, raw) {
   R.fieldDefeat(s, out); s.v++
   const me = positions.get(key)
   if (me) leaveTower(key, me.m)
-  if (me) { delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
+  if (me) { clearSpot(me); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
   sendTo(key, 'defeat', { dmg: r.dmg, logs: out, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })
 }
 /* ---------- 【渡劫】雷劫小關卡（大境界突破：第 9 層 → 下一境界）----------
@@ -1979,7 +1982,7 @@ function tribFinish(key, ok, reason) {   // 結算並送回主城
   R.tribResult(s, ok, logs)
   s.v = (s.v || 0) + 1; dirty = true
   const me = positions.get(key)
-  if (me) { delete me.gather; delete me.corpses; me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
+  if (me) { delete me.gather; clearSpot(me); me.m = 'town'; me.x = TOWN_SPAWN.x; me.y = TOWN_SPAWN.y; me.t = Date.now(); me.f = 'd'; posDirty = true }
   casting.delete(key)
   sendTo(key, 'defeat', { dmg: 0, logs, state: R.publicSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })   // 沿用試煉塔時間到的送回主城事件
   sendTo(key, 'trib', { done: true, ok })
@@ -2055,6 +2058,105 @@ function tribTick(t) {   // 由遊戲迴圈每 0.1 秒呼叫
     if (t >= tr.syncAt) { tr.syncAt += 1000; if (tr.syncAt < t) tr.syncAt = t + 1000; tribStatus(key, tr, t) }
   }
 }
+/* ---------- 【宗門駐地】每宗一張安全地圖 'home_' + 宗門 id ----------
+ * 設定在 shared/game-rules.js 的 R.SECT_HOMES：map 是野外入口所在的地圖，駐地沿用它的地形與背景。
+ * 駐地沒有 loc、world，所以沒有妖獸、採集、奇遇與爭鋒積分；map.sectHome = 宗門 id，只限本宗弟子停留。
+ * me.homeFrom：'gate'（走野外入口）| 'scroll'（用回程符），離開駐地時由 clearSpot 清除。
+ * 位置只依地形計算、不用亂數，每次啟動都相同。 */
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+const openSpot = (map, p) => [-1, 0, 1].every((dx) => [-1, 0, 1].every((dy) => !tileBlocked(map, p.x + dx, p.y + dy)))   // 周圍八格都可走，不會堵住通道
+const nearestSpot = (list, p) => list.reduce((a, b) => (!a || dist(b, p) < dist(a, p) ? b : a), null)
+// 野外入口：離傳點、出生點、採集點 5 格以上，取離出生點最近的開闊格子
+function sectGateSpot(map) {
+  const far = (p, list, d) => list.every((q) => dist(p, q) >= d), nodes = nodesOf(map)
+  const spots = map.spots.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }))   // worldSpots 已保證走得到、離傳點 5 格以上
+    .filter((p) => openSpot(map, p) && far(p, [map.spawn], 5))
+  for (let gap = 5; gap >= 2; gap--) {
+    const at = nearestSpot(spots.filter((p) => far(p, nodes, gap)), map.spawn)
+    if (!at) continue
+    if (gap < 5) console.error(`宗門駐地入口：「${map.name}」空間不足，離採集點只有 ${gap} 格`)
+    return at
+  }
+  return null
+}
+// 駐地內：出生點、出口、長老、四座建築，彼此至少隔 3 格；空間不足時逐步放寬，仍放不下回傳 null
+const HOME_OFFSETS = [[0, 4], [0, -4], [-5, -2], [5, -2], [-5, 3], [5, 3]]   // 依序：出口、長老、四座建築相對出生點的理想位置
+function sectHomeSpots(src) {
+  const all = reachableTiles(src.rows, src.spawn).filter(([x, y]) => src.rows[y][x] === '.').map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }))
+  const open = all.filter((p) => openSpot(src, p))
+  // reachableTiles 由近到遠排序，先只用步行較近的格子，避免隔著水或山繞遠路
+  for (const [pool, gap] of [[open.slice(0, 400), 4], [open.slice(0, 400), 3], [open, 3], [all, 3]]) {
+    const spawn = nearestSpot(pool, src.spawn)
+    if (!spawn) continue
+    const used = [spawn]
+    for (const [dx, dy] of HOME_OFFSETS) {
+      const at = nearestSpot(pool.filter((p) => used.every((q) => dist(p, q) >= gap)), { x: spawn.x + dx, y: spawn.y + dy })
+      if (!at) break
+      used.push(at)
+    }
+    if (used.length > HOME_OFFSETS.length) return used
+  }
+  return null
+}
+function loadSectHomes() {
+  for (const [sect, home] of Object.entries(R.SECT_HOMES)) {
+    const src = MAPS[home.map], gate = src && sectGateSpot(src), spots = src && sectHomeSpots(src)
+    if (!gate || !spots) { console.error(`宗門駐地：「${home.name}」找不到可用位置（入口地圖 ${home.map}）`); continue }
+    const [spawn, exit, elder, ...builds] = spots, id = 'home_' + sect
+    MAPS[id] = {
+      id, name: home.name, sectHome: sect, rows: src.rows.slice(), bg: src.bg, occ: src.occ, theme: { ...src.theme }, spots: [], spawn: { ...spawn },
+      npcs: [{ id: 'sect', name: '宗門長老', x: elder.x, y: elder.y, panel: 'sect', color: '#4a7fb5' }],
+      deco: { sectBuilds: R.SECT_BUILD.list.map((b, i) => ({ id: b.id, ...builds[i] })), sectExit: { ...exit } },
+    }
+    src.deco.sectGate = { x: gate.x, y: gate.y, sect, name: home.name }
+    console.log(`宗門駐地：「${home.name}」入口在「${src.name}」(${gate.x}, ${gate.y})`)
+  }
+}
+loadSectHomes()   // 要早於 mjPlaceGates，小秘境入口才會避開
+// 人在不屬於自己的駐地（退宗、改投他宗等）：立即送回主城；有送回才回傳 true
+function sectHomeCheck(key) {
+  const home = MAPS[positions.get(key)?.m]?.sectHome
+  if (!home || !Object.hasOwn(db.players, key) || getSave(key).sect === home) return false
+  sendTo(key, 'warp', mjMove(key, MAPS.town, TOWN_SPAWN, [['你已不是本宗弟子，被送離宗門駐地，回到主城。', 'danger']]))
+  return true
+}
+setInterval(() => { for (const key of [...positions.keys()]) try { sectHomeCheck(key) } catch (e) { console.error('宗門駐地檢查錯誤：', e && e.stack || e) } }, 1000)
+function sectHomeEnter(key, via) {   // POST /api/sect/home/enter
+  const fail = (error) => ({ ok: false, error })
+  if (via !== 'gate' && via !== 'scroll') return fail('進入方式無效。')
+  if (tribs.has(key)) return fail(TRIB_LOCKED)
+  const me = ensurePos(key), s = getSave(key), cur = MAPS[me.m]
+  if (cur?.tower) return fail('試煉塔中無法前往宗門駐地。')
+  if (cur?.mijing) return fail('小秘境中無法前往宗門駐地。')
+  if (cur?.sectHome) return fail('你已在宗門駐地中。')
+  if (via === 'gate') {
+    const gate = cur?.deco?.sectGate
+    if (!gate || dist(me, gate) > 2.2) return fail('請走到宗門駐地入口旁。')
+    if (gate.sect !== s.sect) return fail('只有本宗弟子才能進入')
+  }
+  if (!R.sectHomeOf(s.sect)) return fail('散修沒有宗門駐地，請先加入宗門。')
+  const map = MAPS['home_' + s.sect]
+  if (!map) return fail('宗門駐地暫時無法進入。')
+  if (limited(key, 'secthome', 800)) return { ...fail('操作太快，請稍後再試。'), cd: true }
+  if (via === 'scroll') {   // 所有檢查都通過才扣符，之後不再有會失敗的檢查
+    const used = R.useSectScroll(s)
+    if (!used.ok) return fail(used.error)
+  }
+  const logs = caveLeave(me, s)   // 【洞府】
+  logs.push([`你回到了「${map.name}」。`, 'gold'])
+  const r = mjMove(key, map, map.spawn, logs)
+  me.homeFrom = via
+  return r
+}
+function sectHomeLeave(key) {   // POST /api/sect/home/leave：走入口進來的回到入口旁，其餘一律回主城
+  const me = ensurePos(key), s = getSave(key), cur = MAPS[me.m]
+  if (!cur?.sectHome) return { ok: false, error: '你不在宗門駐地中。' }
+  if (limited(key, 'secthome', 800)) return { ok: false, cd: true, error: '操作太快，請稍後再試。' }
+  const src = me.homeFrom === 'gate' && s.sect === cur.sectHome ? MAPS[R.SECT_HOMES[cur.sectHome].map] : null
+  const gate = src?.deco.sectGate, map = gate ? src : MAPS.town, logs = [[`你離開了「${cur.name}」。`, 'gold']]
+  storyProgress(s, { t: 'enter', map: map.id }, logs)
+  return mjMove(key, map, gate ? { x: gate.x, y: gate.y + 1 } : TOWN_SPAWN, logs)
+}
 /* ---------- 【小秘境】每圈一座的副本 ----------
  * 入口在啟動時與宗門爭鋒換週時決定，放在該地圖的 deco.mijing = { x, y, ring, name }。每次進入建立一張獨立地圖 'mj' + 流水號（帶 world，沿用野外的妖獸 AI、攻擊、擊殺）。
  * map.mijing = { ring, members: [key...], wave: 0～4（4＝BOSS）, end, done,
@@ -2084,7 +2186,7 @@ function mjPlaceGates() {   // 每圈挑 id 排序第一張、非爭奪地圖的
       const far = (p, list, d) => list.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > d)
       const W = map.rows[0].length, H = map.rows.length, nodes = nodesOf(map)
       const spots = map.spots.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }))   // worldSpots 已保證走得到、離傳點 5 格以上
-        .filter((p) => !mapCollide(map, p.x, p.y) && far(p, [map.spawn, map.originalSpawn], 5))
+        .filter((p) => !mapCollide(map, p.x, p.y) && far(p, [map.spawn, map.originalSpawn], 5) && (!map.deco.sectGate || far(p, [map.deco.sectGate], 5)))   // 也避開宗門駐地入口
         .sort((a, b) => Math.hypot(a.x - W / 2, a.y - H / 2) - Math.hypot(b.x - W / 2, b.y - H / 2))
       const open = (p) => [-1, 0, 1].every((dx) => [-1, 0, 1].every((dy) => !tileBlocked(map, p.x + dx, p.y + dy)))
       const at = spots.find((p) => open(p) && far(p, nodes, 3)) || spots.find(open) || spots[0]   // 盡量選開闊、不壓到採集點的位置
@@ -2174,7 +2276,7 @@ function mjAskEnd(leader) {   // 全部回覆或時間到：重新確認資格�
 function mjOpen(src, gate, keys, notes) {
   const t = now()
   // 先把副本建好再扣次數
-  const n = keys.length, defs = mjDefs(src.loc.monsters, n), { portals, mijing, ...deco } = src.deco
+  const n = keys.length, defs = mjDefs(src.loc.monsters, n), { portals, mijing, sectGate, ...deco } = src.deco   // 副本不帶傳點與入口
   const tiles = mjTiles(src, src.spawn, src.rows[0].length / 2, src.rows.length / 2)
   if (!tiles.length) return { ok: false, error: '小秘境暫時無法進入。' }
   const map = {
@@ -2228,7 +2330,7 @@ function mjMove(key, map, at, logs) {
   const me = ensurePos(key), s = getSave(key)
   s.battle = null; s.selectedLocation = null; s.v = (s.v || 0) + 1; dirty = true
   casting.delete(key)
-  delete me.gather; delete me.corpses
+  delete me.gather; clearSpot(me)
   me.m = map.id; placeAt(me, map, at.x, at.y); me.t = Date.now(); me.f = 'd'; posDirty = true
   return { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) }
 }
@@ -2488,8 +2590,8 @@ function serveAudio(req, res, rawPath) {
   })
 }
 
-// 【多語言】只開放翻譯資料：index.json、zh-hans.json、en/<名稱>.json、src/<名稱>.json；用白名單比對整個原始路徑，防止 ../ 跳出資料夾
-const I18N_FILE = /^\/content\/i18n\/(?:index|zh-hans|(?:en|src)\/[a-z0-9-]+)\.json$/
+// 【多語言】只開放簡體對照表 zh-hans.json，其餘 /content/i18n/ 路徑一律 404；用白名單比對整個原始路徑，防止 ../ 跳出資料夾
+const I18N_FILE = /^\/content\/i18n\/zh-hans\.json$/
 function serveI18n(res, rawPath) {
   fs.readFile(path.join(__dirname, rawPath), (err, buf) => {
     if (err) { res.writeHead(404); return res.end('Not found') }
@@ -2564,6 +2666,7 @@ async function handle(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     const wasOnline = onlineKeys().includes(key)
     const hadPos = positions.has(key)
+    sectHomeCheck(key)   // 【宗門駐地】重新驗證資格，不符合先送回主城，下面的 hello 會帶主城位置
     const cid = Symbol()
     clients.set(cid, { res, key, token })
     const streams = [...clients].filter(([, c]) => c.key === key)
@@ -2581,10 +2684,10 @@ async function handle(req, res) {
     } else { const me = ensurePos(key), sv = getSave(key)   // 閉關的結算與出關訊息留給前端下一次同步（act sync）顯示
       delete me.gather
       const tr = tribs.get(key), mj = mjOf(key)
-      if (tr) { tr.off = true; delete me.corpses; me.m = 'trib'; placeAt(me, MAPS.trib, tr.x, tr.y); here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
-      else if (mj) { const at = mj.mijing.last.get(key); delete me.corpses; me.m = mj.id; placeAt(me, mj, at.x, at.y); here = { map: mapInfo(mj), x: me.x, y: me.y } }   // 【小秘境】斷線 60 秒內重連：回到副本繼續
-      else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); delete me.corpses; me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
-      else { delete me.corpses; me.m = 'town'; placeAt(me, MAPS.town, TOWN_SPAWN.x, TOWN_SPAWN.y) }
+      if (tr) { tr.off = true; clearSpot(me); me.m = 'trib'; placeAt(me, MAPS.trib, tr.x, tr.y); here = { map: mapInfo(MAPS.trib), x: me.x, y: me.y } }   // 【渡劫】斷線 10 秒內重連：回到渡劫台繼續
+      else if (mj) { const at = mj.mijing.last.get(key); clearSpot(me); me.m = mj.id; placeAt(me, mj, at.x, at.y); here = { map: mapInfo(mj), x: me.x, y: me.y } }   // 【小秘境】斷線 60 秒內重連：回到副本繼續
+      else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); clearSpot(me); me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
+      else { clearSpot(me); me.m = 'town'; placeAt(me, MAPS.town, TOWN_SPAWN.x, TOWN_SPAWN.y) }
       me.t = Date.now(); posDirty = true }
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
     send(res, 'hello', { party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
@@ -2674,7 +2777,7 @@ async function handle(req, res) {
     if ((p === '/api/act' && b.type !== 'sync') || p.startsWith('/api/party/') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear', '/api/mijing/enter', '/api/mijing/answer',
       '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
-      '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/sect/donate', '/api/password', '/api/trib/start', '/api/trib/quit',
+      '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/sect/donate', '/api/sect/home/enter', '/api/sect/home/leave', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
       const me = positions.get(key)
       if (me) markActive(me, now())
@@ -2708,6 +2811,7 @@ async function handle(req, res) {
         }
         sendTo(key, 'caveMap', ev)
       }
+      sectHomeCheck(key)   // 【宗門駐地】退宗或改投他宗：立即送回主城
       return json(res, 200, { ok: !error, error, logs, state: R.publicSave(s) })
     }
     if (p === '/api/mail/ack') {
@@ -2949,6 +3053,8 @@ async function handle(req, res) {
       const r = sectDonate(key, b)
       return json(res, r.error ? 400 : 200, r)
     }
+    if (p === '/api/sect/home/enter') return json(res, 200, sectHomeEnter(key, b.via))   // 【宗門駐地】
+    if (p === '/api/sect/home/leave') return json(res, 200, sectHomeLeave(key))
     if (p === '/api/nodes') {
       const { m } = ensurePos(key), t = now()
       const nodes = nodesOf(MAPS[m]).map(n => ({ ...n, ...nodeState(key, m, n.i, t) }))
@@ -2976,6 +3082,7 @@ async function handle(req, res) {
       if (tribs.has(key)) return json(res, 403, { error: TRIB_LOCKED })   // 【渡劫】
       if (map.cave) return json(res, 403, { error: '請用「洞府」選單傳送回洞府' })
       if (map.trib) return json(res, 403, { error: '渡劫台只能透過渡劫進入' })   // 【渡劫】
+      if (map.sectHome) return json(res, 403, { error: '請從宗門駐地入口或使用宗門回程符進入' })   // 【宗門駐地】
       if (limited(key, 'enter', 600)) return json(res, 429, { error: '操作太頻繁' })
       const s = getSave(key), me = ensurePos(key)
       if (map.tower) {   // 【試煉塔】要先通關上一層，不需門票
@@ -2994,7 +3101,7 @@ async function handle(req, res) {
       const changedMap = me.m !== id
       if (changedMap) leaveTower(key, me.m)
       delete me.gather
-      delete me.corpses; me.m = id; placeAt(me, map, back ? CAVE_EXIT.x : map.spawn.x, back ? CAVE_EXIT.y : map.spawn.y); me.t = Date.now(); me.f = 'd'; posDirty = true
+      clearSpot(me); me.m = id; placeAt(me, map, back ? CAVE_EXIT.x : map.spawn.x, back ? CAVE_EXIT.y : map.spawn.y); me.t = Date.now(); me.f = 'd'; posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
@@ -3013,7 +3120,7 @@ async function handle(req, res) {
       const changedMap = me.m !== map.id
       if (changedMap) leaveTower(key, me.m)
       delete me.gather
-      delete me.corpses; me.m = map.id; placeAt(me, map, pt.ax, pt.ay); me.t = Date.now(); posDirty = true
+      clearSpot(me); me.m = map.id; placeAt(me, map, pt.ax, pt.ay); me.t = Date.now(); posDirty = true
       if (changedMap) storyProgress(s, { t: 'enter', map: me.m }, logs)
       return json(res, 200, { ok: true, map: mapInfo(map), x: me.x, y: me.y, logs, state: R.publicSave(s) })
     }
@@ -3032,7 +3139,7 @@ async function handle(req, res) {
       leaveTower(key, me.m)
       delete me.gather
       const cm = caveMapFor(key), sp = caveSpawnOf(cm)
-      delete me.corpses; me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); me.t = Date.now(); me.f = 'u'; posDirty = true
+      clearSpot(me); me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); me.t = Date.now(); me.f = 'u'; posDirty = true
       return json(res, 200, { ok: true, map: mapInfo(cm), x: me.x, y: me.y, state: R.publicSave(s) })   // 用自己的洞府佈局
     }
     if (p === '/api/trib/start') {   // 【渡劫】進入雷劫：檢查條件、記錄狀態、把玩家移到渡劫台
@@ -3053,7 +3160,7 @@ async function handle(req, res) {
       casting.delete(key)
       leaveTower(key, me.m)
       delete me.gather
-      delete me.corpses; me.m = 'trib'; placeAt(me, MAPS.trib, MAPS.trib.spawn.x, MAPS.trib.spawn.y); me.t = Date.now(); me.f = 'u'; markActive(me, t); posDirty = true
+      clearSpot(me); me.m = 'trib'; placeAt(me, MAPS.trib, MAPS.trib.spawn.x, MAPS.trib.spawn.y); me.t = Date.now(); me.f = 'u'; markActive(me, t); posDirty = true
       tribs.set(key, { realm: s.realm, start: t, end: t + def.secs * 1000, nextWave: t + TRIB_FIRST, wave: 0, waves, hits: 0, casts: [], hitWaves: new Set(), syncAt: t, seen: t, last: t, off: false, x: me.x, y: me.y })
       logs.push([`天雷滾滾，${R.REALMS[s.realm]}期雷劫降臨！撐過 ${def.secs} 秒即可晉入${R.REALMS[s.realm + 1]}期。`, 'gold'])
       return json(res, 200, { ok: true, map: 'trib', x: me.x, y: me.y, secs: def.secs, realm: s.realm, mapInfo: mapInfo(MAPS.trib), logs, state: R.publicSave(s) })
