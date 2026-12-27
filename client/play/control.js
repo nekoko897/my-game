@@ -814,9 +814,8 @@
     if (gatherJob) return gatherTick(dt, t)
     const pending = town.pending
     if (pending?.attack) {
-      if (manual) town.pending = town.target = null
-      else return stepFieldAttack(pending, t)
-      return
+      const waiting = stepFieldAttack(pending, t)
+      return !manual && waiting
     }
     if (manual && !pending) return
     if (manual && pending.until == null) pending.until = t + 1500
@@ -831,7 +830,7 @@
       if (roApproach(n.x, n.y + 0.2, 1.3, t)) { town.goalNpc = null; town.near = n; townInteract(); return }
     } else if (town.pending && town.pending.ground) {   // 範圍功法：走到射程內再施放
       const pg = town.pending
-      if (roApproach(pg.x, pg.y, pg.skill.range - 0.4, t, manual)) { town.pending = null; roFace(pg.x, pg.y); roCast(pg.skill, { x: pg.x, y: pg.y }); return true }
+      if (roApproach(pg.x, pg.y, pg.skill.range - 0.4, t, manual)) { town.pending = null; roFace(pg.x, pg.y); roCast(pg.skill, { x: pg.x, y: pg.y }); return !manual || !!town.casting }
     } else if (town.target != null && canFight()) {
       const o = roMob()
       if (!o || o.st === 2) { town.target = town.pending = town.path = null }
@@ -840,7 +839,7 @@
         const reach = sk ? sk.range - 0.4 : RO_MELEE_REACH
         if (roApproach(o.x, o.y, reach, t, manual)) {
           roFace(o.x, o.y)
-          if (sk) { town.pending = null; roCast(sk, { target: o.i }); return true }
+          if (sk) { town.pending = null; roCast(sk, { target: o.i }); return !manual || !!town.casting }
           else if (t - town.atkAt >= RO_ASPD_MS) fieldAttack(null, { target: o.i })
           return
         }
