@@ -848,7 +848,7 @@
   async function roCast(skill, opt) {
     gatherStop()
     if ((state.cooldowns[skill.id] || 0) > 0) return roTip(`「${skill.name}」冷卻中`)
-    if (state.mp < skill.cost) return roTip('靈力不足')
+    if (state.mp < roCost(skill)) return roTip('靈力不足')
     if (!skill.cast) return fieldAttack(skill, opt)
     town.path = null
     town.moveEpoch = (town.moveEpoch || 0) + 1
@@ -903,7 +903,7 @@
     if (!canFight()) return roTip('攻伐功法只能在野外施展')
     if (town.casting) return
     if ((state.cooldowns[s.id] || 0) > 0) return roTip(`「${s.name}」冷卻中`)
-    if (state.mp < s.cost) return roTip('靈力不足')
+    if (state.mp < roCost(s)) return roTip('靈力不足')
     if (s.aoe) {
       if (town.pending) town.pending = town.target = town.path = null
       town.aim = s
@@ -1193,11 +1193,11 @@
       }
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
       if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" aria-label="快捷鍵 ${esc(keyLabel(String(i + 1)))} 空格" title="空格：把功法拖到這裡">${key(i)}</button>`
-      const low = state.mp < s.cost
+      const low = state.mp < roCost(s)
       const tag = s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
-      const label = `${esc(keyLabel(String(i + 1)))} ${esc(s.name)}，消耗 ${s.cost} 靈力`
+      const label = `${esc(keyLabel(String(i + 1)))} ${esc(s.name)}，消耗 ${roCost(s)} 靈力`
       return `<button type="button" class="btn btn-ghost skillSlot ${s.range && !inField ? 'unavailable' : ''} ${low ? 'lowMana' : ''} ${town.casting?.skill.id === id ? 'chant' : ''}" draggable="true" data-fslot="${i}" aria-label="${label}" title="${label}｜${esc(s.description)}（${tag}，射程 ${s.range || '—'}）｜拖曳可換位置">
-        ${key(i)}<span class="skillFace">${skillArt(id, s.element)}<small>${s.cost}</small><em></em></span><span class="skillName">${esc(s.name)}</span></button>`
+        ${key(i)}<span class="skillFace">${skillArt(id, s.element)}<small>${roCost(s)}</small><em></em></span><span class="skillName">${esc(s.name)}</span></button>`
     }).join('') + `<button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;flex:none;width:auto;min-width:0" data-hotset title="用選單設定快捷列（手機用）">設定</button>`
   }
   function roSwapSlots(a, b) {

@@ -35,7 +35,7 @@
     else if (roHotbar()[slot] !== s.id || !usableSkills().includes(s)) error = '這一格的功法目前無法使用'
     else if (town.casting) error = '詠唱中'
     else if (state.cooldowns[s.id] > 0) error = '「' + s.name + '」冷卻中'
-    else if (state.mp < s.cost) error = '靈力不足'
+    else if (state.mp < roCost(s)) error = '靈力不足'
     if (error) roTip(error)
     return !error
   }
@@ -73,23 +73,24 @@
         b.hidden = i >= bar.length
         const pill = roSlotPill(bar[i]), count = state.inventory[pill] || 0
         const s = skills.find(skill => skill.id === bar[i])
-        if (b.dataset.phoneSlot !== String(i) || b.skill !== s || b.pill !== pill || b.count !== count) {
+        if (b.dataset.phoneSlot !== String(i) || b.skill !== s || b.pill !== pill || b.count !== count || b.mpCost !== (s && roCost(s))) {
           if (town.skillDrag?.button === b) town.cancelSkillDrag()
           b.dataset.phoneSlot = i
           b.skill = s
+          b.mpCost = s && roCost(s)
           b.pill = pill
           b.count = count
           b.classList.remove('cooling')
           b.style.filter = pill && !count ? 'grayscale(1)' : ''
           b.classList.toggle('empty', !s && !pill)
-          b.setAttribute('aria-label', (i+1) + ' ' + (s ? s.name + ' 靈力' + s.cost : '設定空格'))
-          b.innerHTML = s ? `<span class="skillFace">${skillArt(s.id,s.element)}<small>${s.cost}</small><em></em></span>` : '＋'
+          b.setAttribute('aria-label', (i+1) + ' ' + (s ? s.name + ' 靈力' + roCost(s) : '設定空格'))
+          b.innerHTML = s ? `<span class="skillFace">${skillArt(s.id,s.element)}<small>${roCost(s)}</small><em></em></span>` : '＋'
           if (pill) {
             b.setAttribute('aria-label', ITEMS[pill].name + ' × ' + count)
             b.innerHTML = roPillFace(pill)
           }
         }
-        b.classList.toggle('dim', pill ? !count : !!s && (state.mp < s.cost || !!s.range && !field))
+        b.classList.toggle('dim', pill ? !count : !!s && (state.mp < roCost(s) || !!s.range && !field))
         b.classList.toggle('chant', !!s && town.casting?.skill.id === s.id)
         b.classList.toggle('aiming', !!s && town.aim?.id === s.id)
       })
@@ -232,6 +233,7 @@
   function townBarUpdate(t) {
     const el = town.wrap && town.wrap.querySelector('#townBar'); if (!el || t - town.barAt < 200) return
     town.barAt = t
+    if (R.skillV2() || town.resEl) roResBar()
     const hp = maxHp(), mp = maxMp()
     roAutoPill(hp)
     const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100))
@@ -246,7 +248,7 @@
     const ti = town.wrap.querySelector('#townTitle'); if (ti && town.map && ti.textContent !== (window.I18N ? I18N.t(town.map.name) : town.map.name)) ti.textContent = town.map.name
     const bar = roHotbar(), sk = usableSkills(), inField = canFight()
     if (townPhone()) return town.refreshFight(bar, sk, inField)
-    const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, bar.map(id => state.inventory[roSlotPill(id)] || 0), bar.join(','), sk.map((s) => s.id + (state.mp >= s.cost ? 1 : 0)).join(',')].join('|')
+    const sig = town.hotEdit ? ['edit', inField, sk.map(s => s.id)].join('|') : [inField, town.casting?.skill.id, bar.map(id => state.inventory[roSlotPill(id)] || 0), bar.join(','), sk.map((s) => s.id + (R.skillV2() ? roCost(s) : "") + (state.mp >= roCost(s) ? 1 : 0)).join(',')].join('|')
     if (town.hotEdit && document.activeElement?.tagName === 'SELECT' && el.contains(document.activeElement)) return   // 正在選快捷列時不要重畫
     if (town.barHold || town.dragging) return   // 按著或拖曳快捷列時不要重畫，否則點擊／拖曳會失效
     const meters = [state.hp, hp, state.mp, mp].join('|')

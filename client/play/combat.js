@@ -1,5 +1,159 @@
 // 野外戰鬥、招式動畫銜接、試煉塔
   /* ---------- 野外即時戰鬥 ---------- */
+  const roCosts = new Map()
+  function roCost(s) {
+    if (!R.skillV2()) return s.cost
+    const level = R.skillLayer(state, s.id)
+    const cached = roCosts.get(s.id)
+    if (cached?.level === level) return cached.cost
+    const cost = R.skillStats(state, s.id)?.cost ?? s.cost
+    roCosts.set(s.id, { level, cost })
+    return cost
+  }
+
+  let roAtlas, roMastery, roOwner
+  function roIcon(ctx, i, x, y, size) {
+    if (!roAtlas) {
+      roAtlas = new Image()
+      roAtlas.src = '/hd2d/art/ui-skills2.png'
+    }
+    if (roAtlas.naturalWidth) ctx.drawImage(roAtlas, i % 8 * 96, Math.floor(i / 8) * 96, 96, 96, x, y, size, size)
+  }
+
+  function roPlaceBar(el, anchor) {
+    const wrap = town.wrap
+    if (!el.isConnected || !anchor.offsetWidth) return
+    const bounds = wrap.getBoundingClientRect(), bar = anchor.getBoundingClientRect()
+    const w = el.offsetWidth, h = el.offsetHeight
+    const x = Math.max(4, bar.right - bounds.left - w)
+    let y = bar.top - bounds.top - h - (townPhone() ? 20 : 5)
+    // 導航、互動提示與手機分頁鍵可能伸出快捷列。
+    const obstacles = wrap.querySelectorAll('#townPrompt button, #navBar button, #phFight button, #phMenu button, #orpgMenu button, #phTR button')
+    for (const b of obstacles) {
+      const rect = b.getBoundingClientRect()
+      if (!rect.width || rect.right <= bounds.left+x || rect.left >= bounds.left+x+w) continue
+      if (rect.top < bounds.top+y+h && rect.bottom > bounds.top+y) y = rect.top - bounds.top - h - 4
+    }
+    el.style.left = x + 'px'
+    el.style.top = Math.max(4, y) + 'px'
+  }
+
+  function roResBar() {
+    if (!R.skillV2()) {
+      town.resEl?.observer?.disconnect()
+      town.resEl?.remove()
+      town.resEl = town.ghost = roMastery = null
+      return
+    }
+    if (!town.wrap || !state) return
+    if (roOwner !== net.name) { roOwner = net.name; roMastery = null }
+    const mastery = state.mastery || {}
+    if (roMastery && fxTownOn()) {
+      for (const id in mastery) {
+        if (mastery[id] === roMastery[id]) continue
+        const level = R.skillLayer(state, id)
+        const skill = R.skillById(id) || R.HEARTS.find(h => h.id === id)
+        if (skill && level > R.skillLayer({ mastery: roMastery }, id)) {
+          SkillFX.callout('world', () => ({ ...fxMe(), y: fxMe().y - 30 }), skill.name + ' 第 ' + level + ' 層')
+        }
+      }
+    }
+    roMastery = { ...mastery }
+    const r = R.resourceOf(state), target = roMob()
+    const n = r.where === 'self' ? r.n : (target?.hp > 0 && target.roFx?.find(a => a.k === r.key)?.n) || 0
+    const shield = state.shield?.v || 0
+    if (town.ghost && town.ghost.map !== town.map) town.ghost = null
+    const left = town.ghost?.left || 0
+    const phone = townPhone()
+    const sig = [r.key, n, shield, left, phone].join('|')
+    let el = town.resEl
+    if (el?.parentNode !== town.wrap) {
+      el?.observer?.disconnect()
+      el = town.resEl = document.createElement('div')
+      el.id = 'roResource'
+      town.wrap.appendChild(el)
+    }
+    if (el.sig === sig) return
+    el.sig = sig
+    el.className = (phone ? 'mobile ' : '') + (n === r.max ? 'full' : '')
+    const icon = i => '<i style="background-position:-' + i%8*22 + 'px -' + Math.floor(i/8)*22 + 'px"></i>'
+    el.innerHTML = icon(r.icon) + r.name + Array.from({ length: r.max }, (_, j) => j < n ? '<b class="lit"></b>' : '<b></b>').join('') +
+      (shield ? icon(22) + Number(shield) : '') + (left ? '　鬼將 ' + Number(left) + '秒' : '')
+    const anchor = town.wrap.querySelector(phone ? '#phFight' : '#townBar')
+    if (anchor && el.anchor !== anchor) {
+      el.anchor = anchor
+      el.observer?.disconnect()
+      el.observer = new ResizeObserver(() => roPlaceBar(el, anchor))
+      for (const node of [town.wrap, anchor, el, ...town.wrap.querySelectorAll('#townPrompt, #navBar')]) el.observer.observe(node)
+      roPlaceBar(el, anchor)
+    }
+  }
+
+  function roFoeFx(d) {
+    if (!R.skillV2()) return
+    for (const o of Object.values(town.mobs)) o.roFx = null
+    for (const { mi, fx } of d.list) {
+      const o = town.mobs[mi]
+      if (o?.hp > 0 && fx.length) o.roFx = fx
+    }
+    town.ghost = d.summon?.left ? { map: town.map, left: d.summon.left } : null
+    roResBar()
+  }
+
+  function roDrawStatus(ctx, o, x, y) {
+    if (!R.skillV2() || o.hp <= 0) return
+    ctx.save()
+    ctx.font = 'bold 12px sans-serif'
+    ctx.textBaseline = 'bottom'; ctx.textAlign = 'right'
+    ctx.lineWidth = 3; ctx.strokeStyle = '#32190b'; ctx.fillStyle = '#fff2bf'
+    x -= o.roFx.length * 11
+    for (const a of o.roFx) {
+      roIcon(ctx, a.k === 'burn' ? 20 : a.k === 'poison' ? 21 : 23, x, y, 18)
+      const label = a.k === 'slow' ? '緩' : a.k === 'root' ? '定' : a.n
+      ctx.strokeText(label, x+21, y+21); ctx.fillText(label, x+21, y+21)
+      x += 22
+    }
+    ctx.restore()
+  }
+
+  function roGhost(ctx) {
+    if (!R.skillV2() || town.ghost.map !== town.map || gameSetting('gfx.quality') === 'low') return
+    const p = fxMe()
+    ctx.save()
+    ctx.globalAlpha = .68
+    roIcon(ctx, 16, p.x-44, p.y-32+4*Math.sin(performance.now()/320), 32)
+    ctx.restore()
+  }
+
+  function roShowHits(hits, map, skill, targets, tg, hitMs, dot, r = {}) {
+    const v2 = R.skillV2()
+    if (v2 && map !== town.map) return
+    for (const [i, h] of hits.entries()) {
+      const delay = hitMs + i * 40
+      const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
+      const extra = v2 && h.x ? { h, dot, mob, map } : null
+      const offset = v2 && i >= 8 ? null : SkillFX.number('world', {
+        x: h.mx * TS, y: h.my * TS + (mob?.bossArt ? -mob.bossArt.height : mobImpact(mob))
+      }, h.dmg, skill ? 1 : 0, delay, '', h.mi, extra)
+      if (!dot && h.hp === 0 && offset != null && map === town.map) {
+        const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
+        fieldKill.rewardFx(map, name, performance.now() + delay + 450)
+      }
+      const o = town.mobs[h.mi]
+      if (map === town.map && o) {
+        if (h.hp < o.hp && mobSheet(mobType(o))) o.flashAt = performance.now() + delay
+        o.hp = h.hp
+        if (v2 && !o.hp) o.roFx = null
+      }
+    }
+  }
+
+  function roDot(d) {
+    if (!R.skillV2()) return
+    roShowHits(d.hits, town.map, null, null, null, 0, true)
+    roResBar()
+  }
+
   async function fieldEnter(id) {
     if (!isOnline()) return addLog('需要登入連線才能進入野外。', 'danger')
     if (town.curMap === 'trib') return tribQuit()   // 【渡劫】渡劫中要去別處＝放棄渡劫，先確認
@@ -125,6 +279,15 @@
   function fieldHit(d) {   // 伺服器已扣好氣血，這裡只顯示
     if (d.gatherStop || d.hp <= 0) gatherStop()
     mobAttack(d)
+    if (R.skillV2() && (d.v == null || d.v >= (state.v || 0))) {
+      if (d.shield != null) {
+        const used = (state.shield?.v || 0) - d.shield
+        state.shield = { ...state.shield, v: d.shield }
+        if (used > 0) SkillFX.callout('world', () => ({ ...fxMe(), y: fxMe().y - 32 }), '盾 -' + used, '#a7eeff')
+      }
+      if (d.res != null) state.res = { ...state.res, key: R.resourceOf(state).key, n: d.res }
+      roResBar()
+    }
     if (d.v != null && d.v >= (state.v || 0)) { state.hp = d.hp; state.v = d.v }
     for (const [t, tone] of d.logs || []) addLog(t, tone)
     if (town.curMap !== 'town') { SkillFX.number('world', fxMe, d.dmg, 2); if (fxTownOn()) SkillFX.hurt('world', fxMe) }   // 【招式動畫】受擊
@@ -201,20 +364,8 @@
       SkillFX.callout('world', fxMe, skill.name)   // 出招時喊出功法名
     }
     if (impactAt) hitMs = Math.max(0, impactAt - performance.now())
-    for (const [i, h] of hits.entries()) {
-      const delay = hitMs + i * 40
-      const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
-      const offset = SkillFX.number('world', { x: h.mx * TS, y: h.my * TS + (mob?.bossArt ? -mob.bossArt.height : mobImpact(mob)) }, h.dmg, skill ? 1 : 0, delay, '', h.mi)
-      if (h.hp === 0 && offset != null && map === town.map) {
-        const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
-        fieldKill.rewardFx(map, name, performance.now() + delay + 450)
-      }
-      const o = town.mobs[h.mi]
-      if (map === town.map && o) {
-        if (h.hp < o.hp && mobSheet(mobType(o))) o.flashAt = performance.now() + delay
-        o.hp = h.hp
-      }
-    }
+    roShowHits(hits, map, skill, targets, tg, hitMs, false, r)
+    if (R.skillV2()) roResBar()
     if (skill && skill.aoe && !hits.length) roTip('範圍內沒有妖獸')
     render()
   }
@@ -236,6 +387,10 @@
     return SkillFX.strike('world', skill, fxMe, { x: r.mx * TS, y: r.my * TS + mobImpact(town.mobs[r.mi]) }, { owner: net.name })
   }
   function fxSkillCast(skill, r, before) {   // 野外以外施展成功：回合制的攻伐功法、各處的回復／靈力／增益功法
+    if (R.skillV2() && r.hits?.length) {
+      roShowHits(r.hits, town.map, skill, null, null, 0, false, r)
+      roResBar()
+    }
     const dmg = skill.effects.some((e) => e.t === 'dmg')
     const me = '#infoBody .combatant .avatar', mon = '#infoBody .combatant .monster-icon'
     if (dmg) {
@@ -248,7 +403,7 @@
     }
     const world = fxTownOn(), anchor = world ? fxMe : state.battle && document.querySelector(me) ? me : '#game-screen .who .avatar'
     const layer = world ? 'world' : 'screen'
-    const hp = r.state?.hp - before.hp, mp = r.state?.mp - before.mp + skill.cost
+    const hp = r.state?.hp - before.hp, mp = r.state?.mp - before.mp + roCost(skill)
     if (hp > 0 && skill.effects.some(e => e.t === 'heal')) SkillFX.number(layer, anchor, hp, 3)
     // 成功操作的版本會增加兩次。若夾有其他更新或超過戰報回靈量，就略過。
     const consecutive = before.v == null || r.state?.v == null || r.state.v === before.v + 2
@@ -535,6 +690,7 @@
       x += (px < (cam.x + right) / 2 ? 1 : -1) * (half + (art ? art.radius : 48) + 6)
     }
     x = Math.max(cam.x + half, Math.min(right - half, x))
+    if (o.roFx) roDrawStatus(ctx, o, x, y - label.h / 2 - 23)
     townHealth(ctx, x, y + label.h / 2 + 2, width, 8, Math.max(0, Math.min(1, o.hp / maxHp)), rage ? '#ff3030' : '#e0533d')
     tagDraw(ctx, label, x, y)
     return true
