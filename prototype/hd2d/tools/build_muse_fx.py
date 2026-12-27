@@ -12,7 +12,14 @@ def build(path):
     rgb = np.asarray(Image.open(path).convert('RGB').resize((768, 768), Image.Resampling.LANCZOS), dtype=np.float32)
     mask = Image.new('L', (300, 300))
     draw = ImageDraw.Draw(mask)
-    small = path.parent.name == 'skillfx-3'
+    small = path.parent.name in ('skillfx-3','skillfx-4')
+    if name == 'gyShi':
+        draw.ellipse((40,59,260,235),255)
+        draw.ellipse((85,90,215,208),0)
+    elif name == 'gyHu':
+        draw.ellipse((64,165,236,220),255)
+    elif name == 'gyHong':
+        draw.polygon([(143,156),(180,139),(195,144),(234,135),(203,148),(181,166)],255)
     if name == 'ymShi':
         draw.polygon([(106,95),(150,68),(194,95),(180,104),(177,183),(150,205),(123,183),(119,103)],255)
     elif name == 'ymZhua':
@@ -102,6 +109,8 @@ def save(image, out):
 if __name__ == '__main__':
     for folder in sys.argv[1:] or ['skillfx-1']:
         for src in (ART / 'muse-src' / folder).glob('*.png'):
+            if folder == 'skillfx-4' and not src.stem.startswith('gy'):
+                continue
             if folder == 'skillfx-3' and src.stem not in ('flame','wind','thunder','water','qyJian','qyGang','xtTuna','xtLei','ddHui','ddHuo',*'jgShen jgQuan xsYing xsKuang wdYan wdGu ymZhua ymShi ysYu ysHou wbBiao wbHu'.split()):
                 continue
             if folder != 'skillfx-2' or src.stem in ('ymYu','ysBen','wbCai','wbBao','jgBu','xsHai','xsGui','wdXin','wdBu','qyFeixian','ddHuan','xtZhao','xtSanhua'):
