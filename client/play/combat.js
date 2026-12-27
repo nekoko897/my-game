@@ -359,7 +359,7 @@
       if (!town.pending && !town.casting) return sendFieldAttack(null, opt)
       return
     }
-    // ????? pending??????????????????
+    // 放進 pending，等出手間隔到了再送出
     const job = town.pending = { attack: true, skill, opt, map: town.map, deadline,
       ready: town.atkAt ? town.atkAt + 480 : 0, retry: false, sending: false }
     stepFieldAttack(job, performance.now())
@@ -376,13 +376,13 @@
     if (job.sending) return true
     if (t >= job.deadline) {
       town.pending = null
-      roTip('??????????')
+      roTip('施放逾時，請再試一次')
       return
     }
     if (t < job.ready) return true
     if (state.cooldowns[skill.id] > 0 || state.mp < roCost(skill)) {
       town.pending = null
-      roTip(state.cooldowns[skill.id] > 0 ? '?' + skill.name + '????' : '????')
+      roTip(state.cooldowns[skill.id] > 0 ? `「${skill.name}」冷卻中` : '靈力不足')
       return
     }
     job.sending = true
@@ -410,7 +410,7 @@
     if (!r.ok) {
       if (r.cd) {
         if (!skill || town.pending !== job) return
-        if (job.retry) return roTip('??????????')
+        if (job.retry) return roTip('出手太快，請再試一次')
         job.retry = true
         job.ready = performance.now() + 200
         job.sending = false

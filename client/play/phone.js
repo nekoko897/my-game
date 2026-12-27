@@ -118,7 +118,7 @@
     function startDrag(button,e) {
       const skill = button.skill, slot = Number(button.dataset.phoneSlot)
       if (sendingSkills.has(skill.id)) return
-    if (!phoneSkillReady(skill,slot)) return
+      if (!phoneSkillReady(skill,slot)) return
       const rect = button.getBoundingClientRect()
       wheel.style.transform = 'translate(' + (rect.left + rect.width/2 - 48) + 'px,' + (rect.top + rect.height/2 - 48) + 'px)'
       wheel.firstChild.style.transform = 'translate(0,0)'
