@@ -803,12 +803,33 @@
     return false
   }
 
+  function roSkillReach(skill) {
+    if (!R.skillV2()) return skill.range - 0.4
+    const h = skill.shape
+    if (h.kind === 'self') return h.r - 0.5
+    const reach = Math.max(1, skill.range - 0.8)
+    return h.kind === 'line' || h.kind === 'cone' ? Math.min(reach, h.len - 0.5) : reach
+  }
+
+  function roTrackCircle(point) {
+    if (!R.skillV2() || point.target == null) return true
+    const m = town.mobs[point.target]
+    if (!m || m.st === 2) return false
+    point.x = m.x
+    point.y = m.y
+    return true
+  }
+
   // 回傳 true 表示本幀站定，包含瞬發與詠唱完成的那一幀。
   function roStep(dt, t, manual) {
     if (town.roMap !== town.curMap) { roReset(); town.roMap = town.curMap }
     const me = town.me
     if (town.casting) {   // 詠唱中：不動，時間到就出招
       const c = town.casting
+      if (roKind(c.skill) === 'circle' && !roTrackCircle(c.opt)) {
+        town.casting = null
+        return true
+      }
       if (!c.waiting && t - c.t0 >= c.ms) { town.casting = null; fieldAttack(c.skill, c.opt, c.t0 + c.ms + 3800) }
       return true
     }
@@ -835,13 +856,21 @@
       if (roApproach(n.x, n.y + 0.2, 1.3, t)) { town.goalNpc = null; town.near = n; townInteract(); return }
     } else if (town.pending && town.pending.ground) {   // 範圍功法：走到射程內再施放
       const pg = town.pending
-      if (roApproach(pg.x, pg.y, pg.skill.range - 0.4, t, manual)) { town.pending = null; roFace(pg.x, pg.y); roCast(pg.skill, { x: pg.x, y: pg.y }); return !manual || !!town.casting }
+      if (!roTrackCircle(pg)) { town.pending = town.target = town.path = null; return }
+      if (roApproach(pg.x, pg.y, roSkillReach(pg.skill), t, manual)) {
+        town.pending = null
+        roFace(pg.x, pg.y)
+        const opt = { x: pg.x, y: pg.y }
+        if (R.skillV2() && pg.target != null) opt.target = pg.target
+        roCast(pg.skill, opt)
+        return !manual || !!town.casting
+      }
     } else if (town.target != null && canFight()) {
       const o = roMob()
       if (!o || o.st === 2) { town.target = town.pending = town.path = null }
       else if (!town.selectionOnly) {
         const sk = town.pending && town.pending.skill
-        const reach = !sk ? RO_MELEE_REACH : roKind(sk) === 'self' ? sk.shape.r : sk.range - 0.4
+        const reach = sk ? roSkillReach(sk) : RO_MELEE_REACH
         if (roApproach(o.x, o.y, reach, t, manual)) {
           roFace(o.x, o.y)
           if (sk) { town.pending = null; roCast(sk, roKind(sk) === 'self' ? {} : { target: o.i }); return !manual || !!town.casting }
@@ -923,11 +952,11 @@
   }
   function roCluster(lock, r) {
     const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y)
-    const mobs = Object.values(town.mobs).filter(m => m.st !== 2 && distance(m,lock) <= 2*r)
+    const mobs = Object.values(town.mobs).filter(m => m.st !== 2)
     const score = p => mobs.filter(m => distance(m,p) <= r).length
     let best = lock, count = score(lock)
-    for (const m of mobs) {
-      const p = {x:(m.x+lock.x)/2, y:(m.y+lock.y)/2}
+    for (const p of mobs) {
+      if (distance(p,lock) > 2*r) continue
       const n = score(p)
       if (n > count && !roGroundBlocked(p.x,p.y)) { best = p; count = n }
     }
@@ -949,8 +978,8 @@
         if (m && m.st !== 2) {
           const p = auto ? roCluster(m,s.shape.r) : m
           town.aim = town.goalNpc = town.path = null
-          town.target = m.i
-          town.pending = {skill:s,ground:true,x:p.x,y:p.y}
+          town.target = p.i
+          town.pending = {skill:s,ground:true,target:p.i,x:p.x,y:p.y}
           return
         }
         if (auto) return roTip('附近沒有妖獸')
@@ -967,7 +996,7 @@
       const { x, y } = town.me
       const nearby = roNearbyMobs(12)
       const next = nearby.slice(0, 5).find(({ m, d }) =>
-        d <= s.range - 0.4 || roFindPath(x, y, m.x, m.y))
+        d <= roSkillReach(s) || roFindPath(x, y, m.x, m.y))
       if (!next) return roTip('附近沒有妖獸')
       town.target = next.m.i
     }
