@@ -41,18 +41,21 @@
     const { s, q, ready } = c
     if (!s.on) return id === q.giver ? 'new' : null
     if (ready && id === q.turnIn) return 'ready'
+    if (ready && q.turnIn === 'cave') return null
     return id === q.giver || id === q.turnIn ? 'doing' : null
   }
   const npcById = id => town.townMap?.npcs?.find(n => n.id === id) || town.map?.npcs?.find(n => n.id === id)
-  const name = id => id === 'player' ? pname() : npcById(id)?.name || id
+  const name = id => id === 'player' ? pname() : npcById(id)?.name || GameRules.STORY_NPCS?.[id] || id
   const fill = str => String(str || '').replaceAll('{name}', () => pname())
-  function rewards(r = {}) {
+  function rewards(reward) {
+    const r = reward || {}
     const parts = []
+    if (r.cave) parts.push(state.cave ? '靈石 ×' + (r.caveAlt ?? 3000) + '（已有洞府）' : '洞府一座')
     for (const [key, label] of [['xp','修為'], ['stones','靈石'], ['contribution','宗門貢獻']]) {
       if (r[key]) parts.push(label + ' +' + r[key])
     }
     for (const [id, n] of Object.entries(r.items || {})) parts.push((ITEMS[id]?.name || id) + ' ×' + n)
-    return '獎勵　' + parts.join('、')
+    return parts.length ? '獎勵　' + parts.join('、') : ''
   }
 
   const box = document.createElement('dialog')
@@ -121,14 +124,15 @@
     portrait(line?.who)
     const text = [line?.text || copy.brief]
     if (summary) {
-      text.push(rewards(q.reward))
+      const reward = rewards(q.reward)
+      if (reward) text.push(reward)
       if (kind === 'ready' && q.reward?.xp && state.xp >= required()) text.push('修為已滿，先突破再領比較划算')
     }
     body.textContent = text.map(fill).join('\n')
     error.textContent = ''
     primary.textContent = doing ? '開啟' + npc.name : end ? '關閉' : !summary ? '下一句' : kind === 'new' ? '接下任務' : '領取'
     secondary.hidden = end
-    secondary.textContent = summary || doing ? '關閉' : '略過'
+    secondary.textContent = summary && kind === 'ready' && npc.id === 'cave' ? '開啟洞府面板' : summary || doing ? '關閉' : '略過'
     primary.disabled = false
     if (!box.open) box.showModal()
     primary.focus({ preventScroll:true })
@@ -198,14 +202,24 @@
     }
     if (accept) return panel(a.npc)
     close()
+    const cave = a.q.id === 'main-1-12'
+    const hint = '到洞府管事處可進入洞府'
+    if (cave) {
+      if (townPhone()) town.updateTasks?.()
+      else if (town.wrap) update()
+    }
     if (state.story.i === GameRules.STORY.length) {
-      start({ ...a, kind:'outro', lines:[{title:book.title,text:book.outro}] })
+      const text = cave ? [book.outro, hint, '洞府內有木樁可測傷害。'].filter(Boolean).join('\n') : book.outro
+      start({ ...a, kind:'outro', lines:[{title:book.title,text}] })
+    } else if (cave) {
+      roTip(hint)
     } else if (mark(a.npc.id) === 'new') talk(a.npc)
   }
   function advance(button, skip) {
     const a = active
     if (!a || !valid(a)) return close()
     if (a.kind === 'outro') return close()
+    if (skip && a.kind === 'ready' && a.npc.id === 'cave' && !a.lines[a.index] && !pending) return panel(a.npc)
     if (skip && (a.kind === 'doing' || !a.lines[a.index])) return close()
     if (pending) return
     if (a.kind === 'doing') { if (button) panel(a.npc); return }
@@ -242,7 +256,12 @@
 
   let visiting = false
   function visitId() {
-    const c = current(), panel = state.townPanel
+    const c = current(), panel = c?.q.goal.panel === 'cave' ? infoView() : state.townPanel
+    if (panel === 'cave') {
+      const npc = npcById('cave')
+      if (town.curMap !== 'town' || !npc || !town.me ||
+          Math.hypot(town.me.x - npc.x, town.me.y - npc.y) > 3) return
+    }
     if (c?.s.on && !c.ready && c.q.goal.type === 'visitPanel' &&
         panel === c.q.goal.panel && isOnline() && net.up !== false && navigator.onLine !== false) return c.q.id
   }
@@ -254,14 +273,14 @@
     const id = visitId()
     if (lastVisit && lastVisit.id !== id) cancelVisit()
     if (id == null || lastVisit || visiting) return
-    lastVisit = { id, failures:0 }
+    lastVisit = { id, panel:current().q.goal.panel, failures:0 }
     sendVisit(lastVisit)
   }
   async function sendVisit(job) {
     if (lastVisit !== job || visitId() !== job.id) return visit()
     visiting = true
     let r
-    try { r = await act('storyVisit', { panel:state.townPanel }) }
+    try { r = await act('storyVisit', { panel:job.panel }) }
     catch { r = null }
     finally { visiting = false }
     // 關閉後重開時先等舊請求結束，舊回應不計入新面板的失敗次數。
@@ -277,7 +296,8 @@
     const c = current()
     if (!c) return ''
     const { s, q, copy, qty, ready } = c
-    const status = !s.on ? '去找' + name(q.giver) : ready ? '回報' + name(q.turnIn) : fill(copy.brief)
+    const status = !s.on ? '去找' + name(q.giver) : ready ? '回報' + name(q.turnIn) :
+      q.goal.panel === 'cave' ? '找主城洞府管事開啟面板' : fill(copy.brief)
     const progress = s.on && !ready ? esc(s.n + '/' + qty) : ''
     return `<button type="button" class="storyRow"><b>主線・${esc(fill(copy.name))}</b><span><i>${esc(status)}</i>${progress}</span></button>`
   }
