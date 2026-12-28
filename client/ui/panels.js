@@ -322,7 +322,8 @@
         drawLookPreview()
       }
       $('characterDetails').innerHTML = html
-    } else $('infoBody').innerHTML = html
+    } else if (view === 'pets') updatePetPanel(body, html)
+    else body.innerHTML = html
     if (view === 'market') refreshShop()
     for (const [id, v] of Object.entries(keep)) {
       const el = $(id)
@@ -646,6 +647,27 @@
   }
   const toggleBagPanel = () => (bagOpen() ? closeBagPanel() : openBagModal())
 
+  let lastPetHtml = ''
+  function updatePetPanel(body, html) {
+    const list = body.querySelector('.pet-list')
+    if (list && html === lastPetHtml) return
+    // ????????????????????????
+    const icons = new Map()
+    for (const slot of body.querySelectorAll('[data-pet-slot]')) {
+      if (slot.firstElementChild) icons.set(slot.dataset.petSlot, slot.firstElementChild)
+    }
+    const top = body.scrollTop
+    body.innerHTML = html
+    if (typeof petIcon === 'function') {
+      for (const slot of body.querySelectorAll('[data-pet-slot]')) {
+        const icon = icons.get(slot.dataset.petSlot) || petIcon(slot.dataset.tpl, Number(slot.dataset.size))
+        if (icon) slot.replaceChildren(icon)
+      }
+    }
+    body.scrollTop = top
+    lastPetHtml = html
+  }
+
   function renderPets() {
     const byEffect = (type) => Object.keys(ITEMS).filter((id) => ITEMS[id].effect && ITEMS[id].effect.type === type)
     const feeds = byEffect('feedPet')
@@ -664,19 +686,20 @@
         </li>`
     }).join('') || '<li class="xs muted" style="line-height:1.7">沒有靈獸蛋。普通靈獸蛋可在交易所購得；高級靈獸蛋掉落於秘境妖獸；神獸蛋唯有討伐世界王魔蛟方有機緣。</li>'
 
-    const petCards = state.pets.map((p) => {
+    const petCards = state.pets.slice().sort((a, b) => Number(b.uid === state.activePet) - Number(a.uid === state.activePet)).map((p) => {
       const t = petTpl(p), g = PET_GRADES[p.grade] || PET_GRADES.common
       const active = p.uid === state.activePet, maxed = petMaxed(p)
+      const size = active ? 76 : 44
       const req = petRequired(p), pct = maxed ? 100 : Math.min(100, (p.xp / req) * 100)
       const feedBtns = feeds.map((f) => {
         const q = state.inventory[f] || 0
         return `<button type="button" class="small-btn" data-pet-feed="${p.uid}" data-feed="${f}" ${q <= 0 || maxed ? 'disabled' : ''} title="${ITEMS[f].name}：${itemEffectText(f)}">${itemArt(f)} ${ITEMS[f].name.replace('寵物', '')} ${q}</button>`
       }).join('')
       return `
-        <li class="card" style="${active ? 'border-color:color-mix(in oklch, var(--accent) 60%, transparent);background:color-mix(in oklch, var(--accent) 6%, transparent)' : ''}">
+        <li class="card" style="${p.grade !== 'common' ? `outline:2px solid ${g.color};outline-offset:-2px;` : ''}${active ? 'border-color:color-mix(in oklch, var(--accent) 60%, transparent);background:color-mix(in oklch, var(--accent) 6%, transparent)' : ''}">
           <div class="row" style="align-items:flex-start">
             <div class="cluster">
-              <div class="monster-icon" style="width:44px;height:44px;font-size:24px;border-color:${g.color}">${t.icon}</div>
+              <div class="monster-icon" data-pet-slot="${p.uid}-${t.id}-${size}" data-tpl="${t.id}" data-size="${size}" style="width:${size + 4}px;height:${size + 4}px;font-size:${size / 2}px;border-image:none;border-width:2px;overflow:hidden;border-color:${g.color}">${t.icon}</div>
               <div class="col">
                 <span class="bold">${t.name} <span class="xs" style="color:${g.color}">${g.label}</span></span>
                 <span class="xs muted">${realmText(p.realm, p.layer)} · 攻擊 ${petAtk(p)}</span>
@@ -702,8 +725,8 @@
       <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">靈獸蛋</h3>
       <ul class="stack" style="margin-bottom:18px">${eggCards}</ul>
       <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">我的靈寵（${state.pets.length}/${MAX_PETS}）</h3>
-      <ul class="stack">${petCards}</ul>
-      <p class="xs muted" style="margin-top:12px;line-height:1.7">出戰靈寵會在秘境與世界王戰鬥中協同攻擊，戰勝妖獸時與你一同獲得修為。靈寵修為圓滿會自動晉級，最高可修煉至資質上限的第九層。靈寵出戰時的戰力不會超過你自己的境界，戰鬥獲得的靈寵修為與你一樣受等級減速（餵食不受影響）。</p>`
+      <ul class="stack pet-list">${petCards}</ul>
+      <p class="xs muted" style="margin-top:12px;line-height:1.7">出戰靈寵會跟在身邊，並協同攻擊。戰勝妖獸時與你一同獲得修為。靈寵修為圓滿會自動晉級，最高可修煉至資質上限的第九層。靈寵出戰時的戰力不會超過你自己的境界，戰鬥獲得的靈寵修為與你一樣受等級減速（餵食不受影響）。</p>`
   }
 
   function renderWorldGuide() {   // 【野外世界】秘境引路人：介紹七圈野外
