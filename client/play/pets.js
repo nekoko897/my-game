@@ -4,10 +4,14 @@ const petSprites = (() => {
     rabbit:'rabbit', fox:'redfox', sparrow:'thunderhawk', frog:'toad',
     lynx:'snowleopard', snowwolf:'snowwolf', roc:'windeagle', python:'forestpython',
     marten:'crystalfox', azure:'clouddragon', whitetiger:'tiger',
-    vermilion:'phoenix', tortoise:'stonebeetle', qilin:'jadeqilin'
+    vermilion:'phoenix', tortoise:'stonebeetle', qilin:'jadeqilin',
+    hedgehog:'hedgehog', owl:'owl', boar:'boar', deer:'antlerdeer',
+    bee:'goldbee', ape:'mandrill', skyfox:'skyfox', bear:'armorbear',
+    crane:'cranedemon', rhino:'thunderrhino', lion:'lion', scorpion:'firescorpion',
+    kunpeng:'frosthawk', baize:'snowleopard', yinglong:'stormjiao', starbeast:'starbeast'
   }
-  const flying = new Set(['sparrow','roc','vermilion','azure'])
-  const divine = new Set(['azure','whitetiger','vermilion','tortoise','qilin'])
+  const flying = new Set(['sparrow','roc','vermilion','azure','owl','bee','crane','kunpeng','yinglong'])
+  const divine = new Set(['azure','whitetiger','vermilion','tortoise','qilin','kunpeng','baize','yinglong','starbeast'])
   const cache = new Map(), followers = new Map()
   let map, halo, frame = 0
 
@@ -37,6 +41,10 @@ const petSprites = (() => {
     return out
   }
 
+  function validId(id) {
+    return typeof id === 'string' && /^[a-z]{1,10}$/.test(id) && !Object.hasOwn(Object.prototype,id)
+  }
+
   function sprite(id) {
     if (cache.has(id)) return cache.get(id)
     const tpl = typeof PET_TEMPLATES !== 'undefined' && PET_TEMPLATES?.find(t => t.id === id)
@@ -50,7 +58,7 @@ const petSprites = (() => {
     function load(mon) {
       const img = new Image()
       function finish(result) {
-        if (!result && !mon) return load(true)
+        if (!result && !mon && Object.hasOwn(monsters,id)) return load(true)
         if (result) s.image = result
         for (const paint of s.pending) paint()
         s.pending = null
@@ -59,7 +67,7 @@ const petSprites = (() => {
       img.onerror = () => finish(null)
       img.src = '/hd2d/art/' + (mon ? 'mon-' + monsters[id] : 'pet-' + id) + '.png'
     }
-    if (Object.hasOwn(monsters,id)) load(false)
+    if (validId(id)) load(false)
     else s.pending = null
     return s
   }
@@ -176,7 +184,7 @@ const petSprites = (() => {
     if (map !== 'cave' && gameSetting('gfx.otherPets') !== false) {
       for (const name in town.players) {
         const o = town.players[name]
-        if (name === net.name || !Object.hasOwn(monsters,o.pt)) continue
+        if (name === net.name || !validId(o.pt)) continue
         const d = (o.x-me.x)**2 + (o.y-me.y)**2
         if (near.length === limit && near[limit-1].d <= d) continue
         let i = near.length
@@ -186,7 +194,7 @@ const petSprites = (() => {
       }
     }
     const id = state.activePet != null && state.pets?.find(p => p.uid === state.activePet)?.tpl
-    if (Object.hasOwn(monsters,id)) near.push({name:net.name,o:me,id})
+    if (validId(id)) near.push({name:net.name,o:me,id})
     const queue = acts || []
     for (const item of near) {
       const p = follow(item.name,item.o,item.id,now)
