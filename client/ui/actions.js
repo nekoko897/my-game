@@ -34,7 +34,7 @@
       const changed = receiveSkillMode(r)
       if (changed) opt = { ...opt, info: true }
       else if (R.skillV2() && infoView() === 'techniques' && r.state) {
-        const progress = s => [s.heart, s.sect, s.mastery, s.masteryDay, s.res, s.learned]
+        const progress = s => [s.heart, s.sect, s.mastery, s.masteryDay, s.res, s.learned, s.arts, s.inventory, s.story, s.codex, s.adv]
         if (JSON.stringify(progress(state)) !== JSON.stringify(progress(r.state))) opt = { ...opt, info: true }
       }
     }

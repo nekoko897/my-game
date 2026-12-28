@@ -357,14 +357,96 @@
     return `<div class="xs skillTags">${tags.map(t => `<span>${t}</span>`).join('')}</div>`
   }
 
-  function skillCard(s, extra = '') {
+  // ui-skills3.json 第 41 至 50 格
+  const sharedCells = ['gyXing','gyFeng','gyXi','gyShi','gyDian','gySha','gyShuang','gyHong','gyHu','gyLai']
+  function panelSkillIcon(s) {
+    if (!R.skillV2() || s.grade !== 'shared') return skillArt(s.id, s.element)
+    const i = 40 + sharedCells.indexOf(s.id)
+    return `<span class="skillArt mapped v3" aria-hidden="true" style="background-position:${i%8*100/7}% ${Math.floor(i/8)*100/8}%"></span>`
+  }
+  const sharedHearts = ['heartSpring','heartHill','heartCloud']
+  function heartIcon(h) {
+    const i = sharedHearts.indexOf(h.id)
+    if (i < 0) return studyIcon(R.HEARTS.indexOf(h))
+    return `<span class="artHeart" aria-hidden="true">${h.name[0]}<img src="/hd2d/art/ui-hearts3.webp" alt="" style="left:-${i*100}%" onerror="this.hidden=true"></span>`
+  }
+  function lockedArt(a) {
+    const heart = a.kind === 'heart'
+    const k = heart ? R.HEARTS.find(h => h.id === a.id) : R.skillById(a.id)
+    return `<li class="tech skillStudy artLocked">
+      ${heart ? heartIcon(k) : '<span class="seal skillFrame">' + panelSkillIcon(k) + '</span>'}
+      <div style="flex:1;min-width:0"><b>${a.name}</b><div class="muted">${heart ? k.desc : k.description}</div>
+      <div>怎麼取得 · ${a.from}</div>
+      <div class="studyLine"><progress aria-label="${a.name}取得進度" value="${a.cur}" max="${a.need}"></progress>${a.cur} / ${a.need}
+      ${a.canClaim ? artButton('claim', a.id, '兌換') : ''}</div></div></li>`
+  }
+  let artBusy = false, towerPending = false
+  function artButton(action, id, label) {
+    return `<button type="button" class="btn btn-gold" data-art="${id}" data-command="${action}" ${artBusy ? 'disabled' : ''}>${label}</button><span role="alert" class="artError"></span>`
+  }
+  $('infoBody').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-art]')
+    if (!btn || artBusy || !R.skillV2()) return
+    const { art:id, command } = btn.dataset
+    const error = msg => {
+      const el = $('infoBody').querySelector(`[data-art="${id}"] + .artError`)
+      if (el) el.textContent = msg
+    }
+    const ids = usableSkills().map(k => k.id)
+    const remove = ids.includes(id)
+    if (command === 'load') {
+      if (remove && ids.length === 1) return error('至少留 1 門出戰')
+      if (!remove && ids.length >= R.LOADOUT_MAX) return error('最多帶 8 門，請先卸下一門')
+    }
+    artBusy = btn.disabled = true
+    try {
+      if (command === 'claim') {
+        const r = await act('artLearn', {id})
+        if (!r?.ok) error(r?.error || '兌換失敗')
+        return
+      }
+      const r = await api('loadout', {ids: remove ? ids.filter(x => x !== id) : [...ids,id]})
+      if (!r?.ok) return error(r?.error || '出戰配置失敗')
+      if (ORPG) {
+        const bar = roHotbar()
+        const slot = remove ? bar.indexOf(id) : bar.indexOf('')
+        if (slot >= 0 && (remove || !bar.includes(id))) roSetSlot(slot, remove ? '' : id)
+      }
+      showResult(r)
+    } catch (err) {
+      error(err.message || '操作失敗')
+    } finally {
+      artBusy = false
+      $('infoBody').querySelectorAll('[data-art]').forEach(b => { b.disabled = false })
+    }
+  })
+  function artSections(title) {
+    if (!net.tower && !towerPending) {
+      towerPending = true
+      loadTower().finally(() => {
+        towerPending = false
+        if (net.tower && R.skillV2() && infoView() === 'techniques') renderInfo()
+      })
+    }
+    const arts = R.artInfo(state, {towerBest:net.tower?.best || 0})
+    const load = usableSkills(), known = R.knownSkills(state)
+    return title(`出戰功法 ${load.length} / ${R.LOADOUT_MAX}`) +
+      `<div class="artLoad">${load.map(k => `<span><i>${panelSkillIcon(k)}</i>${k.name}</span>`).join('')}</div>` +
+      heartSection(title, arts) + title('共用功法') + '<ul class="stack">' +
+      arts.filter(a => a.kind === 'skill').map(a => {
+        const k = known.find(s => s.id === a.id)
+        return k ? skillCard(k) : lockedArt(a)
+      }).join('') + '</ul>'
+  }
+
+  function skillCard(s, extra = '', configure = true) {
     const v3 = R.skillV2()
-    const g = SKILL_GRADES[s.grade]
+    const g = s.grade === 'shared' ? {label:'共用', color:'var(--primary)'} : SKILL_GRADES[s.grade]
     const battleOnly = s.effects.some((e) => e.t === 'dmg')
     const drag = ORPG && usableSkills().includes(s)   // 【RO 操作】已會的功法可以拖到快捷列
     return `
       <li class="tech" ${drag && !townPhone() ? `draggable="true" data-skill-drag="${s.id}" title="拖到下方快捷列的格子" style="cursor:grab"` : ''}>
-        <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
+        <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${panelSkillIcon(s)}</span>
         <div class="col" style="flex:1;min-width:0">
           <div class="row" style="align-items:baseline${v3 ? ';flex-wrap:wrap' : ''}"><span class="bold${v3 && s.grade === 'advanced' ? ' advancedSkill' : ''}">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
@@ -373,6 +455,7 @@
           ${drag ? `<span class="xs" style="color:var(--tone-gold-2)">${townPhone() ? '在快捷列設定中選用' : '⇩ 拖到下方快捷列'}${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
           ${!v3 && s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
           ${v3 ? skillDetails(s) : ''}${extra}
+          ${v3 && configure && R.knownSkills(state).includes(s) ? '<div class="skillStudy"><div class="studyLine">' + artButton('load', s.id, usableSkills().includes(s) ? '卸下' : '帶上') + '</div></div>' : ''}
         </div>
       </li>`
   }
@@ -380,15 +463,15 @@
     const sect = currentSect()
     const title = (t) => `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${t}</h3>`
     const basics = SKILLS.filter((s) => s.grade === 'basic')
-    let html = (R.skillV2() ? heartSection(title) : '') + title('基礎功法') + '<ul class="stack">' + basics.map((s) => skillCard(s)).join('') + '</ul>'
+    let html = (R.skillV2() ? artSections(title) : '') + title('基礎功法') + '<ul class="stack">' + basics.map((s) => skillCard(s)).join('') + '</ul>'
     if (!sect) {
-      html += title('宗門功法') + '<p class="xs muted" style="line-height:1.7">你目前是散修，只會基礎功法。拜入宗門即可習得宗門專屬功法，並能以貢獻在宗門寶庫兌換高階功法。</p>'
+      html += title('宗門功法') + '<p class="xs muted" style="line-height:1.7">' + (R.skillV2() ? '你目前是散修。' : '你目前是散修，只會基礎功法。') + '拜入宗門即可習得宗門專屬功法，並能以貢獻在宗門寶庫兌換高階功法。</p>'
       return html
     }
     const own = SKILLS.filter((s) => s.sect === sect.id)
     html += title(`${sect.name} · 宗門功法`) + '<ul class="stack">' + own.filter((s) => s.grade === 'sect').map((s) => skillCard(s)).join('') + '</ul>'
     html += title(`${sect.name} · 高階功法`) + '<ul class="stack">' + own.filter((s) => s.grade === 'advanced').map((s) => skillCard(s,
-      state.learned[s.id]
+      (R.skillV2() ? R.knownSkills(state).includes(s) : state.learned[s.id])
         ? '<span class="xs" style="color:var(--primary);margin-top:2px">已習得</span>'
         : `<span class="xs" style="color:var(--destructive);margin-top:2px">尚未習得 · 於宗門寶庫以 ${s.shopCost} 貢獻兌換</span>`)).join('') + '</ul>'
     const sealed = SKILLS.filter((s) => s.grade === 'advanced' && state.learned[s.id] && s.sect !== sect.id)
@@ -1080,7 +1163,7 @@
       return skillCard(k, `
         <div class="actions" style="justify-content:flex-start;margin-top:6px">
           ${learned ? '<span class="xs" style="color:var(--primary)">已習得</span>' : `<button type="button" class="small-btn" data-sect-skill="${k.id}" ${state.contribution >= k.shopCost ? '' : 'disabled'}>兌換（${k.shopCost} 貢獻）</button>`}
-        </div>`)
+        </div>`, false)
     }).join('')
     return `
       <p class="xs muted" style="margin-bottom:10px">貢獻：<span class="bold num" style="color:var(--accent)">${state.contribution.toLocaleString()}</span></p>
@@ -1338,7 +1421,7 @@
   })
 
   function skillDetails(s) {
-    const known = s.grade !== 'advanced' || state.learned[s.id]
+    const known = R.knownSkills(state).includes(s)
     // 標籤已顯示形狀、上限與時間，保留倍率、衰減和地面每秒上限。
     const text = R.skillText(state, s.id)
       .replace(/^(?:單體射程|連鎖首擊|射程|自身|直線長|扇形長)[^，。]*(?:，(?:每跳|圓形半徑)[\d.]+格)?，/, '')
@@ -1363,17 +1446,17 @@
     return `<span class="studyIcon" aria-hidden="true" style="background-position:${i % 8 * 100 / 7}% ${Math.floor(i / 8) * 50}%"></span>`
   }
   let heartBusy = false
-  function heartSection(title) {
+  function heartSection(title, arts) {
     const r = R.resourceOf(state)
     return title('宗門玩法') + `<div class="tech skillStudy">${studyIcon(r.icon)}
       <div><b>${r.name}　${r.where === 'self' ? r.n + ' / ' + r.max : '見妖獸血條 · 上限 ' + r.max + ' 層'}</b><div>${r.desc}</div></div></div>` +
       title('心法') + '<ul class="stack">' + R.usableHearts(state).map(h => {
         const active = h.id === state.heart
-        return `<li class="tech skillStudy">${studyIcon(R.HEARTS.indexOf(h))}
+        return `<li class="tech skillStudy">${heartIcon(h)}
           <div style="flex:1"><div class="studyLine"><b>${h.name}</b>
           ${active ? '<strong>運轉中</strong>' : `<button type="button" class="btn btn-gold" data-heart="${h.id}" ${heartBusy ? 'disabled' : ''}>運轉</button>`}</div>
           ${active ? R.heartInfo(state) : h.desc}${masteryLine(h.id)}</div></li>`
-      }).join('') + '</ul>'
+      }).join('') + arts.filter(a => a.kind === 'heart' && !a.got).map(lockedArt).join('') + '</ul>'
   }
   $('infoBody').addEventListener('change', e => {
     if (R.skillV2() && e.target.matches('[data-skill-offer]')) localStorage.setItem('skillOffer:' + net.name, e.target.checked ? '1' : '0')
@@ -1391,7 +1474,7 @@
         error.setAttribute('role', 'alert')
         error.style.color = 'var(--destructive)'
         error.textContent = r.error || '心法切換失敗'
-        const row = $('infoBody').querySelector('[data-heart]')?.parentElement
+        const row = $('infoBody').querySelector(`[data-heart="${btn.dataset.heart}"]`)?.parentElement
         if (row?.nextElementSibling?.matches('[role=alert]')) row.nextElementSibling.remove()
         row?.after(error)
       }
