@@ -726,7 +726,6 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
   width:min(92vw,340px); max-height:calc(var(--safe-height) - 24px); overflow:auto; display:grid; gap:6px;
   &:empty { display:none }
 }
-body:has(#duelInvite) #partyAsks { top:calc(180px + var(--safe-t)); max-height:calc(var(--safe-height) - 192px) }
 .partyAsk {
   padding:10px 14px; color:#4a2c17; background:#ffe6ba; border:2px solid #713410; border-radius:12px;
   font-size:14px; line-height:1.6; overflow-wrap:anywhere; color-scheme:light;

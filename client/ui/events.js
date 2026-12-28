@@ -334,8 +334,6 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (petActBtn) return toggleActivePet(petActBtn.dataset.petActive)
     const petRelBtn = e.target.closest('[data-pet-release]')
     if (petRelBtn) return releasePet(petRelBtn.dataset.petRelease)
-    const pv = e.target.closest('[data-pvp]')
-    if (pv) return challengePlayer(pv.dataset.pvp)
     const wh = e.target.closest('[data-whisper]')
     if (wh) { const i = $('chatInput'); if (i) { i.value = `/w ${wh.dataset.whisper} `; i.focus() } return }
     const support = e.target.closest('[data-boss-support]')
