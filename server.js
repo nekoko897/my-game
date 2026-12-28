@@ -3242,11 +3242,6 @@ async function handle(req, res) {
       if (inCombat(key)) error = '交戰中無法更換出戰配置。'
       else if (!Array.isArray(b.ids) || b.ids.length > R.LOADOUT_MAX || b.ids.some(id => typeof id !== 'string' || id.length > 64)) error = '出戰配置無效。'
       else {
-        const locked = b.ids.some(id => {
-          const k = R.skillById(id)
-          return k?.grade === 'secret' && s.realm < k.req
-        })
-        if (locked) return json(res, 200, { ok: false, error: '境界不足，無法帶此秘傳出戰。' })
         try { R.setLoadout(s, b.ids); s.v++; dirty = true }
         catch (e) { if (!e.game) throw e; error = e.message }
       }
