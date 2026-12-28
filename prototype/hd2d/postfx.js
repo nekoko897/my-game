@@ -171,22 +171,25 @@ export function createPostFX(renderer, scene, camera, overrides = {}, panel = tr
 
     renderer.setRenderTarget(source);
     renderer.render(scene, camera);
-    if (target) {
-      target.getWorldPosition(point);
-      point.y += 1;
-      point.applyMatrix4(camera.matrixWorldInverse);
-      const depth = Math.max(camera.near, -point.z);
-      point.z = -depth;
-      point.applyMatrix4(camera.projectionMatrix);
-      u.focus.value.set(depth, point.y * 0.5 + 0.5);
+    const useLens = s.dof || s.tilt || s.bloom;
+    if (useLens) {
+      if (target) {
+        target.getWorldPosition(point);
+        point.y += 1;
+        point.applyMatrix4(camera.matrixWorldInverse);
+        const depth = Math.max(camera.near, -point.z);
+        point.z = -depth;
+        point.applyMatrix4(camera.projectionMatrix);
+        u.focus.value.set(depth, point.y * 0.5 + 0.5);
+      }
+      u.clipPlanes.value.set(camera.near, camera.far);
+      u.dof.value = s.dof;
+      u.tilt.value = s.tilt;
+      u.focusRange.value = s.focusRange;
+      u.band.value = s.band;
+      u.maxRadius.value = s.blur * source.height;
+      lens.render(renderer, linear, source, dt);
     }
-    u.clipPlanes.value.set(camera.near, camera.far);
-    u.dof.value = s.dof;
-    u.tilt.value = s.tilt;
-    u.focusRange.value = s.focusRange;
-    u.band.value = s.band;
-    u.maxRadius.value = s.blur * source.height;
-    lens.render(renderer, linear, source, dt);
 
     // 柔光直接疊回線性顏色，最後只由 OutputPass 做一次色調映射。
     if (s.bloom && s.strength > 0) {
@@ -195,7 +198,7 @@ export function createPostFX(renderer, scene, camera, overrides = {}, panel = tr
       bloom.threshold = s.threshold;
       bloom.render(renderer, display, linear, dt, false);
     }
-    output.render(renderer, display, linear, dt);
+    output.render(renderer, display, useLens ? linear : source, dt);
     finish.uniforms.darkness.value = s.vignette ? s.darkness : 0;
     finish.uniforms.saturation.value = s.saturation;
     finish.uniforms.warmth.value = s.warmth;

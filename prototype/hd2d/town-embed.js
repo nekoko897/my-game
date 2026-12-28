@@ -4,7 +4,7 @@ import { createStage } from './town-stage.js';
 import { createNpcModel } from './town-npcs.js';
 import { createActors } from './town-actors.js';
 
-export async function createTownView({ canvas, actorSize, drawActor, quality = 'high' }) {
+export async function createTownView({ canvas, actorSize, drawActor, quality = 'high', mediumProfile = 'lite' }) {
   if (!canvas.getContext('webgl2', { antialias: true })) throw new Error('無法使用 WebGL2');
   const stage = createStage(canvas);
   const { scene, camera, renderer, postfx } = stage;
@@ -24,6 +24,7 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
   let height = 1;
   let ratio = 1;
   let low = false;
+  let lite = false;
   let disposed = false;
   let lastX = Infinity;
   let lastY = Infinity;
@@ -39,7 +40,6 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
     npc = await model.ready;
     actors = createActors(scene, world, actorSize, drawActor);
     setQuality(quality);
-    window.addEventListener('settingschange', onSettingsChange);
     return view;
   } catch (error) {
     dispose();
@@ -55,7 +55,7 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
     height = h;
     ratio = dpr;
     if (disposed || view.lost || w <= 0 || h <= 0) return;
-    stage.size(w, h, Math.min(low ? 1 : 2, dpr));
+    stage.size(w, h, Math.min(low ? 1 : lite ? 1.5 : 2, dpr));
   }
 
   function setInset(bottomPx) {
@@ -68,18 +68,11 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
   }
 
   function setQuality(mode) {
-    // 正式設定優先，避免舊版自動畫質覆蓋玩家的選擇。
-    applyQuality(window.gameSettings ? window.gameSettings.get('gfx.quality') : mode);
-  }
-
-  function onSettingsChange({ detail }) {
-    if (detail?.key === 'gfx.quality') applyQuality(detail.value);
-  }
-
-  function applyQuality(mode) {
     if (disposed || view.lost) return;
     low = mode === 'low';
-    stage.quality(low, mode === 'medium');
+    const medium = mode === 'medium';
+    lite = medium && mediumProfile === 'lite';
+    stage.quality(low, medium, lite);
     setSize(width, height, ratio);
   }
 
@@ -172,7 +165,6 @@ export async function createTownView({ canvas, actorSize, drawActor, quality = '
   function dispose() {
     if (disposed) return;
     disposed = true;
-    window.removeEventListener('settingschange', onSettingsChange);
     canvas.removeEventListener('webglcontextlost', onLost);
     const resources = new Set();
     function collect(material) {
