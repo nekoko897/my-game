@@ -137,20 +137,25 @@
 
 
   function skillIntro() {
-    if (!R.skillV2() || localStorage.getItem('skillIntroArts') || $('game-screen').classList.contains('hidden')) return
+    if (!R.skillV2() || localStorage.getItem('skillIntroSecret') || $('game-screen').classList.contains('hidden')) return
     if ($('lookWin') || document.querySelector('dialog[open]') || mailPopup.el?.style.display === 'flex' || infoView() !== 'town') {
       setTimeout(skillIntro, 1000)
       return
     }
     const notice = document.createElement('dialog')
     notice.className = 'panel wood skillIntro'
-    const intro = localStorage.getItem('skillIntroV3') === null ? '40 門功法全部重作，名稱、效果與特效全新，你學過的已自動換好。<br>' : ''
-    notice.innerHTML = `<h2 class="panel-title">功法開新篇</h2><p>${intro}新增 10 門共用功法與 3 門心法。<br>最多帶 8 門出戰。<br>離開戰鬥就能更換。</p><form method="dialog"><button class="btn btn-gold">知道了</button></form>`
+    const intro = [
+      !localStorage.getItem('skillIntroV3') && '40 門功法名稱、效果與特效重作，已學功法自動換好。',
+      !localStorage.getItem('skillIntroArts') && '新增 10 門共用功法與 3 門心法，最多帶 8 門出戰，脫戰可更換。',
+      '各宗新增 2 門秘傳功法。用宗門貢獻或宗印兌換，在功法面板查看。'
+    ].filter(Boolean).join('<br>')
+    notice.innerHTML = `<h2 class="panel-title">功法開新篇</h2><p>${intro}</p><form method="dialog"><button class="btn btn-gold">知道了</button></form>`
     document.body.append(notice)
     notice.onclose = () => {
       notice.remove()
       localStorage.setItem('skillIntroV3', '1')
       localStorage.setItem('skillIntroArts', '1')
+      localStorage.setItem('skillIntroSecret', '1')
     }
     notice.show()
   }

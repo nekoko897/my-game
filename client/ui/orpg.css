@@ -808,7 +808,7 @@ body > #bgmControls { position:fixed; top:calc(6px + var(--safe-t)); left:calc(8
 .studyIcon { flex:none; width:42px; height:42px; background:url('/hd2d/art/ui-skills2.png') no-repeat; background-size:800% 300% }
 .offerChoice { display:block; padding:8px 0; cursor:pointer }
 .offerChoice input { width:18px; height:18px; vertical-align:middle; accent-color:var(--primary) }
-dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(360px,88vw); max-height:75vh; overflow:auto; padding:20px; z-index:90; text-align:center; color:var(--foreground) }
+dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(580px,88vw); max-height:90vh; overflow:auto; padding:20px; z-index:90; text-align:center; color:var(--foreground) }
 #infoBody .actions .btn[data-boss-support] {
   display:inline-flex; flex-wrap:wrap; align-items:center; justify-content:center;
   gap:4px 10px; height:auto; max-width:100%; white-space:normal;
@@ -822,6 +822,6 @@ dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(360px,88vw);
 .artHeart img { position:absolute; top:0; width:300%; max-width:none; height:100% }
 .artLocked > :first-child { filter:grayscale(1); opacity:.72 }
 .artError { flex:1; min-width:0; color:var(--destructive) }
-#infoBody .btn[data-art] { min-height:42px }
+#infoBody .btn[data-art] { min-height:42px !important }
 #infoBody:has(.artLoad) .skillStudy .btn { min-height:42px; min-width:72px }
 #infoBody:has(.artLoad) .tech > div { min-width:0; overflow-wrap:anywhere }

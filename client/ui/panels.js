@@ -357,11 +357,14 @@
     return `<div class="xs skillTags">${tags.map(t => `<span>${t}</span>`).join('')}</div>`
   }
 
-  // ui-skills3.json 第 41 至 50 格
-  const sharedCells = ['gyXing','gyFeng','gyXi','gyShi','gyDian','gySha','gyShuang','gyHong','gyHu','gyLai']
+  function panelGrade(grade) {
+    const g = SKILL_GRADES[grade]
+    return {label:g?.label || ({shared:'共用', secret:'秘傳'})[grade] || '功法', color:g?.color || 'var(--primary)'}
+  }
   function panelSkillIcon(s) {
-    if (!R.skillV2() || s.grade !== 'shared') return skillArt(s.id, s.element)
-    const i = 40 + sharedCells.indexOf(s.id)
+    if (!R.skillV2() || !['shared','secret'].includes(s.grade)) return skillArt(s.id, s.element)
+    // 圖集依 SKILLS 排列，共用第 41–50 格、秘傳第 51–68 格。
+    const i = SKILLS.findIndex(k => k.id === s.id)
     return `<span class="skillArt mapped v3" aria-hidden="true" style="background-position:${i%8*100/7}% ${Math.floor(i/8)*100/8}%"></span>`
   }
   const sharedHearts = ['heartSpring','heartHill','heartCloud']
@@ -377,8 +380,9 @@
       ${heart ? heartIcon(k) : '<span class="seal skillFrame">' + panelSkillIcon(k) + '</span>'}
       <div style="flex:1;min-width:0"><b>${a.name}</b><div class="muted">${heart ? k.desc : k.description}</div>
       <div>怎麼取得 · ${a.from}</div>
-      <div class="studyLine"><progress aria-label="${a.name}取得進度" value="${a.cur}" max="${a.need}"></progress>${a.cur} / ${a.need}
-      ${a.canClaim ? artButton('claim', a.id, '兌換') : ''}</div></div></li>`
+      ${(a.reqs || [{label:'', cur:a.cur, need:a.need}]).map(({label,cur,need}) =>
+        `<div class="studyLine">${label}<progress aria-label="${a.name}${label}取得進度" value="${cur}" max="${need}"></progress>${cur} / ${need}</div>`).join('')}
+      ${a.canClaim ? artButton(a.reqs ? 'secretClaim' : 'claim', a.id, '兌換') : ''}</div></li>`
   }
   let artBusy = false, towerPending = false
   function artButton(action, id, label) {
@@ -400,8 +404,8 @@
     }
     artBusy = btn.disabled = true
     try {
-      if (command === 'claim') {
-        const r = await act('artLearn', {id})
+      if (command === 'claim' || command === 'secretClaim') {
+        const r = await act(command === 'secretClaim' ? 'secretLearn' : 'artLearn', {id})
         if (!r?.ok) return error(r?.error || '兌換失敗')
       } else {
         const r = await api('loadout', {ids: remove ? ids.filter(x => x !== id) : [...ids,id]})
@@ -451,7 +455,7 @@
 
   function skillCard(s, extra = '', configure = true) {
     const v3 = R.skillV2()
-    const g = s.grade === 'shared' ? {label:'共用', color:'var(--primary)'} : SKILL_GRADES[s.grade]
+    const g = panelGrade(s.grade)
     const battleOnly = s.effects.some((e) => e.t === 'dmg')
     const drag = ORPG && usableSkills().includes(s)   // 【RO 操作】已會的功法可以拖到快捷列
     return `
@@ -469,6 +473,13 @@
         </div>
       </li>`
   }
+  function secretSection(title) {
+    if (!R.skillV2()) return ''
+    const arts = R.secretInfo(state)
+    return title('秘傳功法') + (arts.length
+      ? '<ul class="stack">' + arts.map(a => a.got ? skillCard(R.skillById(a.id)) : lockedArt(a)).join('') + '</ul>'
+      : '<p class="xs muted">拜入宗門後可習得秘傳</p>')
+  }
   function renderTechniques() {
     const sect = currentSect()
     const title = (t) => `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${t}</h3>`
@@ -476,10 +487,11 @@
     let html = (R.skillV2() ? artSections(title) : '') + title('基礎功法') + '<ul class="stack">' + basics.map((s) => skillCard(s)).join('') + '</ul>'
     if (!sect) {
       html += title('宗門功法') + '<p class="xs muted" style="line-height:1.7">' + (R.skillV2() ? '你目前是散修。' : '你目前是散修，只會基礎功法。') + '拜入宗門即可習得宗門專屬功法，並能以貢獻在宗門寶庫兌換高階功法。</p>'
-      return html
+      return html + secretSection(title)
     }
     const own = SKILLS.filter((s) => s.sect === sect.id)
     html += title(`${sect.name} · 宗門功法`) + '<ul class="stack">' + own.filter((s) => s.grade === 'sect').map((s) => skillCard(s)).join('') + '</ul>'
+    html += secretSection(title)
     html += title(`${sect.name} · 高階功法`) + '<ul class="stack">' + own.filter((s) => s.grade === 'advanced').map((s) => skillCard(s,
       (R.skillV2() ? R.knownSkills(state).includes(s) : state.learned[s.id])
         ? '<span class="xs" style="color:var(--primary);margin-top:2px">已習得</span>'
@@ -1073,7 +1085,7 @@
           `<button type="button" class="small-btn" data-sect-tab="${k}" style="${tab === k ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${label}</button>`).join('')}
       </div>`
     let body = ''
-    if (tab === 'war') return tabs + (sect ? `<div id="sectWar" class="xs">${renderSectWar(warSession)}</div>` : '<p>加入宗門才能參加宗門爭鋒</p>')
+    if (tab === 'war') return tabs + (sect ? `${R.skillV2() ? `<p class="xs">本週滿 50 分可得宗印 1 枚，目前宗印 ${state.secret?.seal?.[sect.id] || 0} 枚。</p>` : ''}<div id="sectWar" class="xs">${renderSectWar(warSession)}</div>` : '<p>加入宗門才能參加宗門爭鋒</p>')
     if (tab === 'build') return tabs + (sect ? `<div id="sectBuild">${renderSectBuild()}</div>` : '<p>加入宗門後才能參與宗門共建</p>')
     if (tab === 'mine') body = renderSectMine(sect)
     else if (tab === 'quests') body = renderSectQuests(sect)
@@ -1242,11 +1254,11 @@
       const cd = state.cooldowns[s.id] || 0
       const locked = (s.req || 0) > state.realm
       const disabled = cd > 0 || state.mp < uiSkillStats(s).cost || locked
-      const g = SKILL_GRADES[s.grade]
+      const g = panelGrade(s.grade)
       return `
         <li><button type="button" class="skill" data-skill="${i}" ${disabled ? 'disabled' : ''} title="${s.name}：${skillEffectText(s)}"
             aria-label="${s.name}，消耗 ${uiSkillStats(s).cost} 靈力${cd > 0 ? `，冷卻 ${cd} 秒` : ''}${locked ? `，需${REALMS[s.req]}期` : ''}">
-          <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${skillArt(s.id, s.element)}</span>
+          <span class="seal skillFrame" aria-hidden="true" style="color:${g.color};border-color:${g.color}">${panelSkillIcon(s)}</span>
           <span class="skill-text"><span class="bold">${s.name}</span><span class="xs muted">${locked ? `需${REALMS[s.req]}期` : `${uiSkillStats(s).cost} 靈力`} · <kbd>${keyText(String(i + 1))}</kbd></span></span>
           ${cd > 0 ? `<span class="cd" aria-hidden="true">${cd}</span>` : ''}
         </button></li>`
