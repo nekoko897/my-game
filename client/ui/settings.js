@@ -9,6 +9,7 @@ window.gameSettings = (() => {
     lang: { def: 'zh-Hant', options: [['zh-Hant', '繁體中文'], ['zh-Hans', '简体中文']] },
     'gfx.quality': { def: 'high', label: '畫質', options: [['high', '高'], ['medium', '中'], ['low', '低']] },
     'gfx.dmgNumbers': { def: true, label: '傷害數字', options: ON_OFF },
+    'gfx.otherPets': { def: true, label: '其他玩家的靈寵', options: ON_OFF },
     'gfx.nameplates': { def: true, label: '名牌', options: ON_OFF },
     'gfx.skillFx': { def: 'full', label: '技能特效', options: [['full', '完整'], ['lite', '精簡']] },
     'gfx.fps': { def: 60, label: '畫面更新率', options: [[60, '60'], [30, '30']] },
