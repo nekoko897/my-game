@@ -3268,7 +3268,7 @@ async function handle(req, res) {
 
     if (p === '/api/away') {
       if (typeof b.away !== 'boolean') return json(res, 400, { error: '離開狀態無效' })
-      if (limited(key, 'away', 300)) return json(res, 429, { error: '操作太快' })
+      if (b.away && limited(key, 'away', 300)) return json(res, 429, { error: '操作太快' })
       const me = ensurePos(key), t = now()
       if (b.away) me.awayReq = t
       else markActive(me, t)
