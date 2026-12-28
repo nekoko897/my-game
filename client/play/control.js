@@ -1289,7 +1289,9 @@
     wdYan:25, wdGu:26, wdXin:27, wdBu:28,
     ymZhua:29, ymShi:30, ymYu:31, ymLun:32,
     ysYu:33, ysHou:34, ysBen:35, ysLong:36,
-    wbBiao:37, wbHu:38, wbCai:39, wbBao:40
+    wbBiao:37, wbHu:38, wbCai:39, wbBao:40,
+    gyXing:41, gyFeng:42, gyXi:43, gyShi:44, gyDian:45,
+    gySha:46, gyShuang:47, gyHong:48, gyHu:49, gyLai:50
   })
   const skillSheet = new Image()
   skillSheet.onload = () => document.documentElement.classList.add('skillsLoaded')
