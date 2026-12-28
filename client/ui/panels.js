@@ -14,8 +14,8 @@
     const menu = $('lookChoices')
     if (!menu || menu.hidden) return
     const base = state.look.slice(0, 6)
-    for (const card of menu.querySelectorAll('[data-look-skin]')) {
-      drawLookFrame(card.querySelector('canvas'), base + (Number(card.dataset.lookSkin) || ''))
+    for (const card of menu.querySelectorAll('[data-look-skin], [data-look25]')) {
+      drawLookFrame(card.querySelector('canvas'), base + (Number(card.dataset.lookSkin ?? card.dataset.look25) || ''))
     }
   }
   function drawLookFrame(cv, look) {
@@ -30,7 +30,12 @@
 
   function renderCharacterLook() {
     const lk = state.look || '', o = Looks.parse(lk), skins = lk && Looks.SKINS
-    const current = skins ? skins.find(s => s.n === o.n)?.name : o.n ? Looks.heroName(o.g) : '自訂造型'
+    const trial = skins && net.hero25 && lk.startsWith('m')
+    const wearing25 = !!(trial && o.n === 1 && state.look25)
+    const choices = trial ? skins.flatMap(s => s.n === 1
+      ? [s, { n: 1, name: '雲逸 2.5D（試玩）', v25: true }] : [s]) : skins
+    const selected = choices && choices.find(s => s.n === o.n && !!s.v25 === wearing25)
+    const current = selected?.name ?? (o.n ? Looks.heroName(o.g) : '自訂造型')
     const label = !lk ? '創建人物造型' : skins ? '更換造型' : o.n ? '換回自訂造型' : `換上『${Looks.heroName(o.g)}』造型`
     return `<section id="characterLook" style="margin-bottom:12px"><b>人物造型</b>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -40,10 +45,10 @@
           <button type="button" class="small-btn" id="changeLook" style="max-width:100%;white-space:normal" ${skins ? 'aria-controls="lookChoices" aria-expanded="false"' : ''} ${switchingLook ? 'disabled' : ''}>${label}</button>
         </div>
       </div>
-      ${skins ? `<div id="lookChoices" class="card" hidden>${skins.map(({ n, name }) => `
-        <button type="button" data-look-skin="${n}" ${n === o.n ? 'aria-current="true" disabled' : ''}>
+      ${choices ? `<div id="lookChoices" class="card" hidden>${choices.map(s => `
+        <button type="button" ${s.v25 ? 'data-look25' : 'data-look-skin'}="${s.n}" ${s === selected ? 'aria-current="true" disabled' : ''}>
           <canvas width="48" height="72" aria-hidden="true"></canvas>
-          <span>${name}</span>${n === o.n ? '<b>穿著中</b>' : ''}
+          <span>${s.name}</span>${s === selected ? '<b>穿著中</b>' : ''}
         </button>`).join('')}</div>` : ''}
       </section><div id="characterDetails"></div>`
   }
@@ -316,9 +321,10 @@
     }
     if (view === 'character') {
       // 同一造型只更新屬性，保留畫布與按鈕焦點
-      if (!$('characterLook') || $('characterLook').dataset.look !== (state.look || '')) {
+      const lookKey = JSON.stringify([state.look, !!state.look25, !!net.hero25])
+      if (!$('characterLook') || $('characterLook').dataset.look !== lookKey) {
         $('infoBody').innerHTML = renderCharacterLook()
-        $('characterLook').dataset.look = state.look || ''
+        $('characterLook').dataset.look = lookKey
         drawLookPreview()
       }
       $('characterDetails').innerHTML = html
