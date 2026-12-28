@@ -59,6 +59,18 @@ Object.assign(skills,{
  gyHu:['星落平湖','圓形 · 半徑 4.5 格',2100,'共用',null,[.31,.51,.75]],
  gyLai:['萬籟歸寂','周身 · 半徑 4.5 格',1940,'共用',null,[.56,.71,.86]]
 })
+const secrets={
+ qyYue:['回鋒織月','周身 · 半徑 2.5 格',1150,'青雲劍宗',null,[.56]],
+ qyCun:['寸芒問心','單體',1560,'青雲劍宗',null,[.5]],
+ xtWang:['電網鎖川','地面 · 半徑 3 格',1180,'玄天道宮',null,[.48,.7]],
+ xtXian:['驚霄一線','長 8 格 × 寬 2 格',1680,'玄天道宮',null,[.38]],
+ ddWu:['暖霧承露','自身治療',1200,'丹鼎谷',null,[.6]],
+ ddXian:['赤線牽爐','長 7 格 × 寬 2 格',1780,'丹鼎谷',null,[.42,.53,.64,.75]],
+ jgKou:['伏塵三叩','單體 · 三段',1200,'金剛寺',null,[.23,.49,.75]],
+ jgLian:['蓮台鎮岳','圓形 · 半徑 3.5 格',1860,'金剛寺',null,[.48]],
+ xsSi:['朱絲纏心','單體',1190,'血煞宗',null,[.53]]
+}
+Object.assign(skills,secrets)
 const ids=Object.keys(skills)
 const clamp=x=>Math.max(0,Math.min(1,x)), tau=Math.PI*2
 const shapes=[
@@ -76,6 +88,9 @@ const shapes=[
 shapes.push({kind:'line',len:5,w:1.2},{kind:'fan',len:3,deg:90},
  {kind:'self',r:1},{kind:'self',r:1},{kind:'chain',r:3},
  {kind:'circle',r:3},{kind:'circle',r:2.5},{kind:'single'},{kind:'circle',r:4.5},{kind:'self',r:4.5})
+shapes.push({kind:'self',r:2.5},{kind:'single'},{kind:'circle',r:3},
+ {kind:'line',len:8,w:2},{kind:'self',r:1},{kind:'line',len:7,w:2},
+ {kind:'single'},{kind:'circle',r:3.5},{kind:'single'})
 const cache=new Map(), loaded=new Map()
 function image(name){
  const url=api.base.replace(/\/?$/,'/')+name+'.webp'
@@ -106,7 +121,7 @@ const api=window.SkillEffects={
    if(loaded.has(key))return
    const i=ids.indexOf(id)
    const pair=await Promise.all([i>=2&&i<4?image('fx2-qingyun-parts'):null,i!==2?image('fx2-big-'+id):null])
-   if(!loaded.has(key))loaded.set(key,id.startsWith("gy")?sharedEffect(id,pair[1]):makeEffect(pair[0],id,skills[id][4],pair[1]))
+   if(!loaded.has(key))loaded.set(key,(secrets[id]||id.startsWith("gy"))?sharedEffect(id,pair[1]):makeEffect(pair[0],id,skills[id][4],pair[1]))
  },
  create(id,{tile=48,dx=0,dy=0,simple=false,r,len,w,deg,mobile=false,points}={}){
    const paint=loaded.get(api.base+'|'+id)
@@ -145,6 +160,7 @@ function sharedEffect(id,main){
    g.fillStyle=fade;g.fillRect(0,0,2,2)
    return part
  }
+ const seals=id==='jgKou'?[66,124,181].map(y=>fragment(48,y-32,154,64)):null
  const chip=id==='gyFeng'?fragment(113,74,35,32):id==='gyXing'?fragment(169,98,36,22):
    id==='gyShuang'?fragment(104,24,42,79):id==='gyHu'?fragment(49,16,63,72):null
  // 以水面下半部鏡射成湖，保留完整落星作為最後一擊。
@@ -198,7 +214,97 @@ function sharedEffect(id,main){
      c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
    }
    const blue='#91dcff',gold='#ffbd54'
-   if(id==='gyXing'||id==='gyFeng'){
+   const [X,Y]=targets[0]
+   const violet='#ac72ff',red='#ff3825'
+   function arc(x,y,u,v,seed){
+     c.save();c.translate(x,y);c.rotate(Math.atan2(v-y,u-x))
+     const d=Math.hypot(u-x,v-y)
+     c.beginPath();c.moveTo(0,0)
+     for(let j=1;j<10;j++)c.lineTo(d*j/10,6*sin(j*47.3+seed+Math.floor(t*25)*4)*sin(j*2))
+     c.lineTo(d,0);c.lineJoin='round';c.strokeStyle='#883aff75';c.lineWidth=4;c.stroke()
+     c.strokeStyle='#efdfff';c.lineWidth=1;c.stroke();c.restore()
+   }
+   if(id==='qyYue'){
+     const u=clamp(t/.58),v=clamp((t-.58)/.42),r=59+61*u+22*v
+     if(ground){ring(0,0,135,(t-.32)*1.65,blue,1);return}
+     stamp(0,-14,2.78*r,2.78*r,.94,tau*u+.65*v)
+     for(let i=0;i<n;i++){
+       const a=i*2.4+tau*u,rho=r*(.76+.19*sin(i*19+t*8))
+       spark(rho*cos(a),rho*sin(a)-14,2.8,.88,blue,a,2+5*(1-u))
+     }
+     ring(0,-14,85,clamp((t-.31)*3)*.58+v,blue,1)
+   }else if(id==='qyCun'){
+     if(ground)return
+     const u=clamp(t/.29),v=clamp((t-.41)/.12),b=clamp((t-.49)*5)
+     const x=X*(.61+.57*v),y=Y*(.61+.57*v)-32,a=Math.atan2(Y,X)
+     for(let i=0;i<n;i++){
+       const h=i*2.4,r=(1-u)*(94+53*sin(i*12))
+       spark(x+r*cos(h),y+r*sin(h),2,1-u,blue,h+PI/2,12)
+     }
+     spark(x,y,10,1-v,blue,0,1.6)
+     stamp(x-72*cos(a),y-72*sin(a),245,190*(.07+.93*v),.32+.68*v,a)
+     for(let i=0;i<2;i++)spark(X,Y-32,4,Math.sin(PI*b*.83),blue,a+i*PI/2,39*b)
+   }else if(id==='xtWang'){
+     const r=144-44*clamp((t-.19)*2)
+     if(ground){
+       stamp(0,0,316+r*.34,316+r*.34,.93,t*.43)
+       ring(0,0,160,1-t*.83,violet,1)
+     }else for(let i=0;i<n/2;i++){
+       const a=i*2.4+t*.43,d=r*(.53+.43*sin(i*34))
+       const x=d*cos(a),y=d*sin(a)
+       spark(x,y,7,.8,violet)
+       if(sin(t*49+i)>0)arc(x,y,x+19*sin(i*17),y-38,i)
+     }
+   }else if(id==='xtXian'||id==='ddXian'){
+     const fire=id==='ddXian',L=fire?336:384,u=clamp((t-(fire?.04:.31))/(fire?.36:.08))
+     const d=L*(fire?u:.55+.45*u),h=fire?32+158*u:9+189*u
+     if(ground)return
+     stamp(d*.49,-18,d*1.18,h*(1+.055*sin(t*90)),1)
+     spark(d/2,-18,2,.95,fire?red:violet,PI/2,d*.29)
+     if(fire){
+       skills[id][5].forEach((beat,i)=>{
+         const v=clamp((t-beat+.05)*4),x=L*(i+.63)/4
+         stamp(x,-18-29*v,118*v,80,sin(PI*v),-PI/2)
+         for(let j=0;j<n/2;j++)spark(x+29*v*sin(j*9),-18-v*(32+52*cos(j*17)),3,sin(PI*v),gold,j,2)
+       })
+     }else if(u>.1)for(let i=0;i<n/2;i++){
+       const x=26+(d-80)*(i*.618%1),y=-18+(i%2?1:-1)*(33+14*sin(i*7+t*31))*u
+       arc(x,-18,x+39,y,i)
+       if(i%3===0)arc(x+39,y,x+60,y-13,i+2)
+     }
+   }else if(id==='ddWu'){
+     if(ground){stamp(0,-67*t,156+44*t,99+137*t,.94,.25*sin(t*7));return}
+     for(let i=0;i<n;i++){
+       const u=clamp((t-i%7*.055)*1.62),a=i*2.4+u*2
+       spark(74*(1-u)*cos(a),-44*u-44*sin(PI*u)+22*sin(a)*(1-u),3+i%4,sin(PI*u),gold,a,1.42)
+     }
+   }else if(id==='jgKou'){
+     skills[id][5].forEach((beat,i)=>{
+       const v=(t-beat)/.24,u=clamp(1+v),w=150+i*48
+       if(ground)ring(X,Y,74+i*12,v,gold)
+       else stamp(X,Y-34-137*(1-u*u)-18*clamp(v),w,w*.42,clamp(u*3)*(1-clamp(v)),0,seals[i])
+     })
+   }else if(id==='jgLian'){
+     const u=clamp(t/.48),v=clamp((t-.48)/.52),w=198+97*u+112*(1-(1-v)**5)
+     if(ground){
+       ring(0,0,183,Math.sqrt(v),gold,1)
+       ring(0,0,174,v,gold,1)
+     }else{
+       stamp(0,-46-158*(1-u*u)+18*v,w,322+47*u-87*v,.91)
+       for(let i=0;i<n;i++){
+         const a=i*2.4,d=(77+96*v)*(.86+.14*sin(i*7))
+         spark(d*cos(a),d*sin(a)-(52+39*sin(i*11))*4*v*(1-v),4+i%5,sin(PI*v),i%2?'#684736':'#ae7439',a+9*v,.67)
+       }
+     }
+   }else if(id==='xsSi'){
+     if(ground)return
+     const u=clamp((t-.2)*2.7),w=246-117*u
+     stamp(X,Y-32,w,w,clamp((.76-t)*6),-4*t)
+     for(let i=0;i<n;i++){
+       const v=clamp((t-.51-i%6*.022)*2.8),a=i*2.4+5*t,r=(81+28*sin(i*17)-63*u)*(1-v)
+       spark(X*(1-v)+r*cos(a),Y*(1-v)-34+r*sin(a)-sin(v*PI)*(28+27*sin(i)),3+4*v,1-v**5,red,a+.79,1+9*(1-u))
+     }
+   }else if(id==='gyXing'||id==='gyFeng'){
      if(ground)return
      const wind=id==='gyFeng',u=clamp((t-.12)/.54),a=wind?(u-.5)*PI/2:0
      const d=wind?88*rise:240*u
