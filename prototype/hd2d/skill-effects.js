@@ -133,7 +133,7 @@ async function runPrime({id,paint,state,canRun},canvas){
  }
  if(!allowed())return false
  const {shape,hits}=api.info(id)
- const samples=new Set(Array.from({length:20},(_,i)=>i/19))
+ const samples=new Set(Array.from({length:96},(_,i)=>i/95))
  for(const hit of hits){samples.add(hit);samples.add(Math.min(1,hit+.02))}
  const times=[...samples].sort((a,b)=>a-b)
  canvas.width=Math.max(640,Math.min(innerWidth,1280))
@@ -145,13 +145,15 @@ async function runPrime({id,paint,state,canRun},canvas){
  const offset=shape.len?dx/2:shape.kind==='circle'?dx:shape.kind==='chain'?120:0
  while(state.step<times.length){
    if(!allowed())return false
-   ctx.clearRect(0,0,canvas.width,canvas.height)
-   ctx.save()
-   ctx.translate(canvas.width/2-offset,canvas.height/2)
-   effect.draw(ctx,times[state.step],'ground')
-   effect.draw(ctx,times[state.step],'front')
-   ctx.restore()
-   state.step++
+   for(let i=0;i<2&&state.step<times.length;i++){
+     ctx.clearRect(0,0,canvas.width,canvas.height)
+     ctx.save()
+     ctx.translate(canvas.width/2-offset,canvas.height/2)
+     effect.draw(ctx,times[state.step],'ground')
+     effect.draw(ctx,times[state.step],'front')
+     ctx.restore()
+     state.step++
+   }
    await nextPrimeFrame()
  }
  state.done=true
@@ -238,6 +240,19 @@ const api=window.SkillEffects={
      }finally{ctx.restore()}
    }}
  }
+}
+// ?????????????
+function soften(v){
+ const x=clamp(v),d=Math.min(x,1-x)
+ if(d>=.12)return x
+ const k=d/.12,p=d*k*(2-k)
+ return x<.5?p:1-p
+}
+// ??????????????????????
+function lightning(t,id){
+ const phase=t*skills[id][2]/100,index=Math.floor(phase)
+ const f=clamp((phase-index-.4)/.6)
+ return {index,mix:f*f*(3-2*f)}
 }
 function sharedEffect(id,main){
  const {sin,cos,PI}=Math
@@ -335,7 +350,11 @@ function sharedEffect(id,main){
      c.save();c.translate(x,y);c.rotate(Math.atan2(v-y,u-x))
      const d=Math.hypot(u-x,v-y)
      c.beginPath();c.moveTo(0,0)
-     for(let j=1;j<10;j++)c.lineTo(d*j/10,6*sin(j*47.3+seed+Math.floor(t*25)*4)*sin(j*2))
+     const {index,mix}=lightning(t,id)
+     for(let j=1;j<10;j++){
+       const a=j*47.3+seed+index*4
+       c.lineTo(d*j/10,6*((1-mix)*sin(a)+mix*sin(a+4))*sin(j*2))
+     }
      c.lineTo(d,0);c.lineJoin='round';c.strokeStyle='#883aff75';c.lineWidth=4;c.stroke()
      c.strokeStyle='#efdfff';c.lineWidth=1;c.stroke();c.restore()
    }
@@ -353,8 +372,8 @@ function sharedEffect(id,main){
        spark(0,0,191,.26*rise,'#ae0026')
        return
      }
-     const v=clamp((t-.1)*4)
-     stamp(0,-260+137*v,450*rise,390*(.24+.76*v),.83*clamp((.91-t)*4))
+     const v=soften((t-.1)*4)
+     stamp(0,-260+137*v,450*soften(t*6),390*(.24+.76*v),.83*clamp((.91-t)*4))
      for(let i=0;i<n*3;i++){
        const a=i*2.4,r=182*Math.sqrt((i+.5)/(3*n)),x=r*cos(a),y=r*sin(a)
        const u=(t-.32-i%3*.19-.065*sin(i*81))*5
@@ -371,7 +390,7 @@ function sharedEffect(id,main){
        const dx=tx-x,dy=ty-30-y,u=(t-.09-i*.21)/.19
        if(u>-.5&&u<1.8)for(let j=simple?0:3;j>=0;j--){
          const v=clamp(u-j*.13),a=Math.atan2(dy,dx)
-         stamp(x+dx*v-46*cos(a),y+dy*v-46*sin(a),145,99,(j?.23:1)*clamp(1.8-u),a)
+         stamp(x+dx*v-46*cos(a),y+dy*v-46*sin(a),145,99,(j?.23:1)*clamp((u+.5)*3)*clamp(1.8-u),a)
        }
        scatter(tx,ty-30,(u-1)*.7,63,green)
        x=tx;y=ty-30
@@ -457,7 +476,7 @@ function sharedEffect(id,main){
        c.restore()
      })
    }else if(id==='wbLv'){
-     const v=clamp(t*2.7),u=clamp((t-.42)*4),r=120*v-26*u
+     const v=soften(t*2.7),u=soften((t-.42)*4),r=120*v-26*u
      if(ground){ring(0,0,120,t*2,gold,1);return}
      stamp(0,-19*u,r*2.48,r*2.48,v,1.5*v-.69*u)
      for(let i=0;i<n;i++){
@@ -555,7 +574,7 @@ function sharedEffect(id,main){
      }
    }else if(id==='xsSi'){
      if(ground)return
-     const u=clamp((t-.2)*2.7),w=246-117*u
+     const u=soften((t-.2)*2.7),w=246-117*u
      stamp(X,Y-32,w,w,clamp((.76-t)*6),-4*t)
      for(let i=0;i<n;i++){
        const v=clamp((t-.51-i%6*.022)*2.8),a=i*2.4+5*t,r=(81+28*sin(i*17)-63*u)*(1-v)
@@ -626,10 +645,10 @@ function sharedEffect(id,main){
    }else if(id==='gyShuang'){
      const v=clamp((t-.73)*4)
      if(ground){
-       const d=303*clamp(t*2.25)
+       const d=303*soften(t*2.25)
        stamp(0,0,d,d,.84*(1-v),.28*rise)
      }else for(let i=0;i<n;i++){
-       const a=i*2.4,r=53+i%5*14+v*49,h=clamp((t-.22-i%5*.046)*7)*(49+i%4*10)
+       const a=i*2.4,r=53+i%5*14+v*49,h=soften((t-.22-i%5*.046)*7)*(49+i%4*10)
        stamp(r*cos(a),r*sin(a)-h*.36-40*sin(v*PI),34,h,1-v,a*.08+v*i,chip)
      }
    }else if(id==='gyHu'){
@@ -990,15 +1009,18 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      ribbon(q=>[216*(.38+.62*sin(PI*q)),30*sin(tau*q)],3,color)
    }
  }))
- function bolt(x,y,X,Y,seed,width){
+ function bolt(t,x,y,X,Y,base,width){
+   const {index,mix}=lightning(t,id),seed=base+index
+   const bend=a=>(1-mix)*sin(a)+mix*sin(a+1)
+   const dx=42*((1-mix)*cos(seed)+mix*cos(seed+1)),dy=52*bend(seed)
    const path=v=>{
-     const j=sin(PI*v)*(sin(seed+Math.floor(v*17)*43)*8+sin(seed+v*18)*6)
+     const j=sin(PI*v)*(bend(seed+Math.floor(v*17)*43)*8+bend(seed+v*18)*6)
      return [x+(X-x)*v+j,y+(Y-y)*v+j*.68]
    }
    c.save();c.globalAlpha*=.28;ribbon(path,width*4,violet);c.restore()
    ribbon(path,width,cyan)
    const [a,b]=path(.5)
-   ribbon(v=>[a+(X-a+42*cos(seed))*v+5*sin(v*47),b+(Y-b+52*sin(seed))*v],width*.54,gold)
+   ribbon(v=>[a+(X-a+dx)*v+5*sin(v*47),b+(Y-b+dy)*v],width*.54,gold)
  }
  const aureole=id==='jgBu'&&texture(768,g=>{
    g.drawImage(main,-384,-312)
@@ -1122,7 +1144,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
          }
        }
      }else if(id==='xsYing'||id==='wdGu'){
-       const armor=id==='wdGu',a=tau*clamp((t-.08)/.71)+(armor?.5:0)
+       const armor=id==='wdGu',a=tau*soften((t-.08)/.71)+(armor?.5:0)
        const y=armor?-9-37*charge:-24,size=(armor?204-99*burst:253)*rise
        c.save();c.beginPath();c.rect(-180,ground?y-180:y,360,180);c.clip()
        picture(0,y,size,a,armor?1-burst:f)
@@ -1154,7 +1176,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
          }
        }
      }else if(id==='ymZhua'){
-       const p=clamp((t-.14)/.59),a=(p*p*(3-2*p)-.5)*PI/2,d=rise*(1-.64*clamp((t-.72)*4))
+       const p=clamp((t-.14)/.59),a=(p*p*(3-2*p)-.5)*PI/2,d=rise*(1-.64*soften((t-.72)*4))
        if(!ground){
          for(let i=0;i<(detail?9:1);i++){
            c.save();c.globalAlpha*=.55*f*charge
@@ -1196,7 +1218,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
          const [X,Y]=targets[i-1]||[0,0],v=t-skills[id][5][i],p=clamp(1+v/.23)
          if(!p||v>.36)return
          const path=q=>[X+(x-X)*q,Y+(y-Y)*q-30-42*sin(PI*q)]
-         c.save();c.globalAlpha*=clamp(1-v*3)
+         c.save();c.globalAlpha*=clamp(p*4)*clamp(1-v*3)
          ribbon(q=>path(q*p),3,gold)
          const [cx,cy]=path(p)
          picture(cx,cy,139+16*sin(PI*p),Math.atan2(y-Y,x-X)+tau*p,clamp(1-v*7))
@@ -1271,7 +1293,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
          stamp(main,0,-34,2.55*r,-7*v,.88)
          if(detail&&r>4)for(let i=0;i<7;i++){
            const a=i*2.4-t*4
-           bolt(r*cos(a),r*sin(a)-34,0,-34,i+Math.floor(t*22),.95)
+           bolt(t,r*cos(a),r*sin(a)-34,0,-34,i,.95)
          }
          halo(0,-34,24,24,clamp(1-Math.abs(u)*6))
        }
@@ -1294,7 +1316,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
          impact(x,y,77,b)
          if(!ground&&Math.abs(t-b)<.09){
            c.save();c.globalAlpha*=1-Math.abs(t-b)/.09
-           for(let j=0;j<(detail?3:1);j++)bolt(x*.55,-114,x+j*23,y-16,i*7+j+Math.floor(t*32),j?1:3)
+           for(let j=0;j<(detail?3:1);j++)bolt(t,x*.55,-114,x+j*23,y-16,i*7+j,j?1:3)
            c.restore()
          }
        })
@@ -1313,7 +1335,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
          const y=sy+(Y-sy)*f-32-(bird?(i?-15:95):chain?44:112+i*16)*sin(PI*f)
          const angle=Math.atan2(Y-sy-(bird?(i?-15:95):chain?44:112+i*16)*PI*cos(PI*f),X-sx)
          c.save();c.globalAlpha*=clamp(v*5)*clamp((1.5-v)*2)
-         if(chain&&detail)bolt(sx,sy-32,x,y,i+Math.floor(t*39),2)
+         if(chain&&detail)bolt(t,sx,sy-32,x,y,i,2)
          if(!chain&&detail&&v<1){
            c.save();c.globalAlpha*=.48
            ribbon(k=>{
@@ -1331,7 +1353,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      return
    }
    if(id==='ymYu'){
-     const size=510*clamp(t*4.2)*(1-.42*clamp((t-.8)*5))
+     const size=510*soften(t*4.2)*(1-.42*soften((t-.8)*5))
      if(ground){
        c.save();c.scale(1,.71)
        picture(0,0,size,-t*2,.87)
@@ -1414,7 +1436,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
    }
    if(id==='wbBao'){
      if(ground){
-       halo(0,0,257*open,89,open*.65)
+       halo(0,0,257*soften(open),89,open*.65)
        // 依樓簷高度逐層揭露。
        const h=[132,57,111].reduce((sum,height,i)=>{
          const f=clamp((t-i*.154)/.177)
@@ -1430,7 +1452,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
            c.drawImage(main,0,(top/1.24+257)*2.56,768,(bottom-top)/1.24*2.56,-186,top,372,bottom-top)
            c.restore()
          }
-         halo(0,edge+18,158,28,.55)
+         halo(0,edge+18,158,28,.55*clamp(h/28)*clamp((300-h)/28))
        }
        ring(0,0,283,burst,.84)
        spray(0,-34,257,burst)
@@ -1438,7 +1460,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      for(let i=0;i<8;i++){
        const a=i*tau/8+5*(1-(1-clamp(t/.71))**2)+.23
        if(ground!==(sin(a)<0))continue
-       const d=(195+47*burst)*open,x=cos(a)*d,y=sin(a)*d*.68-79+10*sin(17*t+i)
+       const d=(195+47*burst)*soften(open),x=cos(a)*d,y=sin(a)*d*.68-79+10*sin(17*t+i)
        if(detail)stamp(parts[6],x+14*sin(t*18+i),y+37,24,.36*sin(t*21+i),.93)
        halo(x,y,55,55,.58,true)
        stamp(parts[i%5],x,y,61,.22*sin(i+t*9))
@@ -1451,7 +1473,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      return
    }
    if(id==='jgBu'){
-     const lift=sin(PI*clamp(t/.45)),size=365*(.44+.56*open),y=6-32*lift
+     const lift=sin(PI*clamp(t/.45)),size=365*(.44+.56*soften(open)),y=6-32*lift
      if(ground){
        halo(0,y,235,135,.43)
        // 上半輪獨立轉動，蓮台掩住輪底。
@@ -1504,7 +1526,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      return
    }
    if(id==='xsGui'){
-     const back=clamp((t-.61)/.32),s=490*(.22+.78*clamp(t*2.13))*(1-back*back)
+     const back=clamp((t-.61)/.32),s=490*(.22+.78*soften(t*2.13))*(1-back*back)
      if(ground){
        halo(0,-30,280,224,.48)
        ring(0,0,280,u*2.7)
@@ -1525,7 +1547,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      return
    }
    if(id==='wdXin'){
-     const split=clamp(u*6),y=-240*(1-clamp(t*6))**2-45,size=290*(.73+.27*open+.05*sin(t*44)+split*.22)
+     const split=clamp(u*6),y=-240*(1-clamp(t*6))**2-45,size=290*(.73+.27*soften(open)+.05*sin(t*44)+split*.22)
      if(ground){
        for(let i=0;i<15;i++){
          const a=i*2.4+t,d=(30+135*burst)*rnd(i)
@@ -1582,8 +1604,8 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
            halo(x-2,y-27*f-2,2,2,.8,true)
          }
        }
-       c.save();c.translate(0,-95-19*open+12*burst);c.scale(1+.1*puff,1+.13*puff)
-       picture(0,0,258*(.6+.4*open+.19*sin(PI*burst)),0,clamp((.88-t)*4));c.restore()
+       c.save();c.translate(0,-95-19*soften(open)+12*burst);c.scale(1+.1*puff,1+.13*puff)
+       picture(0,0,258*(.6+.4*soften(open)+.19*sin(PI*burst)),0,clamp((.88-t)*4));c.restore()
        ring(0,-110,159,u*4,1);ring(0,0,283,u*2)
      }
      if(u>0)for(let i=0;i<(detail?38:10);i++){
@@ -1634,16 +1656,15 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
        if(ground){
          for(let i=4;i>=0;i--){
            const v=clamp((t-.24-(4-i)*.048)/.21),k=v*v*(3-2*v)
-           const size=(435*open*(1-k)+134*k)*(1+burst*2)
+           const size=(435*soften(open)*(1-k)+134*k)*(1+burst*2)
            picture(0,-107+32*(1-k),size*rings[i].width/768,t*(i%2?-1:1)*(3+i*.7),clamp(1-u*6),null,rings[i])
          }
        }else if(u>-.04&&u<.3){
          c.save();c.globalAlpha*=clamp((u+.04)*25)*clamp((.3-u)*6)
-         const seed=Math.floor(t*38)
-         if(u<.13){pillar(0,-72,80,390,.65);bolt(0,-410,0,-54,seed,6)}
+         if(u<.13){pillar(0,-72,80,390,.65*clamp((.13-u)*20));bolt(t,0,-410,0,-54,0,6)}
          for(let i=0;i<(detail?13:4);i++){
            const a=i*2.4,d=radius*clamp(u*12)*(.86+.14*sin(i*37))
-           if(d)bolt(0,-97,d*cos(a),d*.85*sin(a),seed+i,2+i%3)
+           if(d)bolt(t,0,-97,d*cos(a),d*.85*sin(a),i,2+i%3)
          }
          c.restore()
        }
@@ -1661,7 +1682,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
            const v=(i*.37+t*2)%1
            const px=side*width*(.05+.3*v),py=y-size/2+h*(.1+.72*v)
            halo(px,py,17,27,.32*sin(PI*v))
-           if(!ground)bolt(px,py,px+side*size*.08,py+size*.16,i+Math.floor(t*37),1.6)
+           if(!ground)bolt(t,px,py,px+side*size*.08,py+size*.16,i,1.6)
          }
        }
        if(!ground&&u>0&&u<.33){
@@ -1669,7 +1690,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
          const d=radius*(1-(1-clamp(u*4))**3)
          for(let i=0;i<(detail?10:4);i++){
            const a=i*tau/(detail?10:4)
-           bolt(d*cos(a),d*.85*sin(a),d*cos(a+.67),d*.85*sin(a+.67),i+Math.floor(t*40),2)
+           bolt(t,d*cos(a),d*.85*sin(a),d*cos(a+.67),d*.85*sin(a+.67),i,2)
          }
          c.restore()
        }
@@ -1680,7 +1701,7 @@ function makeEffect(atlas,id,palette=['#ffffff','#48faff','#5021cb','#ffe6a0','#
      if(circle){
        c.save();c.globalCompositeOperation='lighter';c.translate(0,palm?-48:0)
        c.scale(1,palm?1:.82)
-       picture(0,0,(palm?206:R*2.15)*open,t*.85,palm?clamp((.86-t)*4):.74,null,circle)
+       picture(0,0,(palm?206:R*2.15)*soften(open),t*.85,palm?clamp((.86-t)*4):.74,null,circle)
        c.restore()
      }
      if(palm){
