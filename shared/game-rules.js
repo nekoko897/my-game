@@ -752,7 +752,7 @@
     if (!t) return GATHER.ms
     const ms = GATHER.ms - 60 * (s.life[node.kind].lv - 1) - 130 * (t.tier - node.ring)
     const base = Math.min(4500, Math.max(1200, Math.round(ms * (node.slow || 1))))
-    return Math.round(base * (1 - fateBonus(s, node.kind + 'A')) * (1 - codexBonus(s, 'gather_' + node.kind)))
+    return Math.round(base * (1 - fateBonus(s, node.kind + 'A')) * (1 - codexBonus(s, 'gather_' + node.kind)) * (1 - petBonus(s, 'gather_' + node.kind)))
   }
   const LIFE_NODES = {}
   ;[
@@ -1834,36 +1834,36 @@
     divine:   { label: '神品', color: 'var(--accent)', minRealm: 4, maxRealm: 6, cap: 6 },   // 化神～大乘，上限大乘
   }
   const PET_TEMPLATES = [
-    { id: 'rabbit', name: '玉兔', icon: '🐇', grade: 'common', atk: 0.9, desc: '月下靈兔，性情溫馴，善於尋覓靈草。' },
-    { id: 'fox', name: '赤狐', icon: '🦊', grade: 'common', atk: 1.0, desc: '狡黠靈狐，擅使幻術迷惑敵人。' },
-    { id: 'sparrow', name: '青羽雀', icon: '🐦', grade: 'common', atk: 0.95, desc: '羽色青碧，鳴聲可清心寧神。' },
-    { id: 'frog', name: '金蟾', icon: '🐸', grade: 'common', atk: 0.85, desc: '口吐金霧，傳說能招財納福。' },
-    { id: 'lynx', name: '山猞', icon: '🐈', grade: 'common', atk: 1.05, desc: '山林間的靈貓，身手矯健。' },
-    { id: 'hedgehog', name: '靈刺蝟', icon: '🦔', grade: 'common', atk: 0.9, desc: '遇敵縮身成團，背刺凝聚靈氣。' },
-    { id: 'owl', name: '夜明鴞', icon: '🦉', grade: 'common', atk: 0.95, desc: '雙目映月，能看破林間幻術。' },
-    { id: 'boar', name: '鐵牙豚', icon: '🐗', grade: 'common', atk: 1.05, desc: '雙牙如玄鐵，低頭可破山石。' },
-    { id: 'deer', name: '靈角鹿', icon: '🦌', grade: 'common', atk: 0.95, desc: '雙角凝露，滴落之處靈草生。' },
-    { id: 'bee', name: '金玉蜂', icon: '🐝', grade: 'common', atk: 0.9, desc: '採百花靈氣，釀成金色玉蜜。' },
-    { id: 'ape', name: '山靈猿', icon: '🐒', grade: 'common', atk: 0.95, desc: '飛身過千峰，長嘯引山風。' },
-    { id: 'snowwolf', name: '雪狼王', icon: '🐺', grade: 'advanced', atk: 1.2, desc: '北原狼群之主，寒氣凝爪。' },
-    { id: 'roc', name: '金翅鵬', icon: '🦅', grade: 'advanced', atk: 1.3, desc: '一翼九萬里，雙爪可裂金石。' },
-    { id: 'python', name: '碧鱗蟒', icon: '🐍', grade: 'advanced', atk: 1.25, desc: '鱗甲如碧玉，毒牙穿心。' },
-    { id: 'marten', name: '紫電貂', icon: '🦡', grade: 'advanced', atk: 1.25, desc: '來去如紫電，專噬敵之靈力。' },
-    { id: 'skyfox', name: '九尾天狐', icon: '🌕', grade: 'advanced', atk: 1.3, desc: '九尾拂月，一夢困人千年。' },
-    { id: 'bear', name: '玄甲熊', icon: '🐻', grade: 'advanced', atk: 1.2, desc: '身披玄石重甲，掌落山河震。' },
-    { id: 'crane', name: '仙鶴', icon: '🕊️', grade: 'advanced', atk: 1.25, desc: '乘清風遊雲海，長鳴引仙人。' },
-    { id: 'rhino', name: '雷角犀', icon: '🦏', grade: 'advanced', atk: 1.25, desc: '獨角引天雷，一擊震碎妖陣。' },
-    { id: 'lion', name: '金鬃獅', icon: '🦁', grade: 'advanced', atk: 1.3, desc: '金鬃如烈日，一吼群妖伏。' },
-    { id: 'scorpion', name: '赤焰蠍', icon: '🦂', grade: 'advanced', atk: 1.2, desc: '尾鉤藏赤焰，火毒直入經脈。' },
-    { id: 'azure', name: '青龍', icon: '🐉', grade: 'divine', atk: 1.6, desc: '東方神獸，行雲布雨，威懾萬靈。' },
-    { id: 'whitetiger', name: '白虎', icon: '🐅', grade: 'divine', atk: 1.65, desc: '西方神獸，主殺伐，金氣凜然。' },
-    { id: 'vermilion', name: '朱雀', icon: '🔥', grade: 'divine', atk: 1.6, desc: '南方神獸，浴火不滅，焚盡邪祟。' },
-    { id: 'tortoise', name: '玄武', icon: '🐢', grade: 'divine', atk: 1.5, desc: '北方神獸，龜蛇合體，萬法難侵。' },
-    { id: 'qilin', name: '麒麟', icon: '🦄', grade: 'divine', atk: 1.7, desc: '祥瑞之首，踏火而行，福澤主人。' },
-    { id: 'kunpeng', name: '鯤鵬', icon: '🐋', grade: 'divine', atk: 1.6, desc: '入海為鯤，出水化鵬遮天。' },
-    { id: 'baize', name: '白澤', icon: '🐏', grade: 'divine', atk: 1.64, desc: '通萬物之言，知天下妖鬼之名。' },
-    { id: 'yinglong', name: '應龍', icon: '🐲', grade: 'divine', atk: 1.6, desc: '雙翼聚風雲，振翅降甘霖。' },
-    { id: 'starbeast', name: '噬星獸', icon: '🌌', grade: 'divine', atk: 1.6, desc: '夜遊天河，吞星光以養神魂。' },
+    { id: 'rabbit', name: '玉兔', icon: '🐇', grade: 'common', atk: 0.9, traits: [{ type: 'gather_herb', value: 0.06 }], desc: '月下靈兔，性情溫馴，善於尋覓靈草。' },
+    { id: 'fox', name: '赤狐', icon: '🦊', grade: 'common', atk: 1.0, traits: [{ type: 'atk', value: 0.015 }], desc: '狡黠靈狐，擅使幻術迷惑敵人。' },
+    { id: 'sparrow', name: '青羽雀', icon: '🐦', grade: 'common', atk: 0.95, traits: [{ type: 'mpRegen', value: 0.1 }], desc: '羽色青碧，鳴聲可清心寧神。' },
+    { id: 'frog', name: '金蟾', icon: '🐸', grade: 'common', atk: 0.85, traits: [{ type: 'loot', value: 0.03 }], desc: '口吐金霧，傳說能招財納福。' },
+    { id: 'lynx', name: '山猞', icon: '🐈', grade: 'common', atk: 1.05, traits: [{ type: 'gather_skin', value: 0.06 }], desc: '山林間的靈貓，身手矯健。' },
+    { id: 'hedgehog', name: '靈刺蝟', icon: '🦔', grade: 'common', atk: 0.9, traits: [{ type: 'def', value: 0.01 }], desc: '遇敵縮身成團，背刺凝聚靈氣。' },
+    { id: 'owl', name: '夜明鴞', icon: '🦉', grade: 'common', atk: 0.95, traits: [{ type: 'exp', value: 0.02 }], desc: '雙目映月，能看破林間幻術。' },
+    { id: 'boar', name: '鐵牙豚', icon: '🐗', grade: 'common', atk: 1.05, traits: [{ type: 'gather_mine', value: 0.06 }], desc: '雙牙如玄鐵，低頭可破山石。' },
+    { id: 'deer', name: '靈角鹿', icon: '🦌', grade: 'common', atk: 0.95, traits: [{ type: 'hpRegen', value: 0.2 }], desc: '雙角凝露，滴落之處靈草生。' },
+    { id: 'bee', name: '金玉蜂', icon: '🐝', grade: 'common', atk: 0.9, traits: [{ type: 'hp', value: 0.02 }], desc: '採百花靈氣，釀成金色玉蜜。' },
+    { id: 'ape', name: '山靈猿', icon: '🐒', grade: 'common', atk: 0.95, traits: [{ type: 'gather_wood', value: 0.06 }], desc: '飛身過千峰，長嘯引山風。' },
+    { id: 'snowwolf', name: '雪狼王', icon: '🐺', grade: 'advanced', atk: 1.2, traits: [{ type: 'petAtk', value: 0.08 }], desc: '北原狼群之主，寒氣凝爪。' },
+    { id: 'roc', name: '金翅鵬', icon: '🦅', grade: 'advanced', atk: 1.3, traits: [{ type: 'atk', value: 0.03 }], desc: '一翼九萬里，雙爪可裂金石。' },
+    { id: 'python', name: '碧鱗蟒', icon: '🐍', grade: 'advanced', atk: 1.25, traits: [{ type: 'lifesteal', value: 0.015 }], desc: '鱗甲如碧玉，毒牙穿心。' },
+    { id: 'marten', name: '紫電貂', icon: '🦡', grade: 'advanced', atk: 1.25, traits: [{ type: 'mpRegen', value: 0.15 }], desc: '來去如紫電，專噬敵之靈力。' },
+    { id: 'skyfox', name: '九尾天狐', icon: '🌕', grade: 'advanced', atk: 1.3, traits: [{ type: 'loot', value: 0.04 }], desc: '九尾拂月，一夢困人千年。' },
+    { id: 'bear', name: '玄甲熊', icon: '🐻', grade: 'advanced', atk: 1.2, traits: [{ type: 'def', value: 0.015 }], desc: '身披玄石重甲，掌落山河震。' },
+    { id: 'crane', name: '仙鶴', icon: '🕊️', grade: 'advanced', atk: 1.25, traits: [{ type: 'exp', value: 0.04 }], desc: '乘清風遊雲海，長鳴引仙人。' },
+    { id: 'rhino', name: '雷角犀', icon: '🦏', grade: 'advanced', atk: 1.25, traits: [{ type: 'hp', value: 0.04 }], desc: '獨角引天雷，一擊震碎妖陣。' },
+    { id: 'lion', name: '金鬃獅', icon: '🦁', grade: 'advanced', atk: 1.3, traits: [{ type: 'atk', value: 0.02 }, { type: 'hp', value: 0.01 }], desc: '金鬃如烈日，一吼群妖伏。' },
+    { id: 'scorpion', name: '赤焰蠍', icon: '🦂', grade: 'advanced', atk: 1.2, traits: [{ type: 'atk', value: 0.015 }, { type: 'lifesteal', value: 0.005 }], desc: '尾鉤藏赤焰，火毒直入經脈。' },
+    { id: 'azure', name: '青龍', icon: '🐉', grade: 'divine', atk: 1.6, traits: [{ type: 'exp', value: 0.03 }, { type: 'mpRegen', value: 0.2 }], desc: '東方神獸，行雲布雨，威懾萬靈。' },
+    { id: 'whitetiger', name: '白虎', icon: '🐅', grade: 'divine', atk: 1.65, traits: [{ type: 'atk', value: 0.04 }, { type: 'lifesteal', value: 0.01 }], desc: '西方神獸，主殺伐，金氣凜然。' },
+    { id: 'vermilion', name: '朱雀', icon: '🔥', grade: 'divine', atk: 1.6, traits: [{ type: 'atk', value: 0.02 }, { type: 'hpRegen', value: 0.5 }], desc: '南方神獸，浴火不滅，焚盡邪祟。' },
+    { id: 'tortoise', name: '玄武', icon: '🐢', grade: 'divine', atk: 1.5, traits: [{ type: 'def', value: 0.02 }, { type: 'hp', value: 0.03 }], desc: '北方神獸，龜蛇合體，萬法難侵。' },
+    { id: 'qilin', name: '麒麟', icon: '🦄', grade: 'divine', atk: 1.7, traits: [{ type: 'loot', value: 0.05 }, { type: 'exp', value: 0.02 }], desc: '祥瑞之首，踏火而行，福澤主人。' },
+    { id: 'kunpeng', name: '鯤鵬', icon: '🐋', grade: 'divine', atk: 1.6, traits: [{ type: 'hp', value: 0.06 }, { type: 'mpRegen', value: 0.1 }], desc: '入海為鯤，出水化鵬遮天。' },
+    { id: 'baize', name: '白澤', icon: '🐏', grade: 'divine', atk: 1.64, traits: [{ type: 'exp', value: 0.05 }, { type: 'loot', value: 0.02 }], desc: '通萬物之言，知天下妖鬼之名。' },
+    { id: 'yinglong', name: '應龍', icon: '🐲', grade: 'divine', atk: 1.6, traits: [{ type: 'petAtk', value: 0.10 }, { type: 'hpRegen', value: 0.3 }], desc: '雙翼聚風雲，振翅降甘霖。' },
+    { id: 'starbeast', name: '噬星獸', icon: '🌌', grade: 'divine', atk: 1.6, traits: [{ type: 'lifesteal', value: 0.02 }, { type: 'mpRegen', value: 0.1 }], desc: '夜遊天河，吞星光以養神魂。' },
     // ↑ 在這裡繼續加新靈寵，grade 決定由哪種蛋孵出
   ]
   const MAX_PETS = 12 // 最多可同時擁有的靈寵數
@@ -2373,11 +2373,35 @@
     s.sectDonate = { day: advDay(now), c: SECT_BUILD.dailyContribCap - left + got }
     return got
   }
-  // 宗門特色 ＋ 宗門建築（散修兩者皆無）＋ 裝備
-  const sectBonus = (s, type) => { const x = sectOf(s); return (x ? x.bonuses.filter((b) => b.type === type).reduce((a, b) => a + b.value, 0) + sectBuildBonus(x.id, type) : 0) + gearBonus(s, type) }
+  function activePet(s) {
+    const uid = s?.activePet
+    if (!Array.isArray(s?.pets) || !uid || typeof uid !== 'string') return null
+    return s.pets.find(p => p?.uid === uid) || null
+  }
+  function petBonus(s, type) {
+    const pet = activePet(s)
+    if (!pet) return 0
+    const tpl = PET_TEMPLATES.find(t => t.id === pet.tpl)
+    return tpl?.traits.find(t => t.type === type)?.value ?? 0
+  }
+  const petTraitLabels = {
+    atk: '攻擊 +', def: '受到傷害 -', hp: '氣血上限 +', exp: '打怪修為 +',
+    loot: '掉落機率 +', lifesteal: '擊殺回血 +', petAtk: '靈寵攻擊 +',
+    gather_herb: '採藥時間 -', gather_mine: '採礦時間 -', gather_wood: '伐木時間 -', gather_skin: '剝皮時間 -'
+  }
+  function petTraitText(tpl) {
+    return (tpl?.traits || []).map(({ type, value }) => {
+      if (type === 'hpRegen') return '氣血回復 +' + value + '（基礎）'
+      if (type === 'mpRegen') return '靈力回復 +' + value + '（基礎）'
+      return petTraitLabels[type] + fmtBonus(value * 100) + '%'
+    }).join('、')
+  }
+
+  // 宗門特色 ＋ 宗門建築（散修兩者皆無）＋ 裝備 ＋ 出戰靈寵
+  const sectBonus = (s, type) => { const x = sectOf(s); return (x ? x.bonuses.filter((b) => b.type === type).reduce((a, b) => a + b.value, 0) + sectBuildBonus(x.id, type) : 0) + gearBonus(s, type) + petBonus(s, type) }
   // 增益減去減益（s.debuffs 存的是減益幅度的正數，例如攻擊 -10% 存成 0.1）
   const buffVal = (s, stat) => (s.buffs && s.buffs[stat] ? s.buffs[stat].value : 0) - (s.debuffs && s.debuffs[stat] ? s.debuffs[stat].value : 0)
-  const maxHp = (s) => Math.round(hpAt(s.realm, s.layer) * (1 + statBonus(s, 'root') + gearBonus(s, 'hp')))
+  const maxHp = (s) => Math.round(hpAt(s.realm, s.layer) * (1 + statBonus(s, 'root') + gearBonus(s, 'hp') + petBonus(s, 'hp')))
   const maxMp = (s) => mpAt(s.realm, s.layer)
   const hpRatio = (s) => maxHp(s) / BASE_HP
   const mpRatio = (s) => maxMp(s) / BASE_MP
@@ -2533,7 +2557,7 @@
   const petEff = (s, p) => { const e = Math.min(p.realm * MAX_LAYER + p.layer - 1, lv(s)); return { realm: Math.floor(e / MAX_LAYER), layer: e % MAX_LAYER + 1 } }
   const petAtk = (s, p) => { const e = petEff(s, p); return Math.round((4 + e.realm * 7 + e.layer * 1.2) * petTpl(p).atk * (1 + sectBonus(s, 'petAtk') + buffVal(s, 'petAtk'))) }
   const petStrike = (s, p) => { const a = petAtk(s, p); return randomInt(Math.round(a * 0.8), Math.round(a * 1.2)) }
-  const activePet = (s) => (s.pets || []).find((p) => p.uid === s.activePet) || null
+
   const newPetUid = () => Array.from({ length: 6 }, () => String.fromCharCode(97 + randomInt(0, 25))).join('')
   function hatchEgg(s, grade) {
     const g = PET_GRADES[grade], pool = PET_TEMPLATES.filter((t) => t.grade === grade)
@@ -5226,12 +5250,14 @@
       const pet = s.pets.find((x) => x.uid === p.uid); if (!pet) fail('找不到這隻靈寵。')
       if (s.activePet === pet.uid) { s.activePet = null; log(out, `「${petTpl(pet).name}」回到靈獸袋中休息。`) }
       else { s.activePet = pet.uid; log(out, `「${petTpl(pet).name}」隨你出戰。`, 'success') }
+      s.hp = Math.min(s.hp, maxHp(s))
     },
 
     petRelease(s, p, out) {
       const pet = s.pets.find((x) => x.uid === p.uid); if (!pet) fail('找不到這隻靈寵。')
       s.pets = s.pets.filter((x) => x !== pet)
       if (s.activePet === pet.uid) s.activePet = null
+      s.hp = Math.min(s.hp, maxHp(s))
       log(out, `你將「${petTpl(pet).name}」放歸山林。`)
     },
 
@@ -5507,7 +5533,7 @@
     return out
   }
 
-  const API = { secretInfo, LOADOUT_MAX, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, withPractice, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, KILL, killRealmMul, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveDummyOf, caveDummyMove, caveGrid, caveNpcs }
+  const API = { secretInfo, LOADOUT_MAX, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, withPractice, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, KILL, killRealmMul, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, petBonus, petTraitText, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveDummyOf, caveDummyMove, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
