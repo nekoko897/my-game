@@ -8,6 +8,17 @@ function atlas(shader) {
   `);
 }
 
+const rows = { d: 0, l: 1, r: 2, u: 3 };
+
+function atlas25(shader) {
+  shader.vertexShader = 'attribute vec2 cell;\n' + shader.vertexShader.replace('#include <uv_vertex>', `
+    #include <uv_vertex>
+    // 線性取樣限制在格內像素中心。
+    vec2 pixels = vec2(144., 216.);
+    vMapUv = (cell + clamp(vMapUv, .5 / pixels, 1. - .5 / pixels)) / vec2(18., 4.);
+  `);
+}
+
 export function createActors(scene, world, size, drawActor) {
   const { w, h, foot, unitsPerPixel: unit } = size;
   const sheet = new OffscreenCanvas(w * 8, h * 8);
@@ -44,6 +55,34 @@ export function createActors(scene, world, size, drawActor) {
   const matrix = new T.Matrix4();
   const point = new T.Vector3();
   let elapsed = Infinity;
+  let bodies;
+
+  // 全員共用同一張雲逸圖集。停用時保留，離開主城由場景統一釋放。
+  function prepareBodies(image) {
+    if (bodies?.material.map.image === image) return;
+    const map = new T.Texture(image);
+    map.colorSpace = T.SRGBColorSpace;
+    map.minFilter = map.magFilter = T.LinearFilter;
+    map.generateMipmaps = false;
+    map.premultiplyAlpha = true;
+    map.needsUpdate = true;
+    if (bodies) {
+      bodies.material.map.dispose();
+      bodies.material.map = bodies.customDepthMaterial.map = map;
+      return;
+    }
+    const geometry = new T.PlaneGeometry(2, 3);
+    for (let i = 0; i < 4; i++) geometry.attributes.normal.setXYZ(i, 0, 1, 0);
+    geometry.setAttribute('cell', new T.InstancedBufferAttribute(new Float32Array(128), 2));
+    const opts = { ...options, map };
+    bodies = new T.InstancedMesh(geometry, new T.MeshStandardMaterial(opts), 64);
+    bodies.material.color.copy(material.color);
+    bodies.customDepthMaterial = new T.MeshDepthMaterial({ ...opts, depthPacking: T.RGBADepthPacking });
+    bodies.material.onBeforeCompile = bodies.customDepthMaterial.onBeforeCompile = atlas25;
+    bodies.castShadow = true;
+    bodies.frustumCulled = false;
+    scene.add(bodies);
+  }
 
   function update(dt, state, camera) {
     const { me, players, time } = state;
@@ -75,13 +114,14 @@ export function createActors(scene, world, size, drawActor) {
       while (j < count && nearest[j].id !== slot.id) j++;
       if (j === count) {
         slot.id = null;
+        slot.image = null;
         slot.ready = false;
       }
     }
     elapsed += dt;
     const refresh = elapsed >= 1 / 15;
     if (refresh) elapsed = 0;
-    let n = 0;
+    let n = 0, bodyCount = 0, dirty = false;
     for (let i = 0; i < count; i++) {
       const actor = nearest[i];
       const x = (actor.x - 37.5) * TILE;
@@ -97,7 +137,10 @@ export function createActors(scene, world, size, drawActor) {
       if (j === 64) j = free;
       const slot = slots[j];
       slot.id = actor.id;
-      if (refresh) {
+      const hd = actor.hd25;
+      const image = hd?.image ?? null;
+      const changed = image !== (slot.image ?? null);
+      if (refresh || changed) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(slot.left, slot.top, w, h);
@@ -106,17 +149,47 @@ export function createActors(scene, world, size, drawActor) {
         drawActor(ctx, actor, slot.left + w / 2, slot.top + foot, time);
         ctx.restore();
         slot.ready = true;
+        slot.image = image;
+        dirty = true;
       }
       if (!slot.ready) continue;
       slot.used = true;
+      let swordZ = z;
+      if (hd) {
+        prepareBodies(image);
+        // 主城時間為毫秒，保留遠端玩家兩次位置廣播間的走路動作。
+        if (changed) {
+          slot.lastMove = -Infinity;
+          slot.idleStart = time;
+        } else if (x !== slot.x || z !== slot.z) {
+          if (time - slot.lastMove >= 180) slot.walkStart = time;
+          slot.lastMove = time;
+          slot.idleStart = time + 180;
+        }
+        const col = time - slot.lastMove < 180
+          ? Math.floor((time - slot.walkStart) / hd.walkMs) % hd.walk
+          : hd.walk + Math.floor((time - slot.idleStart) / hd.idleMs) % hd.idle;
+        bodies.geometry.attributes.cell.setXY(bodyCount, col, 3 - (rows[actor.f] ?? 0));
+        slot.bottom = -3 * hd.foot / hd.ch;
+        bodies.setMatrixAt(bodyCount++, matrix.makeTranslation(x, slot.bottom + 1.5, z));
+        swordZ += actor.f === 'l' || actor.f === 'r' ? -.01 : .01;
+      }
       slot.x = x;
       slot.z = z;
       cells.setXY(n, j % 8, 7 - Math.floor(j / 8));
-      sprites.setMatrixAt(n, matrix.makeTranslation(x, 0, z));
+      sprites.setMatrixAt(n, matrix.makeTranslation(x, 0, swordZ));
       shadows.setMatrixAt(n, matrix.makeTranslation(x, world.shadowHeight, z));
       n++;
     }
-    if (refresh && n) texture.needsUpdate = true;
+    if (dirty) texture.needsUpdate = true;
+    if (bodies) {
+      bodies.visible = bodyCount > 0;
+      bodies.count = bodyCount;
+      if (bodyCount) {
+        bodies.instanceMatrix.needsUpdate = true;
+        bodies.geometry.attributes.cell.needsUpdate = true;
+      }
+    }
     sprites.count = shadows.count = n;
     sprites.instanceMatrix.needsUpdate = true;
     shadows.instanceMatrix.needsUpdate = true;
@@ -133,7 +206,9 @@ export function createActors(scene, world, size, drawActor) {
       const x = Math.floor((point.x - slot.x) / unit + w / 2);
       const y = Math.floor(foot - point.y / unit);
       if (x < 0 || x >= w || y < 0 || y >= h) continue;
-      if (ctx.getImageData(slot.left + x, slot.top + y, 1, 1).data[3] < 128) continue;
+      const bodyHit = slot.image && Math.abs(point.x - slot.x) <= 1 &&
+        point.y >= slot.bottom && point.y <= slot.bottom + 3;
+      if (!bodyHit && ctx.getImageData(slot.left + x, slot.top + y, 1, 1).data[3] < 128) continue;
       limit = t;
       out.player = slot.id;
       out.npc = null;
