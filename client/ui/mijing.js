@@ -224,6 +224,10 @@ const mijingUI = (() => {
       body = `<p>「${esc(name)}」寶箱獎勵</p><ul class="mijingLoot">${rows.map(([icon, label, n]) => `<li>${icon}<span>${esc(label)}</span><b>× ${Number(n).toLocaleString()}</b></li>`).join('')}</ul>`
       showResult({ state: d.state, logs: [[`小秘境「${name}」通關，獲得 ${rows.map(([, label, n]) => `${label} ×${n}`).join('、')}。`, 'gold']] })
     }
+    if (R.skillV2() && d.logs?.length) {
+      for (const [text, tone] of d.logs) addLog(text, tone)
+      body += `<ul>${d.logs.map(([text]) => `<li>${esc(text)}</li>`).join('')}</ul>`
+    }
     const ended = info
     paint()
     show('done', d.win ? '秘境通關' : '秘境結束', body, '<button value="ok" class="btn-gold">確定</button>')
