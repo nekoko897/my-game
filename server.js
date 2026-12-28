@@ -1965,7 +1965,15 @@ function stepMon(map, m, tx, ty, speed, dt) {
 // 【宗門爭鋒】【試煉塔】計分與推進塔層的個人傷害門檻（占比）
 const SHARE_WAR = 0.2, SHARE_TOWER = 0.1
 const combat = new Map()
-const inCombat = key => now() - combat.get(key) < 6000
+const recentHit = t => now() - t < 6000
+const inCombat = key => recentHit(combat.get(key))
+// 換圖、陣亡或斷線會清除功法交戰狀態，靈寵仍須等滿 6 秒。
+const petCombat = new WeakMap()
+function markCombat(key) {
+  const t = now()
+  combat.set(key, t)
+  petCombat.set(db.players[key], t)
+}
 const activeFields = new Set()
 // 洞府不加入共用 fields。效果排程以場地物件為鍵，對外仍使用 cave。
 const practices = new Map()
@@ -2402,7 +2410,7 @@ function hurtMon(map, m, key, dmg, { hits, extra, onHit, source, pet } = {}) {
   if (map.mijing) map.mijing.dmg.set(key, (map.mijing.dmg.get(key) || 0) + eff)
   hits?.push({ mi: m.i, dmg: dealt, ...petHitInfo(pet, dmg, dealt), hp: Math.max(0, Math.ceil(m.hp)), mx: m.x, my: m.y,
     ...(extra && { x: extra.kind, n: extra.name }) })
-  if (skillV2 && eff && positions.get(key)?.m === map.id) combat.set(key, now())
+  if (eff && positions.get(key)?.m === map.id) markCombat(key)
   onHit?.()
   if (m.hp <= 0) killMon(map, fields[map.id], m)
   return eff
@@ -2563,10 +2571,8 @@ function monHit(key, def, raw, m) {
   s.v++; dirty = true
   const g = pos?.gather
   if (g) delete pos.gather
-  if (skillV2) {
-    if (r.dead) combat.delete(key)
-    else combat.set(key, now())
-  }
+  markCombat(key)
+  if (r.dead) combat.delete(key)
   if (!r.dead) return sendTo(key, 'hit', { ...(skillV2 && { shield: s.shield?.v || 0, res: s.res?.n || 0 }), ...(g && now() <= g.end + 4000 ? { gatherStop: true } : {}), name: def.name, icon: def.icon, dmg: r.dmg, hp: s.hp, v: s.v, logs: out })
   R.fieldDefeat(s, out); s.v++
   const me = positions.get(key)
@@ -3466,10 +3472,19 @@ async function handle(req, res) {
       // 所有會改變數值的操作都走這裡：前端送 { type, p }，規則在 shared/game-rules.js 的 ACTIONS
       const type = String(b.type || '')
       if (type === 'sync' ? limited(key, 'sync', 900) : limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
+      const params = b.p && typeof b.p === 'object' ? b.p : {}
+      const player = db.players[key]
+      if (inCombat(key) || recentHit(petCombat.get(player))) {
+        const save = player.save
+        if (type === 'petActive' ||
+            (type === 'petRelease' && save?.activePet && params.uid === save.activePet) ||
+            (type === 'use' && ITEM_DEFS[String(params.id || '')]?.effect?.type === 'hatch' && !(save && R.activePet(save)))) {
+          return json(res, 200, { ok: false, error: '交戰中無法更換靈寵，請停手 6 秒後再試。' })
+        }
+      }
       const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect, titleBefore = s.title, petBefore = activePetId(s)
       let logs, error = null
       const at = positions.get(key)
-      const params = b.p && typeof b.p === 'object' ? b.p : {}
       if (skillV2 && type === 'secretLearn' && !R.secretInfo(s).some(k => k.id === params.id && k.canClaim)) {
         return json(res, 200, { ok: false, error: '目前無法習得此秘傳。' })
       }
@@ -4172,9 +4187,9 @@ async function handle(req, res) {
           dmg += amount
           extras.push(`「${extra.name}」造成 ${amount} 點傷害。`)
         }
-        combat.set(key, now())
         if (prm.skill) finishSkill(s, prm.skill, dmg > 0, true, out, null)
       }
+      markCombat(key)
       boss.hp = Math.max(0, boss.hp - dmg); boss.damage[key] = (boss.damage[key] || 0) + dmg; boss.lastHit = key
       if (skillV2) R.artEvent(s, { t: 'boss', share: dailyBossShare(key, dmg) }, out)
       out.push([prm.skill ? `你施展「${prm.skill.name}」轟向「${boss.name}」，造成 ${dmg} 點傷害。` : `你向「${boss.name}」發出一擊，造成 ${dmg} 點傷害。`, 'success'])
