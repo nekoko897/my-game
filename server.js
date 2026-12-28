@@ -1258,7 +1258,10 @@ function invalidSecretCast(key, id) {
   const k = R.skillById(String(id || ''))
   if (k?.grade !== 'secret') return false
   const s = getSave(key)
-  return typeof id !== 'string' || s.realm < k.req || !s.arts?.load?.includes(id) || !R.knownSkills(s).includes(k)
+  R.usableSkills(s)
+  if (s.realm < k.req) return `「${k.name}」需達到${R.REALMS[k.req]}期方能施展。`
+  if (typeof id !== 'string' || !s.arts?.load?.includes(id) || !R.knownSkills(s).includes(k)) return '目前無法施展這個功法。'
+  return false
 }
 function towerClear(key, floor, s, logs) {
   const p = playerOf(key); if (!p) return
@@ -1849,10 +1852,12 @@ function sectWarTick() {
   if (sw && sw.week && sw.week !== week) {
     // 同一輪加分可能跨週，先補查舊週達標者（含離線玩家）。
     if (skillV2) for (const [id, pts] of Object.entries(sw.pts || {})) {
-      const i = id.lastIndexOf('|'), key = id.slice(0, i)
-      if (pts < 50 || i < 0 || !playerOf(key) || isGMKey(key)) continue
-      const s = getSave(key)
-      if (s.sect === id.slice(i + 1) && s.secret?.sealWeek !== sw.week) pushArtCheck(key, s, true)
+      try {
+        const i = id.lastIndexOf('|'), key = id.slice(0, i)
+        if (pts < 50 || i < 0 || !playerOf(key) || isGMKey(key)) continue
+        const s = getSave(key)
+        if (s.sect === id.slice(i + 1) && s.secret?.sealWeek !== sw.week) pushArtCheck(key, s, true)
+      } catch (e) { console.error('週結算宗印補查錯誤：', id, e) }
     }
     let last = sw.last || null
     try { last = settleSectWar(sw) } catch (e) { console.error('宗門爭鋒結算錯誤：', e && e.stack || e) }
@@ -1875,7 +1880,9 @@ function sectWarAdd(key, n) {
   sw.pts[id] = before + n
   // 等本輪獎勵與 state 更新完成，跳過一秒限流。
   if (skillV2 && before < 50 && sw.pts[id] >= 50) queueMicrotask(() => {
-    if (db.sectWar === sw && playerOf(key)?.save === s) pushArtCheck(key, s, true)
+    try {
+      if (db.sectWar === sw && playerOf(key)?.save === s) pushArtCheck(key, s, true)
+    } catch (e) { console.error('宗印即時發放錯誤：', id, e) }
   })
   sw.score[s.sect] = (sw.score[s.sect] || 0) + n
   dirty = true
@@ -3233,7 +3240,8 @@ async function handle(req, res) {
       return json(res, 410, { error: '遊戲已更新，請重新整理頁面。' })
     }
     if (skillV2 && (p === '/api/cast' || p === '/api/attack' || p === '/api/boss/attack' || (p === '/api/act' && b.type === 'cast'))) {
-      if (invalidSecretCast(key, p === '/api/act' ? b.p?.skill : b.skill)) return json(res, 200, { ok: false, error: '目前無法施展這個功法。' })
+      const error = invalidSecretCast(key, p === '/api/act' ? b.p?.skill : b.skill)
+      if (error) return json(res, 200, { ok: false, error })
     }
     if (skillV2 && p === '/api/loadout') {
       if (limited(key, 'loadout', 1000)) return json(res, 429, { ok: false, error: '更換出戰配置間隔至少一秒。' })
