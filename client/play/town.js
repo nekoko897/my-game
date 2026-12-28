@@ -454,7 +454,7 @@
     ctx.save()
     ctx.translate(cx, footY)
     ctx.imageSmoothingEnabled = false
-    townActor(ctx, 0, -9 / TS, actor === hd.frame.me ? '#e8e1c8' : '#7fb0e0', actor.id, actor.f, false, actor === hd.frame.me, actor.lk, actor)
+    townActor(ctx, 0, -9 / TS, actor === hd.frame.me ? '#e8e1c8' : '#7fb0e0', actor.id, actor.f, false, actor === hd.frame.me, actor.lk, actor, !!actor.hd25)
     ctx.restore()
   }
   function hdAssign(actor, id, pos, lk) {
@@ -463,7 +463,8 @@
     actor.y = pos.y
     actor.f = pos.f
     actor.lk = lk
-    actor.height = Looks.cell(Looks.sheet(lk)).h === 72 ? 3 : 2.75
+    actor.hd25 = Looks.hd25(lk, net.hero25 && (id === net.name ? state.look25 : pos.l25))
+    actor.height = actor.hd25 || Looks.cell(Looks.sheet(lk)).h === 72 ? 3 : 2.75
     return actor
   }
   // 獨立於遊戲限幀，取較短的兩成分位間隔，減少載入時掉幀的影響。
@@ -874,6 +875,7 @@
       const o = town.players[p.n]
       if (!o) town.players[p.n] = { x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f, lk: p.lk, tt: p.tt }
       else { o.tx = p.x; o.ty = p.y; o.f = p.f; o.lk = p.lk; o.tt = p.tt }   // lk：人物造型
+      town.players[p.n].l25 = net.hero25 ? (p.n === net.name ? state.look25 : p.l25) : undefined
       town.players[p.n].pt = p.pt
       if (p.n === net.name && !town.inited) { town.me.x = p.x; town.me.y = p.y; town.inited = true }
     }

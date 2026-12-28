@@ -58,6 +58,21 @@ const Looks = (() => {
   }
   const base = g => bases[g] || (bases[g] = loadSheet('img/characters/look-' + g + '.png'))
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
+  let hdStarted = false, hdSheet = null
+  function hd25(lk, on) {
+    if (!on || !lk || lk.length !== 7 || lk[0] !== 'm' || lk[6] !== '1' || !RX.test(lk)) return null
+    if (!hdStarted) {
+      hdStarted = true
+      const image = new Image()
+      image.src = '/hd2d/art/hero25-m.webp'
+      if (image.decode) image.decode().then(() => {
+        if (image.naturalWidth !== 2592 || image.naturalHeight !== 864) return
+        hdSheet = { image, cw: 144, ch: 216, foot: 3, walk: 16, idle: 2, walkMs: 45, idleMs: 600 }
+        document.dispatchEvent(new Event('lookLoaded'))
+      }, () => {}) // Keep the legacy sheet on decode failure.
+    }
+    return hdSheet
+  }
   function sheet(lk) {
     lk = lk || DEFAULT
     if (lk.length === 7 && RX.test(lk)) {
@@ -84,7 +99,7 @@ const Looks = (() => {
   }
   base('m'); base('f')   // 先載入底圖
   return {
-    GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, heroName,
+    GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, hd25, heroName,
     get SKINS() {
       const g = typeof state !== 'undefined' && state.look ? parse(state.look).g : 'm'
       return fallbackSkins.map((_, n) => ({ n, name: heroName(g, n) }))
@@ -765,9 +780,10 @@ const SkillFX = (() => {
   // 飛劍相對腳底中心的位置 [x, y, 畫在身體後面]
   const SWORD_AT = { d: [13, -23, false], u: [-23, -23, false], r: [-22, -25, true], l: [12, -25, true] }
   const actors = {}, busy = {}
-  function drawActor(ctx, px, py, f, name, lk, actor) {
+  function drawActor(ctx, px, py, f, name, lk, actor, l25) {
+    const hd = actor ? actor.hd25 : Looks.hd25(lk, l25)
     const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
-    if (!sh) return false
+    if (!sh && !hd) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
     const t = now(), dir = ROW[f] != null ? f : 'd'
     const ax = actor ? actor.x * 32 : px
@@ -779,7 +795,7 @@ const SkillFX = (() => {
     s.y = ay
     const moving = t - s.mv < 140
     const col = moving ? Math.floor(t / 125) % 4 : 4 + (Math.floor(t / 500) % 2)
-    const { w, h } = Looks.cell(sh)
+    const { w, h } = hd ? { w: 48, h: 72 } : Looks.cell(sh)
     const scale = w / Looks.cell(null).w
     if (actor) {
       const zoom = actor.height * 24 / h
@@ -800,7 +816,16 @@ const SkillFX = (() => {
       ctx.drawImage(sword, x, y)
     }
     if (behind) drawIdleSword()
-    ctx.drawImage(sh, col * w, ROW[dir] * h, w, h, Math.round(px - w / 2), Math.round(py + 9 - h), w, h)
+    if (!hd) {
+      ctx.drawImage(sh, col * w, ROW[dir] * h, w, h, Math.round(px - w / 2), Math.round(py + 9 - h), w, h)
+    } else if (!actor) {
+      const frame = moving ? Math.floor(t / hd.walkMs) % hd.walk : hd.walk + Math.floor(t / hd.idleMs) % hd.idle
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(hd.image, frame * hd.cw, ROW[dir] * hd.ch, hd.cw, hd.ch,
+        px - w / 2, py + 9 - h + hd.foot * h / hd.ch, w, h)
+      ctx.imageSmoothingEnabled = false
+    }
     if (!behind) drawIdleSword()
     ctx.restore()
     return true

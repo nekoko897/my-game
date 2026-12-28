@@ -377,7 +377,7 @@
       const px = self ? me.x : o.x, py = self ? me.y : o.y
       acts.push({ y: py, f: () => {
         const lk = self ? state.look : o.lk
-        const tag = townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, lk)
+        const tag = townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, lk, null, null, net.hero25 && (self ? state.look25 : o.l25))
         if (self) {
           town.selfTag = tag
           gatherSwing(ctx, me, npcTime)
@@ -1022,9 +1022,9 @@
     ctx.restore()
     townStoryDraw(ctx, n, px, labelY - 4 - badge.h / 2)
   }
-  function townActor(ctx, x, y, color, name, f, isNpc, self, lk, actor, npc) {
+  function townActor(ctx, x, y, color, name, f, isNpc, self, lk, actor, npc, l25) {
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
-    if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
+    if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor, l25)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       if (actor) return
       const badge = playerBadge(name, self), badgeY = py - townLookOffset(lk) - 34
       return playerTag(ctx, name, self, badge, px, badgeY)
