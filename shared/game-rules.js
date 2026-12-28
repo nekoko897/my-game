@@ -4704,6 +4704,8 @@
     s.fate = cleanFate(s)
     s.cave = cleanCave(s.cave, s)
     s.look = cleanLook(s.look)
+    if (s.look25 && s.look && s.look[0] === 'm' && s.look[6] === '1') s.look25 = 1
+    else delete s.look25
     s.sectWin = cleanSectWin(s.sectWin)   // 宗門爭鋒冠軍紀錄
     s.casual = cleanCasual(s.casual)   // 【休閒模式】
     s.mijing = cleanMijing(s.mijing)   // 【小秘境】每日次數
@@ -4719,6 +4721,7 @@
     for (const k of STATE_KEYS) if ((k !== 'arts' && k !== 'secret') || k in s) o[k] = s[k]
     o.cave = s.cave || null
     o.look = s.look || null
+    o.look25 = s.look25 || null
     o.casual = cleanCasual(s.casual)   // 【休閒模式】
     o.mijing = cleanMijing(s.mijing)   // 【小秘境】前端用 mijingLeft(state, now) 顯示剩餘次數
     o.sectDonate = cleanSectDonate(s.sectDonate)   // 【宗門共建】前端用 sectDonateLeft(state, now) 顯示今天還能得多少貢獻
@@ -5432,12 +5435,21 @@
     const hasSkin = p && Number.isInteger(p.skin) && p.skin >= 0 && p.skin < LOOK_SKINS.length
     if (!hasSkin && (!p || typeof p.on !== 'boolean')) fail('造型資料不正確。')
     if (!s.look) fail('請先創建人物造型。')
+    if (Object.prototype.hasOwnProperty.call(p, 'v25') && typeof p.v25 !== 'boolean') fail('v25 必須是布林值。')
+    const v25 = p.v25 === true
+    if (v25 && p.skin !== 1) fail('2.5D 僅適用於雲逸造型。')
+    if (v25 && s.look[0] !== 'm') fail('雲逸 2.5D 僅限男版角色穿著。')
     const skin = hasSkin ? p.skin : Number(p.on)
-    if (Number(s.look[6] || 0) === skin) {
+    if (Number(s.look[6] || 0) === skin && !!s.look25 === v25) {
       if (hasSkin) fail('已經穿著這套造型了。')
       fail(p.on ? '已經穿著新造型了。' : '已經穿著原本的造型了。')
     }
     s.look = s.look.slice(0, 6) + (skin || '')
+    if (v25) {
+      s.look25 = 1
+      return log(out, '已換上『雲逸 2.5D』造型。', 'gold')
+    }
+    delete s.look25
     if (!skin) return log(out, '已換回原本的造型。', 'gold')
     const name = LOOK_SKINS[skin].name[s.look[0]]
     log(out, hasSkin ? `已換上『${name}』造型。` : `已換上「${name}」造型。`, 'gold')
