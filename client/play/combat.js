@@ -202,7 +202,7 @@
       if (!net.name || !state || document.hidden || !R.skillV2()) return false
       syncMap()
       const now = performance.now()
-      if (hd.loading || now < hd.warmUntil) return true
+      if (town.map?.id === 'town' && state.nav === 'town' && (hd.loading || now < hd.warmUntil)) return true
       return !hd.active && now - enteredAt >= 3000 && !mine.length && !others.length &&
         now - lastCast >= 2000
     }
@@ -214,10 +214,11 @@
         if (id === priming || primed.has(id) || queued.has(id) || primeRetry.get(id) > performance.now()) continue
         if (api.has(id) && api.ready(id)) queued.add(id)
       }
-      if (priming !== null) return
-      for (const id of queued) {
-        queued.delete(id)
-        if (!usable.has(id) || !api.ready(id)) continue
+      if (priming !== null || !queued.size) return
+      for (const id of queued) if (!usable.has(id)) queued.delete(id)
+      // 每次取下一門時重讀快捷列，剩餘功法依可用順序。
+      for (const id of new Set([...roHotbar(), ...usable])) {
+        if (!queued.delete(id) || !api.ready(id)) continue
         priming = id
         primeRetry.delete(id)
         // 記住分步中止的原因，即使 Promise 回來時已恢復閒置。
