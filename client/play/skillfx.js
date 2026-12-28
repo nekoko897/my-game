@@ -67,7 +67,7 @@ const Looks = (() => {
       image.src = '/hd2d/art/hero25-m.webp'
       if (image.decode) image.decode().then(() => {
         if (image.naturalWidth !== 2592 || image.naturalHeight !== 864) return
-        hdSheet = { image, cw: 144, ch: 216, foot: 3, walk: 16, idle: 2, walkMs: 45, idleMs: 600 }
+        hdSheet = { image, cw: 144, ch: 216, foot: 3, walk: 16, idle: 2, walkMs: 31, idleMs: 600 }
         document.dispatchEvent(new Event('lookLoaded'))
       }, () => {}) // Keep the legacy sheet on decode failure.
     }
