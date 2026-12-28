@@ -1966,8 +1966,9 @@ const activeFields = new Set()
 const practices = new Map()
 const practiceState = new WeakMap()
 const fieldOf = map => map?.practice || fields[map?.id]
-function emptyPractice() {
-  return { res:{ key:'', n:0 }, shield:{ v:0, left:0 } }
+function emptyPractice(s) {
+  const key = s.sect ? R.resourceOf?.(s)?.key || '' : ''
+  return { res:{ key, n:0 }, shield:{ v:0, left:0 } }
 }
 function combatMap(key, at) {
   if (at?.m !== 'cave') return MAPS[at?.m]
@@ -1977,10 +1978,10 @@ function combatMap(key, at) {
   const cm = caveMapFor(key)
   if (!cm.dummy) return
   const mon = { ...cm.dummy, hp:1e9, maxHp:1e9, st:0, t:0 }
-  const f = { key, save:s, mons:[mon], state:emptyPractice() }
+  const f = { key, save:s, mons:[mon], state:emptyPractice(s) }
   f.map = { ...cm, practice:f, loc:{ monsters:[cm.dummy] } }
   practices.set(key,f)
-  practiceState.set(s,f.state)
+  practiceState.set(s,f)
   return f.map
 }
 function dropPractice(key) {
@@ -2011,8 +2012,13 @@ function practiceRun(s, f, fn) {
     Object.assign(s,{ res, shield })
   }
 }
+function fightingBoss(key) {
+  const last = lastAct[key + 'boss']
+  return boss.alive && last && now() - last < 10000
+}
 function clientSave(s) {
-  return Object.assign(R.publicSave(s),practiceState.get(s))
+  const f = practiceState.get(s), state = R.publicSave(s)
+  return f && !fightingBoss(f.key) ? Object.assign(state,f.state) : state
 }
 function dummyInfo(a) {
   if (!a) return { on:false,total:0,dps:0,max:0,hits:0,ms:0,by:[] }
@@ -2028,7 +2034,7 @@ function publishDummy(f,t) {
 function expireDummy(f,t) {
   if (f.stats?.on && t-f.stats.last >= 10000) {
     f.stats.on = false
-    Object.assign(f.state,emptyPractice())
+    Object.assign(f.state,emptyPractice(f.save))
     publishDummy(f,t)
   }
 }
@@ -3456,8 +3462,11 @@ async function handle(req, res) {
       }
       delete params.ctx
       const support = skillV2 && type === 'cast', hits = []
-      const map = combatMap(key,at), f = map?.practice
-      if (f) expireDummy(f,now())
+      const area = combatMap(key,at), oldSect = s.sect
+      if (area?.practice) expireDummy(area.practice,now())
+      // 討伐時輔助功法不能選中木樁；入退宗須由規則重設正式資源。
+      const map = area?.practice && support && fightingBoss(key) ? undefined : area
+      const f = type === 'sectJoin' || type === 'sectLeave' ? undefined : map?.practice
       const npc = MAPS.town.npcs.find(n=>n.id === 'cave')
       const nearCave = at?.m === 'town' && !!npc && dist(at,npc) <= 3
       let fx, effective, main, fxAt
@@ -3470,6 +3479,7 @@ async function handle(req, res) {
       const onSupport = (effects, valid) => { fx = effects; effective = valid }
       try { logs = practiceRun(s,f,()=>R.runAction(s, type, params, now(), { nearCave, onSupport, now: now(), inCave: !!at && at.m === 'cave', towerBest: towerBest(key), map: at ? at.m : type === 'setCasual' ? '' : 'town' })) }   // 休閒模式只能在主城切換，位置不明時不當成主城   // now：奇遇 advChoose/advDismiss 判斷過期用   // 【洞府】設施只有人在洞府裡才能用
       catch (e) { if (!e.game) throw e; logs = e.out || []; error = e.message }
+      if (area?.practice && oldSect !== s.sect) resetPractice(key)
       if (!error && !(f && type === 'cast')) checkArts(key, s, logs)
       if (support && !error) {
         if (f) f.source = params.skill
