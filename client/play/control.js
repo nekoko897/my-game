@@ -1,7 +1,7 @@
 // 主迴圈、鍵盤滑鼠、移動、鎖定、詠唱、快捷列
   const gatherHeight = 1.7
   let gatherMap = null, gatherNodes = [], gatherJob = null
-  let gatherTimer, gatherRetry, gatherFailures = 0, gatherUp = false
+  let gatherTimer, gatherRetry, gatherFailures = 0, gatherUp
   let gatherLoading = null, gatherPending = false, gatherUnsupported = false
 
   function gatherNodeHeight(n) {
@@ -42,6 +42,7 @@
 
   function gatherMapSync(map) {
     const reconnect = net.up && !gatherUp
+    if (net.up && (gatherUp === false || awayWhileOffline)) sendPlayAway()
     gatherUp = net.up
     if (map === gatherMap && !reconnect) return
     if (map !== gatherMap) {
@@ -471,6 +472,21 @@
 
   // 同一次切換可能觸發多個事件，單純失焦時保留導航。
   let playAway = false
+  let awayRetry, awayVersion = 0, awayWhileOffline = false
+  function sendPlayAway() {
+    // 背景暫停動畫幀時，可能只有切回事件觀察到斷線。
+    awayWhileOffline = !net.up
+    clearTimeout(awayRetry)
+    const version = ++awayVersion, token = net.token
+    async function send(retries) {
+      if (!token || token !== net.token || version !== awayVersion) return
+      const result = await api('away', { away: document.hidden }).catch(() => null)
+      // 舊請求可能比新狀態晚回來，不能再排入重送。
+      if (result?.ok === true || retries >= 3 || version !== awayVersion || token !== net.token) return
+      awayRetry = setTimeout(() => send(retries + 1), 1000)
+    }
+    send(0)
+  }
   function syncPlayAway() {
     if (document.hidden === playAway || !net.token) return
     playAway = document.hidden
@@ -485,8 +501,7 @@
     } else {
       addLog('回到畫面')
     }
-    // 舊版伺服器可能尚未支援，忽略失敗結果。
-    api('away', { away: playAway }).catch(() => {})
+    sendPlayAway()
   }
   document.addEventListener('visibilitychange', syncPlayAway)
   window.addEventListener('pagehide', syncPlayAway)
