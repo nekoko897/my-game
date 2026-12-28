@@ -55,11 +55,35 @@ export function createActors(scene, world, size, drawActor) {
   const matrix = new T.Matrix4();
   const point = new T.Vector3();
   let elapsed = Infinity;
-  let bodies;
+  let bodies, bodyAlpha;
+
+  // 每格縮至顯示尺寸，只保留透明度，整張約 243 KiB。
+  function readBodyAlpha(image) {
+    try {
+      const canvas = new OffscreenCanvas(18 * 48, 4 * 72);
+      const mask = canvas.getContext('2d');
+      mask.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const pixels = mask.getImageData(0, 0, canvas.width, canvas.height).data;
+      const alpha = new Uint8Array(canvas.width * canvas.height);
+      for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
+      return alpha;
+    } catch {
+      return null;
+    }
+  }
+
+  function hitBody(slot, dx, y) {
+    if (Math.abs(dx) > 1 || y < 0 || y > 3) return false;
+    if (!bodyAlpha) return Math.abs(dx) <= .6;
+    const px = slot.col * 48 + Math.min(47, Math.floor((dx + 1) * 24));
+    const py = slot.row * 72 + Math.min(71, Math.floor((3 - y) * 24));
+    return bodyAlpha[py * 18 * 48 + px] >= 128;
+  }
 
   // 全員共用同一張雲逸圖集。停用時保留，離開主城由場景統一釋放。
   function prepareBodies(image) {
     if (bodies?.material.map.image === image) return;
+    bodyAlpha = readBodyAlpha(image);
     const map = new T.Texture(image);
     map.colorSpace = T.SRGBColorSpace;
     map.minFilter = map.magFilter = T.LinearFilter;
@@ -161,7 +185,8 @@ export function createActors(scene, world, size, drawActor) {
         if (changed) {
           slot.lastMove = -Infinity;
           slot.idleStart = time;
-        } else if (x !== slot.x || z !== slot.z) {
+        } else if (dt > 0 && dt <= .25 &&
+          Math.hypot(x - slot.x, z - slot.z) > (actor === me ? 0 : .6 * dt)) {
           if (time - slot.lastMove >= 180) slot.walkStart = time;
           slot.lastMove = time;
           slot.idleStart = time + 180;
@@ -169,7 +194,9 @@ export function createActors(scene, world, size, drawActor) {
         const col = time - slot.lastMove < 180
           ? Math.floor((time - slot.walkStart) / hd.walkMs) % hd.walk
           : hd.walk + Math.floor((time - slot.idleStart) / hd.idleMs) % hd.idle;
-        bodies.geometry.attributes.cell.setXY(bodyCount, col, 3 - (rows[actor.f] ?? 0));
+        slot.col = col;
+        slot.row = rows[actor.f] ?? 0;
+        bodies.geometry.attributes.cell.setXY(bodyCount, col, 3 - slot.row);
         slot.bottom = -3 * hd.foot / hd.ch;
         bodies.setMatrixAt(bodyCount++, matrix.makeTranslation(x, slot.bottom + 1.5, z));
         swordZ += actor.f === 'l' || actor.f === 'r' ? -.01 : .01;
@@ -206,8 +233,7 @@ export function createActors(scene, world, size, drawActor) {
       const x = Math.floor((point.x - slot.x) / unit + w / 2);
       const y = Math.floor(foot - point.y / unit);
       if (x < 0 || x >= w || y < 0 || y >= h) continue;
-      const bodyHit = slot.image && Math.abs(point.x - slot.x) <= 1 &&
-        point.y >= slot.bottom && point.y <= slot.bottom + 3;
+      const bodyHit = slot.image && hitBody(slot, point.x - slot.x, point.y - slot.bottom);
       if (!bodyHit && ctx.getImageData(slot.left + x, slot.top + y, 1, 1).data[3] < 128) continue;
       limit = t;
       out.player = slot.id;
