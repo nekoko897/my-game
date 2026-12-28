@@ -2,6 +2,7 @@
  * 啟動：node server.js   → 開啟 http://localhost:3000
  * 資料存於 Supabase 雲端資料庫（使用內建 https 模組）。
  * 遊戲規則與資料在 shared/game-rules.js（前端與伺服器共用）。伺服器是唯一計算與保存數值的地方。
+ * HERO25=1 → 開放雲逸 2.5D 造型（預設關閉）。
  * REPORTS_KEY 工作室看板讀取玩家回報用的金鑰；未設定時停用
  * 測試用環境變數：ACCOUNT_PER_IP=0 → 不限制同一網路建立帳號的數量與間隔（預設最多 3 個、每 2 天 1 個；正式環境不要設定）。
  */
@@ -11,6 +12,7 @@ const PORT = process.env.PORT || 3000
 // 伺服器是唯一計算與保存數值的地方：前端只送出「我要做什麼」，結果由這裡算好、存檔，再傳回前端顯示。
 const R = require('./shared/game-rules.js')
 const skillV2 = process.env.SKILL_V2 === '1'
+const hero25 = process.env.HERO25 === '1'
 if (skillV2) R.setSkillV2(true)
 const TOWER = require('./tower.js')   // 【試煉塔】樓層地圖與 BOSS 設定
 const CAVE_MAP = require('./cave.json')   // 【洞府】個人洞府地圖（由地圖產生器輸出：碰撞、設施位置）
@@ -1708,7 +1710,7 @@ function activePetId(s) {
   const id = s.pets.find(p => p?.uid === s.activePet)?.tpl
   if (id && R.PET_TEMPLATES?.some(t => t.id === id)) return id
 }
-const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, pt: activePetId(db.players[k].save), lk: db.players[k].save?.look || undefined, tt: db.players[k].save?.title || undefined }))   // lk：人物造型，tt：稱號
+const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, pt: activePetId(db.players[k].save), lk: db.players[k].save?.look || undefined, ...(hero25 && db.players[k].save?.look25 === 1 && { l25: 1 }), tt: db.players[k].save?.title || undefined }))   // lk：人物造型，tt：稱號
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town', awayReq: 0, lastAct: now() }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
 // 【世界地圖】M 鍵大地圖用的資料：每張地圖的位置、圈數、境界、妖獸、相連的傳點（不含碰撞與掉落）
@@ -2015,7 +2017,9 @@ function fightingBoss(key) {
 }
 function clientSave(s) {
   const f = practiceState.get(s), state = R.publicSave(s)
-  return f && !fightingBoss(f.key) ? Object.assign(state,f.state) : state
+  if (f && !fightingBoss(f.key)) Object.assign(state,f.state)
+  if (!hero25) state.look25 = null
+  return state
 }
 function dummyInfo(a) {
   if (!a) return { on:false,total:0,dps:0,max:0,hits:0,ms:0,by:[] }
@@ -3389,12 +3393,15 @@ async function handle(req, res) {
       R.advance(sv, now(), logs)   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定，並結算洞府
       checkArts(key, sv, logs, true)
       sv.v = (sv.v || 0) + 1; dirty = true
-      return json(res, 200, { token, skillV2, name: pl.name, created, gm: isGMKey(key), save: clientSave(sv), mail: pl.mail || [], logs })
+      return json(res, 200, { token, skillV2, hero25, name: pl.name, created, gm: isGMKey(key), save: clientSave(sv), mail: pl.mail || [], logs })
     }
     const key = sessionKey(b.token)
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
     const pl = db.players[key]
 
+    if (!hero25 && p === '/api/act' && String(b.type) === 'setHeroLook' && b.p?.v25) {
+      return json(res, 200, { ok: false, error: '這個造型尚未開放。' })
+    }
     if (p === '/api/away') {
       if (typeof b.away !== 'boolean') return json(res, 400, { error: '離開狀態無效' })
       if (b.away && limited(key, 'away', 300)) return json(res, 429, { error: '操作太快' })
@@ -3540,7 +3547,7 @@ async function handle(req, res) {
         sendTo(key, 'caveMap', ev)
       }
       sectHomeCheck(key)   // 【宗門駐地】退宗或改投他宗：立即送回主城
-      return json(res, 200, { ok: !error, error, logs, map:changedMap, ...(support && { hits }), ...(fxAt && { fxAt }), ...(type === 'sync' && { skillV2 }), state: clientSave(s) })
+      return json(res, 200, { ok: !error, error, logs, map:changedMap, ...(support && { hits }), ...(fxAt && { fxAt }), ...(type === 'sync' && { skillV2, hero25 }), state: clientSave(s) })
     }
     if (p === '/api/mail/ack') {
       // 傳書在送出時已入帳，這裡只是清掉已讀的通知
