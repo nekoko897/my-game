@@ -321,7 +321,7 @@ function chat(msg) {
 }
 const stripKeys = (m) => ({ t: m.t, from: m.from, to: m.to, text: m.text, sys: m.sys, recruit: m.recruit, party: m.party })   // recruit：招募訊息；party：隊伍聊天
 function sysChat(text) { const m = { from: '天道', text, sys: true, t: now() }; chatHistory.push(m); if (chatHistory.length > 60) chatHistory.shift(); broadcast('chat', m) }
-// 傳書：伺服器發給玩家的東西（拍賣所得、退款、GM 贈送、魔蛟獎勵、切磋輸贏…）。
+// 傳書：伺服器發給玩家的東西（拍賣所得、退款、GM 贈送、魔蛟獎勵…）。
 // 【第二階段】在這裡「直接入帳」到伺服器存檔，再通知前端顯示訊息；前端不再自己加減數值。
 // pl.mail 只保留通知文字（玩家離線時，下次登入會看到），最多 50 則。
 function mail(key, m) {
@@ -515,22 +515,6 @@ setInterval(() => {
     }
   });
 }, 5000);
-
-/* ---------- PvP ---------- */
-// 切磋邀請：id -> { id, from, to, until }；同一對玩家同時只能有一張，30 秒沒回應就取消
-const PVP_INVITE_MS = 30000
-const pvpInvites = new Map()
-let pvpSeq = 1
-setInterval(() => { const t = now(); for (const [id, inv] of pvpInvites) if (inv.until <= t) pvpInvites.delete(id) }, 5000)
-function duel(a, b) {
-  let ha = R.maxHp(a), hb = R.maxHp(b)
-  const ra = atkRange(a), rb = atkRange(b)
-  for (let i = 0; i < 40; i++) {
-    hb -= rnd(ra[0], ra[1]); if (hb <= 0) return true
-    ha -= rnd(rb[0], rb[1]); if (ha <= 0) return false
-  }
-  return ha / R.maxHp(a) >= hb / R.maxHp(b)
-}
 
 /* ---------- 【組隊】隊伍、邀請、招募 ----------
  * 隊伍存在 db.parties = [{ id, leader, members: [key...] }] 與 db.partySeq，伺服器重啟後由 partyRestore 還原；邀請與申請只存在記憶體。
@@ -3423,7 +3407,7 @@ async function handle(req, res) {
     if ((p === '/api/act' && b.type !== 'sync') || p.startsWith('/api/party/') || [
       '/api/gather', '/api/enter', '/api/warp', '/api/cave', '/api/tower/clear', '/api/mijing/enter', '/api/mijing/answer',
       ...(skillV2 ? ['/api/loadout'] : []), '/api/dummy', '/api/heart', '/api/cast', '/api/attack', '/api/chat', '/api/auction/list', '/api/auction/bid',
-      '/api/pvp', '/api/pvp/accept', '/api/pvp/decline', '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/sect/donate', '/api/sect/home/enter', '/api/sect/home/leave', '/api/password', '/api/trib/start', '/api/trib/quit',
+      '/api/boss/attack', '/api/report', '/api/poll/vote', '/api/sect/donate', '/api/sect/home/enter', '/api/sect/home/leave', '/api/password', '/api/trib/start', '/api/trib/quit',
     ].includes(p)) {
       const me = positions.get(key)
       if (me) markActive(me, now())
@@ -4122,49 +4106,7 @@ async function handle(req, res) {
       broadcast('auctions', pubAuctions())
       return json(res, 200, { ok: true, amount, state: clientSave(ps) })
     }
-    if (p === '/api/pvp') {   // 發起切磋邀請：對方同意（/api/pvp/accept）才結算
-      const tk = String(b.target || '').toLowerCase(), tp = playerOf(tk)
-      if (!tp || tk === key || !onlineKeys().includes(tk)) return json(res, 400, { error: '對手不在線上' })
-      for (const inv of pvpInvites.values()) if ((inv.from === key && inv.to === tk) || (inv.from === tk && inv.to === key)) {
-        if (inv.until > now()) return json(res, 400, { error: '你們之間已有一張切磋邀請，請等待回應' })
-      }
-      delete positions.get(key)?.gather
-      if (limited(key, 'pvp', 30000)) return json(res, 429, { error: '切磋冷卻中（30 秒）' })
-      for (const [id, inv] of pvpInvites) if ((inv.from === key && inv.to === tk) || (inv.from === tk && inv.to === key)) pvpInvites.delete(id)   // 清掉同一對玩家的過期邀請
-      const id = 'd' + (pvpSeq++), s = getSave(key)
-      pvpInvites.set(id, { id, from: key, to: tk, until: now() + PVP_INVITE_MS })
-      sendTo(tk, 'duelInvite', { id, from: pl.name, realm: s.realm || 0, layer: s.layer || 1 })
-      return json(res, 200, { ok: true, invited: true })
-    }
-    if (p === '/api/pvp/accept') {   // 被邀請者接受：執行原本的切磋結算
-      const id = String(b.id || ''), inv = pvpInvites.get(id)
-      if (!inv || inv.to !== key) return json(res, 400, { error: '找不到這張切磋邀請' })
-      pvpInvites.delete(id)
-      if (inv.until <= now()) return json(res, 400, { error: '切磋邀請已過期' })
-      const fk = inv.from, fp = playerOf(fk), online = onlineKeys()
-      if (!fp || !online.includes(fk) || !online.includes(key)) return json(res, 400, { error: '對手已不在線上' })
-      delete positions.get(key)?.gather
-      lastAct[key + 'pvp'] = now()   // 被挑戰者接受後也進入 30 秒切磋冷卻
-      const a = getSave(fk), c = getSave(key)
-      const win = duel(a, c), winner = win ? fk : key, loser = win ? key : fk
-      const loot = Math.min(300, Math.floor(getSave(loser).stones * 0.05))
-      if (loot > 0) {
-        mail(winner, { kind: 'stones', amount: loot, text: `切磋勝出，奪得 ${loot} 靈石。` })
-        mail(loser, { kind: 'stones', amount: -loot, text: `切磋落敗，損失 ${loot} 靈石。` })
-      }
-      sysChat(`👤「${fp.name}」向「${pl.name}」發起切磋，勝者：${db.players[winner].name}${loot > 0 ? `（奪得 ${loot} 靈石）` : ''}。`)
-      // 雙方各自視角的結果
-      sendTo(fk, 'duelResult', { win, loot, opponent: pl.name })
-      sendTo(key, 'duelResult', { win: !win, loot, opponent: fp.name })
-      return json(res, 200, { ok: true, state: clientSave(getSave(key)) })
-    }
-    if (p === '/api/pvp/decline') {   // 被邀請者拒絕：通知發起者
-      const id = String(b.id || ''), inv = pvpInvites.get(id)
-      if (!inv || inv.to !== key) return json(res, 400, { error: '找不到這張切磋邀請' })
-      pvpInvites.delete(id)
-      sendTo(inv.from, 'duelDeclined', { opponent: pl.name })
-      return json(res, 200, { ok: true })
-    }
+    if (p === '/api/pvp' || p.startsWith('/api/pvp/')) return json(res, 410, { error: '切磋功能已移除，請重新整理網頁。' })
     if (p === '/api/boss/attack') {
       if (!boss.alive) return json(res, 400, { error: '魔蛟尚未現世' })
       if (MAPS[positions.get(key)?.m]?.mijing) return json(res, 200, { ok: false, error: '小秘境中無法討伐魔蛟。' })   // 【小秘境】
