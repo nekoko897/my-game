@@ -105,6 +105,72 @@
     { id: 'deco', label: '擺設', icon: '🏮' },
   ]
   const inCave = () => town.curMap === 'cave'
+  let dummyPanel = null
+  function clearDummyPanel() {
+    dummyPanel?.remove()
+    dummyPanel = null
+  }
+
+  function showDummyStats(data) {
+    if (!inCave() || !town.map?.dummy || !town.wrap) return clearDummyPanel()
+    if (!data || typeof data.on !== 'boolean') return
+    const num = v => Number.isFinite(v) && v > 0 ? v : 0
+    if (!data.on && !num(data.total) && !num(data.hits) && !data.by?.length) {
+      if (data.total === 0 || data.hits === 0) clearDummyPanel()
+      return
+    }
+    if (!dummyPanel) {
+      if (!data.on) return
+      const panel = document.createElement('aside')
+      panel.id = 'dummyStats'
+      panel.innerHTML = `<header><strong>測傷</strong><span>每秒傷害 <b></b></span><span>總傷害 <b></b></span>
+        <button type="button">重設</button><button type="button"></button></header>
+        <section><div><span>最高一擊 <b></b></span><span>命中次數 <b></b></span><span>時間 <b></b></span></div>
+        ${'<div class="dummyRow"><span></span><b></b><small></small></div>'.repeat(8)}</section>`
+      const [reset, toggle] = panel.querySelectorAll('button')
+      const details = panel.querySelector('section')
+      function fold(closed) {
+        details.hidden = closed
+        toggle.textContent = closed ? '展開' : '收合'
+        toggle.setAttribute('aria-expanded', String(!closed))
+      }
+      fold(town.wrap.classList.contains('phoneUi'))
+      toggle.onclick = () => fold(!details.hidden)
+      reset.onclick = async () => {
+        reset.disabled = true
+        const result = await api('dummy', { op: 'reset' })
+        reset.disabled = false
+        // 以重設推送為準，避免較晚抵達的回應清掉下一輪。
+        if (result?.ok === false) addLog(result.error || '重設失敗', 'danger')
+      }
+      town.wrap.append(panel)
+      dummyPanel = panel
+    }
+    const fmt = v => v >= 1e8 ? +(v / 1e8).toFixed(2) + '億'
+      : v >= 1e4 ? +(v / 1e4).toFixed(2) + '萬' : String(Math.round(v))
+    const values = [data.dps, data.total, data.max, data.hits].map(v => fmt(num(v)))
+    values.push((num(data.ms) / 1000).toFixed(1) + '秒')
+    dummyPanel.querySelectorAll('header b, section > div:first-child b').forEach((el, i) => {
+      el.textContent = values[i]
+    })
+    const rows = Array.isArray(data.by) ? data.by.filter(Boolean) : []
+    if (rows.length > 8) {
+      const dmg = rows.splice(7).reduce((sum, row) => sum + num(row.dmg), 0)
+      rows.push({ name: '其他', dmg })
+    }
+    dummyPanel.querySelectorAll('.dummyRow').forEach((el, i) => {
+      const row = rows[i]
+      el.hidden = !row
+      if (!row) return
+      const dmg = num(row.dmg)
+      const share = num(data.total) ? Math.min(100, dmg / data.total * 100) : 0
+      const name = row.name || ({ atk: '普攻', pet: '靈寵' })[row.id] || '其他'
+      if (el.firstChild.title !== name) el.firstChild.title = el.firstChild.textContent = name
+      el.children[1].textContent = fmt(dmg)
+      el.lastChild.textContent = share.toFixed(1) + '%'
+      el.style.setProperty('--share', share + '%')
+    })
+  }
   const inFieldMap = () => town.curMap !== 'town' && town.curMap !== 'cave'   // 野外、試煉塔（可以打怪的地方）
   // 閉關中：用共用規則把存檔推算到現在（只是顯示；伺服器在下一個動作時正式結算）
   function caveEst() {
@@ -155,6 +221,7 @@
           <span class="bold" style="font-size:15px">🏯 ${L.name} <span class="xs muted">（${c.lv} / ${CAVE_MAX_LV} 級）</span></span>
           ${inCave() ? '<button type="button" class="small-btn" data-cave-go="0">返回主城</button>' : '<button type="button" class="small-btn" data-cave-go="1" style="border-color:var(--accent);color:var(--accent)">傳送回洞府</button>'}
         </div>
+        <div class="xs muted">木樁：測試自身傷害，不給修為與掉落</div>
         ${caveAway()}
       </div>
       <div class="actions" style="justify-content:flex-start;gap:6px;margin-bottom:10px;flex-wrap:wrap">${CAVE_TABS.map((t) => `<button type="button" class="small-btn" data-cave-tab="${t.id}" style="${t.id === tab ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${t.icon} ${t.label}${caveBadge(t.id)}</button>`).join('')}</div>`
@@ -483,6 +550,7 @@
   }
   function caveArrive(map, x, y) {
     town.map = map; town.curMap = map.id; town.players = {}; town.mobs = {}; town.fx = []; town.inited = true
+    if (!inCave() || !map.dummy) clearDummyPanel()
     town.me.x = x; town.me.y = y; town.me.f = 'u'; town.lastSent = ''; town.barSig = ''; town.near = undefined; town.path = null; town.target = null
     town.panelNpc = null
     if (typeof roReset === 'function') roReset()
