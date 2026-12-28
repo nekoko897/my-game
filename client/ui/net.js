@@ -113,6 +113,12 @@
       loadSectBuild()
     })
     on('pos', (d) => townSetPlayers(d))
+    on('state', (d) => {
+      if (es !== net.es || !R.skillV2()) return
+      if (d.state) applyServerState(d.state)
+      for (const [text, tone] of d.logs || []) addLog(text, tone)
+      render()
+    })
     on('adv', ({ pending, state: sv }) => {
       if (es !== net.es) return
       applyServerState({ ...sv, adv: { ...(sv?.adv || state.adv), pending } })

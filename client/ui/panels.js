@@ -1446,7 +1446,10 @@
       ${s.id === 'xsKuang' ? `<label class="offerChoice"><input type="checkbox" data-skill-offer ${skillOffer() ? 'checked' : ''}> <b>獻血</b>　交戰中施展時，扣 8% 目前氣血，直接集滿精血</label>` : ''}</div>`
   }
   function masteryLine(id) {
-    const m = R.masteryInfo(state, id)
+    const info = R.masteryInfo(state, id)
+    const m = R.skillV2() ? {
+      ...info, cur: Math.floor(info.cur), need: Math.floor(info.need), todayLeft: Math.floor(info.todayLeft)
+    } : info
     return `<div class="studyLine"><b>第 ${m.layer} 層</b>
       <progress aria-label="熟練度" value="${m.need ? m.cur : 1}" max="${m.need || 1}"></progress>
       ${m.need ? m.cur + ' / ' + m.need : '已圓滿'}</div>

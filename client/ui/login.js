@@ -144,9 +144,13 @@
     }
     const notice = document.createElement('dialog')
     notice.className = 'panel wood skillIntro'
-    notice.innerHTML = '<h2 class="panel-title">功法開新篇</h2><p>新增 10 門共用功法與 3 門心法。<br>最多帶 8 門出戰。<br>離開戰鬥就能更換。</p><form method="dialog"><button class="btn btn-gold">知道了</button></form>'
+    const intro = localStorage.getItem('skillIntroV3') === null ? '40 門功法全部重作，名稱、效果與特效全新，你學過的已自動換好。<br>' : ''
+    notice.innerHTML = `<h2 class="panel-title">功法開新篇</h2><p>${intro}新增 10 門共用功法與 3 門心法。<br>最多帶 8 門出戰。<br>離開戰鬥就能更換。</p><form method="dialog"><button class="btn btn-gold">知道了</button></form>`
     document.body.append(notice)
-    notice.onclose = () => notice.remove()
+    notice.onclose = () => {
+      notice.remove()
+      localStorage.setItem('skillIntroV3', '1')
+      localStorage.setItem('skillIntroArts', '1')
+    }
     notice.show()
-    localStorage.setItem('skillIntroArts', '1')
   }
