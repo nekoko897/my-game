@@ -392,6 +392,14 @@ const boss = { name: '九幽魔蛟', maxHp: 50000, hp: 50000, alive: true, respa
 // 世界王掉落由伺服器判定（客戶端不再自己擲）：每次出手各擲一次，境界須達 BOSS_LOOT_MIN_REALM（0 煉氣…3 元嬰）才有機會
 const BOSS_LOOT_MIN_REALM = R.BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT = R.BOSS_PET_LOOT   // 機率在 shared/game-rules.js
 const bossMaxHpNow = () => Math.min(500000, 30000 + 20000 * Math.max(1, onlineKeys().length))   // 重生時依在線人數調整血量
+function dailyBossShare(key, dmg) {
+  const day = Math.floor((now() + TW_OFFSET) / DAY_MS)
+  if (boss.daily?.day !== day) boss.daily = { day, damage: new Map() }
+  const damage = boss.daily.damage
+  const total = (damage.get(key) || 0) + dmg
+  damage.set(key, total)
+  return Math.min(1, total / boss.maxHp)
+}
 function topDamage(n) { return Object.entries(boss.damage).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, d]) => ({ name: (playerOf(k) || {}).name || k, dmg: d })) }
 function atkRange(s) { const base = 8 + (s.realm || 0) * 10 + (s.layer || 1) * 2, v = Math.round(base * 0.3); return [Math.max(1, base - v), base + v] }
 function killBoss() {
@@ -423,7 +431,7 @@ function killBoss() {
   broadcast('boss', pubBoss())
 }
 setInterval(() => {
-  if (!boss.alive && now() >= boss.respawnAt) { if (skillV2) delete boss.fx; boss.maxHp = bossMaxHpNow(); Object.assign(boss, { hp: boss.maxHp, alive: true, damage: {}, lastHit: null, respawnAt: 0 }); sysChat(`「${boss.name}」再次現世，速往魔蛟頁籤討伐！`); broadcast('boss', pubBoss()) }
+  if (!boss.alive && now() >= boss.respawnAt) { if (skillV2) { delete boss.fx; delete boss.daily } boss.maxHp = bossMaxHpNow(); Object.assign(boss, { hp: boss.maxHp, alive: true, damage: {}, lastHit: null, respawnAt: 0 }); sysChat(`「${boss.name}」再次現世，速往魔蛟頁籤討伐！`); broadcast('boss', pubBoss()) }
 }, 1000)
 
 /* ---------- 拍賣 ---------- */
@@ -2259,6 +2267,12 @@ function fieldExtras(map, key, main, base, bonus, fx, hits) {
   return total
 }
 
+function strongestIndex(monsters) {
+  return monsters.reduce((best, m, i) => {
+    const a = monsters[best]
+    return m.exp > a.exp || (m.exp === a.exp && m.hp >= a.hp) ? i : best
+  }, 0)
+}
 function killMon(map, f, m) {
   if (skillV2) clearMonFx(m)
   const def = map.loc.monsters[m.t]
@@ -2302,7 +2316,7 @@ function killMon(map, f, m) {
     // 【組隊】修為依範圍內的隊員人數打折
     if (inTeam) kdef = Object.assign({}, def, { exp: (def.exp || 0) * partyShare(Math.max(1, partyNear(k, map, m).length)) })
     const exp = R.fieldKill(s, kdef, mine, out)
-    if (skillV2 && teamMap && !map.mijing && !map.sectHome && m.t === map.loc.monsters.length - 1)
+    if (skillV2 && teamMap && !map.mijing && !map.sectHome && m.t === strongestIndex(map.loc.monsters))
       R.artEvent(s, { t: 'kill', strong: true }, out)
     checkArts(k, s, out)
     // 【宗門爭鋒】爭奪地圖擊殺妖獸 +圈數分；試煉塔守關 BOSS 本週每層首次 +towerPts × 層數；都要達到傷害門檻
@@ -2601,7 +2615,7 @@ function mjPlaceGates() {   // 每圈挑 id 排序第一張、非爭奪地圖的
 // 妖獸種類：前面是入口地圖原本的種類（血量依人數放大），最後一隻是守關 BOSS
 function mjDefs(monsters, n) {
   const M = R.MIJING, mul = M.hpMul[Math.min(n, M.hpMul.length) - 1]
-  const top = monsters.reduce((a, b) => (b.exp > a.exp ? b : a))
+  const top = skillV2 ? monsters[strongestIndex(monsters)] : monsters.reduce((a, b) => (b.exp > a.exp ? b : a))
   return [
     ...monsters.map((m) => ({ ...m, hp: Math.round(m.hp * mul) })),
     { ...top, name: '秘境守衛・' + top.name, base: top.name, hp: Math.round(top.hp * M.bossHp * mul), atkMin: Math.round(top.atkMin * M.bossAtk), atkMax: Math.round(top.atkMax * M.bossAtk) },
@@ -3910,7 +3924,7 @@ async function handle(req, res) {
         if (prm.skill) finishSkill(s, prm.skill, dmg > 0, true, out)
       }
       boss.hp = Math.max(0, boss.hp - dmg); boss.damage[key] = (boss.damage[key] || 0) + dmg; boss.lastHit = key
-      if (skillV2) R.artEvent(s, { t: 'boss', share: Math.min(1, boss.damage[key] / boss.maxHp) }, out)
+      if (skillV2) R.artEvent(s, { t: 'boss', share: dailyBossShare(key, dmg) }, out)
       out.push([prm.skill ? `你施展「${prm.skill.name}」轟向「${boss.name}」，造成 ${dmg} 點傷害。` : `你向「${boss.name}」發出一擊，造成 ${dmg} 點傷害。`, 'success'])
       const bossLog = [prm.skill ? `你施展「${prm.skill.name}」，造成 ${main} 點傷害。` : `你出手造成 ${main} 點傷害。`, ...extras]
       if (s.realm >= BOSS_LOOT_MIN_REALM) {
