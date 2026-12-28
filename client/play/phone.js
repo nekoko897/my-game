@@ -318,7 +318,7 @@
     let o = roMob()
     if (!o || o.st === 2 || (keyboard && Math.hypot(o.x - town.me.x, o.y - town.me.y) > 8)) {
       if (keyboard && town.target != null) town.target = town.path = null
-      o = keyboard ? roNearbyMobs(8)[0]?.m : fieldTarget(8)
+      o = town.mobs[0]?.dummy ? town.mobs[0] : keyboard ? roNearbyMobs(8)[0]?.m : fieldTarget(8)
     }
     town.selectionOnly = false
     if (!o) return roTip('附近沒有妖獸')
