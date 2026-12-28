@@ -31,8 +31,10 @@
     if (!isOnline()) { addLog('需要登入連線。', 'danger'); return null }
     const r = await api('act', { type, p })
     if (type === 'sync') {
+      const heroChanged = typeof r?.hero25 === 'boolean' && net.hero25 !== r.hero25
+      if (heroChanged) net.hero25 = r.hero25
       const changed = receiveSkillMode(r)
-      if (changed) opt = { ...opt, info: true }
+      if (changed || heroChanged) opt = { ...opt, info: true }
       else if (R.skillV2() && infoView() === 'techniques' && r.state) {
         const progress = s => [s.heart, s.sect, s.mastery, s.masteryDay, s.res, s.learned, s.arts, s.secret, s.contribution, s.inventory, s.story, s.codex, s.adv]
         if (JSON.stringify(progress(state)) !== JSON.stringify(progress(r.state))) opt = { ...opt, info: true }

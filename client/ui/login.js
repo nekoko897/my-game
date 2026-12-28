@@ -17,6 +17,7 @@
     if (r.error || !r.token) { err.textContent = r.error || '登入失敗'; return }
     net.token = r.token; net.name = r.name
     state.isGM = !!r.gm
+    net.hero25 = r.hero25 === true
     receiveSkillMode(r)
     applyServerState(r.save)
     $('login-screen').classList.add('hidden')

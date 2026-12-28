@@ -189,7 +189,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
   }
 
   $('infoBody').addEventListener('click', async (e) => {
-    const btn = e.target.closest('#changeLook, [data-look-skin]')
+    const btn = e.target.closest('#changeLook, [data-look-skin], [data-look25]')
     if (!btn || switchingLook || btn.disabled) return
     if (!state.look) return lookOpen(false)
     const menu = $('lookChoices')
@@ -207,7 +207,9 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     setBusy(true)
     try {
       // 成功換裝後，角色頁會依新的造型字串重建預覽並收起選單。
-      await act('setHeroLook', menu ? { skin: Number(btn.dataset.lookSkin) } : { on: !Looks.parse(state.look).n })
+      const payload = btn.hasAttribute('data-look25') ? { skin: 1, v25: true }
+        : menu ? { skin: Number(btn.dataset.lookSkin) } : { on: !Looks.parse(state.look).n }
+      await act('setHeroLook', payload)
     } finally {
       setBusy(false)
     }
