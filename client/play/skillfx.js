@@ -253,7 +253,7 @@ const SkillFX = (() => {
       ctx.stroke()
     },delay)
   }
-  function number(layer, at, value, row, delay = 0, suffix = '', target, extra) {
+  function number(layer, at, value, row, delay = 0, suffix = '', target, extra, pet = false) {
     if (!Number.isFinite(value) || value < 0 || (row < 3 && !Number.isSafeInteger(value))) return
     const p = P(at)
     if (!p) return
@@ -317,6 +317,13 @@ const SkillFX = (() => {
         ctx.fillStyle = tint
         if (dot) ctx.globalAlpha *= .78
         ctx.strokeText(label,p.x,y); ctx.fillText(label,p.x,y)
+        return
+      }
+      if (pet) {
+        ctx.font = '900 16px sans-serif'
+        ctx.fillStyle = '#92ffe0'
+        ctx.strokeText(text, p.x + 16, y)
+        ctx.fillText(text, p.x + 16, y)
         return
       }
       if (!useDigits) {

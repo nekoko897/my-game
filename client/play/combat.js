@@ -260,7 +260,13 @@
     function receive(d) {
       if (!R.skillV2() || hd.active || d.n === net.name || !fxTownOn()) return
       const skill = R.skillById(d.s)
-      if (skill) play(skill,d,[],true)
+      if (!skill) return
+      const beats = play(skill,d,[],true)
+      // 世界王廣播以施放者自身為目標，沒有地圖上的撲擊位置。
+      if ((d.tx !== d.x || d.ty !== d.y) && skill.effects?.some(e => e.t === 'dmg') &&
+          typeof petLunge === 'function') {
+        petLunge(d.n, {x:d.tx,y:d.ty}, Math.min(700, beats?.[0] ?? 0))
+      }
     }
     const zoneColors = { gySha:'#d9b36a', ddZhen:'#ff7224', ymYu:'#9782ff', xtWang:'#a88bff', xsYu:'#e0405a' }
     function zone(d) {
@@ -320,18 +326,29 @@
   function roShowHits(hits, map, skill, targets, tg, hitMs, dot, r = {}) {
     const v2 = R.skillV2()
     if (v2 && map !== town.map) return
+    const primary = hits.find(h => !h.x)
+    let lunged = false
     for (const [i, h] of hits.entries()) {
       const beats = Array.isArray(hitMs) ? hitMs : null
       const delay = beats ? Math.min(700,beats[0]) : hitMs + i * 40
       const mob = targets?.[h.mi] || town.mobs[h.mi] || (!skill?.aoe && tg)
       const extra = v2 && h.x ? { h, dot, mob, map } : null
       const at = { x:h.mx*TS, y:h.my*TS + (mob?.bossArt ? -mob.bossArt.height : mobImpact(mob)) }
-      const count = beats && !extra ? Math.min(beats.length,h.dmg || 1) : 1
+      const pd = h.pd || 0
+      const owner = h.dmg - pd
+      const combo = h.x && h.n === '靈寵合擊' && state.activePet != null && state.activePet !== ''
+      if (!dot && !lunged && map === town.map && typeof petLunge === 'function' &&
+          (primary?.pd > 0 ? h === primary : combo)) {
+        petLunge(null, {x:h.mx,y:h.my}, delay)
+        lunged = true
+      }
+      const count = pd && !owner ? 0 : beats && !extra ? Math.min(beats.length,owner || 1) : 1
       let offset
       for (let j=0;j<count;j++) {
-        const amount = count === 1 ? h.dmg : Math.floor(h.dmg/count) + (j < h.dmg%count ? 1 : 0)
+        const amount = count === 1 ? owner : Math.floor(owner/count) + (j < owner%count ? 1 : 0)
         offset = SkillFX.number('world',at,amount,skill ? 1 : 0,j ? beats[j] : delay,'',h.mi,extra)
       }
+      if (pd > 0) offset = SkillFX.number('world',at,pd,skill ? 1 : 0,delay,'',h.mi,null,true)
       if (!dot && h.hp === 0 && offset != null && map === town.map) {
         const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
         fieldKill.rewardFx(map, name, performance.now() + delay + 450)
