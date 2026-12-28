@@ -343,7 +343,7 @@
   const partyCrown = (m) => partySame(m.name, window.partyState?.leader) ? '👑' : ''
   function partyRules() {
     const share = Array.from({ length: R.PARTY.max }, (_, i) => Math.round(R.partyShare(i + 1) * 100) + '%').join('／')
-    return `隊伍最多 ${R.PARTY.max} 人。同一張地圖、距離妖獸 ${R.PARTY.range} 格內的隊友會一起分修為，1～${R.PARTY.max} 人時每人各得 ${share}；掉落各自擲。`
+    return `隊伍最多 ${R.PARTY.max} 人。同圖距妖獸 ${R.PARTY.range} 格內共享修為，1～${R.PARTY.max} 人時每人各得 ${share}。<br>離開分頁無收益，閒置 30 秒不分隊伍收益。<br>掉落歸傷害最高的隊伍或散人。不組隊時修為依傷害比例分。`
   }
 
   function partySet(party) {
