@@ -13,7 +13,19 @@ def build(path):
     mask = Image.new('L', (300, 300))
     draw = ImageDraw.Draw(mask)
     small = path.parent.name in ('skillfx-3','skillfx-4')
-    if name == 'gyShi':
+    if name == 'wdShe':
+        draw.line([(77,222),(113,234),(157,220),(166,193),(144,175),(106,153),(108,121),(135,98),(171,94)],255,25,'curve')
+        draw.polygon([(146,87),(204,92),(249,97),(267,104),(261,115),(222,121),(213,137),(242,169),(227,174),(190,130),(164,117)],255)
+    elif name == 'ymQiao':
+        draw.line([(65,148),(100,129),(142,120),(180,124),(233,146)],255,10)
+        for x,y in [(89,134),(145,121),(202,133)]:
+            draw.line((x,y,x,y+34),255,5)
+    elif name == 'ymDeng':
+        for x,y in [(73,189),(150,91),(226,189)]:
+            draw.ellipse((x-20,y-30,x+20,y+28),255)
+    elif name == 'wbJing':
+        draw.ellipse((49,89,146,209),255)
+    elif name == 'gyShi':
         draw.ellipse((40,59,260,235),255)
         draw.ellipse((85,90,215,208),0)
     elif name == 'gyHu':
@@ -109,7 +121,7 @@ def save(image, out):
 if __name__ == '__main__':
     for folder in sys.argv[1:] or ['skillfx-1']:
         for src in (ART / 'muse-src' / folder).glob('*.png'):
-            if folder == 'skillfx-4' and not src.stem.startswith('gy'):
+            if folder == 'skillfx-4' and not src.stem.startswith('gy') and src.stem not in 'xsYu wdZhen wdShe ymDeng ymQiao ysChao ysYi wbLv wbJing'.split():
                 continue
             if folder == 'skillfx-3' and src.stem not in ('flame','wind','thunder','water','qyJian','qyGang','xtTuna','xtLei','ddHui','ddHuo',*'jgShen jgQuan xsYing xsKuang wdYan wdGu ymZhua ymShi ysYu ysHou wbBiao wbHu'.split()):
                 continue
