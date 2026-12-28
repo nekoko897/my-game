@@ -541,9 +541,18 @@
     if (document.hidden) return
     const dt = Math.min(0.1, (t - town.lastT) / 1000); town.lastT = t
     const m = town.map
+    if (m?.id === 'cave') {
+      const d = m.dummy
+      if (d && town.mobs[0]?.dummy !== d) {
+        town.mobs[0] = { dummy:d, i:0, x:d.x, y:d.y, tx:d.x, ty:d.y, st:0, hp:1e9 }
+      } else if (!d && town.mobs[0]?.dummy) {
+        delete town.mobs[0]
+        roReset()
+      }
+    }
     if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
     if (caveEditor) return
-    gatherMapSync(m && isOnline() && canFight() && !m.tower && !m.trib ? m : null)   // 試煉塔、渡劫台不能採集
+    gatherMapSync(m && isOnline() && canFight() && !inCave() && !m.tower && !m.trib ? m : null)   // 試煉塔、渡劫台不能採集
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
     checkAggroTip(m)
     if (m.war && !$('aggroTip')) checkWarTip(m)
@@ -680,7 +689,7 @@
   }
 
   function roCycleTarget(reverse) {
-    const nearby = roNearbyMobs(12)
+    const nearby = roNearbyMobs(town.map?.dummy ? Infinity : 12)
     if (!nearby.length) return roTip('附近沒有妖獸')
     const current = nearby.findIndex(({ m }) => m.i === town.target)
     const index = current < 0 ? 0 : (current + (reverse ? -1 : 1) + nearby.length) % nearby.length
@@ -726,6 +735,11 @@
     let best = null, bd = 1e9
     for (const o of Object.values(town.mobs)) {
       if (o.st === 2) continue
+      if (o.dummy) {
+        const dx = Math.abs(p.x-o.x), dy = p.y-o.y
+        if (dx < (touch ? .8 : .55) && dy >= .5-caveDummyHeight()/TS && dy < .5) best = { mob:o }
+        continue
+      }
       const big = mobType(o).boss ? 1.6 : 1
       const dx = Math.abs(p.x - o.x), dy = p.y - o.y
       const sheet = o.bossArt || mobSheet(mobType(o))
@@ -738,7 +752,15 @@
       }
       if (dx < 0.75 * big && dy > -1.3 * big && dy < 0.5) { const d = dx + Math.abs(dy + 0.4); if (d < bd) { bd = d; best = { mob: o } } }
     }
-    if (best) return best
+    if (best && !best.mob.dummy) return best
+    if (town.map.dummy && R.CAVE_OBJ) {
+      for (const obj of town.map.caveLayout || []) {
+        const def = R.CAVE_OBJ[obj.t]
+        if (!def?.fac || p.x < obj.x || p.x >= obj.x+def.w || p.y < obj.y || p.y >= obj.y+def.h) continue
+        const npc = town.map.npcs.find(n => n.obj && n.tab === def.fac)
+        if (npc) return { npc }
+      }
+    }
     for (const n of town.map.npcs) {
       const dx = Math.abs(p.x - n.x), dy = p.y - n.y
       const art = !n.obj && townNpcArt.get(n.id)
@@ -747,7 +769,7 @@
           : dx < 0.7 && dy * TS >= 9 - art.height && dy < 0.5) return { npc: n }
       } else if (dx < 0.7 && dy > -1.4 && dy < 0.5) return { npc: n }
     }
-    return gatherHit(p, touch)
+    return best || gatherHit(p, touch)
   }
 
   // A* 尋路（8 方向，不切牆角），回傳路徑點（格中心）；找不到回傳 null
@@ -991,7 +1013,7 @@
     if (kind === 'circle') {
       if (R.skillV2() && (auto || gameSetting('ctl.autoTarget') !== false)) {
         let m = roMob()
-        if (auto && (!m || m.st === 2)) m = roNearbyMobs(12)[0]?.m
+        if (auto && (!m || m.st === 2)) m = roNearbyMobs(town.map?.dummy ? Infinity : 12)[0]?.m
         if (m && m.st !== 2) {
           const p = auto ? roCluster(m,s.shape.r) : m
           town.aim = town.goalNpc = town.path = null
@@ -1011,7 +1033,7 @@
     if (kind === 'self' || !o || o.st === 2) {
       if (!auto && kind !== 'self' && gameSetting('ctl.autoTarget') === false) return roTip('請先選擇目標')
       const { x, y } = town.me
-      const nearby = roNearbyMobs(12)
+      const nearby = roNearbyMobs(town.map?.dummy ? Infinity : 12)
       const next = nearby.slice(0, 5).find(({ m, d }) =>
         d <= roSkillReach(s) || roFindPath(x, y, m.x, m.y))
       if (!next) return roTip('附近沒有妖獸')
