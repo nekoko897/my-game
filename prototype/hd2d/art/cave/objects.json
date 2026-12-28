@@ -205,6 +205,13 @@
       "px": 32,
       "py": 38
     },
+    "dummy": {
+      "file": "obj-dummy.png",
+      "w": 1,
+      "h": 1,
+      "px": 32,
+      "py": 38
+    },
     "screen": {
       "file": "obj-screen.png",
       "w": 3,

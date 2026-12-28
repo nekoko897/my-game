@@ -982,7 +982,7 @@
     return h ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分鐘`
   }
   const caveSlots = (s) => { const L = caveLv(s); return L ? L.slots : 0 }   // 目前洞府等級每個設施的爐位數
-  const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: [null], qi: [null], fu: [null] }, queue: { dan: [], qi: [], fu: [] }, sec: null, bank: 0, layout: null, deco: {} })
+  const newCave = () => ({ lv: 1, plots: [null, null], pens: [null], jobs: { dan: [null], qi: [null], fu: [null] }, queue: { dan: [], qi: [], fu: [] }, sec: null, bank: 0, layout: null, deco: {}, dummy: { x: 23, y: 17 } })
   function fitCave(c, s) {
     const L = CAVE_LEVELS[c.lv]
     while (c.plots.length < L.plots) c.plots.push(null)
@@ -1052,6 +1052,7 @@
     const deco = cleanCaveDeco(c.deco)   // 擁有的裝飾
     const layout = Array.isArray(c.layout) && caveLayoutCheck(c.layout, deco).ok ? caveLayoutClean(c.layout) : null
     const out = { lv, plots, pens, jobs, queue, sec, bank: Math.min(CAVE_BANK_MAX, Math.max(0, Number(c.bank) || 0)), layout, deco }
+    out.dummy = caveDummyCell(layout || CAVE_DEFAULT_LAYOUT, c.dummy)
     fitCave(out, s)
     return out
   }
@@ -1378,6 +1379,20 @@
       }
     }
     // 路線：從傳送陣前保留區出發（四方向），只走沒被不可走物件擋住的格子
+    const { seen } = caveReachable(layout, occ)
+    const reached = (x, y) => x >= 0 && y >= 0 && x < CAVE_W && y < CAVE_H && seen[y][x]
+    for (let i = 0; i < layout.length; i++) {
+      const o = layout[i], d = CAVE_OBJ[o.t]
+      if (!d.fac) continue
+      let ok = false
+      for (let x = o.x; x < o.x + d.w && !ok; x++) ok = reached(x, o.y - 1) || reached(x, o.y + d.h)
+      for (let y = o.y; y < o.y + d.h && !ok; y++) ok = reached(o.x - 1, y) || reached(o.x + d.w, y)
+      if (!ok) return no(`${d.name}被擋住，走不過去。`, [i])
+    }
+    return { ok: true, error: '', bad: [] }
+  }
+
+  function caveReachable(layout, occ) {
     const open = (x, y) => x >= 0 && y >= 0 && x < CAVE_W && y < CAVE_H && caveEditable(x, y) &&
       (occ[y][x] < 0 || CAVE_OBJ[layout[occ[y][x]].t].walk)
     const seen = Array.from({ length: CAVE_H }, () => new Array(CAVE_W).fill(false))
@@ -1391,16 +1406,42 @@
         if (open(nx, ny) && !seen[ny][nx]) { seen[ny][nx] = true; queue.push([nx, ny]) }
       }
     }
-    const reached = (x, y) => x >= 0 && y >= 0 && x < CAVE_W && y < CAVE_H && seen[y][x]
-    for (let i = 0; i < layout.length; i++) {
-      const o = layout[i], d = CAVE_OBJ[o.t]
-      if (!d.fac) continue
-      let ok = false
-      for (let x = o.x; x < o.x + d.w && !ok; x++) ok = reached(x, o.y - 1) || reached(x, o.y + d.h)
-      for (let y = o.y; y < o.y + d.h && !ok; y++) ok = reached(o.x - 1, y) || reached(o.x + d.w, y)
-      if (!ok) return no(`${d.name}被擋住，走不過去。`, [i])
+    return { seen, queue }
+  }
+
+  // 木樁不參與碰撞。石板路可通行，選位時優先留給行人。
+  function caveDummyCell(layout, pos, moving = false) {
+    const occ = Array.from({ length: CAVE_H }, () => new Array(CAVE_W).fill(-1))
+    layout.forEach(({ t, x, y }, i) => {
+      const { w, h } = CAVE_OBJ[t]
+      for (let row = y; row < y + h; row++) occ[row].fill(i, x, x + w)
+    })
+    const { seen, queue } = caveReachable(layout, occ)
+    const valid = (x, y) => caveEditable(x, y) && seen[y][x] && occ[y][x] < 0
+    if (valid(pos?.x, pos?.y)) return { x: pos.x, y: pos.y }
+    if (moving) return null
+    let best = { x: 21, y: 22 }, distance = Infinity
+    for (const [x, y] of queue) {
+      const d = Math.abs(x - 23) + Math.abs(y - 17)
+      if (d < distance && valid(x, y)) {
+        best = { x, y }
+        distance = d
+      }
     }
-    return { ok: true, error: '', bad: [] }
+    return best
+  }
+
+  function caveDummyOf(s) {
+    const pos = caveDummyCell(caveLayoutOf(s), s?.cave?.dummy)
+    if (s?.cave) s.cave.dummy = pos
+    return pos
+  }
+
+  function caveDummyMove(s, p, out, ctx) {
+    const c = atCave(s, ctx)
+    const pos = caveDummyCell(caveLayoutOf(s), p, true)
+    if (!pos) fail('請選擇能走到的空地。')
+    c.dummy = pos
   }
 
   // 碰撞格局：CAVE_BASE 為底，不可走物件占地填 'B'（伺服器拿來當洞府的 rows）
@@ -1439,14 +1480,16 @@
   }
   const sumLoot = (list) => { const m = {}; for (const l of list) m[l.item] = (m[l.item] || 0) + l.qty; return Object.entries(m).map(([item, qty]) => ({ item, qty })) }
   const CAVE_ACTIONS = {
+    caveDummyMove,
     caveLayout(s, p, out, ctx) {   // 洞府自由佈置：儲存佈局（layout 為 null = 恢復預設）
       const c = needCave(s)
       if (!ctx || !ctx.inCave) fail('要回到自己的洞府才能佈置。')
       const layout = p ? p.layout : undefined
-      if (layout === null) { c.layout = null; log(out, '洞府已恢復預設佈置。', 'gold'); return }
+      if (layout === null) { c.layout = null; caveDummyOf(s); log(out, '洞府已恢復預設佈置。', 'gold'); return }
       const r = caveLayoutCheck(layout, c.deco)
       if (!r.ok) fail(r.error)
       c.layout = caveLayoutClean(layout)
+      caveDummyOf(s)
       log(out, '洞府佈置已儲存。', 'gold')
     },
     caveBuy(s, p, out) {   // 主城洞府管事：購置洞府
@@ -2433,7 +2476,8 @@
   const bossAtkCost = (s) => Math.round(10 * mpRatio(s))
   const realmText = (realm, layer) => `${REALMS[realm]}期第${NUM[layer - 1]}層`
   const BUFF_LABELS = { venomReady: '蠱蟲', venomGuard: '百毒不侵', beastFree: '龍魂', atk: '攻擊', def: '減傷', cultivate: '打怪修為', petAtk: '靈寵攻擊' }
-  const rewardText = (r) => [`貢獻 ${r.contribution}`, r.stones ? `靈石 ${r.stones}` : '', r.xp ? `修為 ${Math.round(r.xp * 100)}%` : ''].filter(Boolean).join('、')
+  const rewardText = (r) => r.cave ? `洞府（已有洞府，改領補償 ${r.caveAlt} 靈石）` :
+    [`貢獻 ${r.contribution}`, r.stones ? `靈石 ${r.stones}` : '', r.xp ? `修為 ${Math.round(r.xp * 100)}%` : ''].filter(Boolean).join('、')
   const bonusText = (x) => x.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')
   const findLoc = (id) => LOCATIONS.find((l) => l.id === id) || null
   const monsterById = (id) => { for (const l of LOCATIONS) { const m = l.monsters.find((x) => x.id === id); if (m) return { m, loc: l } } return null }
@@ -2845,13 +2889,12 @@
   function artInfo(s,{towerBest=0}={}) {
     if (!skillsEnabled) return []
     const a = s.arts || cleanArts(s)
-    const chapter = STORY.filter(q => q.id.startsWith('main-1-'))
     const book = key => Object.values(s.codex?.[key] || {}).filter(n => n > 0).length
     const seen = Object.values(s.adv?.seen || {}).reduce((sum,n) => sum+count(n,1e6),0)
     const pages = count(s.inventory?.canye,1e9)
     const tower = n => ['試煉塔通關第'+n+'層',count(towerBest,1e6),n]
     const sources = {
-      gyXing:['完成主線第一章',chapter.filter(q => STORY.indexOf(q) < s.story?.i).length,chapter.length],
+      gyXing:['完成主線前11關',count(s.story?.i,11),11],
       gyFeng:['妖獸圖鑑登錄20種',book('m'),20],gyXi:['煉製圖鑑登錄10種',book('c'),10],
       gyShi:['採集圖鑑登錄12種',book('g'),12],gyDian:['擊殺一般野外地圖最強妖獸，機率0.4%，第300隻必得',a.pity.gyDian,300],
       gySha:['小秘境通關機率8%，第12次必得',a.pity.gySha,12],gyShuang:tower(2),
@@ -3080,7 +3123,22 @@
   const belongs = (s,k) => k && (k.grade === 'shared'
     ? !s.sect && k.type === 'attack'
     : (k.sect || '') === (s.sect || ''))
-  function onCastHit(s,id,{effective,inCombat} = {}) {
+  function withPractice(s, st, fn) {
+    const { res, shield } = s
+    try {
+      s.res = st.res ?? { key: '', n: 0 }
+      s.shield = st.shield ?? { v: 0, left: 0 }
+      return fn(s)
+    } finally {
+      const practiceRes = s.res, practiceShield = s.shield
+      s.res = res
+      s.shield = shield
+      st.res = practiceRes
+      st.shield = practiceShield
+    }
+  }
+
+  function onCastHit(s,id,{effective,inCombat,practice} = {}) {
     const k = skillById(id)
     if (!skillsEnabled || !k || !usableSkills(s).includes(k)) return gainMastery(s,id,0)
     const attack = k.effects.some(e => e.t === 'dmg')
@@ -3098,7 +3156,7 @@
         if (triggers.includes(id) && s.res.n === r.max) s.res.n = id === 'qyJian' && complete(s) ? 1 : 0
       }
     }
-    return gainMastery(s,id,active && effective ? Math.max(3,k.cooldown) : 0)
+    return gainMastery(s,id,!practice && active && effective ? Math.max(3,k.cooldown) : 0)
   }
 
   const hasScaling = id => spends[id] || triggers.includes(id) ||
@@ -3279,8 +3337,10 @@
     { id: 'main-1-09', name: '迷霧尋蹤', giver: 'boss', turnIn: 'boss', goal: { type: 'kill', monster: 'toad', map: 'miwu', qty: 5 }, reward: { xp: 150, stones: 150, items: { hideRobe: 1 } } },
     { id: 'main-1-10', name: '整裝小憩', giver: 'boss', turnIn: 'pets', goal: { type: 'visitPanel', panel: 'pets', qty: 1 }, reward: { xp: 80, items: { commonFeed: 10 } } },
     { id: 'main-1-11', name: '初戰試煉塔', giver: 'boss', turnIn: 'boss', goal: { type: 'towerClear', floor: 1, qty: 1 }, reward: { xp: 200, stones: 300, items: { ironCrown: 1 } } },
+    { id: 'main-1-12', name: '安身立命', giver: 'boss', turnIn: 'cave', goal: { type: 'visitPanel', panel: 'cave', qty: 1 }, reward: { cave: true, caveAlt: 3000 } },
   ]
   const STORY_NPCS = {
+    cave: '洞府管事',
     character: '修煉導師', realm: '秘境引路人', market: '交易所掌櫃', techniques: '藏經閣執事',
     world: '傳訊童子', sect: '宗門長老', boss: '鎮魔使', pets: '靈寵司',
   }
@@ -4550,7 +4610,9 @@
     s.adv = cleanAdv(s.adv)
     if (!titlesOf(s).includes(s.title)) s.title = ''
     const st = s.story && typeof s.story === 'object' && !Array.isArray(s.story) ? s.story : {}
-    const i = Math.min(STORY.length, Math.max(0, Math.floor(Number(st.i) || 0)))
+    let i = Math.min(STORY.length, Math.max(0, Math.floor(Number(st.i) || 0)))
+    if (s.caveGift !== true) delete s.caveGift
+    else if (i === 11) i = 12 // 舊版讀檔會把已完成的進度限制在第 11 關
     const on = i < STORY.length && st.on === true
     const n = on ? Math.min(STORY[i].goal.qty, Math.max(0, Math.floor(Number(st.n) || 0))) : 0
     s.story = { i, on, n }
@@ -4897,15 +4959,28 @@
       if (g.type === 'towerClear' && ctx.towerBest >= g.floor) storyEvent(s, { t: 'tower', floor: g.floor }, out)
       if (g.type === 'enter') storyEvent(s, { t: 'enter', map: ctx.map }, out)
     },
-    storyVisit(s, p, out) {
+    storyVisit(s, p, out, ctx = {}) {
+      if (p.panel === 'cave' && STORY[s.story.i]?.id === 'main-1-12' && ctx.nearCave !== true) fail('請到主城的洞府管事旁回報。')
       storyEvent(s, { t: 'visit', panel: p.panel }, out)
     },
-    storyClaim(s, p, out) {
+    storyClaim(s, p, out, ctx = {}) {
       const st = s.story, q = STORY[st.i]
       if (!q || q.id !== p.id || !st.on) fail('目前無法回報此主線任務。')
+      if (q.reward.cave && ctx.nearCave !== true) fail('請到主城的洞府管事旁回報。')
+      if (q.reward.cave && s.caveGift === true) fail('目前無法回報此主線任務。')
       if (q.reward.contribution && !sectOf(s)) fail('請先加入宗門，再回來回報。')
       if (st.n < q.goal.qty) fail('目前無法回報此主線任務。')
       const r = q.reward, parts = []
+      if (r.cave) {
+        if (s.cave) {
+          s.stones += r.caveAlt
+          parts.push('靈石 +' + r.caveAlt + '（已有洞府，改領補償）')
+        } else {
+          s.cave = newCave()
+          parts.push('洞府')
+        }
+        s.caveGift = true
+      }
       if (r.xp) {
         const gain = Math.min(r.xp, Math.max(0, required(s) - s.xp))
         s.xp += gain
@@ -5416,7 +5491,7 @@
     return out
   }
 
-  const API = { secretInfo, LOADOUT_MAX, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, KILL, killRealmMul, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveGrid, caveNpcs }
+  const API = { secretInfo, LOADOUT_MAX, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, withPractice, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, KILL, killRealmMul, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveDummyOf, caveDummyMove, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
