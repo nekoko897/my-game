@@ -1,7 +1,7 @@
 // 玩家設定、地圖狀態、縮放觸控、手機版切換、立體主城
   /* ---------- 玩家設定：由介面部的 window.gameSettings 提供，沒有時一律用預設值 ---------- */
   const SETTING_DEFAULTS = {
-    'gfx.dmgNumbers': true, 'gfx.nameplates': true, 'gfx.skillFx': 'full', 'gfx.fps': 60,
+    'gfx.dmgNumbers': true, 'gfx.nameplates': true, 'gfx.skillFx': 'full', 'gfx.fps': 60, 'gfx.quality': 'high',
     'ctl.mode': 'auto', 'ctl.joystick': 'medium', 'ctl.dragAim': true, 'ctl.autoTarget': true, 'ctl.keys': {}
   }
   function gameSetting(key) {
@@ -62,6 +62,20 @@
   window.addEventListener('settingschange', ({ detail }) => {
     const key = detail?.key || ''
     syncPhoneUi()
+    if (!key || key === 'gfx.quality') {
+      const quality = gameSetting('gfx.quality')
+      if (quality !== hd.setting) {
+        hd.setting = quality
+        if (!coarsePointer.matches) {
+          hdLimit(null)
+          hdSample()
+          hdReset(performance.now(), 2000)
+        }
+        if (hd.view && hdEffective() !== 'flat') {
+          try { hdApply() } catch (error) { hdFail(error) }
+        }
+      }
+    }
     if (key && !key.startsWith('ctl.')) return
     // 按住期間改鍵會收不到對應的放開事件，直接全部放開。
     resetTownTouches()
@@ -246,6 +260,7 @@
   const hdModes = { auto: '自動', high: '立體', low: '立體（省電）', flat: '平面' }
   const hd = town.view3d = {
     view: null, mode: 'auto', quality: 'high', active: false, loading: false,
+    setting: gameSetting('gfx.quality'), hz: 0, sample: null,
     failures: 0, retryAt: 0, limit: null,
     frame: { me: {}, players: [], marker: null }, pool: [], marker: {}
   }
@@ -253,7 +268,7 @@
     const mode = localStorage.getItem('townDisplay')
     if (Object.hasOwn(hdModes, mode)) hd.mode = mode
     const limit = localStorage.getItem('townDisplaySlow')
-    if (limit === 'low' || limit === 'flat') hd.limit = limit
+    if (limit === 'medium' || limit === 'low' || limit === 'flat') hd.limit = limit
   } catch {}
   document.addEventListener('pointerdown', e => {
     if (hd.list && !hd.list.contains(e.target) && e.target !== hd.button) hd.list.remove()
@@ -314,7 +329,7 @@
   }
   function hdCaption() {
     if (!hd.button) return
-    const suffix = hd.mode === 'auto' && hd.limit ? (hd.limit === 'low' ? '（省電）' : '（平面）') : ''
+    const suffix = hd.mode === 'auto' ? ({ medium: '（中）', low: '（省電）', flat: '（平面）' }[hd.limit] || '') : ''
     hd.button.title = '主城畫面・' + hdModes[hd.mode] + suffix
     hd.button.textContent = '畫面：' + hdModes[hd.mode] + suffix
   }
@@ -327,13 +342,23 @@
     hdCaption()
   }
   function hdEffective() {
-    return hd.mode === 'auto' ? hd.limit || 'high' : hd.mode
+    const mode = hd.mode === 'auto' ? hd.limit || 'high' : hd.mode
+    if (mode === 'flat') return mode
+    if (coarsePointer.matches) return hd.setting
+    if (mode === 'low' || hd.setting === 'low') return 'low'
+    return mode === 'medium' ? 'medium' : hd.setting
+  }
+  function hdApply() {
+    const quality = hdEffective()
+    hd.view.setQuality(quality)
+    hd.quality = quality
   }
   function hdMode(mode) {
     hd.mode = mode
     if (mode === 'auto') hdLimit(null)
-    hd.last = 0
-    hd.slow = 0
+    hdReset(performance.now(), 2000)
+    if (mode === 'auto') hdSample()
+    else hd.sample = null
     hdCaption()
     try { localStorage.setItem('townDisplay', mode) } catch {}
     if (mode === 'flat') hdDispose()
@@ -343,9 +368,11 @@
       if (hd.view?.lost || hd.mode === 'high' && hd.view) hdDispose()
     }
   }
-  function hdHide() {
-    hd.last = 0
+  function hdHide(hiddenTab = false) {
+    hd.last = null
+    if (!hiddenTab) hd.resume = false
     if (!hd.active) return
+    hd.resume = hiddenTab && !coarsePointer.matches
     hd.active = false
     hd.canvas.hidden = true
     town.cv.style.background = '#1d2b1f'
@@ -370,6 +397,7 @@
   function hdDispose() {
     hdStay()
     hdHide()
+    hd.sample = null
     hd.loading = null
     const { view, canvas } = hd
     hd.view = null
@@ -387,6 +415,7 @@
   }
   async function hdLoad() {
     const request = hd.loading = {}
+    hdSample()
     try {
       const mod = await import('/hd2d/town-embed.js')
       if (request !== hd.loading || !hdWanted()) return
@@ -399,7 +428,7 @@
       hd.inset = undefined
       hd.quality = hdEffective()
       const view = await mod.createTownView({
-        canvas, quality: hd.quality, drawActor: hdActor,
+        canvas, quality: hd.quality, mediumProfile: coarsePointer.matches ? 'legacy' : 'lite', drawActor: hdActor,
         actorSize: { w: 96, h: 96, foot: 84, unitsPerPixel: 1 / 24 }
       })
       if (request !== hd.loading || !hdWanted()) {
@@ -409,6 +438,7 @@
         return
       }
       hd.view = view
+      hd.waitUntil = performance.now() + 2000
       canvas.addEventListener('webglcontextlost', () => {
         if (canvas === hd.canvas) hdFail(new Error('WebGL 情境遺失'))
       })
@@ -434,41 +464,81 @@
     actor.height = Looks.cell(Looks.sheet(lk)).h === 72 ? 3 : 2.75
     return actor
   }
-  document.addEventListener('visibilitychange', () => { hd.last = 0 })
+  // 獨立於遊戲限幀，取較短的兩成分位間隔，減少載入時掉幀的影響。
+  function hdSample() {
+    if (coarsePointer.matches || hd.mode !== 'auto' || !(hd.loading || hd.view)) return
+    hd.hz = 0
+    const intervals = hd.sample = []
+    let prev
+    function tick(t) {
+      if (hd.sample !== intervals) return
+      const dt = t - prev
+      prev = document.hidden ? undefined : t
+      if (!document.hidden && dt >= 2 && dt <= 100) intervals.push(dt)
+      if (intervals.length < 20) return requestAnimationFrame(tick)
+      intervals.sort((a, b) => a - b)
+      hd.hz = 1000 / intervals[4]
+      hd.sample = null
+      hdReset(t)
+    }
+    requestAnimationFrame(tick)
+  }
+  function hdReset(t, delay = 0) {
+    hd.start = hd.last = null
+    hd.frames = hd.slow = hd.verySlow = 0
+    hd.warmUntil = Math.max(hd.warmUntil || 0, t + delay)
+  }
+  function hdPause() {
+    if (!coarsePointer.matches) hdReset(performance.now(), 2000)
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (coarsePointer.matches) hd.last = null
+    else hdPause()
+  })
+  window.addEventListener('resize', hdPause)
   // 使用未截斷的動畫時間，每秒計算一次平均幀率。
   function hdBudget(t) {
+    const phone = coarsePointer.matches
     if (!hd.active) {
-      hd.warmUntil = t + 5000
-      hd.last = 0
+      hdReset(t, hd.resume ? 2000 : 5000)
+      hd.resume = false
     }
-    if (t < hd.warmUntil) return
-    if (!hd.last) {
-      hd.start = t
-      hd.frames = 0
-      hd.slow = 0
-    } else if (hd.mode === 'auto') {
-      hd.frames++
-      const elapsed = t - hd.start
-      if (elapsed >= 1000) {
-        const fps = hd.frames * 1000 / elapsed
-        // 玩家限制 30 FPS 時降低門檻，避免把限速誤判成效能不足。
-        const floor = hd.limit === 'low' ? (fpsCapped() ? 18 : 24) : fpsCapped() ? 22 : 30
-        hd.slow = fps < floor ? hd.slow + elapsed : 0
-        hd.start = t
-        hd.frames = 0
-        if (hd.slow >= 5000) {
-          hd.slow = 0
-          if (hd.limit === 'low') {
-            hdLimit('flat')
-            hdDispose()
-            roTip('畫面速度較慢，已切換平面，可從主城畫面改回')
-            return
-          }
-          hdLimit('low')
-        }
-      }
+    if (hd.mode !== 'auto' || t < hd.warmUntil) return
+    if (!phone && hd.last != null && t - hd.last >= 1000) hdReset(t)
+    if (hd.last == null) {
+      hd.start = hd.last = t
+      hd.frames = hd.slow = hd.verySlow = 0
+      return
     }
     hd.last = t
+    hd.frames++
+    const elapsed = t - hd.start
+    if (elapsed < 1000) return
+    const fps = hd.frames * 1000 / elapsed
+    hd.start = t
+    hd.frames = 0
+    const capped = fpsCapped()
+    const quality = phone ? hd.limit : hdEffective()
+    const low = quality === 'low'
+    const hz = phone ? 0 : hd.hz
+    const floor = low ? Math.min(capped ? 18 : 24, hz ? hz * 0.4 : Infinity)
+      : hz ? Math.min(capped ? 25 : 45, hz * 0.75) : capped ? 22 : 30
+    hd.slow = fps < floor ? hd.slow + elapsed : 0
+    hd.verySlow = quality === 'high' && hz && fps < Math.min(capped ? 20 : 30, hz * 0.5)
+      ? hd.verySlow + elapsed : 0
+    if (hd.verySlow >= 3000) hdLimit('low')
+    else if (hd.slow >= (low || !hz ? 5000 : 3000)) {
+      if (low) {
+        hdLimit('flat')
+        hdDispose()
+        roTip('畫面速度較慢，已切換平面，可從主城畫面改回')
+        return
+      }
+      hdLimit(hz && quality === 'high' ? 'medium' : 'low')
+    } else return
+    hdReset(t, phone ? 0 : 2000)
+    if (phone) hd.start = hd.last = t
+    else if (hd.limit === 'low') roTip('畫面速度較慢，已降低主城畫質，可從主城畫面重選自動')
   }
   // 只計入遮住主角所在欄的介面，每秒最多量四次。
   // CSS 定位和各繪製模式共用快捷列量測。只有立體鏡頭需要量中央遮擋。
@@ -519,7 +589,7 @@
     if (!inTown) { hdLeave(); return false }
     hdStay()
     if (!hdWanted()) { hdDispose(); return false }
-    if (document.hidden) { hdHide(); return false }
+    if (document.hidden) { hdHide(true); return false }
     if (!hd.view) {
       if (!hd.loading && performance.now() >= hd.retryAt) hdLoad()
       return false
@@ -527,13 +597,7 @@
     try {
       const { view, frame, canvas } = hd
       if (view.lost) throw new Error('WebGL 情境遺失')
-      hdBudget(t)
-      const quality = hdEffective()
-      if (quality === 'flat') return false
-      if (quality !== hd.quality) {
-        view.setQuality(quality)
-        hd.quality = quality
-      }
+      if (!hd.active && hd.sample && !coarsePointer.matches && t < hd.waitUntil) return false
       const cv = town.cv
       const w = cv.clientWidth
       const h = cv.clientHeight
@@ -547,6 +611,10 @@
         canvas.style.top = top + 'px'
       }
       if (!w || !h) return hdHide()
+      if (hd.active && (w !== hd.width || h !== hd.height || dpr !== hd.dpr)) hdPause()
+      hdBudget(t)
+      if (!hd.view) return false
+      if (hdEffective() !== hd.quality) hdApply()
       if (w !== hd.width || h !== hd.height || dpr !== hd.dpr || !hd.active) {
         hd.width = w
         hd.height = h
