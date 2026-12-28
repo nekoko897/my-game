@@ -1851,7 +1851,7 @@
     { id: 'marten', name: '紫電貂', icon: '🦡', grade: 'advanced', atk: 1.25, desc: '來去如紫電，專噬敵之靈力。' },
     { id: 'skyfox', name: '九尾天狐', icon: '🌕', grade: 'advanced', atk: 1.3, desc: '九尾拂月，一夢困人千年。' },
     { id: 'bear', name: '玄甲熊', icon: '🐻', grade: 'advanced', atk: 1.2, desc: '身披玄石重甲，掌落山河震。' },
-    { id: 'crane', name: '仙鶴', icon: '🪽', grade: 'advanced', atk: 1.25, desc: '乘清風遊雲海，長鳴引仙人。' },
+    { id: 'crane', name: '仙鶴', icon: '🕊️', grade: 'advanced', atk: 1.25, desc: '乘清風遊雲海，長鳴引仙人。' },
     { id: 'rhino', name: '雷角犀', icon: '🦏', grade: 'advanced', atk: 1.25, desc: '獨角引天雷，一擊震碎妖陣。' },
     { id: 'lion', name: '金鬃獅', icon: '🦁', grade: 'advanced', atk: 1.3, desc: '金鬃如烈日，一吼群妖伏。' },
     { id: 'scorpion', name: '赤焰蠍', icon: '🦂', grade: 'advanced', atk: 1.2, desc: '尾鉤藏赤焰，火毒直入經脈。' },
