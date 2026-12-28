@@ -860,6 +860,8 @@ dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(580px,88vw);
 
 #infoBody .pet-list button, #infoBody button[data-hatch], #settingsWin button[data-set="gfx.otherPets"] { min-height:40px }
 #infoBody .pet-list .row, #infoBody .pet-list .cluster { flex-wrap:wrap }
+body:has(#townWrap.phoneUi) #infoBody .pet-list .actions { flex-wrap:wrap }
+body:has(#townWrap.phoneUi) #infoBody .pet-list button { min-height:40px; white-space:normal; overflow-wrap:anywhere }
 #petHatchNotice {
   position:fixed; top:8px; left:50%; transform:translateX(-50%); z-index:10000;
   display:flex; align-items:center; gap:10px; padding:6px 16px; pointer-events:none;
