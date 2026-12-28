@@ -236,8 +236,7 @@
         return fallback(skill,at,remote)
       }
       const {dur,hits:beats,shape} = api.info(id)
-      const still = townNpcMotion.matches || gameSetting('gfx.animations') === false
-      const simple = remote || still || gameSetting('gfx.skillFx') === 'lite'
+      const simple = remote || townNpcMotion.matches || gameSetting('gfx.skillFx') === 'lite'
       const dx = (at.tx-at.x)*TS, dy = (at.ty-at.y)*TS
       const points = (skill.shape || shape).kind === 'chain'
         ? hits.filter(h => !h.x).map(h => ({x:(h.mx-at.x)*TS,y:(h.my-at.y)*TS}))
@@ -250,7 +249,7 @@
       const times = beats.length ? beats.map(t => t*dur) : [0]
       const start = performance.now()
       const radius = TS * (3 + (len || r || shape.r || shape.len || 1))
-      enqueue({fx,start,dur,still,simple,frame:beats[0] || .5,big:skill.req >= 1,
+      enqueue({fx,start,dur,simple,big:skill.req >= 1,
         x:at.x*TS,y:at.y*TS+9,dx,dy,radius},remote)
       if (!simple && hits.length) for (const ms of times) {
         setTimeout(() => { if (town.map === map && mine.some(e => e.fx === fx)) SkillFX.shake(1.5,110) },ms)
@@ -308,7 +307,7 @@
         ctx.save()
         ctx.translate(e.x,e.y)
         if (list === others) ctx.globalAlpha = .5
-        try { e.fx.draw(ctx,e.still ? e.frame : t,layer) }
+        try { e.fx.draw(ctx,t,layer) }
         catch { list.splice(i,1) }
         finally { ctx.restore() }
       }
