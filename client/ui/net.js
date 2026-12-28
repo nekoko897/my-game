@@ -100,13 +100,20 @@
   window.addEventListener('offline', () => showDisconnect(false))
   window.addEventListener('online', () => { if (dc.el && dc.el.style.display === 'flex' && !dc.fatal) dcPaint() })
 
+  let realmNoticeMap = null
   function connectStream() {
     const es = new EventSource('/api/stream?token=' + net.token)
     net.es = es
     es.addEventListener('hello', loadPolls)
     es.addEventListener('poll', loadPolls)
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
-    on('hello', (d) => { hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; partySet(d.party); setNet(true); applySectBuildLv(d.sectBuild); refreshNet('all'); loadSectBuild() })
+    on('hello', (d) => {
+      // 同圖重連會換掉地圖物件，保留本次進圖的提示紀錄。
+      if (d.town && realmNoticeMap && realmNoticeMap === town.map && d.here?.map.id === town.curMap) {
+        realmNoticeMap = d.here.map
+      }
+      hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; partySet(d.party); setNet(true); applySectBuildLv(d.sectBuild); refreshNet('all'); loadSectBuild()
+    })
     on('sectBuildLv', applySectBuildLv)   // 【宗門共建】全部宗門的建築等級
     on('sectBuild', (d) => {              // 【宗門共建】我的宗門有建築升級
       for (const [text, tone] of d?.logs || []) addLog(text, tone)
@@ -130,7 +137,17 @@
     on('foefx', d => { if (R.skillV2() && typeof roFoeFx === 'function') roFoeFx(d) })
     on('hit', (d) => fieldHit(d))
     on('corpse', d => { if (typeof corpseAdd === 'function') corpseAdd(d) })
-    on('kill', (d) => fieldKill(d))
+    on('killSkip', d => {
+      if (d.why === 'idle') addLog('閒置過久，未分得隊伍收益', 'danger')
+    })
+    on('kill', d => {
+      fieldKill(d)
+      const realm = d.share?.realm
+      if (Number.isFinite(realm) && realm < 1 && town.map !== realmNoticeMap) {
+        realmNoticeMap = town.map
+        addLog(`此地境界過高，修為僅得 ${Math.round(realm * 100)}%`, 'danger')
+      }
+    })
     on('defeat', (d) => fieldDefeat(d))
     on('tower', (d) => towerUpdate(d))   // 【試煉塔】
     on('bcast', (d) => towerBossCast(d))   // 【試煉塔 BOSS】開始施法

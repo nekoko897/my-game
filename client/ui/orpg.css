@@ -748,6 +748,7 @@ body:has(#duelInvite) #partyAsks { top:calc(180px + var(--safe-t)); max-height:c
 .chatRecruit { color:var(--tone-recruit,#8a4300) }
 #partyPanel {
   display:grid; gap:10px; font-size:13px; line-height:1.7;
+  & > p.xs { min-width:0; white-space:normal; overflow-wrap:anywhere }
   & ul { list-style:none; margin:0; padding:0; gap:6px }
   & li { padding:6px 10px }
   & button { min-height:40px }
