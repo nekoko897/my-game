@@ -33,7 +33,7 @@
     const trial = skins && net.hero25 && lk.startsWith('m')
     const wearing25 = !!(trial && o.n === 1 && state.look25)
     const choices = trial ? skins.flatMap(s => s.n === 1
-      ? [s, { n: 1, name: '雲逸 2.5D（試玩）', v25: true }] : [s]) : skins
+      ? [s, { n: 1, name: '雲逸 2.5D', v25: true }] : [s]) : skins
     const selected = choices && choices.find(s => s.n === o.n && !!s.v25 === wearing25)
     const current = selected?.name ?? (o.n ? Looks.heroName(o.g) : '自訂造型')
     const label = !lk ? '創建人物造型' : skins ? '更換造型' : o.n ? '換回自訂造型' : `換上『${Looks.heroName(o.g)}』造型`
