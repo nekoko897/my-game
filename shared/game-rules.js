@@ -2581,23 +2581,23 @@
     const secretSect = {qy:'qingyun',xt:'xuantian',dd:'danding',jg:'jingang',xs:'xuesha',wd:'wandu',ym:'youming',ys:'yushou',wb:'wanbao'}
     const secrets = [
       ['qyYue','回鋒織月','劍','劍鋒迴轉織成明月，掃盡身旁妖邪',16,4,0,1,1.7,{shape:shape('self',{r:2.5},C)}],
-      ['qyCun','寸芒問心','劍','凝盡劍氣為寸芒，直叩敵心一劍',42,12,1,2,3.2,single()],
+      ['qyCun','寸芒問心','劍','凝盡劍氣為寸芒，直叩敵心一劍',42,12,1,2,3.6,single()],
       ['xtWang','電網鎖川','雷','引雷織網鎖山川，餘電盤桓不散',22,8,.8,1,1.5,{shape:circle(3,C),...ground(3,4,.08)}],
-      ['xtXian','驚霄一線','雷','雷珠迸作一線青光，破陣驚霄',42,11,1.2,2,1.55,{shape:line(8,2,A)}],
+      ['xtXian','驚霄一線','雷','雷珠迸作一線青光，破陣驚霄',42,11,1.2,2,2,{shape:line(8,2,A)}],
       ['ddWu','暖霧承露','春','丹霧凝露滋養氣血，餘露化盾',24,12,0,1,[fxHeal(.18)],support(0),'heal'],
-      ['ddXian','赤線牽爐','火','赤線牽動爐中火，引燃沿途餘燼',42,11,1.1,2,2.25,{shape:line(7,2,A)}],
+      ['ddXian','赤線牽爐','火','赤線牽動爐中火，引燃沿途餘燼',42,11,1.1,2,2.55,{shape:line(7,2,A)}],
       ['jgKou','伏塵三叩','拳','金剛拳勁連叩三回，震落凡塵',18,5,0,1,2.1,{...single(),segments:3}],
       ['jgLian','蓮台鎮岳','金','金身化作蓮台落，鎮住群妖如山岳',45,13,1,2,2,{shape:circle(3.5,A),...root()}],
       ['xsSi','朱絲纏心','血','朱絲纏住敵心，汲取精血養自身',18,5,0,1,[fxDmg(2),fxHeal(.05)],single()],
-      ['xsYu','緋雨蝕野','血','精血化緋雨灑遍荒野，蝕骨不休',45,13,1.2,2,2.15,{shape:circle(4,A),...ground(4,4,.08)}],
+      ['xsYu','緋雨蝕野','血','精血化緋雨灑遍荒野，蝕骨不休',45,13,1.2,2,1.9,{shape:circle(4,A),...ground(4,4,.08)}],
       ['wdZhen','幽針渡影','毒','幽針穿行群影間，暗送一縷奇毒',16,4,.7,1,1.7,{shape:chain()}],
-      ['wdShe','墨鱗噬脈','毒','墨鱗毒蛇噬入經脈，引動百毒',42,12,1,2,3.6,single()],
+      ['wdShe','墨鱗噬脈','毒','墨鱗毒蛇噬入經脈，引動百毒',42,12,1,2,3.3,single()],
       ['ymDeng','魂燈護影','魂','點起魂燈護身影，凝光成障禦邪',16,10,0,1,[fxBuff('def',.25,15)],support(0),'guard'],
-      ['ymQiao','寒橋渡客','冥','聚魂鋪就一座寒橋，渡敵入幽冥',44,12,1.2,2,2.45,{shape:line(9,2.5,A)}],
+      ['ymQiao','寒橋渡客','冥','聚魂鋪就一座寒橋，渡敵入幽冥',44,12,1.2,2,2.9,{shape:line(9,2.5,A)}],
       ['ysChao','靈巢守息','獸','靈巢聚氣療身，吐納間獸威漸盛',18,10,0,1,[fxHeal(.18),fxBuff('petAtk',.2,15)],support(0),'heal'],
-      ['ysYi','雙翼逐影','獸','人獸同心化雙翼，逐影連擊兩回',42,12,.8,2,3.5,{...single(),segments:2}],
+      ['ysYi','雙翼逐影','獸','人獸同心化雙翼，逐影連擊兩回',42,12,.8,2,3.3,{...single(),segments:2}],
       ['wbLv','金縷縛行','財','金縷交織成寶索，縛住群妖足跡',20,9,.7,1,1.4,{shape:circle(2.5,C),...root()}],
-      ['wbJing','懸鏡照魄','財','懸鏡放光照魂魄，令敵步履遲滯',42,11,1,2,1.75,{shape:line(8,2,A),...slow(.2)}]
+      ['wbJing','懸鏡照魄','財','懸鏡放光照魂魄，令敵步履遲滯',42,11,1,2,2.25,{shape:line(8,2,A),...slow(.2)}]
     ]
     const shared = [
       ['gyXing','星芒穿林','星','引北辰一縷星芒，穿林破群邪',12,3,0,0,1.5,{shape:line(5,1.2,C)}],
@@ -2648,7 +2648,7 @@
     ITEMS.wanjianSlip.name = skillsEnabled ? skillById('qyWanjian').name+'玉簡' : originalSlipName
     RESOURCES.forEach((r,i) => {
       const j = originalSkills.findIndex(k => k.id === entry[i])
-      r.desc = skillsEnabled ? resourceDescriptions[i].replace(originalSkills[j].name,SKILLS[j].name) : resourceDescriptions[i]
+      r.desc = skillsEnabled ? resourceDescriptions[i].replace(originalSkills[j].name,SKILLS[j].name).replace('不同基礎功法','不同功法') : resourceDescriptions[i]
     })
   }
 
@@ -2721,6 +2721,8 @@
     else if (cc && h.kind==='self' && id!=='xsYing') parts.push('最多'+h.max+'隻')
     if (cc) parts.push((cc.kind==='root' ? '定身' : '減速'+pctText(cc.pct))+'持續'+cc.sec+'秒')
     if (zone) parts.push('地面半徑'+zone.r+'格，持續'+zone.sec+'秒，每秒最多'+zone.max+'隻各'+mult(zone.mult)+(zone.slow ? '，減速'+pctText(zone.slow) : ''))
+    if (cc?.kind === 'root') parts.push('塔中首領與秘境守衛不受定身')
+    if (cc?.kind === 'slow' || zone?.slow) parts.push('對塔中首領與秘境守衛減速減半')
     if (id==='ddHui') parts.push('附3%氣血護盾5秒')
     if (id==='ddHuan' || id==='wdBu') parts.push('震波附加1層'+(id==='ddHuan' ? '灼燒' : '中毒'))
     return parts.join('，')+'。'
@@ -3046,8 +3048,9 @@
   function addShield(s, pct, sec) {
     if (!skillsEnabled || !Number.isFinite(sec) || !(pct > 0 && sec > 0)) return 0
     const hp = maxHp(s)
-    const v = Math.min(Math.floor(hp*T.cap), Math.max(s.shield?.v || 0, Math.round(hp*pct)))
-    s.shield = { v, left: Math.max(s.shield?.left || 0, Math.ceil(sec)) }
+    const v = Math.min(Math.floor(hp*T.cap), Math.round(hp*pct))
+    if (v < (s.shield?.v || 0)) return s.shield.v
+    s.shield = { v, left: Math.ceil(sec) }
     return v
   }
   function absorb(s, dmg) {
@@ -3071,8 +3074,8 @@
   const gains = { qyYue:1, xtWang:1, jgKou:1, xsSi:1, ymDeng:1, ysChao:1, wbLv:1, qyJian:1, qyGang:2, xtLei:1, xtTuna:2, xtSanhua:5, jgShen:3, jgBu:5,
     xsYing:1, xsKuang:1, ymZhua:1, ymShi:3, ymYu:1, ysHou:1, wbBiao:1, wbBao:5 }
   const triggers = ['qyJian','xtLei','ymZhua']
-  const secretIgnite = .01
-  const spends = { qyCun:.01, xtXian:.01, jgLian:.05, xsYu:.02, ymQiao:.02, ysYi:.06, wbJing:.01, qyWanjian:T.sword, qyFeixian:T.sword, jgQuan:T.fist, jgZhang:T.palm, xsHai:T.blood, ymLun:T.soul, flame:T.cycle, thunder:T.cycle, gyHong:T.cycle, gyHu:T.cycle }
+  const secretIgnite = .03
+  const spends = { qyCun:.05, xtXian:.08, jgLian:.05, xsYu:.06, ymQiao:.08, ysYi:.06, wbJing:.06, qyWanjian:T.sword, qyFeixian:T.sword, jgQuan:T.fist, jgZhang:T.palm, xsHai:T.blood, ymLun:T.soul, flame:T.cycle, thunder:T.cycle, gyHong:T.cycle, gyHu:T.cycle }
   const cycleBuilder = k => k?.grade === 'shared' && k.type === 'attack' && !spends[k.id]
   const belongs = (s,k) => k && (k.grade === 'shared'
     ? !s.sect && k.type === 'attack'
@@ -3197,6 +3200,7 @@
       wbCai:'耗盡引爆，每點'+rate(T.formation)
     }
     const own = belongs(s,k), scaled = own && hasScaling(id)
+    const finalText = finale[i] + (!skillsEnabled ? '' : i === 3 ? '，塔中首領與秘境守衛不受定身' : i === 8 ? '，對塔中首領與秘境守衛減速減半' : '')
     const parts = []
     if (k.grade === 'secret') {
       const res = RESOURCES.find(r => r.sect === k.sect)
@@ -3221,15 +3225,15 @@
     }
     if (!own) parts.push(k.sect ? '非本宗，已封存' : '入宗後不累積相生')
     else {
-      if (!s.sect) parts.push('換用不同基礎功法相生+1')
+      if (!s.sect) parts.push(skillsEnabled ? '換用不同功法相生+1' : '換用不同基礎功法相生+1')
       if (gains[id]) parts.push(RESOURCES[i].name+(skillsEnabled && gains[id]===5 ? '集滿' : '+'+gains[id]))
       if (spends[id]) parts.push((id === 'jgQuan' ? '耗1' : '耗盡')+(skillsEnabled ? RESOURCES[i].name : '')+'，每點追加基礎傷害'+rate(spends[id]))
       if (details[id]) parts.push(details[id])
-      if (full && id !== 'ymZhua') parts.push('十層特效：'+finale[i])
+      if (full && id !== 'ymZhua') parts.push('十層特效：'+finalText)
     }
     if (!scaled && l >= 7) parts.push('附3%氣血護盾5秒')
     const next = l < 4 ? '第4層靈力消耗減10%' : l < 7 ? '第7層'+(scaled ? '資源效果提升20%' : '附3%氣血護盾5秒')
-      : l < 10 ? '第10層'+(id === entry[i] ? finale[i] : '達到滿層，宗門特效由'+skillById(entry[i]).name+'解鎖') : '已滿層'
+      : l < 10 ? '第10層'+(id === entry[i] ? finalText : '達到滿層，宗門特效由'+skillById(entry[i]).name+'解鎖') : '已滿層'
     return (skillsEnabled ? spatialText(s,id) : '')+parts.join('，')+'。'+next+'。'
   }
 
@@ -5221,7 +5225,9 @@
       if (skillsEnabled) addToLoad(s,k.id)
       if (skillsEnabled) delete s.mastery[k.id]
       else s.mastery[k.id] = 2400
-      log(out, `以 ${k.shopCost} 點貢獻兌換高階功法「${k.name}」${k.req > s.realm ? `（需${REALMS[k.req]}期方能施展）` : '，已可施展'}。`, 'gold')
+      const hint = k.req > s.realm ? `（需${REALMS[k.req]}期方能施展）` : ''
+      const equip = skillsEnabled && !s.arts.load.includes(k.id) ? '，出戰已滿，請到功法面板帶上' : hint ? '' : '，已可施展'
+      log(out, `以 ${k.shopCost} 點貢獻兌換高階功法「${k.name}」${hint}${equip}。`, 'gold')
     },
 
     sectBuy(s, p, out) {
