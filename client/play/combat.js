@@ -345,8 +345,8 @@
           for (const ms of beats.slice(1)) setTimeout(() => {
             if (map === town.map && town.mobs[h.mi] === o) o.flashAt = start + ms
           },ms)
-        } else if (h.hp < o.hp && mobSheet(mobType(o))) o.flashAt = performance.now() + delay
-        o.hp = h.hp
+        } else if (o.dummy ? h.dmg > 0 : h.hp < o.hp && mobSheet(mobType(o))) o.flashAt = performance.now() + delay
+        if (!o.dummy) o.hp = h.hp
         if (v2 && !o.hp) o.roFx = null
       }
     }
@@ -403,7 +403,7 @@
   function inMijing() { return /^mj/.test(town.curMap) || !!town.map?.mijing }
   /* ---------- 【宗門駐地】進出：野外入口、回程符共用 ---------- */
   function inSectHome() { return !!town.map?.sectHome || /^home_/.test(town.curMap) }
-  function canFight() { return inFieldMap() && !inSectHome() }   // 駐地是安全區，不能攻擊
+  function canFight() { return inCave() ? !!town.map?.dummy : inFieldMap() && !inSectHome() }   // 駐地是安全區，不能攻擊
   let sectHomeBusy = false
   async function sectHomeGo(path, payload) {
     if (!isOnline()) return addLog('需要登入連線才能進出宗門駐地。', 'danger')
