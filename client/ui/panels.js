@@ -689,6 +689,7 @@
     const petCards = state.pets.slice().sort((a, b) => Number(b.uid === state.activePet) - Number(a.uid === state.activePet)).map((p) => {
       const t = petTpl(p), g = PET_GRADES[p.grade] || PET_GRADES.common
       const active = p.uid === state.activePet, maxed = petMaxed(p)
+      const trait = petTraitLabel(t)
       const size = active ? 76 : 44
       const req = petRequired(p), pct = maxed ? 100 : Math.min(100, (p.xp / req) * 100)
       const feedBtns = feeds.map((f) => {
@@ -708,6 +709,7 @@
             <span class="xs" style="color:${active ? 'var(--accent)' : 'var(--muted-fg)'};white-space:nowrap">${active ? '出戰中' : '休息中'}</span>
           </div>
           <p class="xs muted" style="margin-top:6px">${t.desc}</p>
+          ${trait ? `<p class="xs pet-trait${active ? ' bold' : ''}">${esc(trait)}</p>` : ''}
           <div class="row xs" style="margin-top:8px">
             <span class="muted">資質上限：<span style="color:${g.color}">${REALMS[p.cap]}期</span></span>
             <span class="num muted">${maxed ? '已圓滿' : `修為 ${Math.floor(p.xp)} / ${req}`}</span>
@@ -722,6 +724,7 @@
     }).join('') || '<li class="xs muted">尚無靈寵，孵化一顆靈獸蛋吧。</li>'
 
     return `
+      <p class="xs" style="margin-bottom:12px;line-height:1.7">只有出戰中的靈寵會發揮特色。交戰中不能更換，停手 6 秒後即可。</p>
       <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">靈獸蛋</h3>
       <ul class="stack" style="margin-bottom:18px">${eggCards}</ul>
       <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">我的靈寵（${state.pets.length}/${MAX_PETS}）</h3>
@@ -1249,6 +1252,9 @@
   }
   function renderStatus() {
     const s = currentSect()
+    const pet = activePet()
+    const tpl = pet && petTpl(pet)
+    const trait = petTraitLabel(tpl)
     const buffs = Object.entries(state.buffs).map(([k, b]) => `${buffText(k, b, ' ')}（剩 ${b.left} 息）`)
     if (state.breakBonus) buffs.push(`下一次突破機率 +${Math.round(state.breakBonus * 100)}%`)
     const warBonus = R.sectWarText?.(state)
@@ -1261,6 +1267,7 @@
         <p class="xs" style="margin-top:4px;line-height:1.7">${sectBuildText(s)}</p>` : ''}
         <h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">裝備加成</h3>
         <p class="xs" style="margin-top:4px;line-height:1.7">${gearSummary()}</p>
+        ${trait ? `<p class="xs pet-trait"><strong>${esc(tpl.name)}</strong> ${esc(trait)}</p>` : ''}
         <h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">增益狀態</h3>
         <p class="xs muted" style="margin-top:4px;line-height:1.7">${buffs.join('<br>') || '無'}</p>
       </div>`

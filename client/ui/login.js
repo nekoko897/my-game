@@ -129,7 +129,16 @@
         tip.id = 'petHatchNotice'
         tip.className = 'panel wood'
         tip.setAttribute('role', 'status')
-        tip.append((typeof petIcon === 'function' && petIcon(tpl.id, 48)) || tpl.icon, '孵化成功！' + tpl.name)
+        const info = document.createElement('div')
+        info.textContent = '孵化成功！' + tpl.name
+        const trait = petTraitLabel(tpl)
+        if (trait) {
+          const line = document.createElement('div')
+          line.className = 'xs pet-trait'
+          line.textContent = trait
+          info.append(line)
+        }
+        tip.append((typeof petIcon === 'function' && petIcon(tpl.id, 48)) || tpl.icon, info)
         document.body.append(tip)
         setTimeout(() => tip.remove(), 3000)
       }

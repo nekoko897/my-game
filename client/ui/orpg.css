@@ -862,8 +862,11 @@ dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(580px,88vw);
 #infoBody .pet-list .row, #infoBody .pet-list .cluster { flex-wrap:wrap }
 body:has(#townWrap.phoneUi) #infoBody .pet-list .actions { flex-wrap:wrap }
 body:has(#townWrap.phoneUi) #infoBody .pet-list button { min-height:40px; white-space:normal; overflow-wrap:anywhere }
+.pet-trait { margin-top:6px; line-height:1.7; white-space:normal; overflow-wrap:anywhere }
+.pet-trait.bold { color:var(--accent) }
+#petHatchNotice > div:last-child { min-width:0 }
 #petHatchNotice {
   position:fixed; top:8px; left:50%; transform:translateX(-50%); z-index:10000;
   display:flex; align-items:center; gap:10px; padding:6px 16px; pointer-events:none;
-  width:max-content; max-width:95vw;
+  width:max-content; max-width:95vw; box-sizing:border-box;
 }
