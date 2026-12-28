@@ -188,15 +188,56 @@
   const fieldEffects = (() => {
     const mine = [], others = [], zones = new Map(), retry = new Map()
     let map, loading = false
+    let enteredAt = performance.now(), lastCast = -Infinity
+    const queued = new Set(), primed = new Set(), primeRetry = new Map()
+    let priming = null
     function syncMap() {
       if (map === town.map) return
       map = town.map
+      enteredAt = performance.now()
       mine.length = others.length = 0
       zones.clear()
+    }
+    function canPrime() {
+      if (!net.name || !state || document.hidden || !R.skillV2()) return false
+      syncMap()
+      const now = performance.now()
+      if (hd.loading || now < hd.warmUntil) return true
+      return !hd.active && now - enteredAt >= 3000 && !mine.length && !others.length &&
+        now - lastCast >= 2000
+    }
+    async function pumpPrime() {
+      const api = window.SkillEffects
+      if (typeof api?.prime !== 'function' || !canPrime()) return
+      const usable = new Set(usableSkills().map(skill => skill.id))
+      for (const id of usable) {
+        if (id === priming || primed.has(id) || queued.has(id) || primeRetry.get(id) > performance.now()) continue
+        if (api.has(id) && api.ready(id)) queued.add(id)
+      }
+      if (priming !== null) return
+      for (const id of queued) {
+        queued.delete(id)
+        if (!usable.has(id) || !api.ready(id)) continue
+        priming = id
+        primeRetry.delete(id)
+        // 記住分步中止的原因，即使 Promise 回來時已恢復閒置。
+        let stopped = false
+        const canRun = () => {
+          if (!canPrime()) stopped = true
+          return !stopped
+        }
+        try {
+          if (await api.prime(id, canRun)) primed.add(id)
+          else if (!stopped) primeRetry.set(id, performance.now() + 30000)
+        } finally { priming = null }
+        if (queued.size || stopped) setTimeout(pumpPrime, 0)
+        return
+      }
     }
     async function load(id) {
       try { await window.SkillEffects.load(id) }
       catch { retry.set(id, performance.now() + 30000) }
+      if (typeof window.SkillEffects?.prime === 'function') setTimeout(pumpPrime, 0)
     }
     async function warm() {
       const api = window.SkillEffects
@@ -211,7 +252,10 @@
         }
       } finally { loading = false }
     }
-    setInterval(warm, 2000)
+    setInterval(() => {
+      warm()
+      if (typeof window.SkillEffects?.prime === 'function') setTimeout(pumpPrime, 0)
+    }, 2000)
 
     function enqueue(entry,remote) {
       const list = remote ? others : mine
@@ -229,6 +273,7 @@
       const api = window.SkillEffects
       if (!at || hd.active || !R.skillV2()) return
       syncMap()
+      if (!remote) lastCast = performance.now()
       const id = skill.id
       if (!api?.has(id)) return fallback(skill,at,remote)
       if (!api.ready(id)) {
