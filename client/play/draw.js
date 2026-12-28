@@ -1517,7 +1517,7 @@ function caveEditStart() {
   town.keys = {}
   town.pad = {}
   const layout = town.map.caveLayout.map(({ t, x, y }) => ({ t, x, y }))
-  const original = JSON.stringify(layout)
+  let original = JSON.stringify(layout)
   const d = town.map.dummy
   const dummy = d && { t:'dummy', x:Math.floor(d.x), y:Math.floor(d.y) }
   const types = { ...R.CAVE_OBJ, dummy:{ w:1, h:1 } }
@@ -1569,22 +1569,40 @@ function caveEditStart() {
     if (e.key === 'Escape') { e.preventDefault(); close() }
   }
   async function save(reset) {
+    if (busy) return
     if (reset ? !confirm('確定恢復洞府預設佈置？') : !R.caveLayoutCheck(layout, state.cave && state.cave.deco || {}).ok) return
     busy = true
+    const buttons = box.querySelectorAll('button:enabled')
+    buttons.forEach(b => { b.disabled = true })
     msg.textContent = '儲存中…'
     msg.classList.remove('bad')
-    caveMapHook()
-    let result
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+    async function send(type, data) {
+      const response = await act(type, data)
+      if (response?.error !== '操作太快') return response
+      await wait(300)
+      return act(type, data)
+    }
+    let result = { ok:true }
     try {
-      const changed = original !== JSON.stringify(layout)
-      const moved = dummy && (dummy.x+.5 !== d.x || dummy.y+.5 !== d.y)
-      if (reset || changed || !moved) result = await act('caveLayout', { layout: reset ? null : layout })
-      if (!reset && moved && (!changed || result?.ok)) {
-        result = await act('caveDummyMove', { x:dummy.x, y:dummy.y })
+      caveMapHook()
+      const snapshot = JSON.stringify(layout)
+      if (reset || original !== snapshot) {
+        result = await send('caveLayout', { layout: reset ? null : layout })
+        if (result?.ok && !reset) {
+          original = snapshot
+          if (dummy) await wait(150)
+        }
+      }
+      // 佈局更新可能讓伺服器自動移動木樁。
+      const current = town.map?.dummy
+      if (!reset && result?.ok && dummy && (dummy.x+.5 !== current?.x || dummy.y+.5 !== current?.y)) {
+        result = await send('caveDummyMove', { x:dummy.x, y:dummy.y })
       }
     }
     catch { result = null }
     busy = false
+    buttons.forEach(b => { b.disabled = false })
     if (result?.ok) close()
     else {
       msg.textContent = result?.error || '儲存失敗，請再試一次'
