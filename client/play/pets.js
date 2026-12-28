@@ -63,7 +63,15 @@ const petSprites = (() => {
         for (const paint of s.pending) paint()
         s.pending = null
       }
-      img.onload = () => finish(mon ? crop(img,192,144) : crop(img,256,256))
+      img.onload = () => {
+        let result
+        try {
+          result = mon ? crop(img,192,144) : crop(img,256,256)
+        } catch {
+          return finish(null)
+        }
+        finish(result)
+      }
       img.onerror = () => finish(null)
       img.src = '/hd2d/art/' + (mon ? 'mon-' + monsters[id] : 'pet-' + id) + '.png'
     }
