@@ -2303,35 +2303,77 @@ function strongestIndex(monsters) {
     return m.exp > a.exp || (m.exp === a.exp && m.hp >= a.hp) ? i : best
   }, 0)
 }
+const killSkipAt = new Map()
+function fieldKillUnits(map, m, hits) {
+  const t = now(), units = new Map(), entries = []
+  function eligible(k, teamed) {
+    const p = positions.get(k), idle = t - p.lastAct
+    if (p.awayReq !== 0 && idle > 3000) return false
+    if (!teamed || idle <= (R.KILL?.idleMs ?? 30000)) return true
+    if (t - (killSkipAt.get(k) ?? -Infinity) >= 60000) {
+      killSkipAt.set(k, t)
+      sendTo(k, 'killSkip', { why: 'idle' })
+    }
+    return false
+  }
+  // 依首次出手順序建單位，同分時保留先出手的單位與隊員。
+  for (const [k, rec] of hits) {
+    const pt = partyGet(k)
+    if (!eligible(k, pt)) continue
+    const p = positions.get(k)
+    const team = pt && Math.hypot(p.x - m.x, p.y - m.y) <= PARTY.range
+    const id = team ? pt : k
+    if (!units.has(id)) units.set(id, { team, damage: 0, top: k, best: 0, members: new Map() })
+    const unit = units.get(id)
+    unit.members.set(k, rec)
+    unit.damage += rec.e
+    if (rec.e > unit.best) { unit.best = rec.e; unit.top = k }
+  }
+  let winner
+  for (const unit of units.values()) {
+    if (!unit.damage) continue
+    if (!winner || unit.damage > winner.damage) winner = unit
+    if (unit.team) {
+      for (const k of partyNear(unit.top, map, m)) {
+        if (!unit.members.has(k) && eligible(k, true)) unit.members.set(k, { e: 0 })
+      }
+    }
+    unit.party = unit.team ? partyShare(unit.members.size) : 1
+    for (const [k, rec] of unit.members) entries.push([k, rec, unit])
+  }
+  return { entries, winner }
+}
 function killMon(map, f, m) {
   if (skillV2) clearMonFx(m)
   const def = map.loc.monsters[m.t]
   m.st = 2; m.rs = 10 + Math.random() * 6; m.tg = null
   // 有效傷害（rec.e，不含溢傷）的占比；分母取「總有效傷害」與「最大血量」較大者：BOSS 回過血、或有人離層被清掉紀錄時都不會灌高別人的占比
   const effBase = Math.max(m.maxHp || def.hp || 1, Object.values(m.dmg).reduce((a, x) => a + x.e, 0))
-  const entries = Object.entries(m.dmg).filter(([k]) => onlineKeys().includes(k) && (positions.get(k) || {}).m === map.id)
+  const hits = Object.entries(m.dmg).filter(([k]) => onlineKeys().includes(k) && (positions.get(k) || {}).m === map.id)
   m.dmg = {}
+  const field = map.world && !map.mijing && !map.tower && !map.trib && !map.sectHome
+  const { entries, winner } = field ? fieldKillUnits(map, m, hits) : { entries: hits }
   if (!entries.length) return
   const bossMax = m.maxHp || def.hp || 1   // 【試煉塔】先記下 BOSS 最大血量（下一行會歸零），用來算個人傷害比例
   if (map.tower) { m.rs = TOWER.BOSS_RESPAWN || 60; m.ai = null; m.guardUntil = 0; m.maxHp = 0 }   // 【試煉塔】擊敗 BOSS 即通關
-  const top = entries.sort((a, b) => b[1].d - a[1].d)[0][0]
+  const top = field ? winner.top : entries.sort((a, b) => b[1].d - a[1].d)[0][0]
   if (map.world && !map.tower && !map.mijing) dropCorpse(top, map, m)   // 小秘境不留獸屍
   const rollLoot = (k) => {   // 掉落加成依拿掉落那個人的存檔計算
     const lm = 1 + R.sectBonus(getSave(k), 'loot'), loot = []
     for (const e of def.loot) if (Math.random() < e.chance * lm && R.ITEMS[e.item]) loot.push({ item: e.item, qty: rint(e.min, e.max) })
     return loot
   }
-  // 【組隊】只在一般野外地圖生效：範圍內的隊友沒出手也算收到擊殺（傷害記 0，所以不會達到宗門爭鋒門檻）
+  // 小秘境等地圖保留原本的組隊結算。
   const teamMap = !!map.world && !map.tower && !map.trib
-  if (teamMap) {
+  if (teamMap && !field) {
     const got = new Set(entries.map(([k]) => k))
     for (const k of [...got]) for (const mate of partyNear(k, map, m)) if (!got.has(mate)) { got.add(mate); entries.push([mate, { d: 0, e: 0 }]) }
   }
-  for (const [k, rec] of entries) {
+  for (const [k, rec, unit] of entries) {
     const s = getSave(k), out = [], scored = rec.e / effBase >= (map.tower ? SHARE_TOWER : SHARE_WAR) - 1e-9
     R.advance(s, now(), out)
     const inTeam = teamMap && partyOf.has(k)
-    const mine = inTeam || k === top ? rollLoot(k) : []   // 有隊伍的人各自擲一次；沒有隊伍只有傷害第一名拿
+    const mine = (field ? unit === winner : inTeam || k === top) ? rollLoot(k) : []
     if (map.tower) {   // 未達傷害門檻：不推進塔層、不計積分
       if (scored) towerClear(k, map.tower.floor, s, out)
       else out.push([`你對守關 BOSS 的傷害不足 ${Math.round(SHARE_TOWER * 100)}%，本次不計通關。`, 'danger'])
@@ -2344,7 +2386,14 @@ function killMon(map, f, m) {
       kdef = Object.assign({}, def, { exp: Math.floor((def.exp || 0) * ratio) })
     }
     // 【組隊】修為依範圍內的隊員人數打折
-    if (inTeam) kdef = Object.assign({}, def, { exp: (def.exp || 0) * partyShare(Math.max(1, partyNear(k, map, m).length)) })
+    let share
+    if (field) {
+      const level = map.world.realm
+      const realm = R.killRealmMul ? R.killRealmMul(s, level)
+        : Number.isFinite(level) && level - s.realm >= (R.KILL?.realmGap ?? 2) ? (R.KILL?.realmMul ?? 0.25) : 1
+      share = { part: unit.damage / effBase, party: unit.party, realm }
+      kdef = { ...def, exp: (def.exp || 0) * share.part * share.party * realm }
+    } else if (inTeam) kdef = Object.assign({}, def, { exp: (def.exp || 0) * partyShare(Math.max(1, partyNear(k, map, m).length)) })
     const exp = R.fieldKill(s, kdef, mine, out)
     if (skillV2 && teamMap && !map.mijing && !map.sectHome && m.t === strongestIndex(map.loc.monsters))
       R.artEvent(s, { t: 'kill', strong: true }, out)
@@ -2354,7 +2403,7 @@ function killMon(map, f, m) {
       : isWarMap(map.id) && map.world ? sectWarAdd(k, map.world.ring) : 0
     if (swPts > 0) out.push([`⚔ 宗門爭鋒 +${swPts} 積分`, 'gold'])
     s.v++; dirty = true
-    sendTo(k, 'kill', { name: def.name, exp, loot: mine, logs: out, state: R.publicSave(s) })
+    sendTo(k, 'kill', { name: def.name, exp, ...(share && { share }), loot: mine, logs: out, state: R.publicSave(s) })
     advTry(k, s, 'kill', advRingOf(map))   // 【奇遇】每位分到擊殺的玩家各擲一次（試煉塔沒有 world，不會觸發）
   }
 }
