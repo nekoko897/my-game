@@ -402,17 +402,27 @@
     try {
       if (command === 'claim') {
         const r = await act('artLearn', {id})
-        if (!r?.ok) error(r?.error || '兌換失敗')
-        return
+        if (!r?.ok) return error(r?.error || '兌換失敗')
+      } else {
+        const r = await api('loadout', {ids: remove ? ids.filter(x => x !== id) : [...ids,id]})
+        if (!r?.ok) return error(r?.error || '出戰配置失敗')
+        showResult(r)
       }
-      const r = await api('loadout', {ids: remove ? ids.filter(x => x !== id) : [...ids,id]})
-      if (!r?.ok) return error(r?.error || '出戰配置失敗')
-      if (ORPG) {
-        const bar = roHotbar()
-        const slot = remove ? bar.indexOf(id) : bar.indexOf('')
-        if (slot >= 0 && (remove || !bar.includes(id))) roSetSlot(slot, remove ? '' : id)
+      if (ORPG && R.skillV2()) {
+        // 更新後 roHotbar 會隱藏已卸下的功法，清格時要查原始配置。
+        if (command === 'load' && remove) {
+          const slot = roStoredBar().indexOf(id)
+          if (slot >= 0) roSetSlot(slot, '')
+        } else {
+          if (!usableSkills().some(s => s.id === id)) return
+          const bar = roHotbar()
+          const slot = bar.indexOf('')
+          if (slot >= 0 && !bar.includes(id)) roSetSlot(slot, id)
+        }
+        town.barSig = ''
+        town.barAt = -Infinity
+        townBarUpdate(performance.now())
       }
-      showResult(r)
     } catch (err) {
       error(err.message || '操作失敗')
     } finally {
