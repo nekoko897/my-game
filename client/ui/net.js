@@ -7,7 +7,7 @@
 
 
   /* =========================================================
-   * 連線層（ORPG）：登入、SSE 即時推送、聊天、PvP、共享拍賣、世界 Boss
+   * 連線層（ORPG）：登入、SSE 即時推送、聊天、共享拍賣、世界 Boss
    * 連線模式：登入後 net.token 才有值
    * ========================================================= */
   const net = { token: null, name: null, es: null, up: false, online: [], auctions: [], boss: null, chat: [], offset: 0, seenMail: new Set(), tickN: 0 }
@@ -166,9 +166,6 @@
     on('chat', (m) => { net.chat.push(m); if (net.chat.length > 80) net.chat.shift(); refreshNet('chat') })
     on('auctions', (d) => { net.auctions = d; refreshNet('auctions') })
     on('boss', (d) => { net.boss = d; refreshNet('boss') })
-    on('duelInvite', (d) => duelInviteShow(d))       // 【切磋】收到邀請
-    on('duelResult', (d) => duelResultShow(d))       // 【切磋】結果
-    on('duelDeclined', (d) => duelDeclinedShow(d))   // 【切磋】對方婉拒
     on('party', (d) => partySet(d))                  // 【組隊】隊伍狀態（沒有隊伍為 null）
     on('partyInvite', (d) => partyInviteShow(d))
     on('partyApply', (d) => partyApplyShow(d))
@@ -223,7 +220,7 @@
     el.innerHTML = net.online.map((p) => {
       const me = p.name.toLowerCase() === (net.name || '').toLowerCase()
       const sect = (SECTS.find((s) => s.id === p.sect) || {}).name || ''
-      return `<li class="row xs"><span><span class="bold" style="font-size:13px" translate="no">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button><button type="button" class="small-btn" data-pvp="${esc(p.name)}">切磋</button>${partyHas(p.name) ? '' : `<button type="button" class="small-btn" data-party-invite="${esc(p.name)}">組隊</button>`}</span>`}</li>`
+      return `<li class="row xs"><span><span class="bold" style="font-size:13px" translate="no">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button>${partyHas(p.name) ? '' : `<button type="button" class="small-btn" data-party-invite="${esc(p.name)}">組隊</button>`}</span>`}</li>`
     }).join('')
   }
   let polls = null, pollRequest = 0, pollDeadline = Infinity
