@@ -1228,10 +1228,10 @@ function storyProgress(s, ev, logs) {
 }
 // 同秒內的進度合併補查，避免最後一次達標被限流略過。
 const artChecks = new WeakMap()
-function checkArts(key, s, logs, login = false) {
+function checkArts(key, s, logs, force = false) {
   if (!skillV2) return
   const prev = artChecks.get(s), t = now()
-  if (!login && prev && t < prev.next) {
+  if (!force && prev && t < prev.next) {
     if (!prev.timer) prev.timer = setTimeout(() => {
       prev.timer = null
       if (playerOf(key)?.save === s) pushArtCheck(key, s)
@@ -1240,14 +1240,25 @@ function checkArts(key, s, logs, login = false) {
   }
   if (prev?.timer) clearTimeout(prev.timer)
   artChecks.set(s, { next: t + 1000 })
-  return R.artEvent(s, { t: 'check', towerBest: towerBest(key) }, logs).length
+  const ev = { t: 'check', towerBest: towerBest(key) }, sw = db.sectWar
+  if (sw?.week && s.sect && !isGMKey(key)) ev.war = { week: sw.week, pts: swPtsOf(sw, key, s.sect) }
+  // 宗印不在 artEvent 回傳的功法清單內。
+  const before = s.secret?.sealWeek || ''
+  return R.artEvent(s, ev, logs).length || (s.secret?.sealWeek || '') !== before
 }
-function pushArtCheck(key, s) {
+function pushArtCheck(key, s, force = false) {
   const logs = []
-  if (checkArts(key, s, logs)) {
+  if (checkArts(key, s, logs, force)) {
     s.v++; dirty = true
     sendTo(key, 'state', { logs, state: R.publicSave(s) })
   }
+}
+// 在 advance 更新存檔前拒絕無權施展的秘傳。
+function invalidSecretCast(key, id) {
+  const k = R.skillById(String(id || ''))
+  if (k?.grade !== 'secret') return false
+  const s = getSave(key)
+  return typeof id !== 'string' || s.realm < k.req || !s.arts?.load?.includes(id) || !R.knownSkills(s).includes(k)
 }
 function towerClear(key, floor, s, logs) {
   const p = playerOf(key); if (!p) return
@@ -1836,6 +1847,13 @@ function sectWarTick() {
   swUpgrade(sw)
   if (sw && sw.week === week && Array.isArray(sw.maps)) return
   if (sw && sw.week && sw.week !== week) {
+    // 同一輪加分可能跨週，先補查舊週達標者（含離線玩家）。
+    if (skillV2) for (const [id, pts] of Object.entries(sw.pts || {})) {
+      const i = id.lastIndexOf('|'), key = id.slice(0, i)
+      if (pts < 50 || i < 0 || !playerOf(key) || isGMKey(key)) continue
+      const s = getSave(key)
+      if (s.sect === id.slice(i + 1) && s.secret?.sealWeek !== sw.week) pushArtCheck(key, s, true)
+    }
     let last = sw.last || null
     try { last = settleSectWar(sw) } catch (e) { console.error('宗門爭鋒結算錯誤：', e && e.stack || e) }
     openSectWar(week, last, true)
@@ -1853,7 +1871,12 @@ function sectWarAdd(key, n) {
   if (!sw || !s.sect || !(R.SECTS || []).some((x) => x.id === s.sect)) return 0
   sw.pts = sw.pts || {}; sw.score = sw.score || {}
   const id = swKey(key, s.sect)
-  sw.pts[id] = (sw.pts[id] || 0) + n
+  const before = swPtsOf(sw, key, s.sect)
+  sw.pts[id] = before + n
+  // 等本輪獎勵與 state 更新完成，跳過一秒限流。
+  if (skillV2 && before < 50 && sw.pts[id] >= 50) queueMicrotask(() => {
+    if (db.sectWar === sw && playerOf(key)?.save === s) pushArtCheck(key, s, true)
+  })
   sw.score[s.sect] = (sw.score[s.sect] || 0) + n
   dirty = true
   return n
@@ -3209,6 +3232,9 @@ async function handle(req, res) {
       // 【第二、三階段】已停用：存檔完全由伺服器保存，前端上傳的存檔一律不收（舊版網頁快取請重新整理）
       return json(res, 410, { error: '遊戲已更新，請重新整理頁面。' })
     }
+    if (skillV2 && (p === '/api/cast' || p === '/api/attack' || p === '/api/boss/attack' || (p === '/api/act' && b.type === 'cast'))) {
+      if (invalidSecretCast(key, p === '/api/act' ? b.p?.skill : b.skill)) return json(res, 200, { ok: false, error: '目前無法施展這個功法。' })
+    }
     if (skillV2 && p === '/api/loadout') {
       if (limited(key, 'loadout', 1000)) return json(res, 429, { ok: false, error: '更換出戰配置間隔至少一秒。' })
       const s = getSave(key)
@@ -3216,6 +3242,11 @@ async function handle(req, res) {
       if (inCombat(key)) error = '交戰中無法更換出戰配置。'
       else if (!Array.isArray(b.ids) || b.ids.length > R.LOADOUT_MAX || b.ids.some(id => typeof id !== 'string' || id.length > 64)) error = '出戰配置無效。'
       else {
+        const locked = b.ids.some(id => {
+          const k = R.skillById(id)
+          return k?.grade === 'secret' && s.realm < k.req
+        })
+        if (locked) return json(res, 200, { ok: false, error: '境界不足，無法帶此秘傳出戰。' })
         try { R.setLoadout(s, b.ids); s.v++; dirty = true }
         catch (e) { if (!e.game) throw e; error = e.message }
       }
@@ -3242,6 +3273,9 @@ async function handle(req, res) {
       let logs, error = null
       const at = positions.get(key)
       const params = b.p && typeof b.p === 'object' ? b.p : {}
+      if (skillV2 && type === 'secretLearn' && !R.secretInfo(s).some(k => k.id === params.id && k.canClaim)) {
+        return json(res, 200, { ok: false, error: '目前無法習得此秘傳。' })
+      }
       delete params.ctx
       const support = skillV2 && type === 'cast', hits = []
       let fx, effective, main, fxAt
