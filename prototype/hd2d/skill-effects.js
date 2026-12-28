@@ -115,6 +115,66 @@ function image(name){
  }
  return cache.get(url)
 }
+// 進度跟著已載入的繪製函式，切換素材路徑時不會混用。
+const primeStates=new WeakMap(), primeQueue=[]
+let priming=false
+function nextPrimeFrame(){
+ return new Promise(resolve=>{
+   const timer=setTimeout(()=>{cancelAnimationFrame(frame);resolve()},100)
+   const frame=requestAnimationFrame(()=>{clearTimeout(timer);resolve()})
+ })
+}
+async function runPrime({id,paint,state,canRun},canvas){
+ const allowed=()=>canRun()&&loaded.get(api.base+'|'+id)===paint
+ while(state.decoded<state.images.length){
+   if(!allowed())return false
+   try{await state.images[state.decoded].decode()}catch{}
+   state.decoded++
+ }
+ if(!allowed())return false
+ const {shape,hits}=api.info(id)
+ const samples=new Set(Array.from({length:20},(_,i)=>i/19))
+ for(const hit of hits){samples.add(hit);samples.add(Math.min(1,hit+.02))}
+ const times=[...samples].sort((a,b)=>a-b)
+ canvas.width=Math.max(640,Math.min(innerWidth,1280))
+ canvas.height=Math.max(360,Math.min(innerHeight,720))
+ const ctx=canvas.getContext('2d')
+ const dx=shape.len?shape.len*48:96
+ const mobile=matchMedia('(pointer: coarse)').matches
+ const effect=api.create(id,{tile:48,dx,dy:0,mobile,points:[{x:96,y:0},{x:190,y:40},{x:240,y:-60}]})
+ const offset=shape.len?dx/2:shape.kind==='circle'?dx:shape.kind==='chain'?120:0
+ while(state.step<times.length){
+   if(!allowed())return false
+   ctx.clearRect(0,0,canvas.width,canvas.height)
+   ctx.save()
+   ctx.translate(canvas.width/2-offset,canvas.height/2)
+   effect.draw(ctx,times[state.step],'ground')
+   effect.draw(ctx,times[state.step],'front')
+   ctx.restore()
+   state.step++
+   await nextPrimeFrame()
+ }
+ state.done=true
+ return true
+}
+async function drainPrimes(){
+ if(priming)return
+ priming=true
+ let canvas
+ while(primeQueue.length){
+   const job=primeQueue.shift()
+   clearInterval(job.timer)
+   try{
+     if(job.state.done)job.resolve(true)
+     else{
+       canvas??=document.createElement('canvas')
+       job.resolve(await runPrime(job,canvas))
+     }
+   }catch{job.resolve(false)}
+   finally{if(canvas)canvas.width=canvas.height=0}
+ }
+ priming=false
+}
 const api=window.SkillEffects={
  base:new URL('art/',document.currentScript.src).href,
  ids:ids.slice(),
@@ -133,6 +193,29 @@ const api=window.SkillEffects={
    const i=ids.indexOf(id)
    const pair=await Promise.all([i>=2&&i<4?image('fx2-qingyun-parts'):null,i!==2?image('fx2-big-'+id):null])
    if(!loaded.has(key))loaded.set(key,(secrets[id]||id.startsWith("gy"))?sharedEffect(id,pair[1]):makeEffect(pair[0],id,skills[id][4],pair[1]))
+   const paint=loaded.get(key)
+   if(!primeStates.has(paint))primeStates.set(paint,{images:pair.filter(Boolean),decoded:0,step:0,done:false})
+ },
+ async prime(id,canRun=()=>true){
+   try{
+     const paint=loaded.get(api.base+'|'+id)
+     const state=primeStates.get(paint)
+     if(!state||!api.has(id))return false
+     if(state.done)return true
+     if(!canRun())return false
+     return await new Promise(resolve=>{
+       const job={id,paint,state,canRun,resolve}
+       // 前一門可能仍在解碼，等待期間也要能取消。
+       if(priming)job.timer=setInterval(()=>{
+         try{if(canRun())return}catch{}
+         clearInterval(job.timer)
+         primeQueue.splice(primeQueue.indexOf(job),1)
+         resolve(false)
+       },50)
+       primeQueue.push(job)
+       drainPrimes()
+     })
+   }catch{return false}
  },
  create(id,{tile=48,dx=0,dy=0,simple=false,r,len,w,deg,mobile=false,points}={}){
    const paint=loaded.get(api.base+'|'+id)
