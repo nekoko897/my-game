@@ -10,15 +10,32 @@
   function drawLookPreview() {
     const cv = $('characterLookCv')
     if (!cv) return
-    drawLookFrame(cv, state.look)
+    drawLookFrame(cv, state.look, state.look25)
+    drawHudPortrait()
     const menu = $('lookChoices')
     if (!menu || menu.hidden) return
     const base = state.look.slice(0, 6)
     for (const card of menu.querySelectorAll('[data-look-skin], [data-look25]')) {
-      drawLookFrame(card.querySelector('canvas'), base + (Number(card.dataset.lookSkin ?? card.dataset.look25) || ''))
+      const v25 = card.hasAttribute('data-look25')
+      drawLookFrame(card.querySelector('canvas'), base + (v25 ? '1' : Number(card.dataset.lookSkin) || ''), v25)
     }
   }
-  function drawLookFrame(cv, look) {
+  function drawLookFrame(cv, look, v25) {
+    const hd = net.hero25 && v25 && Looks.hd25(look, true)
+    if (hd) {
+      cv.width = 96
+      cv.height = 144
+      Object.assign(cv.style, { width: '48px', height: '72px', imageRendering: 'auto' })
+      const ctx = cv.getContext('2d')
+      ctx.imageSmoothingEnabled = true
+      ctx.drawImage(hd.image, 16 * hd.cw, 0, hd.cw, hd.ch, 0, 0, cv.width, cv.height)
+      return
+    }
+    if (cv.width === 96) {
+      cv.width = 48
+      cv.height = 72
+      Object.assign(cv.style, { width: '', height: '', imageRendering: '' })
+    }
     const sh = Looks.sheet(look)
     if (!sh) return
     const { w, h } = Looks.cell(sh), ctx = cv.getContext('2d')
