@@ -275,6 +275,7 @@
   function orpgHud(t) {
     if (t - (town.hudAt || 0) < 250 || !town.wrap) return
     town.hudAt = t
+    if (dummyPanel && (!inCave() || !town.map?.dummy || dummyPanel.parentNode !== town.wrap)) clearDummyPanel()
     storyUI.update()
     const w = town.wrap, req = required()
     const face = w.querySelector('#orpgStatus canvas,#phFace canvas'), sheet = Looks.sheet(state.look)
