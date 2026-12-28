@@ -104,10 +104,33 @@ const petSprites = (() => {
     p.ty = target.y
   }
 
+  // 站姿四向最遠到中心外 53/144 格圖寬，保守留 3/8。立體每格 4/3 世界單位。
+  const base = {}, top = {}, probe = {}, at = {}
   function follow(name, owner, id, now) {
     let p = followers.get(name)
     const side = owner.f === 'r' ? -1 : owner.f === 'l' ? 1 : p?.side || 1
-    const x = owner.x + side*.91, y = owner.y + (owner.f === 'd' ? -.22 : .22)
+    const y = owner.y + (owner.f === 'd' ? -.22 : .22)
+    const img = sprite(id).image, rare = divine.has(id)
+    const height = rare ? .95 : .68, width = height*Math.min(1.45,img.width/img.height)
+    let tile = TS, unit = 44, half = 18, offset = 0, center = owner.x*TS, head, feet
+    if (hd.active) {
+      // 同一深度的水平投影等距。把人物頭腳的透視偏移也算進半寬。
+      hd.view.project(owner.x,owner.y,0,base)
+      hd.view.project(owner.x,owner.y,3,top)
+      hd.view.project(owner.x+1,owner.y,3,probe)
+      center = base.x
+      head = top.y
+      feet = base.y
+      half = .5625*(probe.x-top.x)+Math.abs(top.x-center)
+      hd.view.project(owner.x,y,0,base)
+      hd.view.project(owner.x+1,y,0,probe)
+      hd.view.project(owner.x,y,2.75,top)
+      tile = probe.x-base.x
+      unit = base.y-top.y
+      offset = side*(base.x-center)
+    }
+    const distance = tile > 0 ? Math.max(.91,(half+width*unit/2-offset)/tile+.07) : .91
+    const x = owner.x + side*distance
     if (p?.id !== id || p.owner !== owner || Math.hypot(owner.x-p.x,owner.y-p.y)>5 ||
         Math.hypot(owner.x-p.ox,owner.y-p.oy)>5) {
       p = { id, owner, x, y, face:-side, time:now, start:-Infinity }
@@ -115,6 +138,14 @@ const petSprites = (() => {
     }
     const k = 1-Math.exp((p.time-now)/105)
     p.time = now
+    p.img = img
+    p.height = height
+    p.width = width
+    p.rare = rare
+    p.center = center
+    p.head = head
+    p.feet = feet
+    p.half = half
     p.frame = frame
     p.side = side
     p.ox = owner.x
@@ -152,20 +183,32 @@ const petSprites = (() => {
   }
 
   function draw(ctx,p,quality) {
-    const at = hdPoint(p.ax,p.ay)
+    if (hd.active) hd.view.project(p.ax,p.ay,0,at)
+    else {
+      at.x = p.ax*TS
+      at.y = p.ay*TS
+    }
     p.visible = false
     if (hd.active && (!at.visible || hd.view.occluded?.(p.ax,p.ay,1.2))) return
-    const unit = hd.active ? at.y-hdPoint(p.ax,p.ay,2.75).y : 44
+    if (hd.active) hd.view.project(p.ax,p.ay,2.75,top)
+    const unit = hd.active ? at.y-top.y : 44
     if (!(unit > 0)) return
     p.visible = true
-    const img = sprite(p.id).image, fly = flying.has(p.id), rare = divine.has(p.id)
-    const h = unit*(rare ? .95 : .68), w = Math.min(h*1.45,h*img.width/img.height)
+    const img = p.img, fly = flying.has(p.id), rare = p.rare
+    const h = unit*p.height, w = unit*p.width
     const breath = Math.sin(p.time/300), step = p.moving ? Math.sin(p.time/68) : 0
     const lift = p.jump + (fly ? .23+.055*breath : .12*Math.abs(step))
     ctx.save()
     // 立體人物已畫在底層，換邊穿過主人時淡出。
-    if (hd.active && Math.abs(p.ax-p.ox) < .8 && Math.abs(p.ay-p.oy) < 1) {
-      ctx.globalAlpha *= .15 + .85*Math.abs(p.ax-p.ox)/.8
+    if (hd.active) {
+      const bottom = at.y-h*lift
+      const tall = h*(1-p.stretch+.028*breath)
+      const shift = step ? tall*Math.sin(step*.09)/2 : 0
+      const span = w*(1+p.stretch)/2*(step ? Math.cos(step*.09) : 1)+Math.abs(shift)
+      const overlap = p.half+span-Math.abs(at.x+shift-p.center)
+      if (overlap > 0 && bottom > p.head && bottom-tall < p.feet) {
+        ctx.globalAlpha *= 1-.92*Math.min(1,overlap/Math.min(span,p.half)*3)
+      }
     }
     ctx.translate(at.x,at.y+(hd.active ? 0 : 8))
     ctx.fillStyle = fly ? '#15102324' : '#15102335'
@@ -206,7 +249,7 @@ const petSprites = (() => {
     const queue = acts || []
     for (const item of near) {
       const p = follow(item.name,item.o,item.id,now)
-      const crossing = Math.abs(p.ax-p.ox) < .8 && Math.abs(p.ay-p.oy) < .6
+      const crossing = Math.abs(p.ax-p.ox)*TS < 18+p.width*22*(1+p.stretch) && Math.abs(p.ay-p.oy) < .6
       queue.push({y:crossing ? Math.min(p.ay,p.oy-.01) : p.ay,f:() => draw(ctx,p,quality)})
     }
     for (const [name,p] of followers) if (p.frame !== frame) followers.delete(name)

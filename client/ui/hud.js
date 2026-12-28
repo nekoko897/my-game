@@ -272,19 +272,23 @@
     state.townPanel = id; town.panelNpc = null; renderInfo()
   }
   const ORPG_TONE = { danger: 'var(--tone-danger-2)', gold: 'var(--tone-gold)', success: 'var(--tone-success)', normal: 'var(--tone-text)' }
-  function orpgHud(t) {
-    if (t - (town.hudAt || 0) < 250 || !town.wrap) return
-    town.hudAt = t
-    if (dummyPanel && (!inCave() || !town.map?.dummy || dummyPanel.parentNode !== town.wrap)) clearDummyPanel()
-    storyUI.update()
-    const w = town.wrap, req = required()
-    const face = w.querySelector('#orpgStatus canvas,#phFace canvas'), sheet = Looks.sheet(state.look)
+  function drawHudPortrait() {
+    const face = town.wrap?.querySelector('#orpgStatus canvas,#phFace canvas')
+    if (!face) return
+    const hd = net.hero25 && state.look25 && Looks.hd25(state.look, true)
+    const sheet = hd ? hd.image : Looks.sheet(state.look)
     if (sheet && face.sourceSheet !== sheet) {
-      const { w: width, h } = Looks.cell(sheet), size = Math.min(width, h * .65)
       const ctx = face.getContext('2d')
-      ctx.imageSmoothingEnabled = false
+      ctx.imageSmoothingEnabled = !!hd
+      face.style.imageRendering = hd ? 'auto' : ''
       ctx.clearRect(0, 0, 96, 96)
-      ctx.drawImage(sheet, 4.5 * width - size / 2, h * .04, size, size, 0, 0, 96, 96)
+      if (hd) {
+        // The portrait clips a 180% canvas. Leave room for the crown and shoulders.
+        ctx.drawImage(sheet, 16 * hd.cw, 0, hd.cw, hd.cw, 8, 0, 80, 80)
+      } else {
+        const { w: width, h } = Looks.cell(sheet), size = Math.min(width, h * .65)
+        ctx.drawImage(sheet, 4.5 * width - size / 2, h * .04, size, size, 0, 0, 96, 96)
+      }
       // 只讀取現有圖像的透明邊距，透過 CSS 對齊髮頂。
       let top = 0
       try {
@@ -295,6 +299,15 @@
       face.style.marginTop = (7 - top * 180 / 96) + '%'
       face.sourceSheet = sheet
     }
+  }
+  document.addEventListener('lookLoaded', drawHudPortrait)
+  function orpgHud(t) {
+    if (t - (town.hudAt || 0) < 250 || !town.wrap) return
+    town.hudAt = t
+    if (dummyPanel && (!inCave() || !town.map?.dummy || dummyPanel.parentNode !== town.wrap)) clearDummyPanel()
+    storyUI.update()
+    const w = town.wrap, req = required()
+    drawHudPortrait()
     // 只改文字、不重建節點，圖示的滑鼠提示才不會一直被中斷
     w.querySelector('#orpgName .nameRow span').textContent = pname()
     w.querySelector('#orpgName .sectRow').textContent = $('sectBadge').textContent
