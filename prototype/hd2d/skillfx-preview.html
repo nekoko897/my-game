@@ -68,7 +68,7 @@ async function init(){
  })
  const meter=document.querySelector('output')
  let total=0,frames=0
- const origins=[520,640,383,376,387,412,387,640,640,640,640,640,410,640,383,640,383,390,383,640,470,640,432,640,640,450,640,460,640,640,640,640,640,640,640,640,640,640,640,640,480,550,640,640,450,430,460,460,390,640,640,470,435,445,640,470,470,420,470]
+ const origins=[520,640,383,376,387,412,387,640,640,640,640,640,410,640,383,640,383,390,383,640,470,640,432,640,640,450,640,460,640,640,640,640,640,640,640,640,640,640,640,640,480,550,640,640,450,430,460,460,390,640,640,470,435,445,640,470,470,420,470,405,450,440,640,415,640,465,470,430]
  const chain=[{x:148,y:0},{x:250,y:-85},{x:349,y:12}]
  let id,begin,freeze,fx
  async function choose(key,still){
@@ -124,7 +124,7 @@ async function init(){
      if(row===5){ctx.moveTo(start.x,390);ctx.arc(start.x,390,288,-tau/6,tau/6);ctx.closePath()}
      else if(id==='ysBen')ctx.rect(start.x,294,480,192)
      else if(id==='xsHai')ctx.rect(start.x,294,432,192)
-     else if((id==='xtLei'||id==='gyDian')){for(const p of chain){ctx.moveTo(start.x+p.x+39,390+p.y);ctx.arc(start.x+p.x,390+p.y,39,0,tau)}}
+     else if((id==='xtLei'||id==='gyDian'||id==='wdZhen')){for(const p of chain){ctx.moveTo(start.x+p.x+39,390+p.y);ctx.arc(start.x+p.x,390+p.y,39,0,tau)}}
      else if(id==='gyXing')ctx.rect(start.x,361.2,240,57.6)
      else if(id==='gyFeng'){ctx.moveTo(start.x,390);ctx.arc(start.x,390,144,-tau/8,tau/8);ctx.closePath()}
      else if(row>=50){
@@ -144,12 +144,12 @@ async function init(){
      fx.draw(ctx,t,layer);ctx.restore()
    }
    const actors=[[start.x,start.y,hero]]
-   if((id==='xtLei'||id==='gyDian'))chain.forEach((p,i)=>actors.push([start.x+p.x,390+p.y,mobs[i]]))
+   if((id==='xtLei'||id==='gyDian'||id==='wdZhen'))chain.forEach((p,i)=>actors.push([start.x+p.x,390+p.y,mobs[i]]))
    else if(row>=50){
      const {kind,len,r}=SkillEffects.info(id).shape
      if(kind==='single')actors.push([700,390,mobs[0]])
      else if(len)for(let i=0;i<4;i++)actors.push([start.x+(i+.63)*len*12,390+(i%2?13:-13),mobs[i]])
-     else if(id!=='ddWu')for(let i=0;i<6;i++){
+     else if(!['ddWu','ysChao','ymDeng'].includes(id))for(let i=0;i<6;i++){
        const a=i*tau/6
        actors.push([(kind==='self'?start.x:700)+r*35*Math.cos(a),390+r*35*Math.sin(a),mobs[i%5]])
      }
@@ -192,7 +192,7 @@ async function init(){
      else{
        const dx=x-start.x
        const hit=!['water','ddHui','xtTuna'].includes(id)&&(row===0?Math.abs(y-390)<36&&dx<=240:row===1?Math.hypot(dx,y-390)<120:true)
-       const times=id==='ddXian'?[beats[mobs.indexOf(img)]]:(id==='gyXing'||id==='gyFeng')?[beats[mobs.indexOf(img)]]:id==='qyGang'?[.65]:(id==='xtLei'||id==='gyDian')?[beats[mobs.indexOf(img)]]:id==='ysBen'?beats.map(b=>b+(dx-240)/1300):id==='xsHai'?[.1+.62*(dx-48)/384]:row===3?[.2+.35*Math.max(0,(dx-95)/433)]:row===0?beats.map(b=>b+.2*(dx/240-.65)):beats
+       const times=id==='ymQiao'?[.14+.46*dx/432]:id==='wbJing'?[.33+.23*(dx-65)/319]:id==='ddXian'?[beats[mobs.indexOf(img)]]:(id==='gyXing'||id==='gyFeng')?[beats[mobs.indexOf(img)]]:id==='qyGang'?[.65]:(id==='xtLei'||id==='gyDian'||id==='wdZhen')?[beats[mobs.indexOf(img)]]:id==='ysBen'?beats.map(b=>b+(dx-240)/1300):id==='xsHai'?[.1+.62*(dx-48)/384]:row===3?[.2+.35*Math.max(0,(dx-95)/433)]:row===0?beats.map(b=>b+.2*(dx/240-.65)):beats
        const age=simple||!hit?Infinity:Math.min(...times.map(b=>t>=b?(t-b)*ms:Infinity))
        const kick=Math.sin(Math.PI*clamp(age/190))
        ctx.scale(x<(row===2?target.x:start.x)?-1:1,1)
