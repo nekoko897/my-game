@@ -2433,7 +2433,8 @@
   const bossAtkCost = (s) => Math.round(10 * mpRatio(s))
   const realmText = (realm, layer) => `${REALMS[realm]}期第${NUM[layer - 1]}層`
   const BUFF_LABELS = { venomReady: '蠱蟲', venomGuard: '百毒不侵', beastFree: '龍魂', atk: '攻擊', def: '減傷', cultivate: '打怪修為', petAtk: '靈寵攻擊' }
-  const rewardText = (r) => [`貢獻 ${r.contribution}`, r.stones ? `靈石 ${r.stones}` : '', r.xp ? `修為 ${Math.round(r.xp * 100)}%` : ''].filter(Boolean).join('、')
+  const rewardText = (r) => r.cave ? `洞府（已有洞府，改領補償 ${r.caveAlt} 靈石）` :
+    [`貢獻 ${r.contribution}`, r.stones ? `靈石 ${r.stones}` : '', r.xp ? `修為 ${Math.round(r.xp * 100)}%` : ''].filter(Boolean).join('、')
   const bonusText = (x) => x.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')
   const findLoc = (id) => LOCATIONS.find((l) => l.id === id) || null
   const monsterById = (id) => { for (const l of LOCATIONS) { const m = l.monsters.find((x) => x.id === id); if (m) return { m, loc: l } } return null }
@@ -2845,13 +2846,12 @@
   function artInfo(s,{towerBest=0}={}) {
     if (!skillsEnabled) return []
     const a = s.arts || cleanArts(s)
-    const chapter = STORY.filter(q => q.id.startsWith('main-1-'))
     const book = key => Object.values(s.codex?.[key] || {}).filter(n => n > 0).length
     const seen = Object.values(s.adv?.seen || {}).reduce((sum,n) => sum+count(n,1e6),0)
     const pages = count(s.inventory?.canye,1e9)
     const tower = n => ['試煉塔通關第'+n+'層',count(towerBest,1e6),n]
     const sources = {
-      gyXing:['完成主線第一章',chapter.filter(q => STORY.indexOf(q) < s.story?.i).length,chapter.length],
+      gyXing:['完成主線前11關',count(s.story?.i,11),11],
       gyFeng:['妖獸圖鑑登錄20種',book('m'),20],gyXi:['煉製圖鑑登錄10種',book('c'),10],
       gyShi:['採集圖鑑登錄12種',book('g'),12],gyDian:['擊殺一般野外地圖最強妖獸，機率0.4%，第300隻必得',a.pity.gyDian,300],
       gySha:['小秘境通關機率8%，第12次必得',a.pity.gySha,12],gyShuang:tower(2),
@@ -3279,8 +3279,10 @@
     { id: 'main-1-09', name: '迷霧尋蹤', giver: 'boss', turnIn: 'boss', goal: { type: 'kill', monster: 'toad', map: 'miwu', qty: 5 }, reward: { xp: 150, stones: 150, items: { hideRobe: 1 } } },
     { id: 'main-1-10', name: '整裝小憩', giver: 'boss', turnIn: 'pets', goal: { type: 'visitPanel', panel: 'pets', qty: 1 }, reward: { xp: 80, items: { commonFeed: 10 } } },
     { id: 'main-1-11', name: '初戰試煉塔', giver: 'boss', turnIn: 'boss', goal: { type: 'towerClear', floor: 1, qty: 1 }, reward: { xp: 200, stones: 300, items: { ironCrown: 1 } } },
+    { id: 'main-1-12', name: '安身立命', giver: 'boss', turnIn: 'cave', goal: { type: 'visitPanel', panel: 'cave', qty: 1 }, reward: { cave: true, caveAlt: 3000 } },
   ]
   const STORY_NPCS = {
+    cave: '洞府管事',
     character: '修煉導師', realm: '秘境引路人', market: '交易所掌櫃', techniques: '藏經閣執事',
     world: '傳訊童子', sect: '宗門長老', boss: '鎮魔使', pets: '靈寵司',
   }
@@ -4550,7 +4552,9 @@
     s.adv = cleanAdv(s.adv)
     if (!titlesOf(s).includes(s.title)) s.title = ''
     const st = s.story && typeof s.story === 'object' && !Array.isArray(s.story) ? s.story : {}
-    const i = Math.min(STORY.length, Math.max(0, Math.floor(Number(st.i) || 0)))
+    let i = Math.min(STORY.length, Math.max(0, Math.floor(Number(st.i) || 0)))
+    if (s.caveGift !== true) delete s.caveGift
+    else if (i === 11) i = 12 // 舊版讀檔會把已完成的進度限制在第 11 關
     const on = i < STORY.length && st.on === true
     const n = on ? Math.min(STORY[i].goal.qty, Math.max(0, Math.floor(Number(st.n) || 0))) : 0
     s.story = { i, on, n }
@@ -4897,15 +4901,28 @@
       if (g.type === 'towerClear' && ctx.towerBest >= g.floor) storyEvent(s, { t: 'tower', floor: g.floor }, out)
       if (g.type === 'enter') storyEvent(s, { t: 'enter', map: ctx.map }, out)
     },
-    storyVisit(s, p, out) {
+    storyVisit(s, p, out, ctx = {}) {
+      if (p.panel === 'cave' && STORY[s.story.i]?.id === 'main-1-12' && ctx.nearCave !== true) fail('請到主城的洞府管事旁回報。')
       storyEvent(s, { t: 'visit', panel: p.panel }, out)
     },
-    storyClaim(s, p, out) {
+    storyClaim(s, p, out, ctx = {}) {
       const st = s.story, q = STORY[st.i]
       if (!q || q.id !== p.id || !st.on) fail('目前無法回報此主線任務。')
+      if (q.reward.cave && ctx.nearCave !== true) fail('請到主城的洞府管事旁回報。')
+      if (q.reward.cave && s.caveGift === true) fail('目前無法回報此主線任務。')
       if (q.reward.contribution && !sectOf(s)) fail('請先加入宗門，再回來回報。')
       if (st.n < q.goal.qty) fail('目前無法回報此主線任務。')
       const r = q.reward, parts = []
+      if (r.cave) {
+        if (s.cave) {
+          s.stones += r.caveAlt
+          parts.push('靈石 +' + r.caveAlt + '（已有洞府，改領補償）')
+        } else {
+          s.cave = newCave()
+          parts.push('洞府')
+        }
+        s.caveGift = true
+      }
       if (r.xp) {
         const gain = Math.min(r.xp, Math.max(0, required(s) - s.xp))
         s.xp += gain
