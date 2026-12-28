@@ -135,6 +135,7 @@ def animate(row,mids,idle,j,splice):
             a = warp(a,np.dstack((X+(j+ratio*(96-X))*np.clip((190-Y)/55,0,1),Y)))
         elif j==2:
             a = np.roll(a,-1,axis=1)
+            a = np.array(splice(Image.fromarray(keys[2]),Image.fromarray(a),140,163))
         lag = np.sin(t-np.pi/4) if i<16 else 0
         pendant = np.clip(((X-(137 if j==0 else 141)) if j!=2 else (49-X))/6,0,1)*np.clip((Y-60)/40,0,1)*np.clip((130-Y)/15,0,1)
         dx = lag*(pendant*1.4+np.clip((Y-137)/65,0,1)*np.clip((250-Y)/35,0,1)*2)
@@ -153,6 +154,11 @@ def animate(row,mids,idle,j,splice):
         if i<16 and i%2:
             sharp = np.asarray(Image.fromarray(a[:,:,:3]).filter(ImageFilter.UnsharpMask(1.1,48,3)))
             a[135:,:,:3] = sharp[135:]
+        if j == 0 and i == 14:
+            sharp = np.asarray(Image.fromarray(a[:,:,:3]).filter(ImageFilter.UnsharpMask(1,55,3)))
+            inside = cv2.erode(np.uint8(a[:,:,3]==255),None,iterations=3)>0
+            hem = inside & (Y>=205) & (Y<247)
+            a[hem,:3] = sharp[hem]
         alpha = a[:,:,3]
         coverage = cv2.GaussianBlur(np.float32(alpha>=128),(5,5),.78)
         alpha[:] = np.clip((coverage-.29)*607,0,255)
@@ -258,13 +264,15 @@ def build(folder, name):
             assert not np.any((alpha<255)&(cv2.erode(np.uint8(alpha>0),None)>0))
             sheet.paste(im,(192*x,288*y))
     sheet.save(path('sheet.png'))
-    gif = []
-    for frames in list(zip(*rows))[:16]:
-        bg = Image.new('RGB',(768,288),'#87ad63')
-        for i,im in enumerate(frames):
-            bg.paste(im,(192*i,0),im)
-        gif.append(bg)
-    gif[0].save(path('preview.gif'),save_all=True,append_images=gif[1:],duration=50,loop=0)
+    atlas = Image.new('RGBA',(2592,864))
+    for y,row in enumerate(rows):
+        for x,im in enumerate(row):
+            tile = im.convert('RGBa').resize((144,216),Image.Resampling.LANCZOS).convert('RGBA')
+            tile.paste((0,0,0,0),(0,213,144,216))
+            l,t,r,b = tile.getbbox()
+            assert min(l,t,144-r)>=2 and b==213
+            atlas.paste(tile,(144*x,216*y))
+    atlas.save(folder.parents[1]/'hero25-m.webp',lossless=True,quality=100,method=6)
 
 
 if __name__ == '__main__':
