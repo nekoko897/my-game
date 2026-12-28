@@ -651,7 +651,7 @@
   function updatePetPanel(body, html) {
     const list = body.querySelector('.pet-list')
     if (list && html === lastPetHtml) return
-    // ????????????????????????
+    // 內容沒變就不重畫，並沿用已載入的圖片，避免閃爍。
     const icons = new Map()
     for (const slot of body.querySelectorAll('[data-pet-slot]')) {
       if (slot.firstElementChild) icons.set(slot.dataset.petSlot, slot.firstElementChild)
