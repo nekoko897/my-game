@@ -121,6 +121,19 @@
     const li = document.createElement('li')
     li.className = 'tone-' + tone
     li.textContent = text
+    if (tone === 'gold' && String(text).includes('破殼而出——獲得')) {
+      const tpl = PET_TEMPLATES.find(t => text.includes(`「${t.icon} ${t.name}」`))
+      if (tpl) {
+        $('petHatchNotice')?.remove()
+        const tip = document.createElement('div')
+        tip.id = 'petHatchNotice'
+        tip.className = 'panel wood'
+        tip.setAttribute('role', 'status')
+        tip.append((typeof petIcon === 'function' && petIcon(tpl.id, 48)) || tpl.icon, '孵化成功！' + tpl.name)
+        document.body.append(tip)
+        setTimeout(() => tip.remove(), 3000)
+      }
+    }
     const log = $('log')
     log.prepend(li)
     while (log.children.length > 40) log.lastChild.remove()

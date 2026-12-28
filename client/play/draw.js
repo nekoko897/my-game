@@ -352,6 +352,7 @@
     // 依 y 排序畫 NPC 與玩家
     if (m.id === 'cave' && !furnished) caveDrawGround(ctx, m)
     const acts = [], npcTime = performance.now()
+    if (typeof petScene === 'function') petScene(ctx, acts)
     const gate = deco.mijing
     if (gate) acts.push({ y: gate.y, f: () => drawMijingGate(ctx, gate, t) })
     for (const s of spots) if (s.sectSpot !== 'exit') acts.push({ y: s.y, f: () => s.sectSpot === 'gate' ? drawSectGate(ctx, s, t) : drawSectBuild(ctx, s) })

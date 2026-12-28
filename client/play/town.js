@@ -1,6 +1,7 @@
 // 玩家設定、地圖狀態、縮放觸控、手機版切換、立體主城
   /* ---------- 玩家設定：由介面部的 window.gameSettings 提供，沒有時一律用預設值 ---------- */
   const SETTING_DEFAULTS = {
+    'gfx.otherPets': true,
     'gfx.dmgNumbers': true, 'gfx.nameplates': true, 'gfx.skillFx': 'full', 'gfx.fps': 60, 'gfx.quality': 'high',
     'ctl.mode': 'auto', 'ctl.joystick': 'medium', 'ctl.dragAim': true, 'ctl.autoTarget': true, 'ctl.keys': {}
   }
@@ -852,6 +853,7 @@
     if (actor === me) return { x:p.x, y:p.y - extra / 2, w:extra ? tag.w : w, extra, tag }
   }
   function hdOverlay(ctx, m) {
+    if (typeof petScene === 'function') petScene(ctx)
     for (const actor of hd.frame.players) hdLabel(ctx, actor, false)
     const selfLabel = hdLabel(ctx, hd.frame.me, false)
     for (const n of m.npcs) if (!n.obj) hdLabel(ctx, n, true, selfLabel)
@@ -872,6 +874,7 @@
       const o = town.players[p.n]
       if (!o) town.players[p.n] = { x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f, lk: p.lk, tt: p.tt }
       else { o.tx = p.x; o.ty = p.y; o.f = p.f; o.lk = p.lk; o.tt = p.tt }   // lk：人物造型
+      town.players[p.n].pt = p.pt
       if (p.n === net.name && !town.inited) { town.me.x = p.x; town.me.y = p.y; town.inited = true }
     }
     if (net.name && !seen[net.name]) { seen[net.name] = 1; if (!town.players[net.name]) town.players[net.name] = { x: town.me.x, y: town.me.y, tx: town.me.x, ty: town.me.y, f: town.me.f } }   // 【洞府】洞府裡的人不廣播，自己仍要畫出來
