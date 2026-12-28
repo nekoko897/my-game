@@ -1291,13 +1291,16 @@
     ysYu:33, ysHou:34, ysBen:35, ysLong:36,
     wbBiao:37, wbHu:38, wbCai:39, wbBao:40,
     gyXing:41, gyFeng:42, gyXi:43, gyShi:44, gyDian:45,
-    gySha:46, gyShuang:47, gyHong:48, gyHu:49, gyLai:50
+    gySha:46, gyShuang:47, gyHong:48, gyHu:49, gyLai:50,
+    qyYue:51, qyCun:52, xtWang:53, xtXian:54, ddWu:55, ddXian:56,
+    jgKou:57, jgLian:58, xsSi:59, xsYu:60, wdZhen:61, wdShe:62,
+    ymDeng:63, ymQiao:64, ysChao:65, ysYi:66, wbLv:67, wbJing:68
   })
   const skillSheet = new Image()
   skillSheet.onload = () => document.documentElement.classList.add('skillsLoaded')
   skillSheet.src = './hd2d/art/ui-skills.png'
   function skillArt(id, glyph) {
-    const n = skillCells[id], mapped = Number.isInteger(n)
+    const n = skillCells[id], mapped = Number.isInteger(n) && (n <= 50 || R.skillV2())
     if (R.skillV2() && mapped && n > 0) {
       const i = n - 1
       return `<span aria-hidden="true" class="skillArt mapped v3" style="background-position:${i%8*100/7}% ${Math.floor(i/8)*100/8}%">${esc(glyph)}</span>`

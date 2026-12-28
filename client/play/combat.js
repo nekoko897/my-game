@@ -53,17 +53,29 @@
     el.style.top = y + 'px'
   }
 
-  let roSeenOwner, roSeenArts
+  let roSeenOwner, roSeenArts, roSeenSecrets
   function roArtNotice() {
-    const got = state.arts?.got
-    if (!got || !net.name || !town.me || (townPhone() && !$('phTip'))) return
+    const got = state.arts?.got, secrets = state.secret?.got
+    if ((!got && !secrets) || !net.name || !town.me || (townPhone() && !$('phTip'))) return
     const key = 'roSeenArts:' + net.name
     if (roSeenOwner !== net.name) {
       roSeenOwner = net.name
+      roSeenSecrets = null
       roSeenArts = new Set()
       try { roSeenArts = new Set(JSON.parse(localStorage.getItem(key))) } catch {}
     }
-    const names = [], hearts = []
+    const names = [], hearts = [], learned = []
+    if (secrets) {
+      // 首次同步只記錄已學會的秘傳，換宗時也不重複提示。
+      const initial = !roSeenSecrets
+      if (initial) roSeenSecrets = new Set()
+      for (const id in secrets) {
+        if (!secrets[id] || roSeenSecrets.has(id)) continue
+        roSeenSecrets.add(id)
+        const skill = R.skillById(id)
+        if (!initial && skill) learned.push('「' + skill.name + '」')
+      }
+    }
     for (const id in got) {
       if (!got[id] || roSeenArts.has(id)) continue
       const skill = R.skillById(id)
@@ -73,8 +85,9 @@
       const group = skill ? names : hearts
       group.push('「' + art.name + '」')
     }
-    if (!names.length && !hearts.length) return
+    if (!names.length && !hearts.length && !learned.length) return
     const parts = []
+    if (learned.length) parts.push('秘傳功法' + learned.join('、'))
     if (names.length) parts.push('共用功法' + names.join('、'))
     if (hearts.length) parts.push('共用心法' + hearts.join('、'))
     roTip('習得' + parts.join('、'), '#ffd27a')
@@ -86,11 +99,12 @@
       town.resEl?.observer?.disconnect()
       town.resEl?.remove()
       town.resEl = town.ghost = roMastery = null
+      roSeenSecrets = null
       return
     }
     if (!town.wrap || !state) return
     if (roOwner !== net.name) { roOwner = net.name; roMastery = null }
-    const mastery = state.mastery || {}
+    const mastery = { ...state.mastery, ...state.arts?.m, ...state.secret?.m }
     if (roMastery && fxTownOn()) {
       for (const id in mastery) {
         if (mastery[id] === roMastery[id]) continue
@@ -101,7 +115,7 @@
         }
       }
     }
-    roMastery = { ...mastery }
+    roMastery = mastery
     const r = R.resourceOf(state), target = roMob()
     const n = r.where === 'self' ? r.n : (target?.hp > 0 && target.roFx?.find(a => a.k === r.key)?.n) || 0
     const shield = state.shield?.v || 0
@@ -248,11 +262,12 @@
       const skill = R.skillById(d.s)
       if (skill) play(skill,d,[],true)
     }
+    const zoneColors = { gySha:'#d9b36a', ddZhen:'#ff7224', ymYu:'#9782ff', xtWang:'#a88bff', xsYu:'#e0405a' }
     function zone(d) {
       if (!R.skillV2() || hd.active) return
       syncMap()
       zones.set(d.id,{x:d.x*TS,y:d.y*TS+9,r:d.r*TS,end:performance.now()+d.sec*1000,
-        color:d.s === 'gySha' ? '#d9b36a' : d.s === 'ddZhen' ? '#ff7224' : d.s === 'ymYu' ? '#9782ff' : '#77ed63'})
+        color:zoneColors[d.s] || '#77ed63'})
     }
     function draw(ctx,layer,x,y,w,h,now) {
       if (!R.skillV2() || hd.active) return false
