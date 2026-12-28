@@ -388,7 +388,7 @@
     const overlay = fieldEffects.draw(ctx,'ground',cx,cy,W,H,npcTime)
     if (overlay) town.fxTags = []
     if (fallenMobs.length) drawFallenMobs(ctx)
-    for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y, f: () => townMob(ctx, o, o === tgt) })
+    for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y + (o.dummy ? .5 : 0), f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
     town.selfTag = null
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
@@ -1274,7 +1274,7 @@
     }
   }
   function townSetMobs(d) {
-    if (!d || d.m !== town.curMap) return
+    if (!d || d.m !== town.curMap || town.map?.dummy) return
     const seen = {}
     for (const [i, t, x, y, hp, st] of d.list) {
       seen[i] = 1
@@ -1300,7 +1300,7 @@
       delete town.mobs[i]
     }
   }
-  const mobType = (o) => (town.map && town.map.types && town.map.types[o.t]) || { name: '妖獸', icon: '👹', hp: 100 }
+  const mobType = (o) => o.dummy ? { name: o.dummy.name, hp: 1e9 } : (town.map && town.map.types && town.map.types[o.t]) || { name: '妖獸', icon: '👹', hp: 100 }
   function fieldTarget(range) {
     let best = null, bd = range
     for (const o of Object.values(town.mobs)) { if (o.st === 2) continue; const d = Math.hypot(o.x - town.me.x, o.y - town.me.y); if (d < bd) { bd = d; best = o } }
@@ -1337,6 +1337,7 @@
     }
   }
   function townMob(ctx, o, isTarget) {
+    if (o.dummy) return caveDrawDummy(ctx, o.x, o.y, isTarget, o.flashAt)
     const ty = mobType(o), px = o.x * TS, py = o.y * TS
     if (ty.boss && !ty.base && towerBossDraw(ctx, o, ty, isTarget)) return   // 【試煉塔 BOSS】
     const key = mobSheetKey(ty)
@@ -1395,6 +1396,49 @@
 
 // 洞府素材整批就緒才切換，避免半張地圖缺圖。
 let caveArt, caveEditor, caveRetry = 0, caveButton
+let dummyImage, dummyLoading = false
+function caveDummyHeight() { return dummyImage?.naturalHeight || 48 }
+function caveDrawDummy(ctx, x, y, targeted, flashAt) {
+  if (!dummyLoading) {
+    dummyLoading = true
+    const img = new Image()
+    const root = '/hd2d/art/cave/'
+    img.onload = () => { dummyImage = img }
+    img.onerror = () => {
+      img.onerror = null
+      img.src = root + 'obj-scarecrow.png'
+    }
+    img.src = root + 'obj-dummy.png'
+  }
+  ctx.save()
+  ctx.translate(x*TS, (y+.5)*TS)
+  ctx.lineWidth = 2
+  if (targeted) {
+    ctx.strokeStyle = '#ffe278'
+    ctx.beginPath()
+    ctx.ellipse(0,-4,17,7,0,0,7)
+    ctx.stroke()
+  }
+  const elapsed = performance.now() - flashAt
+  if (!townNpcMotion.matches && elapsed >= 0 && elapsed < 120) ctx.filter = 'brightness(2)'
+  const h = caveDummyHeight()
+  if (dummyImage) ctx.drawImage(dummyImage,-dummyImage.naturalWidth/2,-h)
+  else {
+    ctx.fillStyle = '#804422'
+    ctx.fillRect(-7,-h,14,h)
+    ctx.fillStyle = '#ce9652'
+    ctx.fillRect(-5,-h,6,h-3)
+    ctx.fillRect(-15,-32,30,6)
+  }
+  ctx.filter = 'none'
+  ctx.font = 'bold 13px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.strokeStyle = '#321e10'
+  ctx.fillStyle = targeted ? '#ffe278' : '#fff'
+  ctx.strokeText('木樁',0,-h-4)
+  ctx.fillText('木樁',0,-h-4)
+  ctx.restore()
+}
 async function loadCaveArt() {
   caveRetry = Infinity
   const root = '/hd2d/art/cave/'
@@ -1473,7 +1517,29 @@ function caveEditStart() {
   town.keys = {}
   town.pad = {}
   const layout = town.map.caveLayout.map(({ t, x, y }) => ({ t, x, y }))
-  const types = R.CAVE_OBJ
+  const original = JSON.stringify(layout)
+  const d = town.map.dummy
+  const dummy = d && { t:'dummy', x:Math.floor(d.x), y:Math.floor(d.y) }
+  const types = { ...R.CAVE_OBJ, dummy:{ w:1, h:1 } }
+  function dummyError() {
+    if (!dummy) return ''
+    const { x,y } = dummy
+    if (!R.caveEditable(x,y)) return '木樁超出可以擺放的範圍。'
+    if (layout.some(o => x >= o.x && x < o.x+types[o.t].w && y >= o.y && y < o.y+types[o.t].h)) return '木樁和物件重疊了。'
+    if (!R.caveGrid || !R.caveKeepClear) return ''
+    const rows = R.caveGrid(layout)
+    const queue = [[x,y]], seen = new Set([y*40+x])
+    for (const [a,b] of queue) {
+      if (R.caveKeepClear(a,b)) return ''
+      for (const [i,j] of [[a+1,b],[a-1,b],[a,b+1],[a,b-1]]) {
+        const key = j*40+i
+        if (seen.has(key) || !R.caveEditable(i,j) || rows[j][i] === 'B') continue
+        seen.add(key)
+        queue.push([i,j])
+      }
+    }
+    return '木樁被擋住，走不過去。'
+  }
   let selected, drag, paving = false, busy = false
   const box = document.createElement('dialog')
   // 外觀見 phone.css 的 #caveEditBox：上方提示、中間地圖（等比縮放）、下方兩排工具列
@@ -1509,7 +1575,14 @@ function caveEditStart() {
     msg.classList.remove('bad')
     caveMapHook()
     let result
-    try { result = await act('caveLayout', { layout: reset ? null : layout }) }
+    try {
+      const changed = original !== JSON.stringify(layout)
+      const moved = dummy && (dummy.x+.5 !== d.x || dummy.y+.5 !== d.y)
+      if (reset || changed || !moved) result = await act('caveLayout', { layout: reset ? null : layout })
+      if (!reset && moved && (!changed || result?.ok)) {
+        result = await act('caveDummyMove', { x:dummy.x, y:dummy.y })
+      }
+    }
     catch { result = null }
     busy = false
     if (result?.ok) close()
@@ -1548,10 +1621,11 @@ function caveEditStart() {
   }
   function paint() {
     const check = R.caveLayoutCheck(layout, state.cave && state.cave.deco || {})
-    saveBtn.disabled = !check.ok
+    const error = check.error || dummyError()
+    saveBtn.disabled = !check.ok || !!error
     remove.disabled = !types[selected?.t]?.removable || !!types[selected?.t]?.fac
-    msg.classList.toggle('bad', !check.ok)   // 錯誤原因改用紅底白字提示
-    msg.textContent = check.error || (paving ? '拖過空地鋪路，再按石板路結束' : '拖曳物件佈置洞府')
+    msg.classList.toggle('bad', !!error)   // 錯誤原因改用紅底白字提示
+    msg.textContent = error || (paving ? '拖過空地鋪路，再按石板路結束' : '拖曳物件佈置洞府')
     for (const { t, def, b } of catalog) {
       const n = count(t)
       if (def.deco) {
@@ -1570,6 +1644,7 @@ function caveEditStart() {
     caveBase(ctx, layout)
     const acts = []
     caveObjects(ctx, layout, acts)
+    if (dummy) acts.push({ y:dummy.y+1, f:() => caveDrawDummy(ctx,dummy.x+.5,dummy.y+.5,selected === dummy) })
     acts.sort((a,b) => a.y - b.y).forEach(a => a.f())
     ctx.strokeStyle = '#ffffff44'
     ctx.fillStyle = '#0009'
@@ -1577,8 +1652,9 @@ function caveEditStart() {
       if (!R.caveEditable(x,y)) ctx.fillRect(x*TS,y*TS,TS,TS)
       ctx.strokeRect(x*TS,y*TS,TS,TS)
     }
-    layout.forEach((o,i) => {
-      const bad = check.bad?.includes(i) || (!check.ok && selected === o)
+    const objects = dummy ? [...layout,dummy] : layout
+    objects.forEach((o,i) => {
+      const bad = (o === dummy && !!error) || check.bad?.includes(i) || (!check.ok && selected === o)
       if (!bad && selected !== o) return
       const r = [o.x*TS,o.y*TS,types[o.t].w*TS,types[o.t].h*TS]
       ctx.fillStyle = bad ? '#ff001177' : '#ffdf5533'
@@ -1594,6 +1670,8 @@ function caveEditStart() {
     return { x: (e.clientX-r.left)*40/r.width, y: (e.clientY-r.top)*28/r.height }
   }
   function hit(x,y, sprite = false) {
+    if (dummy && x >= dummy.x && x < dummy.x+1 && y < dummy.y+1 &&
+        y >= (sprite ? dummy.y+1-caveDummyHeight()/TS : dummy.y)) return dummy
     let best, bottom = -Infinity, overhang, front = -Infinity
     for (const o of layout) {
       const { w,h } = types[o.t]
