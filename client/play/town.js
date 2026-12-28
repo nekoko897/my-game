@@ -258,6 +258,7 @@
   for (const type of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(type, syncPhoneUi)
 
   const hdModes = { auto: '自動', high: '立體', low: '立體（省電）', flat: '平面' }
+  const hdLimitKey = coarsePointer.matches ? 'townDisplaySlow' : 'townDisplaySlowDesktopV2'
   const hd = town.view3d = {
     view: null, mode: 'auto', quality: 'high', active: false, loading: false,
     setting: gameSetting('gfx.quality'), hz: 0, sample: null,
@@ -267,7 +268,7 @@
   try {
     const mode = localStorage.getItem('townDisplay')
     if (Object.hasOwn(hdModes, mode)) hd.mode = mode
-    const limit = localStorage.getItem('townDisplaySlow')
+    const limit = localStorage.getItem(hdLimitKey)
     if (limit === 'medium' || limit === 'low' || limit === 'flat') hd.limit = limit
   } catch {}
   document.addEventListener('pointerdown', e => {
@@ -336,8 +337,8 @@
   function hdLimit(value) {
     hd.limit = value
     try {
-      if (value) localStorage.setItem('townDisplaySlow', value)
-      else localStorage.removeItem('townDisplaySlow')
+      if (value) localStorage.setItem(hdLimitKey, value)
+      else localStorage.removeItem(hdLimitKey)
     } catch {}
     hdCaption()
   }
@@ -467,7 +468,6 @@
   // 獨立於遊戲限幀，取較短的兩成分位間隔，減少載入時掉幀的影響。
   function hdSample() {
     if (coarsePointer.matches || hd.mode !== 'auto' || !(hd.loading || hd.view)) return
-    hd.hz = 0
     const intervals = hd.sample = []
     let prev
     function tick(t) {
@@ -477,7 +477,12 @@
       if (!document.hidden && dt >= 2 && dt <= 100) intervals.push(dt)
       if (intervals.length < 20) return requestAnimationFrame(tick)
       intervals.sort((a, b) => a - b)
-      hd.hz = 1000 / intervals[4]
+      // 立體畫面卡頓時，重新採樣只能提高原有基準。
+      const hz = 1000 / intervals[4]
+      const median = (intervals[9] + intervals[10]) / 2
+      if (hz >= 50 || intervals.filter(dt => Math.abs(dt - median) < median * 0.15).length >= 18) {
+        hd.hz = Math.max(hd.hz, hz)
+      }
       hd.sample = null
       hdReset(t)
     }
@@ -521,7 +526,8 @@
     const quality = phone ? hd.limit : hdEffective()
     const low = quality === 'low'
     const hz = phone ? 0 : hd.hz
-    const floor = low ? Math.min(capped ? 18 : 24, hz ? hz * 0.4 : Infinity)
+    const floor = !phone && !hz ? 24
+      : low ? Math.min(capped ? 18 : 24, hz ? hz * 0.4 : Infinity)
       : hz ? Math.min(capped ? 25 : 45, hz * 0.75) : capped ? 22 : 30
     hd.slow = fps < floor ? hd.slow + elapsed : 0
     hd.verySlow = quality === 'high' && hz && fps < Math.min(capped ? 20 : 30, hz * 0.5)
