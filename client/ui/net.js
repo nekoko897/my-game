@@ -102,12 +102,15 @@
 
   let realmNoticeMap = null
   function connectStream() {
+    clearDummyPanel()
     const es = new EventSource('/api/stream?token=' + net.token)
     net.es = es
     es.addEventListener('hello', loadPolls)
     es.addEventListener('poll', loadPolls)
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
+    on('dummy', d => { if (es === net.es) showDummyStats(d) })
     on('hello', (d) => {
+      if (es === net.es) clearDummyPanel()
       // 同圖重連會換掉地圖物件，保留本次進圖的提示紀錄。
       if (d.town && realmNoticeMap && realmNoticeMap === town.map && d.here?.map.id === town.curMap) {
         realmNoticeMap = d.here.map
@@ -173,6 +176,7 @@
     on('partyKicked', () => addLog('你被移出了隊伍。', 'danger'))
     on('mail', (d) => { if (d.state) applyServerState(d.state); applyMail(d.mail) })
     es.onerror = () => {
+      if (es === net.es) clearDummyPanel()
       setNet(false)
       if (es.readyState === EventSource.CLOSED) { addLog('與伺服器的連線已中斷，請重新整理頁面並重新登入。', 'danger'); showDisconnect(true) }
       else showDisconnect(false)   // 瀏覽器會自動重連；超過寬限時間仍未恢復才彈窗
