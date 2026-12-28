@@ -1719,7 +1719,12 @@ function gather(key, me, b) {
   return { ok: true, ...reward, i, ...remaining, logs, state: clientSave(s) }
 }
 
-const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, lk: db.players[k].save?.look || undefined, tt: db.players[k].save?.title || undefined }))   // lk：人物造型，tt：稱號
+function activePetId(s) {
+  if (!s?.activePet || !Array.isArray(s.pets)) return
+  const id = s.pets.find(p => p?.uid === s.activePet)?.tpl
+  if (id && R.PET_TEMPLATES?.some(t => t.id === id)) return id
+}
+const posList = () => [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && onlineKeys().includes(k)).map(([k, p]) => ({ n: db.players[k].name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, pt: activePetId(db.players[k].save), lk: db.players[k].save?.look || undefined, tt: db.players[k].save?.title || undefined }))   // lk：人物造型，tt：稱號
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town', awayReq: 0, lastAct: now() }); posDirty = true } return positions.get(key) }
 const townInfo = () => mapInfo(MAPS.town)
 // 【世界地圖】M 鍵大地圖用的資料：每張地圖的位置、圈數、境界、妖獸、相連的傳點（不含碰撞與掉落）
@@ -2375,11 +2380,18 @@ function finishSkill(s, k, effective, active, logs, f) {
 }
 
 // 回傳不含溢傷的有效傷害。持續傷害可省略 hits。
+// 靈寵傷害已計入總傷害，僅按減傷後的顯示值拆分。
+function petHitInfo(pet, dmg, dealt) {
+  if (!(pet > 0 && dmg > 0)) return
+  const pd = Math.min(dealt, Math.round(pet * dealt / dmg))
+  if (pd > 0) return { pd }
+}
+
 function hurtMon(map, m, key, dmg, { hits, extra, onHit, source, pet } = {}) {
   if (m.st === 2) return 0
   if (map.practice) {
     dummyHit(map.practice,dmg,source || map.practice.source,pet)
-    hits?.push({ mi:0,dmg,hp:1e9,mx:m.x,my:m.y,...(extra && { x:extra.kind,n:extra.name }) })
+    hits?.push({ mi:0,dmg,...petHitInfo(pet, dmg, dmg),hp:1e9,mx:m.x,my:m.y,...(extra && { x:extra.kind,n:extra.name }) })
     return dmg
   }
   const dealt = m.guardUntil > now() ? Math.max(1, Math.round(dmg * 0.5)) : dmg
@@ -2388,7 +2400,7 @@ function hurtMon(map, m, key, dmg, { hits, extra, onHit, source, pet } = {}) {
   const rec = m.dmg[key] || (m.dmg[key] = { d: 0, e: 0 })
   rec.d += dmg; rec.e += eff
   if (map.mijing) map.mijing.dmg.set(key, (map.mijing.dmg.get(key) || 0) + eff)
-  hits?.push({ mi: m.i, dmg: dealt, hp: Math.max(0, Math.ceil(m.hp)), mx: m.x, my: m.y,
+  hits?.push({ mi: m.i, dmg: dealt, ...petHitInfo(pet, dmg, dealt), hp: Math.max(0, Math.ceil(m.hp)), mx: m.x, my: m.y,
     ...(extra && { x: extra.kind, n: extra.name }) })
   if (skillV2 && eff && positions.get(key)?.m === map.id) combat.set(key, now())
   onHit?.()
@@ -3313,7 +3325,8 @@ async function handle(req, res) {
       else if (mj) { const at = mj.mijing.last.get(key); clearSpot(me, key); me.m = mj.id; placeAt(me, mj, at.x, at.y); here = { map: mapInfo(mj), x: me.x, y: me.y } }   // 【小秘境】斷線 60 秒內重連：回到副本繼續
       else if (sv.cave && sv.cave.sec) { const cm = caveMapFor(key), sp = caveSpawnOf(cm); clearSpot(me, key); me.m = 'cave'; placeAt(me, cm, sp.x, sp.y); here = { map: mapInfo(cm), x: me.x, y: me.y } }   // 【洞府】閉關中重新連線：留在洞府（用自己的佈局）
       else { clearSpot(me, key); me.m = 'town'; placeAt(me, MAPS.town, TOWN_SPAWN.x, TOWN_SPAWN.y) }
-      me.t = Date.now(); posDirty = true }
+      me.t = Date.now() }
+    posDirty = true
     combatMap(key,positions.get(key))
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
     send(res, 'hello', { ...(skillV2 && { towerInfo: towerInfo(key) }), party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
@@ -3453,7 +3466,7 @@ async function handle(req, res) {
       // 所有會改變數值的操作都走這裡：前端送 { type, p }，規則在 shared/game-rules.js 的 ACTIONS
       const type = String(b.type || '')
       if (type === 'sync' ? limited(key, 'sync', 900) : limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
-      const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect, titleBefore = s.title
+      const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect, titleBefore = s.title, petBefore = activePetId(s)
       let logs, error = null
       const at = positions.get(key)
       const params = b.p && typeof b.p === 'object' ? b.p : {}
@@ -3509,6 +3522,7 @@ async function handle(req, res) {
         finishSkill(s,k,effective,params.ctx.inCombat || inCombat(key),logs,f)
       }
       if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
+      if (petBefore !== activePetId(s)) posDirty = true
       if (s.title !== titleBefore) posDirty = true   // 善惡稱號被自動卸下時也要通知
       dirty = true
       if (before !== s.realm + '|' + s.layer + '|' + s.sect) broadcast('presence', presence())
