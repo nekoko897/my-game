@@ -9,12 +9,8 @@
   function infoView() { return (state.nav === 'town' && state.townPanel) || state.nav }
   let switchingLook = false
   function drawLookPreview() {
-    const cv = $('characterLookCv')
-    if (!cv) return
-    drawLookFrame(cv, state.look, state.look25)
-    drawHudPortrait()
     const menu = $('lookChoices')
-    if (!menu || menu.hidden) return
+    if (!menu || !state.look) return
     const base = state.look.slice(0, 6)
     for (const card of menu.querySelectorAll('[data-look-skin], [data-look25]')) {
       const v25 = card.hasAttribute('data-look25')
@@ -53,22 +49,13 @@
     const choices = trial ? skins.flatMap(s => s.n === 1
       ? [s, { n: 1, name: '雲逸 2.5D', v25: true }] : [s]) : skins
     const selected = choices && choices.find(s => s.n === o.n && !!s.v25 === wearing25)
-    const current = selected?.name ?? (o.n ? Looks.heroName(o.g) : '自訂造型')
-    const label = !lk ? '創建人物造型' : skins ? '更換造型' : o.n ? '換回自訂造型' : `換上『${Looks.heroName(o.g)}』造型`
-    return `<section id="characterLook" style="margin-bottom:12px"><b>人物造型</b>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        ${lk ? '<canvas id="characterLookCv" width="48" height="72"></canvas>' : ''}
-        <div style="max-width:100%">
-          ${lk ? `<div>${current}</div>` : ''}
-          <button type="button" class="small-btn" id="changeLook" style="max-width:100%;white-space:normal" ${skins ? 'aria-controls="lookChoices" aria-expanded="false"' : ''} ${switchingLook ? 'disabled' : ''}>${label}</button>
-        </div>
-      </div>
-      ${choices ? `<div id="lookChoices" class="card" hidden>${choices.map(s => `
+    return `<section id="characterLook"><b>人物造型</b>
+      ${choices ? `<div id="lookChoices" class="card">${choices.map(s => `
         <button type="button" ${s.v25 ? 'data-look25' : 'data-look-skin'}="${s.n}" ${s === selected ? 'aria-current="true" disabled' : ''}>
           <canvas width="48" height="72" aria-hidden="true"></canvas>
           <span>${s.name}</span>${s === selected ? '<b>穿著中</b>' : ''}
         </button>`).join('')}</div>` : ''}
-      </section><div id="characterDetails"></div>`
+      </section>`
   }
   const lifeOrigin = kind => kind === 'skin' ? '妖獸剝皮' : kind === 'wood' ? '伐木' : '野外採集'
   function lifeSource(id) {
@@ -253,9 +240,29 @@
       casualRefresh()
     }
   }
-  $('infoBody').addEventListener('click', e => { if (e.target.closest('#casualToggle')) casualToggle() })
+  function titleSelector(titles, id) {
+    return titles.length ? `<label>稱號 <select id="${id}"><option value="">不顯示</option>${titles.map(t =>
+      `<option ${state.title === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '收集圖鑑或累積善惡值可獲得稱號'
+  }
+
+  function renderCharacterAttributes() {
+    return `<b>境界　${realmText(state.realm, state.layer)}</b><p class="card">善惡值　${state.karma ?? 0}　${esc(R.karmaText?.(state.karma ?? 0) || '')}</p>${renderCasual()}<dl>` + ATTRIBUTES.map((a) => `
+          <div class="attr">
+            <div class="attr-head"><dt>${a.label}</dt><dd>${a.value + statPts(a.stat)}${statPts(a.stat) ? ` <span class="xs" style="color:var(--accent)">(+${statPts(a.stat)})</span>` : ''}</dd></div>
+            <div class="mini-track" aria-hidden="true"><div style="width:${Math.min(100, a.value + statPts(a.stat))}%"></div></div>
+            <p class="xs muted">${a.hint}${statPts(a.stat) ? `　丹藥加成：${STAT_META[a.stat].fx(statPts(a.stat))}` : ''}（丹藥已提升 ${statPts(a.stat)} / ${STAT_CAP}）</p>
+          </div>`).join('') + '</dl>' + renderStatus()
+  }
 
   function renderInfo() {
+    if (state.nav === 'character' || state.townPanel === 'character') {
+      if (!isOnline()) return
+      const npc = state.townPanel === 'character' ? town.panelNpc : null
+      state.townPanel = town.panelNpc = null
+      state.nav = 'town'
+      renderNav()
+      showEquipPanel('attr', npc)
+    }
     if (state.nav === 'auction') {
       state.nav = 'town'
       state.townPanel = 'auction'
@@ -273,7 +280,7 @@
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
-    for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'partyName', 'partyText', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
+    for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'partyName', 'partyText', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const active = document.activeElement
     const focusId = body.contains(active) ? active.id : null
     const caret = focusId && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null
@@ -282,14 +289,6 @@
     const forge = card?.querySelector('[data-forge]')?.dataset.forge
     let html = ''
     switch (view) {
-      case 'character':
-        html = `<p class="card">善惡值　${state.karma ?? 0}　${esc(R.karmaText?.(state.karma ?? 0) || '')}</p>${renderCasual()}<dl>` +ATTRIBUTES.map((a) => `
-          <div class="attr">
-            <div class="attr-head"><dt>${a.label}</dt><dd>${a.value + statPts(a.stat)}${statPts(a.stat) ? ` <span class="xs" style="color:var(--accent)">(+${statPts(a.stat)})</span>` : ''}</dd></div>
-            <div class="mini-track" aria-hidden="true"><div style="width:${Math.min(100, a.value + statPts(a.stat))}%"></div></div>
-            <p class="xs muted">${a.hint}${statPts(a.stat) ? `　丹藥加成：${STAT_META[a.stat].fx(statPts(a.stat))}` : ''}（丹藥已提升 ${statPts(a.stat)} / ${STAT_CAP}）</p>
-          </div>`).join('') + '</dl>' + renderStatus() + renderChangePw()
-        break
       case 'town':
         html = '<div id="townHost"></div>'
         break
@@ -337,16 +336,7 @@
         html = renderGM()
         break
     }
-    if (view === 'character') {
-      // 同一造型只更新屬性，保留畫布與按鈕焦點
-      const lookKey = JSON.stringify([state.look, !!state.look25, !!net.hero25])
-      if (!$('characterLook') || $('characterLook').dataset.look !== lookKey) {
-        $('infoBody').innerHTML = renderCharacterLook()
-        $('characterLook').dataset.look = lookKey
-        drawLookPreview()
-      }
-      $('characterDetails').innerHTML = html
-    } else if (view === 'pets') updatePetPanel(body, html)
+    if (view === 'pets') updatePetPanel(body, html)
     else body.innerHTML = html
     if (view === 'market') refreshShop()
     for (const [id, v] of Object.entries(keep)) {
@@ -975,7 +965,7 @@
     if (!levels) return
     R.setSectBuild(levels)
     render()
-    if (infoView() === 'character') renderInfo()
+    if (equipOpen()) renderEquipPanel()
   }
   // 角色面板用：自己宗門已有的建築加成
   function sectBuildText(sect) {
@@ -1290,8 +1280,7 @@
   function renderCodex() {
     codexSnapshot = codexVersion()
     const stats = R.codexStats(state), titles = (R.titlesOf || R.codexTitles)(state)
-    const title = titles.length ? `<label>稱號 <select id="codexTitle"><option value="">不顯示</option>${titles.map(t =>
-      `<option ${state.title === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '收集圖鑑或累積善惡值可獲得稱號'
+    const title = titleSelector(titles, 'codexTitle')
     const tabs = Object.entries(codexNames).map(([book, name]) =>
       `<button class="small-btn" data-book="${book}" aria-pressed="${book === codexBook}">${name}<br>已登錄 ${stats[book].join('／')}</button>`).join('')
     const counts = state.codex?.[codexBook] || {}

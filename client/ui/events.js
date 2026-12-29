@@ -108,6 +108,7 @@ window.addEventListener('keydown', e => {
   if (!btn) return
 
   // 如果點到的是「背包」，就開啟彈跳視窗並結束，不切換右側面板
+  if (btn.dataset.nav === 'character') return toggleEquipPanel()
   if (btn.dataset.nav === 'bag') {
     toggleBagPanel()
     return
@@ -192,17 +193,9 @@ window.addEventListener('keydown', e => {
     if (btn) act(btn.dataset.toolAction, { id: btn.dataset.tool })
   })
 
-  $('infoBody').addEventListener('click', async (e) => {
-    const btn = e.target.closest('#changeLook, [data-look-skin], [data-look25]')
-    if (!btn || switchingLook || btn.disabled) return
-    if (!state.look) return lookOpen(false)
+  async function chooseCharacterLook(btn) {
+    if (switchingLook || btn.disabled) return
     const menu = $('lookChoices')
-    if (menu && btn.id === 'changeLook') {
-      menu.hidden = !menu.hidden
-      btn.setAttribute('aria-expanded', String(!menu.hidden))
-      if (!menu.hidden) drawLookPreview()
-      return
-    }
     function setBusy(busy) {
       switchingLook = busy
       if ($('changeLook')) $('changeLook').disabled = busy
@@ -214,10 +207,11 @@ window.addEventListener('keydown', e => {
       const payload = btn.hasAttribute('data-look25') ? { skin: 1, v25: true }
         : menu ? { skin: Number(btn.dataset.lookSkin) } : { on: !Looks.parse(state.look).n }
       await act('setHeroLook', payload)
+      drawHudPortrait()
     } finally {
       setBusy(false)
     }
-  })
+  }
   $('infoBody').addEventListener('click', (e) => {
     const fate = e.target.closest('[data-life-tab],[data-node-fate],[data-up-fate],[data-reset-fate]')
     if (fate) {
@@ -269,7 +263,6 @@ window.addEventListener('keydown', e => {
     if (e.target.closest('[data-gm-send]')) return sendGM()
     if (e.target.closest('[data-gm-broadcast]')) return sendGMBroadcast()
     if (e.target.closest('[data-chatlog-load]')) return loadChatLog()
-    if (e.target.closest('[data-pw-change]')) return changePw()
     if (e.target.closest('[data-rn-bad]')) return gmNames('')   // 【GM 改名】
     if (e.target.closest('[data-rn-find]')) { const q = ($('gmRnQ') || {}).value || ''; if (!q.trim()) return addLog('請輸入要搜尋的道號關鍵字。', 'danger'); return gmNames(q) }
     const rn = e.target.closest('[data-rn-go]'); if (rn) return gmRename(Number(rn.dataset.rnGo))

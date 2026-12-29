@@ -382,7 +382,7 @@ button { white-space:nowrap; flex-shrink:0 }
   &[hidden] { display:none }
 }
 #townWrap #phStats .casualIcon { margin-right:auto }
-#infoBody #casualCard {
+#equip-modal #casualCard {
   margin:8px 0 12px; font-size:13px; line-height:1.6; overflow-wrap:anywhere;
   & .casualHead { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 10px }
   & p { margin:4px 0 8px }

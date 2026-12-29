@@ -427,7 +427,7 @@ const bagUI = (() => {
     win.addEventListener('pointermove', motion)
     win.addEventListener('pointerup', e => {
       motion(e)
-      if (e.pointerType === 'touch') {
+      if (e.pointerType === 'touch' && !e.target.closest('input,select,label,option')) {
         const now = performance.now()
         recent = recent.filter(t => now < t.until)
         recent.push({x:e.clientX, y:e.clientY, until:now+700})
