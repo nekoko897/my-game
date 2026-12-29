@@ -143,15 +143,27 @@ const SkillFX = (() => {
   const names = [...Object.keys(KINDS).filter(k => k !== 'palm').map(k => k + '-hit'), ...balls.map(k => k + '-ball'),
     'heal-self', 'mp', 'shield', 'buff-atk', 'buff', 'hurt', 'digits-l', 'digits-s']
   const attackSheet = new Image()
+  function requestImage(im,url,onload) {
+    if (im.src && !(now() >= im.retryAt)) return
+    im.retryAt = Infinity
+    im.onerror = () => { im.retryAt = now()+30000 }
+    im.onload = onload || null
+    im.src = url
+  }
+  function loadFx(name) {
+    const im = images[name] ||= new Image()
+    im.decoding = 'async'
+    requestImage(im,'img/characters/fx/'+name+'.png',name === 'breath-hit' ? prepareBreaths : null)
+  }
   function preload() {
     if (images.hurt) return
-    for (const name of [...names, 'palm-wave', 'palm-hit']) {
-      const im = images[name] = new Image()
-      im.decoding = 'async'
-      im.src = 'img/characters/fx/' + name + '.png'
-    }
+    for (const name of [...names, 'palm-wave', 'palm-hit']) loadFx(name)
   }
-  const loaded = name => images[name] && ready(images[name])
+  function loaded(name) {
+    const im = images[name]
+    if (im && im.retryAt !== Infinity && now() >= im.retryAt) loadFx(name)
+    return im && ready(im)
+  }
   const assetsReady = () => names.every(loaded)
   function size(layer, st, skill, opt) {
     const base = st.tier === 2 || st.power >= 2.2 || skill?.aoe ? 1.5 : 1
@@ -447,38 +459,93 @@ const SkillFX = (() => {
 
   const breathColors = {frog:'#e7ac39',skyfox:'#ffac97',azure:'#26cbc9',qilin:'#ff602d',
     kunpeng:'#65ceff',baize:'#edf3ff',yinglong:'#ffdc32'}
-  function tintBreath(im) {
-    if (im.naturalWidth !== 1024 || im.naturalHeight !== 128) return
-    for (const id in breathColors) {
-      const c = document.createElement('canvas')
-      c.width = 1024
-      c.height = 128
-      const g = c.getContext('2d')
-      g.drawImage(im,0,0)
-      g.globalCompositeOperation = 'source-atop'
-      g.globalAlpha = .72
-      g.fillStyle = breathColors[id]
-      g.fillRect(0,0,1024,128)
-      images['breath-'+id] = c
+  const pendingBreaths = new Set(), jets = {}
+  function prepareBreaths() {
+    const im = images['breath-hit']
+    if (im.naturalWidth !== 1024 || im.naturalHeight !== 128) return im.onerror()
+    for (const id of pendingBreaths) tintBreath(im,id)
+    pendingBreaths.clear()
+  }
+  function tintBreath(im,id) {
+    const color = breathColors[id], rgb = color.slice(1).match(/../g).map(v => parseInt(v,16))
+    const c = document.createElement('canvas')
+    c.width = 1024
+    c.height = 128
+    const g = c.getContext('2d')
+    g.drawImage(im,0,0)
+    const pixels = g.getImageData(0,0,1024,128), data = pixels.data
+    // Use coverage as well as luminance because translucent edges are nearly white.
+    for (let i=0;i<data.length;i+=4) {
+      const alpha = data[i+3]/255
+      if (!alpha) continue
+      const v = alpha*data[i]/255
+      const shade = Math.min(1,v/.63), white = Math.max(0,(v-.77)/.23)
+      for (let j=0;j<3;j++) {
+        const base = rgb[j], dark = base*base/510
+        data[i+j] = (dark+(base-dark)*shade)*(1-white)+255*white
+      }
+      data[i+3] = 255*Math.pow(alpha,.78)
     }
+    g.putImageData(pixels,0,0)
+    const out = document.createElement('canvas')
+    out.width = 1024
+    out.height = 128
+    const glow = out.getContext('2d')
+    glow.shadowColor = color+'99'
+    glow.shadowBlur = 10
+    for (let x=0;x<1024;x+=128) {
+      glow.save()
+      glow.beginPath()
+      glow.rect(x,0,128,128)
+      glow.clip()
+      glow.drawImage(c,x,0,128,128,x,0,128,128)
+      glow.restore()
+    }
+    images['breath-'+id] = out
+  }
+  function makeJet(color) {
+    const c = document.createElement('canvas')
+    c.width = 128
+    c.height = 48
+    const g = c.getContext('2d'), band = g.createLinearGradient(0,0,0,48)
+    for (const [t,col] of [[0,color+'00'],[.32,color],[.46,'#ffffff'],[.54,'#ffffff'],[.68,color],[1,color+'00']])
+      band.addColorStop(t,col)
+    g.fillStyle = band
+    g.fillRect(0,0,128,48)
+    const fade = g.createLinearGradient(0,0,128,0)
+    fade.addColorStop(0,'transparent')
+    fade.addColorStop(.16,'white')
+    fade.addColorStop(.82,'white')
+    fade.addColorStop(1,'transparent')
+    g.globalCompositeOperation = 'destination-in'
+    g.fillStyle = fade
+    g.fillRect(0,0,128,48)
+    return c
   }
   function petJet(ctx,id,x,y,tx,ty,k) {
-    const d = Math.hypot(tx-x,ty-y)
+    const jet = jets[id], d = Math.hypot(tx-x,ty-y)
+    if (!jet || !d || reduce) return
     ctx.save()
     ctx.translate(x,y)
     ctx.rotate(Math.atan2(ty-y,tx-x))
-    ctx.scale(d/32,1)
-    palmGlow(ctx,16,0,26,breathColors[id],k)
-    ctx.scale(1,.32)
-    palmGlow(ctx,16,0,22,'#fffbea',k*.85)
+    const alpha = ctx.globalAlpha*k
+    if (!isLite()) {
+      ctx.globalAlpha = alpha*.32
+      ctx.drawImage(jet,0,-20,d,40)
+    }
+    ctx.globalAlpha = alpha
+    ctx.drawImage(jet,0,-10,d,20)
     ctx.restore()
   }
   function petHit(kind, target, delay, flip, id) {
     const src = kind+'-hit', map = town.map, lite = isLite(), step = lite ? 25 : 35
-    if (!images[src]) {
-      const im = images[src] = new Image()
-      if (kind === 'breath') im.onload = () => tintBreath(im)
-      im.src = 'img/characters/fx/'+src+'.png'
+    loadFx(src)
+    if (kind === 'breath') {
+      if (!reduce) jets[id] ||= makeJet(breathColors[id])
+      if (!images['breath-'+id] && !pendingBreaths.has(id)) {
+        pendingBreaths.add(id)
+        if (ready(images[src])) queueMicrotask(prepareBreaths)
+      }
     }
     const art = kind === 'breath' ? 'breath-'+id : src
     const lag = reduce ? 0 : lite ? 60 : 90
@@ -912,8 +979,8 @@ const SkillFX = (() => {
   const smooth = u => u*u*(3-2*u)
   function drawActor(ctx, px, py, f, name, lk, actor, l25) {
     const hd = actor ? actor.hd25 : Looks.hd25(lk, l25)
-    if (hd && name === net.name && net.hero25 && state.look25 && !attackSheet.src) {
-      attackSheet.src = '/hd2d/art/hero25-m-attack.webp'
+    if (hd && name === net.name && net.hero25 && state.look25) {
+      requestImage(attackSheet,'/hd2d/art/hero25-m-attack.webp')
     }
     const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
     if (!sh && !hd) return false
@@ -936,7 +1003,7 @@ const SkillFX = (() => {
       !cancelled(action) && onCamera(px,py)
     if (action && !active) actions.delete(name)
     if (active) action.seen = true
-    if (active && cast && hd && !attackSheet.src) attackSheet.src = '/hd2d/art/hero25-m-attack.webp'
+    if (active && cast && hd) requestImage(attackSheet,'/hd2d/art/hero25-m-attack.webp')
     const support = cast && !action.dir
     const attack = active && hd && action.sheet
     const dir = active && action.dir && (!reduce || attack) ? action.dir : ROW[f] != null ? f : 'd'
