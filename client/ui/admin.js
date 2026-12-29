@@ -40,13 +40,13 @@
     state.gmReports = r.ok ? r.reports : []
     if (infoView() === 'gm') renderInfo()
   }
-  function panelConfirm(message) {
+  function panelConfirm(message, title = $('info-title').textContent) {
     const dialog = document.createElement('dialog')
     if (!dialog.showModal) return window.confirm(message)
     dialog.className = 'wood'
     dialog.setAttribute('aria-label', message)
     dialog.innerHTML = '<h2></h2><p></p><form method="dialog" class="actions"><button value="ok" class="btn-gold" autofocus>確定</button><button value="cancel">取消</button></form>'
-    dialog.querySelector('h2').textContent = $('info-title').textContent
+    dialog.querySelector('h2').textContent = title
     dialog.querySelector('p').textContent = message
     dialog.addEventListener('keydown', e => e.stopPropagation())
     document.body.appendChild(dialog)

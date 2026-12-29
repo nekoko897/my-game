@@ -1,7 +1,7 @@
-// control.js 對選單按鍵會連續觸發，僅攔截裝備的重複事件。
+// control.js 對選單按鍵會連續觸發，攔截角色視窗（C、U）的重複事件，長按只切換一次。
 window.addEventListener('keydown', e => {
   if (e.repeat && !e.isComposing && !e.target.closest?.('input,textarea,[contenteditable]') &&
-      !e.ctrlKey && !e.metaKey && !e.altKey && ORPG_KEYS[keyCommand(e.key)] === 'equip') {
+      !e.ctrlKey && !e.metaKey && !e.altKey && ['character','equip'].includes(ORPG_KEYS[keyCommand(e.key)])) {
     e.preventDefault()
     e.stopImmediatePropagation()
   }
@@ -193,6 +193,7 @@ window.addEventListener('keydown', e => {
     if (btn) act(btn.dataset.toolAction, { id: btn.dataset.tool })
   })
 
+  // 回傳是否換裝成功，由角色視窗決定要不要切回裝備頁。
   async function chooseCharacterLook(btn) {
     if (switchingLook || btn.disabled) return
     const menu = $('lookChoices')
@@ -203,11 +204,11 @@ window.addEventListener('keydown', e => {
     }
     setBusy(true)
     try {
-      // 成功換裝後，角色頁會依新的造型字串重建預覽並收起選單。
       const payload = btn.hasAttribute('data-look25') ? { skin: 1, v25: true }
         : menu ? { skin: Number(btn.dataset.lookSkin) } : { on: !Looks.parse(state.look).n }
-      await act('setHeroLook', payload)
+      const r = await act('setHeroLook', payload)
       drawHudPortrait()
+      return !!r?.ok
     } finally {
       setBusy(false)
     }
