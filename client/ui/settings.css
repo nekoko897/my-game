@@ -10,7 +10,7 @@
 :is(#settingsWin,#langPick) button { min-height:44px !important; min-width:56px !important; font-size:14px; touch-action:manipulation }
 #settingsWin .setTabs { flex:none; display:flex; gap:6px }
 #settingsWin .setTabs button { flex:1 1 0; padding:4px 6px !important }
-#settingsWin .setBody { flex:1; min-height:0; overflow:hidden auto; overscroll-behavior:contain; padding:0 6px 4px 2px }
+#settingsWin .setBody { flex:1; min-height:0; overflow:hidden auto; overscroll-behavior:contain; padding:0 6px 16px 2px }
 #settingsWin .setRow {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px;
   padding:6px 0; border-bottom:1px dashed var(--border);
