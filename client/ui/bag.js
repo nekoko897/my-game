@@ -17,11 +17,21 @@ const bagUI = (() => {
   const find = s => win.querySelector(s)
   const grid = find('.bagGrid'), worn = find('.bagWorn')
   const dialog = find('dialog')
+  let confirmAfter = 0
+  dialog.addEventListener('cancel', e => {
+    e.preventDefault()
+    dialog.close('cancel')
+  })
   function ask(message) {
-    if (dialog.open) return false
+    if (dialog.open || dialog.onclose) return false
     dialog.querySelector('p').textContent = message
     return new Promise(resolve => {
-      dialog.onclose = () => resolve(dialog.returnValue === 'ok')
+      dialog.onclose = () => {
+        dialog.onclose = null
+        resolve(dialog.returnValue === 'ok')
+      }
+      dialog.returnValue = ''
+      confirmAfter = performance.now() + 300
       dialog.showModal()
     })
   }
@@ -151,9 +161,11 @@ const bagUI = (() => {
     if (!open() || !b || b.disabled || !win.contains(b) || document.querySelector('dialog.wood[open]')) return
     const {tab:index, op, toolAction, tool} = b.dataset
     if (dialog.open) {
-      if (dialog.contains(b)) dialog.close(op)
+      if (dialog.contains(b) && (op !== 'ok' || performance.now() >= confirmAfter)) dialog.close(op)
       return
     }
+    if (dialog.contains(b)) return
+    b.blur()
     if (op === 'close') return close()
     if (index != null) return page(+index)
     if (b.wornSlot) {
@@ -198,6 +210,7 @@ const bagUI = (() => {
   win.addEventListener('dblclick', e => {
     const b = e.target.closest('.bagCell'), id = b?.item
     if (!id || b.wornSlot || e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents || !(state.inventory[id] > 0)) return
+    b.blur()
     const def = ITEMS[id]
     if (def.equip) return equipItem(id)
     const effects = [].concat(def.effect || [])
@@ -220,8 +233,29 @@ const bagUI = (() => {
     if (drag?.id === e.pointerId) position(e.clientX-drag.x,e.clientY-drag.y)
   }
   win.addEventListener('pointermove', motion)
+  // Compatibility clicks can target the game after the panel disappears.
+  let recent = []
+  const near = (t,e) => Math.hypot(e.clientX-t.x,e.clientY-t.y) <= 24
+  window.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') recent = recent.filter(t => !near(t,e))
+  }, true)
+  function suppressTouchClick(e) {
+    if (e.detail <= 0) return
+    const now = performance.now()
+    if (recent.some(t => now < t.until && near(t,e))) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+  }
+  window.addEventListener('click', suppressTouchClick, true)
+  window.addEventListener('dblclick', suppressTouchClick, true)
   win.addEventListener('pointerup', e => {
     motion(e)
+    if (e.pointerType === 'touch') {
+      const now = performance.now()
+      recent = recent.filter(t => now < t.until)
+      recent.push({x:e.clientX, y:e.clientY, until:now+700})
+    }
     if (drag?.id === e.pointerId) {
       drag = null
       try { localStorage.setItem(storageKey, JSON.stringify(pos)) } catch {}
@@ -239,18 +273,34 @@ const bagUI = (() => {
     if (e.detail && (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents)) return
     activate(e.target.closest('button'))
   })
-  dialog.addEventListener('keydown', e => e.stopPropagation())
+  function otherOverlay() {
+    return [...document.querySelectorAll('dialog[open],[role="alertdialog"]')].some(el =>
+      el !== dialog && el.getClientRects().length && getComputedStyle(el).visibility === 'visible')
+  }
   let held = false
   window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !(open() || held && e.repeat)) return
-    e.preventDefault()
-    e.stopImmediatePropagation()
-    if (e.repeat) return
-    held = true
-    if (dialog.open) dialog.close('cancel')
-    else close()
+    if (e.key === 'Escape') {
+      if (!(open() || held && e.repeat) || otherOverlay()) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (e.repeat) return
+      held = true
+      if (dialog.open) dialog.close('cancel')
+      else close()
+      return
+    }
+    if (open() && e.repeat && (e.key === 'Enter' || e.key === ' ') &&
+        (dialog.open || win.contains(e.target))) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    // Preserve native focus traversal and button activation.
+    if (dialog.open) e.stopImmediatePropagation()
   }, true)
-  window.addEventListener('keyup', e => { if (e.key === 'Escape') held = false }, true)
+  window.addEventListener('keyup', e => {
+    if (e.key === 'Escape') held = false
+    if (dialog.open) e.stopImmediatePropagation()
+  }, true)
   return {open, close, toggle, refresh, ask}
 })()
 function bagOpen() { return bagUI.open() }

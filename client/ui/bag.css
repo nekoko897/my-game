@@ -2,7 +2,7 @@
 #bag-modal.hidden { display:none !important }
 #bag-modal#bag-modal:not(.hidden) {
   position:fixed; z-index:60; display:flex; flex-direction:column;
-  width:min(380px,100dvw); height:min(540px,100dvh); box-sizing:border-box;
+  width:min(380px,100dvw); height:min(517px,100dvh); box-sizing:border-box;
   margin:0; padding:7px; overflow:hidden !important; user-select:none;
   background:linear-gradient(#ffe8b8,#fff4d9 60%,#f6d698);
   border:4px solid #663214; border-radius:17px;
@@ -67,8 +67,8 @@
   & .itemArt { width:33px }
   & .itemArt::before { font-size:26px }
   & .bagQty { position:absolute; bottom:0; right:0; padding:0 3px; color:white; background:#41240e; border-radius:5px; font:700 11px/14px sans-serif }
-  & .bagDetail { flex:0 0 min(99px,36dvh); background:#fff7df; box-shadow:inset 0 0 7px #b8733440; border:1px solid #be8950; border-radius:10px; padding:3px 6px; margin:4px 0 }
-  & .bagText { flex:1; min-height:0; overflow:auto }
+  & .bagDetail { flex:0 0 min(128px,36dvh); background:#fff7df; box-shadow:inset 0 0 7px #b8733440; border:1px solid #be8950; border-radius:10px; padding:3px 6px; margin:4px 0 }
+  & .bagText { line-height:18px; flex:1; min-height:0; overflow:auto }
   & .bagHint { display:grid; place-items:center; height:100%; color:#876346 }
   & .bagActions button:is([data-op=use],[data-op=equip],[data-op=off]) { min-width:64px }
   & .bagText p { margin:0; color:#523117 !important; line-height:1.35 !important; font-size:12px }
