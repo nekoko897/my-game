@@ -35,13 +35,17 @@
     if (gv) {
       const sheet = hd ? hd.image : Looks.sheet(look, gv)
       if (!sheet) return
-      cv.width = 192
-      cv.height = 288
+      // Keep the original 48×72 frame centered, with 25% padding on each side.
+      cv.width = 288
+      cv.height = 432
+      cv.classList.add('gearPreview')
       Object.assign(cv.style, { width: hd ? '48px' : '', height: hd ? '72px' : '', imageRendering: hd ? 'auto' : '' })
-      const w = hd ? 144 : Looks.cell(sheet).w * 3
-      drawEquippedLook(cv.getContext('2d'), look, gv, hd, sheet, (192-w)/2, (288-w*1.5)/2, w, w*1.5)
+      const cell = hd ? { w: 48, h: 72 } : Looks.cell(sheet)
+      const w = cell.w * 4, h = cell.h * 4
+      drawEquippedLook(cv.getContext('2d'), look, gv, hd, sheet, (cv.width-w)/2, 360-h, w, h)
       return
     }
+    cv.classList.remove('gearPreview')
     if (hd) {
       cv.width = 96
       cv.height = 144
