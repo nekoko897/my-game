@@ -1751,6 +1751,32 @@ function clientLook(s) {
   }
   return { look, look25: hero25 ? (s?.look25 || null) : null }
 }
+// 普攻只暫存到下一批，送出前再核對連線與地圖，私人洞府不廣播。
+const pendingSwings = new Map()
+function queueSwing(key, me, hit) {
+  if (!gearLook || me.m === 'cave' || !hit || limited(key, 'swing', 250)) return
+  if (!pendingSwings.size) setTimeout(flushSwings, 60)
+  pendingSwings.set(key, { me, map: me.m, x: hit.mx, y: hit.my })
+}
+function flushSwings() {
+  const live = [...clients.values()].filter(({ res }) => !res.destroyed && !res.writableEnded)
+  const online = new Set(live.map(c => c.key))
+  const groups = new Map()
+  for (const [key, { me, map, x, y }] of pendingSwings) {
+    if (!online.has(key) || positions.get(key) !== me || me.m !== map) continue
+    if (!groups.has(map)) groups.set(map, new Map())
+    groups.get(map).set(key, { name: db.players[key].name, x, y })
+  }
+  pendingSwings.clear()
+  for (const { key, res } of live) {
+    const map = positions.get(key)?.m, group = groups.get(map)
+    if (!group || res.writableNeedDrain) continue
+    const list = []
+    for (const [actor, swing] of group) if (actor !== key) list.push(swing)
+    if (list.length) send(res, 'swing', { map, list })
+  }
+}
+
 function posList() {
   const online = new Set(onlineKeys())
   return [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && online.has(k)).map(([k, p]) => {
@@ -4129,6 +4155,7 @@ async function handle(req, res) {
       const fxAt = shape && castVisual(key,me,k,aim,prm.zone,base*(1+prm.bonus))
       const h0 = hits[0] || { mi: null, dmg: 0, hp: 0, mx: Number(b.x) || me.x, my: Number(b.y) || me.y }
       const def = h0.mi != null ? map.loc.monsters[targets[0].t] : null
+      if (!skillId) queueSwing(key, me, hits[0])
       return json(res, 200, { ok: true, ...(fxAt && { fxAt }), ...h0, name: def ? def.name : '', hits, logs: out, state: clientSave(s) })
     }
     if (p === '/api/chat') {
