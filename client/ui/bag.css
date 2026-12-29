@@ -17,7 +17,7 @@
     box-shadow:inset 0 1px #fff9dc,0 1px 2px #66321042; text-shadow:none; touch-action:manipulation;
   }
   & button:hover:not(:disabled) { filter:brightness(1.06) }
-  & button[aria-pressed=true], & .bagActions button:first-child {
+  & button[aria-pressed=true], & .bagActions > button:first-child, & .bagActions > button[data-op=sell] {
     color:#fff9de; background:linear-gradient(#266448,#10412f); box-shadow:inset 0 0 0 2px #dcad65
   }
   & .bagTitle, & .bagMoney {
@@ -118,7 +118,6 @@ dialog.itemConfirm button {
 }
 #bag-modal#bag-modal:not(.hidden) {
   & .bagActions { flex-wrap:wrap; font-size:12px }
-  & .bagDetail:has(.saleQty) { flex-basis:182px }
   & .saleQty { display:flex; width:100%; align-items:center; justify-content:center; gap:3px }
   & .saleQty button { padding:2px; min-width:32px; font-size:12px }
   & .saleQty strong { text-align:center; min-width:22px; font-variant-numeric:tabular-nums }
@@ -138,7 +137,7 @@ body.item-dragging :is(#bag-modal,#equip-modal):not(.hidden) {
   &, & * { pointer-events:none !important }
 }
 #bag-modal#bag-modal:not(.hidden) {
-  & .bagCount { display:flex; align-items:center; justify-content:center; gap:8px }
+  & .bagCount { flex:0 0 42px; display:flex; align-items:center; justify-content:center; gap:8px }
   & .bagCount button:not([hidden]) { margin-bottom:2px }
   & .bagCell[draggable=true] { cursor:grab }
   & .bagCell[draggable=true] * { pointer-events:none }
@@ -155,7 +154,7 @@ body.item-dragging :is(#bag-modal,#equip-modal):not(.hidden) {
   }
   &.batchMode .bagActions button { min-width:64px }
   & .bagActions { max-height:100%; overflow:auto; flex-shrink:0 }
-  & .bagDetail:has(.saleQty) { flex-basis:144px }
+  & .bagDetail:has(.saleQty) { flex-basis:148px }
   & .saleQty { width:auto }
   & [data-op=sell] { flex:1 1 118px; font-size:12px; padding:2px }
 }
@@ -173,4 +172,11 @@ dialog.itemConfirm {
   & .batchList { max-height:40dvh; overflow:auto; text-align:left; line-height:1.7; overscroll-behavior:contain; touch-action:pan-y }
   & .pillSlots { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
   & .pillSlots button { margin:0; min-width:0; padding:3px; white-space:pre-line; overflow-wrap:anywhere; font-size:13px }
+}
+
+@media (max-width:600px) {
+  body :is(#bag-modal#bag-modal,#equip-modal#equip-modal):not(.hidden) {
+    inset:0 !important; margin:auto;
+    max-width:100dvw; max-height:100dvh;
+  }
 }

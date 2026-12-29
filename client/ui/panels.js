@@ -706,7 +706,7 @@
             <div class="item-icon">${itemArt(id)}</div>
             <span class="bold">${gearName(id)} <span class="xs muted">× ${qty}</span></span>
           </div>
-          <button type="button" class="small-btn" data-sell-item="${id}" ${bagUI.locked(id) ? "disabled" : ""}>${bagUI.locked(id) ? "已上鎖" : `出售（${sellPrice(id)} 靈石）`}</button>
+          <button type="button" class="small-btn" data-sell-item="${id}" ${bagUI.locked(id) ? "disabled" : ""}>${bagUI.locked(id) ? "已上鎖" : `出售（${sellPrice(id).toLocaleString("en-US")} 靈石）`}</button>
         </li>`
     }).join('') : '<li class="xs muted">無可出售物品</li>'
     return `

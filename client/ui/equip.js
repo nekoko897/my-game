@@ -2,7 +2,7 @@
 function arrangeInventory(win) {
   const other = $(win.id === 'bag-modal' ? 'equip-modal' : 'bag-modal')
   for (const el of [win, other]) el.style.removeProperty('--inventory-x')
-  if (!win.offsetWidth || !other.offsetWidth || townPhone()) return
+  if (!win.offsetWidth || !other.offsetWidth || townPhone() || innerWidth <= 600) return
   const a = win.getBoundingClientRect(), b = other.getBoundingClientRect()
   if (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right) return
   const spare = innerWidth - a.width - b.width
@@ -13,10 +13,9 @@ function arrangeInventory(win) {
   other.style.setProperty('--inventory-x', x + 'px')
   win.style.setProperty('--inventory-x', (before ? x - a.width - gap : x + b.width + gap) + 'px')
 }
-window.addEventListener('resize', () => arrangeInventory($('equip-modal')))
 window.addEventListener('pointerdown', e => {
   const win = e.target.closest('.bagTitle')?.closest('#bag-modal,#equip-modal')
-  if (win && !e.target.closest('button') && e.pointerType === 'mouse' && !e.button) {
+  if (win && !townPhone() && innerWidth > 600 && !e.target.closest('button') && e.pointerType === 'mouse' && !e.button) {
     win.style.left = win.offsetLeft + 'px'
     win.style.removeProperty('--inventory-x')
   }

@@ -32,6 +32,9 @@ const bagUI = (() => {
     e.preventDefault()
     dialog.close('cancel')
   })
+  function cancelAsk() {
+    if (dialog.open) dialog.close('cancel')
+  }
   function ask(message, content, picker = false) {
     if (dialog.open || dialog.onclose) return false
     dialog.querySelector('p').textContent = message
@@ -93,16 +96,43 @@ const bagUI = (() => {
     }
     return {items,count,total}
   }
-  function confirmBatch({items,total}) {
+  const money = n => Number(n || 0).toLocaleString('en-US')
+  async function waitForSaleResponse(request) {
+    let timer
+    try {
+      return await Promise.race([request, new Promise(resolve => {
+        timer = setTimeout(() => resolve(null), 8000)
+      })])
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  async function sendSale(payload) {
+    const token = net.token
+    for (const delay of [0, 300, 900]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+      if (net.token !== token) return
+      const result = await waitForSaleResponse(act('sellMany', payload))
+      if (result?.ok) return result
+      if (result?.error && !['操作太快','無法連線到伺服器'].includes(result.error)) break
+    }
+    if (net.token === token) {
+      await waitForSaleResponse(act('sync'))
+      addLog('出售沒有完成，請確認數量後再試', 'danger')
+    }
+  }
+  function confirmBatch({items,count,total}) {
     const list = document.createElement('section')
     list.className = 'batchList'
     items.sort((a,b) => valuable(ITEMS[b.id]) - valuable(ITEMS[a.id]))
     for (const {id,qty} of items) {
       const row = document.createElement('div'), d = ITEMS[id]
-      row.textContent = (valuable(d) ? '【貴重】' : '') + d.name + ' × ' + qty
+      row.textContent = (valuable(d) ? '【貴重】' : '') + d.name + ' × ' + money(qty)
       list.append(row)
     }
-    return ask(`確定出售以下物品，換取 ${total} 靈石？`, list)
+    return ask(`確定出售以下 ${money(count)} 件物品，換取 ${money(total)} 靈石？`, list)
   }
   async function sell(id, qty, button, selection = null) {
     const d = ITEMS[id], expectedQty = state.inventory[id]
@@ -110,21 +140,24 @@ const bagUI = (() => {
     const sale = selection && snapshot()
     if (sale ? !sale.items.length : locked(id) || !(d?.sell > 0) || !(expectedQty >= qty)) return
     const payload = modern() ? {requestId:requestId(), items:sale?.items || [{id,qty,expectedQty}]} : null
+    const label = button.textContent
     selling = true
     try {
       if (sale) {
         if (!await confirmBatch(sale) || batch !== selection) return
       } else if (qty > 1 || valuable(d)) {
-        if (!await ask(`確定出售 ${qty} 個「${d.name}」，換取 ${qty * sellPrice(id)} 靈石？`)) return
+        if (!await ask(`確定出售 ${money(qty)} 個「${d.name}」，換取 ${money(qty * sellPrice(id))} 靈石？`)) return
       }
       if (locked(id)) return
       button.disabled = true
+      button.textContent = '處理中…'
       if (sale) detail()
-      const result = await (payload ? act('sellMany', payload) : sellItem(id))
+      const result = await (payload ? sendSale(payload) : sellItem(id))
       if (sale && result?.ok && batch === selection) batch = null
     } finally {
       selling = false
       nextSale = performance.now() + 300
+      button.textContent = label
       button.disabled = locked(id)
       refresh()
     }
@@ -135,7 +168,7 @@ const bagUI = (() => {
   let tab = 0, filterSlot, selected, hover, frame
   function close() {
     if (!open()) return
-    if (dialog.open) dialog.close('cancel')
+    cancelAsk()
     batch = null
     win.classList.add('hidden')
     document.querySelector('[data-nav="bag"]')?.setAttribute('aria-pressed','false')
@@ -207,8 +240,8 @@ const bagUI = (() => {
     const button = (op,label) => `<button data-op="${op}">${label}</button>`
     if (batch) {
       const {items,count,total} = summary || snapshot()
-      patch(find('.bagText'), `已選 ${items.length} 種・共 ${count} 件・${total} 靈石（上限 200 種）`)
-      patch(find('.bagActions'), button('submit','出售') + button('clear','清除') + button('exit','取消'))
+      patch(find('.bagText'), `已選 ${items.length} 種・共 ${money(count)} 件・${money(total)} 靈石（上限 200 種）`)
+      patch(find('.bagActions'), button('submit',selling ? '處理中…' : '出售') + button('clear','清除') + button('exit','取消'))
       for (const b of find('.bagActions').children) b.disabled = selling || (!items.length && b.dataset.op !== 'exit')
       return
     }
@@ -233,8 +266,8 @@ const bagUI = (() => {
       if (!selected.wornSlot && window.quickPill?.can(key)) actions += button('quick','快捷列')
       if (locked(key)) actions += '<span>已上鎖，不能出售或拍賣</span>'
       else if (!selected.wornSlot && def.sell > 0) {
-        if (modern()) actions += `<div class="saleQty">${button('less','−')}<strong>${amount}</strong>${button('more','＋')}${button('ten','＋10')}${button('all','全部')}</div>`
-        actions += button('sell',`出售 ${amount} 個・${amount * sellPrice(key)} 靈石`)
+        if (modern()) actions += `<div class="saleQty">${button('less','−')}<strong>${money(amount)}</strong>${button('more','＋')}${button('ten','＋10')}${button('all','全部')}</div>`
+        actions += button('sell',selling ? '處理中…' : `出售 ${money(amount)} 個・${money(amount * sellPrice(key))} 靈石`)
       }
     }
     patch(find('.bagActions'), actions)
@@ -252,7 +285,6 @@ const bagUI = (() => {
     start.hidden = !modern() || !!batch
     start.disabled = selling
     win.classList.toggle('batchMode', !!batch)
-    const money = n => Number(n || 0).toLocaleString('en-US')
     patch(find('.bagMoney'), `<span>靈石 ${money(state.stones)}</span><span>仙玉 ${money(state.jade)}</span>` +
       (state.sect ? `<span>貢獻 ${money(state.contribution)}</span>` : ''))
     if (tab === 2) Object.keys(EQUIP_SLOTS).forEach((slot,i) => {
@@ -434,7 +466,7 @@ const bagUI = (() => {
   for (const type of ['keyup','keypress']) window.addEventListener(type, e => {
     if (dialog.open) e.stopImmediatePropagation()
   }, true)
-  return {modern, locked, toggleLock, sell, open, close, toggle, refresh, ask, bindButtons, showSlot}
+  return {modern, locked, toggleLock, sell, open, close, toggle, refresh, ask, cancelAsk, bindButtons, showSlot}
 })()
 function bagOpen() { return bagUI.open() }
 function closeBagPanel() { bagUI.close() }
