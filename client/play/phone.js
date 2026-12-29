@@ -4,7 +4,7 @@
   }
   const phonePanels = '#orpgCoreWin,#bag-modal,#equip-modal,#help-modal,#lookWin,dialog,[role=alertdialog]'
   let phonePanelCache
-  // ?????????????????????????
+  // 視窗增減或顯示狀態改變時，清除手機面板快取。
   const phonePanelObserver = new MutationObserver(() => { phonePanelCache = undefined })
   window.addEventListener('resize', () => { phonePanelCache = undefined })
   function phoneVisiblePanel(refresh = true) {
