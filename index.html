@@ -68,6 +68,7 @@
 <link rel="stylesheet" href="./client/ui/story.css">
 <link rel="stylesheet" href="./client/ui/auction.css">
 <link rel="stylesheet" href="./client/ui/bag.css">
+<link rel="stylesheet" href="./client/ui/window.css">
 <link rel="stylesheet" href="./client/ui/adventure.css">
 <link rel="stylesheet" href="./client/ui/mijing.css">
 <link rel="stylesheet" href="./client/ui/settings.css">
@@ -316,7 +317,7 @@ document.addEventListener('webkitfullscreenchange', fullscreenChanged)
   <div class="panel" style="width: 560px; max-width: 100%; max-height: 88vh; display: flex; flex-direction: column; padding: 16px; box-sizing: border-box; background: var(--background); box-shadow: 0 8px 32px var(--dialog-shadow);">
     <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
       <h2 class="panel-title" style="margin: 0;">遊戲說明</h2>
-      <button type="button" class="small-btn" id="closeHelpBtn">關閉</button>
+      <button type="button" class="small-btn" id="closeHelpBtn" aria-label="關閉">✕</button>
     </div>
     <div id="helpBody" style="overflow-y: auto; flex: 1; padding-right: 6px;"></div>
   </div>
@@ -336,6 +337,7 @@ document.addEventListener('webkitfullscreenchange', fullscreenChanged)
 <script src="./client/ui/admin.js" defer></script>
 <script src="./client/ui/login.js" defer></script>
 <script src="./client/play/town.js" defer></script>
+<script src="./client/ui/window.js" defer></script>
 <script src="./client/ui/hud.js" defer></script>
 <script src="./client/ui/story.js" defer></script>
 <script src="./client/play/control.js" defer></script>

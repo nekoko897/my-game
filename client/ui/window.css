@@ -1,0 +1,77 @@
+/* The phone layout owns the insets and stacking of its full-size panels. */
+#townWrap.orpg:not(.phoneUi) :is(#townSide,#orpgCoreWin) {
+  inset:var(--panel-top,8px) auto auto var(--panel-left,8px);
+  margin:0; width:min(var(--panel-width),100% - 88px);
+  height:auto; max-height:calc(100% - var(--bar-h,130px) - 4px);
+}
+#townWrap.orpg:not(.phoneUi) #orpgCoreWin { --panel-width:440px }
+@media (max-width:600px) {
+  #townWrap.orpg:not(.phoneUi) :is(#townSide,#orpgCoreWin) {
+    inset:6px 6px auto; width:auto; max-height:calc(100% - var(--bar-h,130px) - 12px);
+    & > div:first-child { cursor:default }
+  }
+}
+
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmWin,
+    #help-modal > .panel,dialog#settingsWin.wood) {
+  box-sizing:border-box;
+  border:4px solid #663214 !important; border-image:none !important; border-radius:17px;
+  box-shadow:inset 0 0 0 2px #e5a45b,inset 0 0 13px #99571c,0 12px 32px #33180588 !important;
+}
+#townWrap.orpg :is(#townSide,#orpgCoreWin) {
+  --foreground:#48270f; --muted-fg:#65442a; --accent:#74400d;
+  padding:7px; background:linear-gradient(#ffe8b8,#fff4d9 60%,#f6d698);
+  & :is(.card,.item-card,.location-card,.sect-card,.tech) {
+    border-color:#b47c46; background:#fff5dc; box-shadow:inset 0 1px #fffaf0;
+  }
+  & :is(input:not([type=range],[type=checkbox],[type=radio]),textarea,select) {
+    max-width:100%; min-width:0; border:1px solid #995a2c; border-radius:7px;
+    color:#48270f; background:#fffaf0;
+    &::placeholder { color:#755639; opacity:1 }
+  }
+  & .mini-track { background:#e1bd86; border-radius:6px; overflow:hidden }
+  & .mini-track > div { background:#266448 }
+  & #partyPanel { grid-template-columns:minmax(0,1fr) }
+  & :has(> :is([data-sect-tab],[data-life-tab],[data-cave-tab],[data-book])) { flex-wrap:wrap }
+}
+#townWrap.orpg #townSide[style*="block"] {
+  column-gap:0; row-gap:6px;
+  & > div:first-child { grid-area:1/1/2/-1; padding:4px 6px; min-height:40px }
+  & #info-title { position:relative; margin-left:10px; pointer-events:none; text-align:left }
+  & #infoBody { min-height:0; padding:4px 6px; overscroll-behavior:contain }
+}
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin) > div:first-child {
+  cursor:move; user-select:none;
+}
+#townWrap.orpg.phoneUi :is(#townSide,#orpgCoreWin) > div:first-child { cursor:default }
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmWin,
+    #help-modal > .panel,#settingsWin.wood) > div:first-child {
+  padding:4px 6px; border-radius:9px; color:#fff4c8;
+  box-shadow:inset 0 0 0 1px #48210f,inset 0 0 0 2px #d39b55;
+  background:repeating-linear-gradient(4deg,transparent 0 4px,#38170526 5px 6px),linear-gradient(#85421e,#53250e);
+}
+#townWrap.orpg #townSide #info-title,
+:is(#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmWin,#help-modal > .panel,#settingsWin.wood)
+  > div:first-child > :is(b,h2) {
+  background:none; border:none; color:#fff4c8 !important; padding:3px 6px;
+}
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmHead,
+    #help-modal > .panel > .row,#settingsWin.wood > .row) button:not(.look-sw) {
+  color:#462409 !important; background:linear-gradient(#fff5d8,#efc583) !important;
+  border:1px solid #995a2c; border-image:none; border-radius:8px;
+  box-shadow:inset 0 1px #fff9dc,0 1px 2px #66321042; text-shadow:none;
+  &:is([aria-pressed=true],[style*="background:color-mix"],.selected,.btn-primary,.btn-gold) {
+    color:#fff9de !important; background:linear-gradient(#266448,#10412f) !important;
+    box-shadow:inset 0 0 0 2px #dcad65;
+  }
+  &:disabled { opacity:1; color:#694a30 !important; background:#edd5b2 !important }
+}
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmHead,
+    #help-modal > .panel,#settingsWin.wood) button:is(#townSideClose,[data-core-close],[data-wm=close],#closeHelpBtn,[data-close]) {
+  background:transparent !important; color:#fff6d5 !important;
+  border:none; box-shadow:none; min-width:36px; padding:0 6px; font-size:17px;
+}
+#settingsWin.wood > .row button[data-close] {
+  font-size:0 !important;
+  &::after { content:"✕"; font-size:17px }
+}
