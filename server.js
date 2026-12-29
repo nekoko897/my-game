@@ -1954,6 +1954,8 @@ const combat = new Map()
 const recentHit = t => now() - t < 6000
 const inCombat = key => recentHit(combat.get(key))
 // 換圖、陣亡或斷線會清除功法交戰狀態，靈寵仍須等滿 6 秒。
+// 角色改名沿用同一物件，刪除後紀錄可隨物件回收。
+const recentSales = new WeakMap()
 const petCombat = new WeakMap()
 function markCombat(key) {
   const t = now()
@@ -3462,9 +3464,21 @@ async function handle(req, res) {
     if (p === '/api/act') {
       // 所有會改變數值的操作都走這裡：前端送 { type, p }，規則在 shared/game-rules.js 的 ACTIONS
       const type = String(b.type || '')
-      if (type === 'sync' ? limited(key, 'sync', 900) : limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
       const params = b.p && typeof b.p === 'object' ? b.p : {}
       const player = db.players[key]
+      // 先判斷重送再節流，查詢至成功登記之間保持同步。
+      let sales
+      if (type === 'sellMany') {
+        const id = params.requestId
+        if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+          return json(res, 400, { error: '批次出售請求編號無效。' })
+        }
+        sales = recentSales.get(player) || new Map()
+        const t = now()
+        for (const [requestId, until] of sales) if (until <= t) sales.delete(requestId)
+        if (sales.has(id)) return json(res, 200, { ok: true, duplicate: true, state: clientSave(getSave(key)) })
+      }
+      if (type === 'sync' ? limited(key, 'sync', 900) : limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
       if (inCombat(key) || recentHit(petCombat.get(player))) {
         const save = player.save
         if (type === 'petActive' ||
@@ -3528,6 +3542,11 @@ async function handle(req, res) {
         finishSkill(s,k,effective,params.ctx.inCombat || inCombat(key),logs,f)
       }
       if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
+      if (sales && error === null) {
+        sales.set(params.requestId, now() + 10 * 60 * 1000)
+        if (sales.size > 50) sales.delete(sales.keys().next().value)
+        recentSales.set(player, sales)
+      }
       if (petBefore !== activePetId(s)) posDirty = true
       if (s.title !== titleBefore) posDirty = true   // 善惡稱號被自動卸下時也要通知
       dirty = true
@@ -4074,6 +4093,7 @@ async function handle(req, res) {
       if (R.SHOP_ITEMS.includes(item)) return json(res, 400, { error: '交易所販售的道具無法上架拍賣場。' })
       // 以伺服器存檔驗證持有數量，並在伺服器端扣除（GM 物品無限）
       const s = getSave(key), inv = s.inventory
+      if (R.isLocked?.(s, item)) return json(res, 400, { error: '「' + R.ITEMS[item].name + '」已上鎖，請先解鎖。' })
       if ((inv[item] || 0) < qty) return json(res, 400, { error: '背包中的物品數量不足' })
       if (!s.gm) { inv[item] -= qty; if (inv[item] <= 0) delete inv[item] }
       s.v = (s.v || 0) + 1
