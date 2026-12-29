@@ -28,7 +28,7 @@ const bagUI = (() => {
   const open = () => !win.classList.contains('hidden')
   const quickEffects = new Set(['restoreHp','restoreMp','restoreAll','buff'])
   const touches = new Map(), cells = new Map()
-  let tab = 0, selected, hover, frame, drag, pos
+  let tab = 0, filterSlot, selected, hover, frame, drag, pos
   const storageKey = 'bag.position'
   try { pos = JSON.parse(localStorage.getItem(storageKey)) } catch {}
   function position(x = pos?.x, y = pos?.y) {
@@ -61,6 +61,7 @@ const bagUI = (() => {
   }
   function page(index) {
     tab = index
+    filterSlot = null
     selected = hover = null
     cells.clear()
     grid.scrollTop = 0
@@ -86,10 +87,12 @@ const bagUI = (() => {
   }
   function update(b, id, qty, slot) {
     if (b.item === id && b.qty === qty && b.wornSlot === slot) return
-    Object.assign(b, {item:id, qty, wornSlot:slot, disabled:!id})
+    Object.assign(b, {item:id, qty, wornSlot:slot, disabled:!slot && !id})
+    if (slot && !b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false')
     const d = ITEMS[id]
     b.dataset.rarity = d?.rarity || ''
-    b.setAttribute('aria-label', d ? d.name : slot ? EQUIP_SLOTS[slot].label : '空格')
+    b.setAttribute('aria-label', slot ? `篩選${EQUIP_SLOTS[slot].label}，${d ? '已穿戴' + d.name : '未穿戴'}` : d?.name || '空格')
+    b.classList.toggle('vacant', !!slot && !d)
     b.innerHTML = d ? itemArt(id) + (slot ? '' : `<span class="bagQty">${qty}</span>`) : slot ? EQUIP_SLOTS[slot].label : ''
   }
   function detail() {
@@ -100,7 +103,7 @@ const bagUI = (() => {
     }
     const b = hover?.item ? hover : selected
     const id = b?.item, d = ITEMS[id]
-    patch(find('.bagText'), d ? `<b>${gearName(id)}</b> · ${d.rarity}${b.wornSlot ? ' · 已穿戴' : ''}${itemInfo(id)}` : '選取物品查看詳情')
+    patch(find('.bagText'), d ? `<b>${gearName(id)}</b> · ${d.rarity}${b.wornSlot ? ' · 已穿戴' : ''}${itemInfo(id)}` : '<span class="bagHint">選取物品查看詳情</span>')
     const button = (op,label) => `<button data-op="${op}">${label}</button>`
     const key = selected?.item, def = ITEMS[key]
     patch(find('.bagActions'), !def ? '' : selected.wornSlot ? button('off','卸下') :
@@ -112,16 +115,17 @@ const bagUI = (() => {
     frame = 0
     if (!open()) return
     const money = n => Number(n || 0).toLocaleString('en-US')
-    patch(find('.bagMoney'), `<span>💎 靈石 ${money(state.stones)}</span><span>🟢 仙玉 ${money(state.jade)}</span>` +
-      (state.sect ? `<span>🏅 貢獻 ${money(state.contribution)}</span>` : ''))
+    patch(find('.bagMoney'), `<span>靈石 ${money(state.stones)}</span><span>仙玉 ${money(state.jade)}</span>` +
+      (state.sect ? `<span>貢獻 ${money(state.contribution)}</span>` : ''))
     if (tab === 2) Object.keys(EQUIP_SLOTS).forEach((slot,i) =>
       update(worn.children[i] || cell(worn), state.equipped[slot], 1, slot))
     const ids = Object.keys(state.inventory).filter(id => {
       if (!(state.inventory[id] > 0) || !ITEMS[id]) return false
+      if (filterSlot) return ITEMS[id].type === 'equip' && ITEMS[id].equip?.slot === filterSlot
       const category = tabs.findIndex(t => t.includes(ITEMS[id].type))
       return !tab || tab === (category < 0 ? 5 : category)
     })
-    patch(find('small'), `共 ${ids.length} 種・無格數上限`)
+    patch(find('small'), `${filterSlot ? EQUIP_SLOTS[filterSlot].label + '・' : ''}共 ${ids.length} 種・無格數上限`)
     if (!cells.size) {
       const rank = ['史詩','稀有','精良','普通']
       ids.sort((a,b) => rank.indexOf(ITEMS[a].rarity) - rank.indexOf(ITEMS[b].rarity) ||
@@ -152,6 +156,17 @@ const bagUI = (() => {
     }
     if (op === 'close') return close()
     if (index != null) return page(+index)
+    if (b.wornSlot) {
+      filterSlot = filterSlot === b.wornSlot ? null : b.wornSlot
+      for (const part of worn.children) part.setAttribute('aria-pressed', part.wornSlot === filterSlot)
+      selected = b.item ? b : null
+      hover = null
+      cells.clear()
+      grid.replaceChildren()
+      grid.scrollTop = 0
+      detail()
+      return refresh()
+    }
     if (b.item) {
       selected = b
       hover = null

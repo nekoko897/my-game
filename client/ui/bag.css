@@ -2,7 +2,7 @@
 #bag-modal.hidden { display:none !important }
 #bag-modal#bag-modal:not(.hidden) {
   position:fixed; z-index:60; display:flex; flex-direction:column;
-  width:min(380px,100dvw); height:min(500px,100dvh); box-sizing:border-box;
+  width:min(380px,100dvw); height:min(540px,100dvh); box-sizing:border-box;
   margin:0; padding:7px; overflow:hidden !important; user-select:none;
   background:linear-gradient(#ffe8b8,#fff4d9 60%,#f6d698);
   border:4px solid #663214; border-radius:17px;
@@ -42,8 +42,12 @@
     display:grid; grid-template-columns:repeat(6,48px); grid-auto-rows:48px; gap:6px;
     justify-content:center; align-content:start; padding:0 0 4px;
   }
-  & .bagWorn:not([hidden]) { grid-template-columns:repeat(5,48px); background:#dcaf72; padding:4px; margin-bottom:4px; border-radius:9px }
-  & .bagGrid { flex:1; overflow:auto; overscroll-behavior:contain; overflow-anchor:none; touch-action:pan-y }
+  & .bagWorn:not([hidden]) { grid-template-columns:repeat(5,48px); background:#dcaf72; padding:3px; margin-bottom:0; border-radius:9px }
+  & .bagGrid, & .bagText { scrollbar-width:thin; scrollbar-color:#975326 #f3d49d }
+  & :is(.bagGrid,.bagText)::-webkit-scrollbar { width:7px }
+  & :is(.bagGrid,.bagText)::-webkit-scrollbar-track { background:#f3d49d }
+  & :is(.bagGrid,.bagText)::-webkit-scrollbar-thumb { background:#975326; border-radius:6px }
+  & .bagGrid { scrollbar-gutter:stable both-edges; flex:1; overflow:auto; overscroll-behavior:contain; overflow-anchor:none; touch-action:pan-y }
   & .bagCell {
     position:relative; display:grid; place-items:center; width:100%; height:48px; padding:0;
     background:radial-gradient(ellipse at 55% 75%,#fff5d4,#e5b977);
@@ -55,17 +59,38 @@
   & [data-rarity="稀有"] { border-color:#2366ac }
   & [data-rarity="史詩"] { border-color:#8c389f }
   & .bagCell.chosen { outline:2px solid #8a4300; outline-offset:-2px; box-shadow:inset 0 0 0 5px #fff67f,0 0 6px #f67d00; background:#ffd56a }
+  & .bagWorn .vacant { background:#e8c996; border-style:dashed; color:#644224 }
+  & .bagWorn .bagCell[aria-pressed=true] {
+    border:2px solid #77400c; background:#ffdc77; color:#48270f;
+    box-shadow:inset 0 0 0 4px #fff884,0 0 0 2px #fffbc2;
+  }
   & .itemArt { width:33px }
   & .itemArt::before { font-size:26px }
   & .bagQty { position:absolute; bottom:0; right:0; padding:0 3px; color:white; background:#41240e; border-radius:5px; font:700 11px/14px sans-serif }
-  & .bagDetail { flex:0 0 min(136px,36dvh); background:#fff7df; box-shadow:inset 0 0 7px #b8733440; border:1px solid #be8950; border-radius:10px; padding:6px; margin:4px 0 }
+  & .bagDetail { flex:0 0 min(99px,36dvh); background:#fff7df; box-shadow:inset 0 0 7px #b8733440; border:1px solid #be8950; border-radius:10px; padding:3px 6px; margin:4px 0 }
   & .bagText { flex:1; min-height:0; overflow:auto }
+  & .bagHint { display:grid; place-items:center; height:100%; color:#876346 }
+  & .bagActions button:is([data-op=use],[data-op=equip],[data-op=off]) { min-width:64px }
   & .bagText p { margin:0; color:#523117 !important; line-height:1.35 !important; font-size:12px }
   & .bagActions { display:flex; align-items:center; justify-content:center; gap:4px }
+  & .bagMoney span::before {
+    content:""; display:inline-block; width:15px; height:15px; vertical-align:-3px; margin-right:4px;
+    clip-path:polygon(50% 0,95% 32%,80% 82%,45% 100%,5% 65%,12% 21%);
+    background:conic-gradient(from 30deg,#edffff,#55c7eb 20%,#2376b7 20% 42%,#93e7ff 42% 68%,white 68% 80%,#64bfdf 80%);
+  }
+  & .bagMoney span:nth-child(2)::before {
+    clip-path:none; border-radius:50%;
+    background:radial-gradient(circle at 30% 20%,white,transparent 26%),radial-gradient(circle,transparent 19%,#176448 21%,#70efbb 43%,#269978 61%,#ddffd3 66%);
+  }
+  & .bagMoney span:nth-child(3)::before {
+    clip-path:polygon(50% 0,94% 20%,94% 67%,50% 100%,6% 67%,6% 20%);
+    background:radial-gradient(circle at 50% 42%,#fff3a4 18%,#ad4518 21% 35%,transparent 38%),linear-gradient(120deg,#eb982a,#fff6ab,#de811d);
+  }
   & .bagMoney { justify-content:space-evenly; min-height:34px; gap:4px; font:bold 12px/1.4 sans-serif; font-variant-numeric:tabular-nums }
 }
 body:has(#townWrap.phoneUi) #bag-modal#bag-modal:not(.hidden) {
-  margin:auto; height:min(500px,100dvh - 16px);
+  & button { min-height:40px }
+  margin:auto; height:min(500px,100dvh - max(8px,var(--safe-t)) - max(8px,var(--safe-b)));
 }
 @media (orientation:landscape) and (min-width:510px) {
   body:has(#townWrap.phoneUi) #bag-modal#bag-modal:not(.hidden) {
