@@ -23,15 +23,24 @@ window.addEventListener('pointerdown', e => {
 
 ;(() => {
   const win = $('equip-modal')
+  win.setAttribute('aria-label', '角色')
   win.innerHTML = `
-    <div class="bagTitle equipTitle"><strong>◆　裝備</strong>
+    <div class="bagTitle equipTitle"><strong>◆　角色</strong>
       <button class="inventorySwitch" data-op="bag">背包</button><button data-op="close" aria-label="關閉">✕</button>
     </div>
+    <div class="equipTabs">
+      <button data-page="equip">裝備</button><button data-page="attr">屬性</button>
+    </div>
+    <div class="characterScroll" hidden>
+      <div id="characterDetails"></div><div id="characterTitle"></div><div id="characterPassword"></div>
+    </div>
+    <div class="lookPage" hidden><button data-page="equip">返回</button><div class="lookList"></div></div>
     <div class="equipBody">
       <div class="equipStage">
         <canvas width="48" height="72" aria-label="目前造型"></canvas>
         ${Object.entries(EQUIP_SLOTS).map(([slot,d]) =>
           `<button class="bagCell" data-slot="${slot}" aria-label="${d.label}"></button>`).join('')}
+        <button id="changeLook">更換造型</button>
         <strong></strong>
       </div>
       <div class="equipInfo">
@@ -48,6 +57,39 @@ window.addEventListener('pointerdown', e => {
   let selected, hover, frame, sheet, look, petId, detailId
   const lock = find('[data-op=lock]')
   const off = find('[data-op=off]')
+  let page, npc = null
+  const attrs = find('.characterScroll')
+  const wardrobe = find('.lookPage')
+  function switchPage(next) {
+    page = next
+    hover = null
+    find('.equipBody').hidden = page !== 'equip'
+    attrs.hidden = page !== 'attr'
+    wardrobe.hidden = page !== 'look'
+    find('.equipTabs').hidden = page === 'look'
+    for (const b of win.querySelectorAll('.equipTabs button')) b.setAttribute('aria-pressed', b.dataset.page === page)
+    find('.lookList').innerHTML = page === 'look' ? renderCharacterLook() : ''
+    if (page === 'look') drawLookPreview()
+    render()
+  }
+  function updateSection(el, html) {
+    if (el.source === html) return
+    el.innerHTML = el.source = html
+  }
+  function drawAttributes() {
+    const scroll = attrs.scrollTop
+    updateSection($('characterDetails'), renderCharacterAttributes())
+    updateSection($('characterTitle'), titleSelector((R.titlesOf || R.codexTitles)(state), 'characterTitleSelect'))
+    // 密碼欄獨立保留，避免同步時重建正在輸入的節點。
+    updateSection($('characterPassword'), renderChangePw())
+    attrs.scrollTop = scroll
+  }
+  attrs.addEventListener('change', e => {
+    if (e.target.id === 'characterTitleSelect') act('setTitle', {title:e.target.value})
+  })
+  attrs.addEventListener('keydown', e => {
+    if (e.target.matches('input,select')) e.stopPropagation()
+  })
   function detail() {
     for (const b of cells) b.classList.toggle('chosen', b === selected)
     const id = (hover?.item ? hover : selected)?.item || ''
@@ -64,9 +106,11 @@ window.addEventListener('pointerdown', e => {
   function draw() {
     frame = 0
     if (!open()) return
+    if (page === 'attr') return drawAttributes()
+    if (page === 'look') return
     const source = Looks.hd25(state.look, net.hero25 && state.look25) || Looks.sheet(state.look)
     if (source && (source !== sheet || look !== state.look)) {
-      drawLookFrame(find('canvas'), state.look, state.look25)
+      drawLookFrame(find('.equipStage canvas'), state.look, state.look25)
       sheet = source
       look = state.look
     }
@@ -112,28 +156,33 @@ window.addEventListener('pointerdown', e => {
   document.addEventListener('lookLoaded', render)
   function close() {
     if (!open()) return
+    attrs.scrollTop = 0
     win.classList.add('hidden')
     touches.clear()
     cancelAnimationFrame(frame)
     frame = 0
     hover = null
+    npc = null
+    for (const input of attrs.querySelectorAll('input')) input.value = ''
+    storyUI.visit()
   }
-  function show() {
+  function show(tab = 'equip', sourceNpc = null) {
     resetTownTouches()
-    if (open()) return gameWindows.raise(win)
-    gameWindows.inventory('equip')
+    if (!open()) gameWindows.inventory('equip')
+    npc = sourceNpc
     win.classList.remove('hidden')
+    switchPage(tab)
+    storyUI.visit()
     gameWindows.raise(win)
     arrangeInventory(win)
     detail()
-    render()
   }
   function remove(b) {
     const slot = b?.dataset.slot
     if (b?.item && state.equipped[slot] === b.item) unequipSlot(slot)
   }
   function activate(b) {
-    if (!open() || !b || b.hidden) return
+    if (!open() || !b || b.hidden || b.disabled) return
     b.blur()
     const {op,slot} = b.dataset
     if (op === 'close') return close()
@@ -141,6 +190,21 @@ window.addEventListener('pointerdown', e => {
     if (op === 'bag') return bagOpen() ? gameWindows.raise($('bag-modal')) : toggleBagPanel()
     if (op === 'lock') return bagUI.toggleLock(selected?.item, b).finally(render)
     if (op === 'off') return remove(selected)
+    if (b.dataset.page) return switchPage(b.dataset.page)
+    if (b.id === 'casualToggle') return casualToggle()
+    if (b.hasAttribute('data-pw-change')) return changePw()
+    if (b.id === 'changeLook') {
+      if (switchingLook) return
+      if (!state.look) return lookOpen(false)
+      if (Looks.SKINS) return switchPage('look')
+      return chooseCharacterLook(b)
+    }
+    if (b.matches('[data-look-skin],[data-look25]')) {
+      return chooseCharacterLook(b).then(() => {
+        if (open() && wardrobe.contains(b)) switchPage('equip')
+      })
+    }
+    if (!slot) return
     if (!b.item) return bagUI.showSlot(slot)
     selected = b
     hover = null
@@ -156,6 +220,6 @@ window.addEventListener('pointerdown', e => {
   win.addEventListener('dblclick', e => {
     if (e.pointerType !== 'touch' && !e.sourceCapabilities?.firesTouchEvents) remove(e.target.closest('[data-slot]'))
   })
-  Object.assign(window, {equipOpen:open, closeEquipPanel:close, showEquipPanel:show,
+  Object.assign(window, {equipNpc:() => npc, equipOpen:open, closeEquipPanel:close, showEquipPanel:show,
     toggleEquipPanel:() => open() ? close() : show(), renderEquipPanel:render})
 })()

@@ -100,6 +100,7 @@
   }
   function panel(npc) {
     close()
+    if (npc.panel === 'character') return showEquipPanel('attr', npc)
     if (npc.tab) state.caveTab = npc.tab
     if (town.big) { state.townPanel = npc.panel; town.panelNpc = npc }
     else { state.lastNav = state.nav; state.nav = npc.panel; renderNav() }
@@ -256,7 +257,7 @@
 
   let visiting = false
   function visitId() {
-    const c = current(), panel = c?.q.goal.panel === 'cave' ? infoView() : state.townPanel
+    const c = current(), panel = equipOpen() ? 'character' : c?.q.goal.panel === 'cave' ? infoView() : state.townPanel
     if (panel === 'cave') {
       const npc = npcById('cave')
       if (town.curMap !== 'town' || !npc || !town.me ||

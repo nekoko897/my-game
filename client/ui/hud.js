@@ -63,7 +63,7 @@
     bindTownStick(w.querySelector('#phStick'))
     bindPhoneFight(w)
     const menu = w.querySelector('#orpgMenu')
-    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}">${['settings','equip'].includes(m.id) ? m.icon : ['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? '<kbd></kbd>' : ''}</button>`).join('')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.id === 'equip' ? 'hidden style="display:none"' : ''} ${m.gm ? 'data-gm-only' : ''} title="${m.label}">${['settings','equip'].includes(m.id) ? m.icon : ['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? '<kbd></kbd>' : ''}</button>`).join('')
     orpgKeyLabels(w)
     window.addEventListener('settingschange', ({ detail }) => { if (detail.key === 'ctl.keys') orpgKeyLabels(w) })
     hdMenu(w.querySelector('#townCol'))
@@ -266,7 +266,7 @@
     resetTownTouches()
     if (id === 'map') return wmToggle()   // 【世界地圖】
     if (id === 'bag') return toggleBagPanel()
-    if (id === 'equip') return toggleEquipPanel()
+    if (id === 'character' || id === 'equip') return toggleEquipPanel()
     if (id === 'core') return orpgToggleCore()
     if (id === 'help') return $('btnHelp').click()
     if (id === 'settings') { gameWindows.closeAll(); return gameSettings.open() }
@@ -330,7 +330,7 @@
     w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
     for (const b of w.querySelectorAll('[data-orpg]')) {
       const id = b.dataset.orpg
-      b.setAttribute('aria-pressed', id === 'equip' ? equipOpen() : id === 'bag' ? bagOpen() : id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
+      b.setAttribute('aria-pressed', id === 'character' || id === 'equip' ? equipOpen() : id === 'bag' ? bagOpen() : id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
       if (b.hasAttribute('data-gm-only')) b.style.display = state.isGM ? '' : 'none'
     }
     townInsets('layout', w)
