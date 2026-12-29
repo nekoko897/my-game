@@ -1756,7 +1756,7 @@ const pendingSwings = new Map()
 function queueSwing(key, me, hit) {
   if (!gearLook || me.m === 'cave' || !hit || limited(key, 'swing', 250)) return
   if (!pendingSwings.size) setTimeout(flushSwings, 60)
-  pendingSwings.set(key, { me, map: me.m, x: hit.mx, y: hit.my })
+  pendingSwings.set(key, { me, map: me.m, x: +hit.mx.toFixed(2), y: +hit.my.toFixed(2) })
 }
 function flushSwings() {
   const live = [...clients.values()].filter(({ res }) => !res.destroyed && !res.writableEnded)
@@ -3488,6 +3488,7 @@ async function handle(req, res) {
 
     if (hero25Only && p === '/api/act') {
       const type = String(b.type)
+      if ((type === 'setLook' || type === 'setHeroLook') && limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
       // 讓舊分頁能關閉創角窗，存檔仍保留未選擇狀態。
       if (type === 'setLook' && pl.save.look == null) {
         return json(res, 200, { ok: true, logs: [], state: clientSave(pl.save) })
