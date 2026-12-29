@@ -76,7 +76,7 @@ const Looks = (() => {
   function gear(equipped) {
     return net.gearLook && typeof R !== 'undefined' && typeof R.gearLook === 'function' ? R.gearLook(equipped) || '' : ''
   }
-  const partsCache = {}, tint = '#83bdd5'
+  const partsCache = {}, tint = '#a4eaff'
   let blade, mantle, tinted
   function gearParts(lk,l25,gv) {
     const kind = hd25(lk,l25) ? 'hd25' : lk?.length === 7 ? lk : lk?.[0] === 'm' ? 'customM' : 'custom'
@@ -97,12 +97,12 @@ const Looks = (() => {
   }
   // 背劍、握把、肩甲寬度與高度修正。
   const anchors = {
-    custom: [10,-11,5,10,-21,1,0],
-    customM:[11,-12,5,11,-22,1,0],
-    fixed:  [12,-16,6,12,-30,1,0],
-    f2:     [8,-13,4,10,-27,.93,3],
-    m6:     [14,-17,7,14,-31,1.15,-1],
-    hd25:   [13,-17,6,11,-30,1,0]
+    custom: [16,-44,17,10,-21,1,0],
+    customM:[16,-45,17,11,-22,1,0],
+    fixed:  [15,-54,15,12,-30,1,0],
+    f2:     [13,-51,13,10,-27,.93,3],
+    m6:     [17,-56,18,14,-31,1.15,-1],
+    hd25:   [15,-55,16,11,-30,1,0]
   }
   function profile(kind) {
     if (kind?.length === 7) return anchors[kind[0]+kind[6]] || anchors.fixed
@@ -113,27 +113,41 @@ const Looks = (() => {
       ([0,-1,0,-1,0,1][col] || 0)*(kind === 'custom' || kind === 'customM' ? 3 : 1)
   }
   function gearPose(kind,dir,col,progress) {
-    const [hip,baseY,side,reach,handY] = profile(kind)
+    const [shoulder,baseY,side,reach,handY] = profile(kind)
     const sign = dir === 'l' || dir === 'd' ? -1 : 1
     const lateral = dir === 'l' || dir === 'r'
     const dy = bob(kind,col)
     const custom = kind === 'custom' || kind === 'customM'
     // 旋轉採順時針弧度，縮放為每個原圖像素所佔的角色單位。
-    if (progress == null) return {x:-sign*(lateral ? side : hip),y:baseY+dy,
-      rot:sign*(lateral ? .48 : .69),front:dir === 'u',scale:custom ? .43 : .56}
+    const back = {x:-sign*(lateral ? side : shoulder),y:baseY+dy,
+      rot:Math.PI-sign*(lateral ? .055 : custom ? .76 : .64),
+      front:dir === 'u',scale:custom ? .50 : .56}
+    if (progress == null || progress <= 0 || progress >= 1) return back
     const ms = progress*420
     const phase = (a,b) => {
       const u = Math.max(0,Math.min(1,(ms-a)/(b-a)))
       return u*u*(3-2*u)
     }
-    const wind = phase(0,95), cut = phase(95,235), recover = phase(245,420)
-    let x = sign*(reach+(lateral ? 3 : -2)), y = handY+dy
+    const held = phase(0,60)*(1-phase(340,420))
+    const cut = phase(95,235), recover = phase(245,340)
+    let x = sign*(reach+3), y = handY+dy
     if (kind === 'hd25') {
-      const i = ms<40 ? 0 : ms<100 ? 1 : ms<160 ? 2 : ms<250 ? 3 : ms<340 ? 4 : 5
-      x = sign*(lateral ? [5,-13,14,20,18,9] : [6,6,8,10,9,10])[i]
-      y = (lateral ? [-28,-29,-34,-37,-34,-27] : [-26,-29,-34,-38,-35,-25])[i]
+      x = sign*(5-18*phase(35,75)+33*phase(75,165)-11*recover)
+      y = -29-8*phase(90,165)+10*recover
     }
-    return {x,y,rot:sign*(.65-1.45*wind+(dir === 'u' ? 1.8 : 3.12)*cut-.95*recover),front:true,scale:custom ? .36 : .45}
+    let rot = sign*(.65-1.45*phase(0,95)+3.12*cut-.95*recover)
+    if (!lateral) {
+      // 正面由右上掃過前方，背面反向越過頭頂。
+      x = -sign*reach*(1-2*cut)
+      y = handY+dy-sign*(4+6*Math.sin(Math.PI*cut))
+      rot = dir === 'd' ? .66+3.65*cut : -1.25+2.5*cut
+    }
+    const delta = rot-back.rot
+    const arc = lateral && ms < 60 ? rot+sign*(Math.PI+.055) : Math.atan2(Math.sin(delta),Math.cos(delta))
+    return {x:back.x+(x-back.x)*held,y:back.y+(y-back.y)*held,
+      rot:held === 1 ? rot : back.rot+held*arc,
+      front:held < .5 ? back.front : dir !== 'u',
+      scale:back.scale+((custom ? .51 : .45)-back.scale)*held}
   }
   function armorSheet(image) {
     if (tinted) return tinted
@@ -142,7 +156,7 @@ const Looks = (() => {
     const g = cv.getContext('2d')
     g.drawImage(image,0,0)
     const pixels = g.getImageData(0,0,432,432), rgb = hex(tint)
-    for (let i=0;i<pixels.data.length;i++) if (i%4 !== 3) pixels.data[i] *= rgb[i%4]/255
+    for (let i=0;i<pixels.data.length;i++) if (i%4 !== 3) pixels.data[i] = rgb[i%4]*Math.pow(pixels.data[i]/255,.74)
     g.putImageData(pixels,0,0)
     return tinted = cv
   }
@@ -681,6 +695,26 @@ const SkillFX = (() => {
 
   /* ---------- 攻擊招式：from 施法者、to 目標 ---------- */
   // 回傳命中時間（毫秒），讓傷害數字在動畫打到時才跳出來
+  // 劍尖距握把 104 像素，外緣再延伸三個角色單位。
+  function swordTrail(ctx,kind,dir,col,ms,lite) {
+    const end = Math.min(235,ms), start = Math.max(95,end-105)
+    const n = lite ? 10 : 20, points = []
+    for (let i=0;i<=n;i++) {
+      const u = i/n, pose = Looks.gearPose(kind,dir,col,lerp(start,end,u)/420)
+      const dx = Math.sin(pose.rot), dy = -Math.cos(pose.rot), r = 104*pose.scale+3
+      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:10*Math.sin(Math.PI*u)})
+    }
+    for (const [depth,color] of [[1,'#44dfff36'],[.72,'#63edff65'],[.44,'#9affffae'],[.19,'#f5ffff']]) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      for (const p of points) ctx.lineTo(p.x,p.y)
+      for (let i=n;i>=0;i--) {
+        const p = points[i], d = p.width*depth
+        ctx.lineTo(p.x-d*p.dx,p.y-d*p.dy)
+      }
+      ctx.fill()
+    }
+  }
   function strike(layer, skill, from, to, opt = {}) {
     const st = styleOf(skill), z = (opt.scale || (layer === 'screen' ? 1.7 : 1)) * (1 + (st.power - 1) * 0.3 + st.tier * 0.15)
     const palm = st.kind === 'palm'
@@ -711,19 +745,21 @@ const SkillFX = (() => {
       const kt = seg(k, 0, hitAt), ki = seg(k, hitAt, 1)
       if (palm) {
         if (action?.armed && net.gearLook) {
-          if (ms < start) return
-          const u = reduce ? 1 : seg(ms,start,hit)
-          ctx.translate(lerp(a.x,b.x,u),lerp(a.y,b.y,u))
-          ctx.rotate(ang)
-          ctx.globalAlpha *= 1-ki
-          const r = (12+8*u+7*ki)*z
-          for (const [width,color] of [[7,'#42e7f855'],[3,'#9dfaff'],[1.5,'#ffffff']]) {
-            ctx.strokeStyle = color
-            ctx.lineWidth = width*z
-            ctx.beginPath()
-            ctx.arc(-r,0,r,-1.18,1.18)
-            ctx.stroke()
-          }
+          const elapsed = (now()-action.time)/action.speed
+          if (elapsed < 95 || elapsed >= 325) return
+          const self = action.name === net.name, who = self ? town.me : town.players[action.name]
+          if (!who) return
+          const lk = self ? state.look : who.lk
+          const gv = self ? Looks.gear(state.equipped) : who.gv
+          const {kind,weapon} = Looks.gearParts(lk,net.hero25 && (self ? state.look25 : who.l25),gv)
+          if (!weapon) return
+          const small = kind === 'custom' || kind === 'customM'
+          const scale = action.in3d ? (a.foot-a.chest)/(.56*72) : small ? 2/3 : 1
+          ctx.translate(a.x,a.foot)
+          ctx.scale(scale,scale)
+          ctx.globalAlpha *= 1-seg(elapsed,235,325)
+          swordTrail(ctx,kind,action.drawDir || action.dir || who.f,action.col || 0,
+            reduce ? 235 : elapsed,lite)
           return
         }
         if (ms >= hit) {
@@ -1229,6 +1265,7 @@ const SkillFX = (() => {
       lk,l25:!!hd,gv,dir,col:hd ? frame : col,x:hd ? px : Math.round(px),y:hd ? py+9 : Math.round(py+9),w,h,
       layer:'back',progress:active && action.armed && !cast ? ms/420 : null
     }
+    if (overlay && overlay.progress != null) { action.col = overlay.col; action.drawDir = dir }
     if (overlay) Looks.drawGear(ctx,overlay)
     const alpha = ctx.globalAlpha
     if (!hd) {
