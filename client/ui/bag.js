@@ -38,35 +38,23 @@ const bagUI = (() => {
   const open = () => !win.classList.contains('hidden')
   const quickEffects = new Set(['restoreHp','restoreMp','restoreAll','buff'])
   const touches = new Map(), cells = new Map()
-  let tab = 0, filterSlot, selected, hover, frame, drag, pos
-  const storageKey = 'bag.position'
-  try { pos = JSON.parse(localStorage.getItem(storageKey)) } catch {}
-  function position(x = pos?.x, y = pos?.y) {
-    const w = Math.max(0, innerWidth - win.offsetWidth), h = Math.max(0, innerHeight - win.offsetHeight)
-    const limit = (n, max) => Number.isFinite(n) ? Math.min(max, Math.max(0,n)) : Math.round(max/2)
-    pos = { x:limit(x,w), y:limit(y,h) }
-    win.style.left = pos.x + 'px'
-    win.style.top = pos.y + 'px'
-  }
+  let tab = 0, filterSlot, selected, hover, frame
   function close() {
     if (!open()) return
     if (dialog.open) dialog.close('cancel')
     win.classList.add('hidden')
     document.querySelector('[data-nav="bag"]')?.setAttribute('aria-pressed','false')
     touches.clear()
-    drag = null
     cancelAnimationFrame(frame)
     frame = 0
   }
   function toggle() {
     resetTownTouches()
     if (open()) return close()
-    closeTownPanel()
-    if (orpgCoreOpen()) orpgToggleCore(false)
-    if (wm.open) wmToggle(false)
+    gameWindows.inventory('bag')
     win.classList.remove('hidden')
     document.querySelector('[data-nav="bag"]')?.setAttribute('aria-pressed','true')
-    position()
+    gameWindows.raise(win)
     page(0)
   }
   function page(index) {
@@ -156,7 +144,7 @@ const bagUI = (() => {
     if (open() && !frame) frame = requestAnimationFrame(draw)
   }
   new ResizeObserver(refresh).observe(grid)
-  window.addEventListener('resize', () => { if (open()) { position(); refresh() } })
+  window.addEventListener('resize', () => { if (open()) refresh() })
   async function activate(b) {
     if (!open() || !b || b.disabled || !win.contains(b) || document.querySelector('dialog.wood[open]')) return
     const {tab:index, op, toolAction, tool} = b.dataset
@@ -216,21 +204,16 @@ const bagUI = (() => {
     const effects = [].concat(def.effect || [])
     if (effects.length && effects.every(effect => quickEffects.has(effect.type))) useItem(id)
   })
-  const title = find('.bagTitle')
   win.addEventListener('pointerdown', e => {
     const b = e.target.closest('button')
     if (e.pointerType === 'touch' && b) {
       touches.set(e.pointerId, {b, x:e.clientX, y:e.clientY, item:b.item || selected?.item})
       b.setPointerCapture(e.pointerId)
-    } else if (!b && title.contains(e.target) && e.button === 0 && e.pointerType === 'mouse') {
-      drag = {id:e.pointerId, x:e.clientX-pos.x, y:e.clientY-pos.y}
-      win.setPointerCapture(e.pointerId)
     }
   })
   function motion(e) {
     const t = touches.get(e.pointerId)
     if (t && Math.hypot(e.clientX-t.x,e.clientY-t.y) > 9) touches.delete(e.pointerId)
-    if (drag?.id === e.pointerId) position(e.clientX-drag.x,e.clientY-drag.y)
   }
   win.addEventListener('pointermove', motion)
   // Compatibility clicks can target the game after the panel disappears.
@@ -256,10 +239,6 @@ const bagUI = (() => {
       recent = recent.filter(t => now < t.until)
       recent.push({x:e.clientX, y:e.clientY, until:now+700})
     }
-    if (drag?.id === e.pointerId) {
-      drag = null
-      try { localStorage.setItem(storageKey, JSON.stringify(pos)) } catch {}
-    }
     const t = touches.get(e.pointerId)
     touches.delete(e.pointerId)
     if (t && t.b.contains(document.elementFromPoint(e.clientX,e.clientY)) &&
@@ -267,28 +246,12 @@ const bagUI = (() => {
   })
   win.addEventListener('pointercancel', e => {
     touches.delete(e.pointerId)
-    if (drag?.id === e.pointerId) drag = null
   })
   win.addEventListener('click', e => {
     if (e.detail && (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents)) return
     activate(e.target.closest('button'))
   })
-  function otherOverlay() {
-    return [...document.querySelectorAll('dialog[open],[role="alertdialog"]')].some(el =>
-      el !== dialog && el.getClientRects().length && getComputedStyle(el).visibility === 'visible')
-  }
-  let held = false
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      if (!(open() || held && e.repeat) || otherOverlay()) return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      if (e.repeat) return
-      held = true
-      if (dialog.open) dialog.close('cancel')
-      else close()
-      return
-    }
     if (open() && e.repeat && (e.key === 'Enter' || e.key === ' ') &&
         (dialog.open || win.contains(e.target))) {
       e.preventDefault()
@@ -296,9 +259,6 @@ const bagUI = (() => {
     }
     // Preserve native focus traversal and button activation.
     if (dialog.open) e.stopImmediatePropagation()
-  }, true)
-  window.addEventListener('keyup', e => {
-    if (e.key === 'Escape') held = false
   }, true)
   return {open, close, toggle, refresh, ask}
 })()

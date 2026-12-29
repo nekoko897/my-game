@@ -24,7 +24,7 @@
     render()
     if (opt.info !== false && infoView() !== 'town') renderInfo()
     else caveSyncView()   // 【洞府】定期同步時爐火若自動收取、接續排程，立即更新畫面
-    if (bagOpen()) renderBagPanel(true)
+    renderInventoryWindows(true)
     return r
   }
   async function act(type, p = {}, opt) {
@@ -51,7 +51,7 @@
     el.style.cssText = 'position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:16px;background:var(--modal-overlay);backdrop-filter:blur(3px)'
     el.innerHTML = '<div class="panel" style="width:min(480px,92vw);padding:24px"><h2 id="mailTitle" class="panel-title">天道傳書</h2><div id="mailMessages" class="stack" style="max-height:55vh;overflow:auto;margin:16px 0"></div><div style="text-align:center"><button type="button" class="btn btn-gold" id="mailAccept">收下</button></div></div>'
     document.body.appendChild(el)
-    const close = () => { el.style.display = 'none'; const ids = mailPopup.ids.splice(0); mailPopup.messages.length = 0; if (ids.length) { api('mail/ack', { ids }); render(); renderBagPanel(); if (['market', 'auction', 'pets'].includes(infoView())) renderInfo() } }
+    const close = () => { el.style.display = 'none'; const ids = mailPopup.ids.splice(0); mailPopup.messages.length = 0; if (ids.length) { api('mail/ack', { ids }); render(); renderInventoryWindows(); if (['market', 'auction', 'pets'].includes(infoView())) renderInfo() } }
     el.querySelector('#mailAccept').addEventListener('click', close)
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.style.display === 'flex') { e.preventDefault(); e.stopPropagation(); close() } })
     mailPopup.el = el
@@ -122,7 +122,7 @@
     const ask = bagOpen() ? bagUI.ask : panelConfirm
     if (!await ask(`使用宗門回程符回到${home.name}？（離開時回到主城）`)) return
     if (currentSect()?.id !== sect.id || !(state.inventory[id] > 0)) return
-    if (bagOpen()) closeBagPanel()
+    closeInventoryWindows()
     if (typeof closeTownPanel === 'function') closeTownPanel()
     if (state.nav !== 'town') { state.nav = 'town'; render(); renderInfo() }
     return enterSectHome('scroll')

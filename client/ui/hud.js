@@ -41,9 +41,9 @@
     <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
       <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" title="/p 內容：隊伍聊天；/w 道號 內容：密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
     <div id="navBar" class="hud" hidden></div>
-    <div id="wmWin" hidden><div id="wmHead"><b style="color:var(--accent);margin-right:6px">🗺️ 地圖</b><button type="button" class="small-btn" data-wm-tab="world">世界</button><button type="button" class="small-btn" data-wm-tab="region">區域</button><span class="sp"></span><button type="button" class="small-btn" data-wm="me">📍 我的位置</button><button type="button" class="small-btn" data-wm="out" aria-label="縮小">－</button><button type="button" class="small-btn" data-wm="in" aria-label="放大">＋</button><button type="button" class="small-btn" data-wm="close">關閉 ✕</button></div>
+    <div id="wmWin" hidden><div id="wmHead"><b style="color:var(--accent);margin-right:6px">🗺️ 地圖</b><button type="button" class="small-btn" data-wm-tab="world">世界</button><button type="button" class="small-btn" data-wm-tab="region">區域</button><span class="sp"></span><button type="button" class="small-btn" data-wm="me">📍 我的位置</button><button type="button" class="small-btn" data-wm="out" aria-label="縮小">－</button><button type="button" class="small-btn" data-wm="in" aria-label="放大">＋</button><button type="button" class="small-btn" data-wm="close" aria-label="關閉">✕</button></div>
       <div id="wmBody"><div id="wmCvBox"><canvas id="wmCv" aria-label="世界地圖"></canvas></div><div id="wmInfo"></div></div></div>
-    <div id="orpgCoreWin" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:var(--accent)">境界突破</b><button type="button" class="small-btn" data-core-close>關閉 ✕（Esc）</button></div></div>`
+    <div id="orpgCoreWin" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:var(--accent)">境界突破</b><button type="button" class="small-btn" data-core-close aria-label="關閉">✕</button></div></div>`
   town.hudLog = []
   function orpgLog(text, tone) {
     try { town.hudLog.push({ t: Date.now(), text: String(text), tone: tone || 'normal' }); if (town.hudLog.length > 80) town.hudLog.shift() } catch (e) {}
@@ -258,17 +258,26 @@
     const win = $('orpgCoreWin'); if (!win) return
     const open = force == null ? win.hidden : force
     if (open && $('core').parentNode !== win) win.appendChild($('core'))   // 把原本的修為圓盤（運功、突破、閉關）搬進視窗
-    if (open) closeBagPanel()
+    if (open) gameWindows.closeAll()
     win.hidden = !open
+    if (open) gameWindows.layout()
   }
   function orpgOpen(id) {
     resetTownTouches()
     if (id === 'map') return wmToggle()   // 【世界地圖】
     if (id === 'bag') return toggleBagPanel()
-    closeBagPanel()
+    if (id === 'equip') {
+      if (!window.toggleEquipPanel) return
+      const opening = !window.equipOpen?.()
+      if (opening) gameWindows.inventory('equip')
+      window.toggleEquipPanel()
+      if (opening && $('equip-modal')) gameWindows.raise($('equip-modal'))
+      return
+    }
     if (id === 'core') return orpgToggleCore()
     if (id === 'help') return $('btnHelp').click()
-    if (id === 'settings') return gameSettings.open()
+    if (id === 'settings') { gameWindows.closeAll(); return gameSettings.open() }
+    if (id === 'home') gameWindows.closeAll()
     if (id === 'home') { if (town.curMap === 'town') return roTip('你已在主城'); if (town.casting) return; return fieldLeave() }   // 【野外世界】回城
     if (id === 'gm' && !state.isGM) return
     if (state.townPanel === id) return closeTownPanel()

@@ -85,7 +85,7 @@
     if (!net.token) return
     if (!dc.since) dc.since = Date.now()
     if (fatal) { dc.fatal = true; hdDispose() }
-    const open = () => { dc.timer = 0; closeBagPanel(); dcPaint(); dcBuild().style.display = 'flex'; if (!dc.tm) dc.tm = setInterval(dcPaint, 1000) }
+    const open = () => { dc.timer = 0; closeInventoryWindows(); dcPaint(); dcBuild().style.display = 'flex'; if (!dc.tm) dc.tm = setInterval(dcPaint, 1000) }
     if (dc.fatal) { if (dc.timer) { clearTimeout(dc.timer); dc.timer = 0 } open(); return }
     if (!dc.timer && dc.el?.style.display !== 'flex') dc.timer = setTimeout(open, DC_GRACE)
   }
