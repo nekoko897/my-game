@@ -1267,7 +1267,7 @@
   function drawFallenMobs(ctx) {
     const now = performance.now()
     for (let i = fallenMobs.length - 1; i >= 0; i--) {
-      const o = fallenMobs[i], fade = (now - o.flashAt) / 350
+      const o = fallenMobs[i], fade = (now - (o.fallAt ?? o.flashAt)) / 350
       if (o.group !== town.mobs || fade >= 1 || townNpcMotion.matches) {
         fallenMobs[i] = fallenMobs[fallenMobs.length - 1]
         fallenMobs.pop()

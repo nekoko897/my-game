@@ -95,18 +95,38 @@ const petSprites = (() => {
     return c
   }
 
+  const attacks = { whitetiger:'claw' }
+  const poses = new Map()
+  function loadPose(id) {
+    if (poses.has(id)) return
+    poses.set(id,null)
+    const img = new Image()
+    img.onload = () => {
+      if (img.naturalWidth === 256 && img.naturalHeight === 256) poses.set(id,crop(img,256,256))
+    }
+    img.src = '/hd2d/art/pet-'+id+'-attack.png'
+  }
   function lunge(name, target, delay = 0) {
     const p = followers.get(name ?? net.name), now = performance.now()
     if (!p?.visible || map !== town.curMap || now < p.start + 350 ||
-        !Number.isFinite(target?.x) || !Number.isFinite(target.y)) return
-    p.start = now + Math.max(0,delay)
+        !Number.isFinite(target?.x) || !Number.isFinite(target.y)) return null
+    const id = name == null || name === net.name ? state.pets?.find(v => v.uid === state.activePet)?.tpl : town.players[name]?.pt
+    if (id !== p.id) return null
+    const contact = SkillFX.reduce ? delay : Math.max(175,delay)
+    if (attacks[id]) {
+      SkillFX.petHit(attacks[id],target.at || {x:target.x*TS,y:target.y*TS-6},contact,target.x<p.x)
+    }
+    if (SkillFX.reduce) return delay
+    p.start = now + contact - 175
     p.tx = target.x
     p.ty = target.y
+    return contact
   }
 
   // 站姿四向最遠到中心外 53/144 格圖寬，保守留 3/8。立體每格 4/3 世界單位。
   const base = {}, top = {}, probe = {}, at = {}
   function follow(name, owner, id, now) {
+    if (attacks[id] && !SkillFX.reduce) loadPose(id)
     let p = followers.get(name)
     const side = owner.f === 'r' ? -1 : owner.f === 'l' ? 1 : p?.side || 1
     const y = owner.y + (owner.f === 'd' ? -.22 : .22)
@@ -158,6 +178,7 @@ const petSprites = (() => {
     p.ay = p.y
     p.jump = p.stretch = 0
     const u = (now-p.start)/350
+    p.pose = u >= .28 && u < .71 && poses.get(p.id)
     if (u >= 0 && u < 1) {
       const dx = p.tx-p.x, dy = p.ty-p.y
       const reach = Math.max(0,1-.45/Math.max(.01,Math.hypot(dx,dy)))
@@ -219,7 +240,11 @@ const petSprites = (() => {
     ctx.rotate(step*.09)
     ctx.scale(-p.face*(1+p.stretch),1-p.stretch+.028*breath)
     if (rare && quality !== 'low') ctx.drawImage(glow(),-h,-1.5*h,2*h,2*h)
-    ctx.drawImage(img,-w/2,-h,w,h)
+    if (p.pose) {
+      const k = h*1.25/img.height
+      const pw = p.pose.width*k, ph = p.pose.height*k
+      ctx.drawImage(p.pose,-pw/2,-ph,pw,ph)
+    } else ctx.drawImage(img,-w/2,-h,w,h)
     ctx.restore()
   }
 
@@ -259,5 +284,5 @@ const petSprites = (() => {
 })()
 
 function petIcon(tplId,size) { return petSprites.icon(tplId,size) }
-function petLunge(name,target,delayMs) { petSprites.lunge(name,target,delayMs) }
+function petLunge(name,target,delayMs) { return petSprites.lunge(name,target,delayMs) }
 function petScene(ctx,acts) { petSprites.scene(ctx,acts) }

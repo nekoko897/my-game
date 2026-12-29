@@ -142,9 +142,11 @@ const SkillFX = (() => {
   const images = {}, balls = 'fire water ice wood wind dark poison blood orb'.split(' ')
   const names = [...Object.keys(KINDS).filter(k => k !== 'palm').map(k => k + '-hit'), ...balls.map(k => k + '-ball'),
     'heal-self', 'mp', 'shield', 'buff-atk', 'buff', 'hurt', 'digits-l', 'digits-s']
+  const attackSheet = new Image()
   function preload() {
     if (images.hurt) return
-    for (const name of names) {
+    attackSheet.src = '/hd2d/art/hero25-m-attack.webp'
+    for (const name of [...names, 'palm-wave', 'palm-hit', 'claw-hit']) {
       const im = images[name] = new Image()
       im.decoding = 'async'
       im.src = 'img/characters/fx/' + name + '.png'
@@ -437,13 +439,40 @@ const SkillFX = (() => {
     ctx.globalAlpha = 1
   }
 
+  function petHit(kind, target, delay, flip) {
+    const art = kind + '-hit', map = town.map, step = isLite() ? 25 : 35
+    add('world', step * 8, (ctx, k, ms) => {
+      if (town.map !== map || !loaded(art)) return
+      if (reduce) ctx.globalAlpha *= Math.min(1, k * 5, (1-k) * 3)
+      sprite(ctx, art, reduce ? 3 : Math.floor(ms / step), target.x, target.y, 1, flip)
+    }, delay)
+  }
+
+  const palmHalos = new Map()
+  function palmGlow(ctx, x, y, radius, color, alpha) {
+    let halo = palmHalos.get(color)
+    if (!halo) {
+      halo = document.createElement('canvas')
+      halo.width = halo.height = 64
+      const g = halo.getContext('2d'), grad = g.createRadialGradient(32,32,0,32,32,32)
+      grad.addColorStop(0,color)
+      grad.addColorStop(1,'transparent')
+      g.fillStyle = grad
+      g.fillRect(0,0,64,64)
+      palmHalos.set(color,halo)
+    }
+    ctx.globalAlpha = alpha
+    ctx.drawImage(halo,x-radius,y-radius,2*radius,2*radius)
+    ctx.globalAlpha = 1
+  }
+
   /* ---------- 攻擊招式：from 施法者、to 目標 ---------- */
   // 回傳命中時間（毫秒），讓傷害數字在動畫打到時才跳出來
   function strike(layer, skill, from, to, opt = {}) {
     const st = styleOf(skill), z = (opt.scale || (layer === 'screen' ? 1.7 : 1)) * (1 + (st.power - 1) * 0.3 + st.tier * 0.15)
     const palm = st.kind === 'palm'
     const big = st.tier >= 2 || st.power >= 2.2
-    const lite = opt.remote || isLite(), step = palm ? 30 : lite ? 40 : 60   // step：命中圖每格的毫秒數
+    const lite = opt.remote || isLite(), step = palm ? (lite ? 21 : 30) : lite ? 40 : 60
     const T = ({ palm: 420, sword: 520, thunder: 560, earth: 640, light: 600, blade: 760 }[st.kind] || 620) * (lite ? .7 : 1)
     const hitAt = { palm: 220 / 420, sword: 0.42, thunder: 0.28, earth: 0.35, light: 0.3, blade: 0.55 }[st.kind] || 0.5
     const c = st.c
@@ -451,34 +480,49 @@ const SkillFX = (() => {
     const trail = []
     const impactFx = () => { if (big && !opt.remote) shake(layer === 'world' ? 3 : 5, 200) }
     let impacted = false
-    // 飛行與收劍維持原時鐘，命中圖另留七格播放時間
-    const hit = Math.round(T * hitAt), duration = palm ? T : Math.max(T, hit + step * 7)
-    const art = palm ? 'light-hit' : st.kind + '-hit', ball = st.kind + '-ball', scale = size(layer, st, skill, opt)
+    // 掌印從命中才播第零格，獨立留足八格，不延長角色動作。
+    const hit = Math.round(T * hitAt), duration = Math.max(T, hit + step * (palm ? 8 : 7))
+    const art = palm && !loaded('palm-hit') ? 'light-hit' : st.kind + '-hit', ball = st.kind + '-ball', scale = size(layer, st, skill, opt)
+    const wave = palm && loaded('palm-wave'), start = lite ? 63 : 90
+    const action = palm && layer === 'world' && actions.get(opt.owner)
+    let hand
     const useHit = loaded(art), useBall = loaded(ball)
     add(layer, duration, (ctx, progress, ms) => {
       const k = ms / T
-      const a = P(from)
+      if (action && cancelled(action)) return
+      const a = hand || P(from)
       const b = layer === "world" && window.town?.view3d.active && typeof to !== "function" ? hdPoint(to.x / 32, (to.y + 6) / 32, 1) : P(to)
       if (!a || !b) return
       const ang = Math.atan2(b.y - a.y, b.x - a.x)
       if (ms >= hit && !impacted) { impacted = true; impactFx() }
       const kt = seg(k, 0, hitAt), ki = seg(k, hitAt, 1)
-      if (palm && ms < hit && !reduce) {
-        const reach = Math.min(10 * z, Math.hypot(b.x - a.x, b.y - a.y))
-        const push = kt * kt
-        const x = lerp(a.x + Math.cos(ang) * reach, b.x, push)
-        const y = lerp(a.y + Math.sin(ang) * reach, b.y, push)
-        const alpha = clamp01(kt * 3)
-        glow(ctx, x, y, 20 * z, c[2], alpha * .45)
-        glow(ctx, x, y, 13 * z, c[1], alpha * .8)
-        glow(ctx, x, y, 7 * z, c[0], alpha)
-      }
-      if (palm && !useHit) {
-        if (ms >= hit) glow(ctx, b.x, b.y, 24 * z, c[1], 1 - ki)
+      if (palm) {
+        if (ms >= hit) {
+          const fade = reduce ? Math.min(1,(ms-hit)/60,(duration-ms)/70) : 1
+          ctx.globalAlpha = fade
+          if (useHit) sprite(ctx,art,reduce ? 3 : Math.floor((ms-hit)/step),b.x,b.y,scale)
+          else palmGlow(ctx,b.x,b.y,24*z,c[1],reduce ? fade : 1-ki)
+          return
+        }
+        if (reduce || ms < start) return
+        if (!hand) {
+          const reach = from?.sel ? 0 : Math.min(14*z, Math.hypot(b.x-a.x,b.y-a.y)*.45)
+          hand = {x:a.x+Math.cos(ang)*reach,y:a.y+Math.sin(ang)*reach}
+        }
+        const u = seg(ms,start,hit), x = lerp(hand.x,b.x,u), y = lerp(hand.y,b.y,u)
+        if (wave) {
+          ctx.translate(x,y)
+          ctx.rotate(ang)
+          if (b.x < hand.x) ctx.scale(1,-1)
+          sprite(ctx,'palm-wave',Math.floor(u*8),0,0,scale*(.55+.3*u))
+        } else {
+          if (!lite) palmGlow(ctx,x,y,20*z,c[2],.45)
+          palmGlow(ctx,x,y,13*z,c[1],.8)
+          palmGlow(ctx,x,y,7*z,c[0],1)
+        }
         return
       }
       if (useHit) {
-        if (palm && reduce) ctx.globalAlpha = clamp01((ms - hit) / 60)
         const frame = 1 + Math.floor((ms - hit) / step)
         const mirror = b.x < a.x && (st.kind === 'sword' || st.kind === 'blood')
         if (frame >= 0 && frame < 8) sprite(ctx, art, frame, b.x, b.y, scale, mirror, st.kind === 'thunder' ? 152 : 64)
@@ -793,12 +837,31 @@ const SkillFX = (() => {
   /* ---------- 劍修角色（取代原本的方塊人；圖沒載到時回傳 false 改用舊畫法） ---------- */
   const ROW = { d: 0, l: 1, r: 2, u: 3 }
   const actors = {}
+  const actions = new Map()
+  function act(name, type, target) {
+    actions.delete(name)
+    if (type !== 'attack' || town.view3d.active) return
+    const dx = target.x-town.me.x, dy = target.y-town.me.y
+    const dir = Math.abs(dx)>Math.abs(dy) ? (dx>0?'r':'l') : (dy>0?'d':'u')
+    actions.set(name, {dir, time:now(), speed:isLite() ? .7 : 1, map:town.map,
+      sheet:ready(attackSheet) && attackSheet.naturalWidth === 864 && attackSheet.naturalHeight === 864})
+  }
+  function cancelled(a) {
+    if (a.map !== town.map || town.casting || town.ghost || state.hp <= 0) a.cancel = true
+    return a.cancel
+  }
+  const smooth = u => u*u*(3-2*u)
   function drawActor(ctx, px, py, f, name, lk, actor, l25) {
     const hd = actor ? actor.hd25 : Looks.hd25(lk, l25)
     const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
     if (!sh && !hd) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
-    const t = now(), dir = ROW[f] != null ? f : 'd'
+    const t = now(), action = !actor && actions.get(name)
+    const ms = action ? (t-action.time)/action.speed : 420
+    const active = action && ms < 420 && !cancelled(action)
+    if (action && !active) actions.delete(name)
+    const attack = active && hd && action.sheet
+    const dir = active && (!reduce || attack) ? action.dir : ROW[f] != null ? f : 'd'
     const ax = actor ? actor.x * 32 : px
     const ay = actor ? actor.y * 32 : py
     let s = actors[name]
@@ -820,14 +883,35 @@ const SkillFX = (() => {
       ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2)
       ctx.fill()
     }
+    if (active && !attack && !reduce) {
+      const push = -0.45*smooth(seg(ms,0,95)) + 1.45*smooth(seg(ms,95,205)) - smooth(seg(ms,245,420))
+      const side = dir === 'l' ? -1 : dir === 'r' ? 1 : 0
+      const depth = dir === 'u' ? -1 : dir === 'd' ? 1 : 0
+      const step = 1.6*push*smooth(seg(t-s.mv,140,240))
+      ctx.translate(px+side*step,py+9+depth*step)
+      ctx.transform(1+.025*push,.012*side*push,-side*push*4/h,1-(.025+.04*depth)*push,0,0)
+      ctx.translate(-px,-py-9)
+    }
     if (!hd) {
       ctx.drawImage(sh, col * w, ROW[dir] * h, w, h, Math.round(px - w / 2), Math.round(py + 9 - h), w, h)
     } else if (!actor) {
       const frame = moving ? Math.floor(t / hd.walkMs) % hd.walk : hd.walk + Math.floor(t / hd.idleMs) % hd.idle
       ctx.imageSmoothingEnabled = true
       ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(hd.image, frame * hd.cw, ROW[dir] * hd.ch, hd.cw, hd.ch,
-        px - w / 2, py + 9 - h + hd.foot * h / hd.ch, w, h)
+      const x = px-w/2, y = py+9-h+hd.foot*h/hd.ch
+      const blend = reduce ? Math.min(seg(ms,70,155),1-seg(ms,245,420)) : 1
+      if (!attack || blend < 1) {
+        ctx.drawImage(hd.image, frame*hd.cw, ROW[dir]*hd.ch, hd.cw, hd.ch, x,y,w,h)
+      }
+      if (attack && blend > 0) {
+        const i = reduce ? 3 : ms<40 ? 0 : ms<100 ? 1 : ms<160 ? 2 : ms<250 ? 3 : ms<340 ? 4 : 5
+        ctx.globalAlpha *= blend
+        // 移動時保留走路格的衣襬和雙腳，兩張圖共用腳底基準。
+        const legs = moving && !reduce ? 16 : 0
+        ctx.drawImage(attackSheet,i*144,ROW[dir]*216,144,216-legs*3,x,y,w,h-legs)
+        if (legs) ctx.drawImage(hd.image,frame*hd.cw,(ROW[dir]+1)*hd.ch-legs*3,
+          hd.cw,legs*3,x,y+h-legs,w,legs)
+      }
       ctx.imageSmoothingEnabled = false
     }
     ctx.restore()
@@ -848,5 +932,5 @@ const SkillFX = (() => {
       run(ctx,parts,remote)
     }}
   }
-  return { fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+  return { act, petHit, reduce, fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()
