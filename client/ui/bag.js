@@ -12,11 +12,21 @@ const bagUI = (() => {
       <div class="bagDetail"><div class="bagText"></div><div class="bagActions"></div></div>
     </div>
     <div class="bagMoney"></div>
-    <dialog aria-label="行囊確認"><p></p><button data-op="cancel" autofocus>取消</button>
+    <dialog aria-label="物品確認"><p></p><button data-op="cancel" autofocus>取消</button>
       <button data-op="ok">確定</button></dialog>`
   const find = s => win.querySelector(s)
   const grid = find('.bagGrid'), worn = find('.bagWorn')
   const dialog = find('dialog')
+  dialog.className = 'itemConfirm'
+  document.body.append(dialog)
+  bindButtons(dialog, b => {
+    if (!dialog.open || !b || b.disabled) return
+    if (b.dataset.op === 'ok') {
+      if (performance.now() < confirmAfter) return
+      b.disabled = true
+    }
+    dialog.close(b.dataset.op)
+  }, () => confirmAfter)
   let confirmAfter = 0
   dialog.addEventListener('cancel', e => {
     e.preventDefault()
@@ -30,10 +40,47 @@ const bagUI = (() => {
         dialog.onclose = null
         resolve(dialog.returnValue === 'ok')
       }
+      dialog.querySelector('[data-op=ok]').disabled = false
       dialog.returnValue = ''
       confirmAfter = performance.now() + 300
+      resetTownTouches()
+      town.keys = {}
       dialog.showModal()
     })
+  }
+  const modern = () => Array.isArray(state.locked)
+  const locked = id => modern() && state.locked.includes(id)
+  const locking = new Set()
+  async function toggleLock(id, b) {
+    if (!modern() || !id || locking.has(id)) return
+    locking.add(id)
+    b.disabled = true
+    try { await act('lock', {id, on:!locked(id)}) }
+    finally { locking.delete(id); b.disabled = false; refresh() }
+  }
+  let selling = false, nextSale = 0, amount = 1, amountId
+  function requestId() {
+    return globalThis.crypto?.randomUUID?.() ||
+      Date.now().toString(36) + '_' + Math.random().toString(36).slice(2)
+  }
+  async function sell(id, qty, button) {
+    const d = ITEMS[id], expectedQty = state.inventory[id]
+    if (selling || performance.now() < nextSale || locked(id) || !(d?.sell > 0) || !(expectedQty >= qty)) return
+    const payload = modern() ? {requestId:requestId(), items:[{id,qty,expectedQty}]} : null
+    selling = true
+    try {
+      if (qty > 1 || d.equip || d.type === 'egg' || d.currency === 'jade' || !['普通','精良'].includes(d.rarity)) {
+        if (!await ask(`確定出售 ${qty} 個「${d.name}」，換取 ${qty * sellPrice(id)} 靈石？`)) return
+      }
+      if (locked(id)) return
+      button.disabled = true
+      await (payload ? act('sellMany', payload) : sellItem(id))
+    } finally {
+      selling = false
+      nextSale = performance.now() + 300
+      button.disabled = locked(id)
+      refresh()
+    }
   }
   const open = () => !win.classList.contains('hidden')
   const quickEffects = new Set(['restoreHp','restoreMp','restoreAll','buff'])
@@ -59,6 +106,7 @@ const bagUI = (() => {
     page(0)
   }
   function page(index) {
+    amount = 1
     tab = index
     filterSlot = null
     selected = hover = null
@@ -85,6 +133,7 @@ const bagUI = (() => {
     return b
   }
   function update(b, id, qty, slot) {
+    b.classList.toggle('itemLocked', !!id && locked(id))
     if (b.item === id && b.qty === qty && b.wornSlot === slot) return
     Object.assign(b, {item:id, qty, wornSlot:slot, disabled:!slot && !id})
     if (slot && !b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false')
@@ -105,10 +154,24 @@ const bagUI = (() => {
     patch(find('.bagText'), d ? `<b>${gearName(id)}</b> · ${d.rarity}${b.wornSlot ? ' · 已穿戴' : ''}${itemInfo(id)}` : '<span class="bagHint">選取物品查看詳情</span>')
     const button = (op,label) => `<button data-op="${op}">${label}</button>`
     const key = selected?.item, def = ITEMS[key]
-    patch(find('.bagActions'), !def ? '' : selected.wornSlot ? button('off','卸下') :
-      bagToolAction(key) + (def.effect ? button('use','使用') : '') +
-      (def.equip ? button('equip','穿戴') : '') +
-      (def.sell > 0 ? button('sell',`出售 1 個 · ${sellPrice(key)} 靈石`) : ''))
+    if (amountId !== key || !modern()) amount = 1
+    amountId = key
+    amount = Math.max(1, Math.min(amount, state.inventory[key] || 1))
+    let actions = ''
+    if (def) {
+      actions = selected.wornSlot ? button('off','卸下') :
+        bagToolAction(key) + (def.effect ? button('use','使用') : '') + (def.equip ? button('equip','穿戴') : '')
+      if (modern()) actions += button('lock', locked(key) ? '解鎖' : '上鎖')
+      if (locked(key)) actions += '<span>已上鎖，不能出售或拍賣</span>'
+      else if (!selected.wornSlot && def.sell > 0) {
+        if (modern()) actions += `<div class="saleQty">${button('less','−')}<strong>${amount}</strong>${button('more','＋')}${button('ten','＋10')}${button('all','全部')}</div>`
+        actions += button('sell',`出售 ${amount} 個・${amount * sellPrice(key)} 靈石`)
+      }
+    }
+    patch(find('.bagActions'), actions)
+    const sale = find('[data-op=sell]'), lock = find('[data-op=lock]')
+    if (sale) sale.disabled = selling
+    if (lock) lock.disabled = locking.has(key)
   }
   function draw() {
     frame = 0
@@ -153,11 +216,7 @@ const bagUI = (() => {
   async function activate(b) {
     if (!open() || !b || b.disabled || !win.contains(b) || document.querySelector('dialog.wood[open]')) return
     const {tab:index, op, toolAction, tool} = b.dataset
-    if (dialog.open) {
-      if (dialog.contains(b) && (op !== 'ok' || performance.now() >= confirmAfter)) dialog.close(op)
-      return
-    }
-    if (dialog.contains(b)) return
+    if (dialog.open) return
     b.blur()
     if (op === 'wardrobe') return showEquipPanel()
     if (op === 'close') return close()
@@ -180,6 +239,7 @@ const bagUI = (() => {
     }
     const id = selected?.item, d = ITEMS[id]
     if (!d) return
+    if (op === 'lock') return toggleLock(id, b)
     if (selected.wornSlot) {
       if (op === 'off' && state.equipped[selected.wornSlot] === id) unequipSlot(selected.wornSlot)
       return
@@ -188,12 +248,13 @@ const bagUI = (() => {
     if (toolAction && tool === id) act(toolAction, {id})
     if (op === 'equip' && d.equip) equipItem(id)
     if (op === 'use' && d.effect) useItem(id)
-    if (op === 'sell' && d.sell > 0) {
-      if (d.equip || d.type === 'egg' || d.currency === 'jade' || !['普通','精良'].includes(d.rarity)) {
-        if (!await ask(`確定出售 1 個${d.name}，換取 ${sellPrice(id)} 靈石？`)) return
-      }
-      if (open() && selected?.item === id && state.inventory[id] > 0) sellItem(id)
-    }
+    if (op === 'sell') return sell(id, modern() ? amount : 1, b)
+    if (op === 'less') amount--
+    else if (op === 'more') amount++
+    else if (op === 'ten') amount += 10
+    else if (op === 'all') amount = state.inventory[id]
+    else return
+    detail()
   }
   win.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse') return
@@ -270,7 +331,7 @@ const bagUI = (() => {
     filterSlot = slot
   }
   window.addEventListener('keydown', e => {
-    if (open() && e.repeat && (e.key === 'Enter' || e.key === ' ') &&
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ') &&
         (dialog.open || win.contains(e.target))) {
       e.preventDefault()
       e.stopImmediatePropagation()
@@ -278,7 +339,10 @@ const bagUI = (() => {
     // Preserve native focus traversal and button activation.
     if (dialog.open) e.stopImmediatePropagation()
   }, true)
-  return {open, close, toggle, refresh, ask, bindButtons, showSlot}
+  for (const type of ['keyup','keypress']) window.addEventListener(type, e => {
+    if (dialog.open) e.stopImmediatePropagation()
+  }, true)
+  return {modern, locked, toggleLock, sell, open, close, toggle, refresh, ask, bindButtons, showSlot}
 })()
 function bagOpen() { return bagUI.open() }
 function closeBagPanel() { bagUI.close() }

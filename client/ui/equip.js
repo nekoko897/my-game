@@ -39,7 +39,7 @@ window.addEventListener('pointerdown', e => {
         <button data-op="pets">出戰靈寵<span></span>›</button>
         <div class="equipTotal"><b>總加成</b><span></span></div>
         <div class="bagDetail"><div class="bagText"></div>
-          <div class="bagActions"><button data-op="off">卸下</button></div>
+          <div class="bagActions"><button data-op="off">卸下</button><button data-op="lock" hidden></button></div>
         </div>
       </div>
     </div>`
@@ -47,6 +47,7 @@ window.addEventListener('pointerdown', e => {
   const cells = [...win.querySelectorAll('[data-slot]')]
   const open = () => !win.classList.contains('hidden')
   let selected, hover, frame, sheet, look, petId, detailId
+  const lock = find('[data-op=lock]')
   const off = find('[data-op=off]')
   function detail() {
     for (const b of cells) b.classList.toggle('chosen', b === selected)
@@ -57,6 +58,9 @@ window.addEventListener('pointerdown', e => {
         '<span class="bagHint">選取裝備查看詳情，點空格前往背包</span>'
     }
     off.hidden = !selected?.item || id !== selected.item
+    lock.hidden = off.hidden || !bagUI.modern()
+    const label = bagUI.locked(id) ? '解鎖' : '上鎖'
+    if (lock.source !== label) lock.textContent = lock.source = label
   }
   function draw() {
     frame = 0
@@ -79,6 +83,7 @@ window.addEventListener('pointerdown', e => {
     let changed = false
     for (const b of cells) {
       const slot = b.dataset.slot, id = state.equipped[slot] || ''
+      b.classList.toggle('itemLocked', !!id && bagUI.locked(id))
       if (b.item === id) continue
       changed = true
       if (selected === b) selected = null
@@ -99,8 +104,8 @@ window.addEventListener('pointerdown', e => {
         const split = text.indexOf(' ')
         return `<span>${text.slice(0,split)}<strong>${text.slice(split+1)}</strong></span>`
       }).join('') || '尚無裝備加成'
-      detail()
     }
+    detail()
   }
   function render(force) {
     if (open() && !frame) frame = requestAnimationFrame(draw)
@@ -135,13 +140,14 @@ window.addEventListener('pointerdown', e => {
     if (op === 'close') return close()
     if (op === 'pets') return orpgOpen('pets')
     if (op === 'bag') return bagOpen() ? gameWindows.raise($('bag-modal')) : toggleBagPanel()
+    if (op === 'lock') return bagUI.toggleLock(selected?.item, b).finally(render)
     if (op === 'off') return remove(selected)
     if (!b.item) return bagUI.showSlot(slot)
     selected = b
     hover = null
     detail()
   }
-  const touches = bagUI.bindButtons(win, activate, b => b === off ? selected?.item : b.item)
+  const touches = bagUI.bindButtons(win, activate, b => b === off || b === lock ? selected?.item : b.item)
   win.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse') return
     const next = e.target.closest('[data-slot]')
