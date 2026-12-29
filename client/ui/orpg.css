@@ -245,7 +245,7 @@ body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:44px }
   & #ring { stroke:#087159 !important }
   & .ready #ring { stroke:#ad5b05 !important }
 }
-:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmWin,#loginForm,#lookWin .look-card,#game-screen .shell .panel,#bag-modal,#help-modal > .panel,[role=alertdialog] > .panel,dialog.wood) {
+:is(#townWrap.orpg #townSide,#townWrap.orpg #orpgCoreWin,#townWrap.orpg #wmWin,#loginForm,#lookWin .look-card,#game-screen .shell .panel,#help-modal > .panel,[role=alertdialog] > .panel,dialog.wood) {
   --background:#ffe6ba; --card:#fff6df; --secondary:#ffedce; --border:#bb8650;
   --foreground:#4a2c17; --muted-fg:#715036; --primary:#145d48; --accent:#814900;
   --tone-text:var(--foreground); --tone-text-2:var(--foreground); --tone-gold-2:#66300c;
@@ -284,12 +284,12 @@ body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:44px }
   }
   & button:where(:not(.look-sw)):is(.btn-gold,.btn-primary,[aria-pressed=true],[style*="background:color-mix"],[data-buy-item],[data-forge],
     [data-field-enter],[data-tower-enter],[data-location],[data-quest-accept],[data-quest-done],[data-use-item],
-    [data-modal-use],[data-modal-equip],[data-equip-item],[data-pet-active],[data-pet-feed],[data-hatch],[data-cave-act],
+    [data-pet-active],[data-pet-feed],[data-hatch],[data-cave-act],
     [data-net-list],[data-net-bid-rate],[data-exchange],[data-sect],[data-sect-buy],[data-sect-skill],[data-report-send],[data-gm-send],[type=submit]) {
     background:#ffcf69 !important; color:#462007 !important; border-image-source:url(/hd2d/art/ui-btn-gold.png);
   }
   & button :is(.muted,.num,small) { color:inherit !important }
-  & button:is([data-pet-release],[data-quest-abandon],[data-sect-leave],[data-act=delete],[data-mute-do],[data-pw-reset],[data-flee],[data-sell-item],[data-modal-sell]) {
+  & button:is([data-pet-release],[data-quest-abandon],[data-sect-leave],[data-act=delete],[data-mute-do],[data-pw-reset],[data-flee],[data-sell-item]) {
     background:#873324 !important; border-image:none; color:#fff6df !important;
   }
   & button:disabled, & .locked {
@@ -306,7 +306,7 @@ body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:44px }
   & .mini-track div { background:#27a17a }
   & :is(.locked,[style*="opacity:.55"]) { --muted-fg:#624631; --card:#f3e6cf }
   & :is(.locked,button:disabled) * { color:inherit !important }
-  & :is(#mailMessages,#helpBody,#bagModalBody,#infoBody) { min-height:0; min-width:0; overflow-x:hidden }
+  & :is(#mailMessages,#helpBody,#infoBody) { min-height:0; min-width:0; overflow-x:hidden }
   & :is(.row,.cluster,.col,.actions,.item-card,.tech) > * { min-width:0 }
   body:has(#townWrap.phoneUi) & .shop-order .shop-controls :is(button,input) { min-height:36px }
   @media (pointer:coarse) {
@@ -330,7 +330,7 @@ button { white-space:nowrap; flex-shrink:0 }
 #infoBody .tower-head { align-items:flex-start; flex-wrap:wrap; gap:6px }
 #infoBody .tower-head .col { flex:1 1 9em }
 #infoBody .tower-head > span { flex:none; max-width:100% }
-:is(#infoBody,#bagModalBody) .worn-grid {
+#infoBody .worn-grid {
   display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:0;
   & .card { padding:6px 8px; margin:0 !important; min-width:0 }
   & .row { flex-wrap:wrap; gap:3px }
@@ -492,7 +492,6 @@ button { white-space:nowrap; flex-shrink:0 }
 @media (max-width:640px) { #lookWin { --gap-safe:8px } }
 body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:calc(44px + var(--safe-t)) !important }
 body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--safe-r)) }
-#bag-modal { margin:var(--safe-padding) }
 #townWrap {
   --edge:8px;
   --sl:max(var(--safe-l),var(--edge)); --sr:max(var(--safe-r),var(--edge));
@@ -566,10 +565,9 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 .toolRow .missing { color:#756e66; filter:grayscale(1) }
 .toolLow { color:#a22516; font-weight:bold }
 .toolLow .lifeTrack span { background:#b32b19 }
-:is(#infoBody,#bagModalBody) :is(.toolRow,li:has(.toolArt),.card:has(.toolArt)) :is(button,.xs),
-:is(#infoBody,#bagModalBody) button[data-bag-tab="tool"] { font-size:12px; }
-:is(#infoBody,#bagModalBody) button:is([data-tool-action],[data-bag-tab="tool"]),
-:is(#infoBody,#bagModalBody) li:has(.toolArt) button { min-height:40px }
+#infoBody :is(.toolRow,li:has(.toolArt),.card:has(.toolArt)) :is(button,.xs) { font-size:12px; }
+#infoBody button[data-tool-action],
+#infoBody li:has(.toolArt) button { min-height:40px }
 
 /* 精煉與裝備品質：紙色底上保留深色字，框線沿用同一色系。 */
 .gearLoaded .itemArt.gearArt::before { content:""; background:url(/hd2d/art/life-gear.png) var(--item-pos) / 700% 400% no-repeat }
@@ -599,9 +597,9 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 
 @media (max-height:450px) and (orientation:landscape) {
   /* 覆蓋城鎮視窗的緊湊按鈕高度。 */
-  :is(#infoBody,#bagModalBody) :is([data-bag-tab],[data-bag-slot],[data-sect-tab],[data-forge],[data-cave-tab],[data-cave-act],[data-cave-go],[data-cave-edit],[data-refine-link],.craftControls button) { min-height:40px !important }
-  :is(#infoBody,#bagModalBody):has(.craftControls,.gradeFrame,.lifeCard) button { min-height:40px; font-size:12px }
-  :is(#infoBody,#bagModalBody):has(.gradeFrame) .xs { font-size:12px }
+  #infoBody :is([data-sect-tab],[data-forge],[data-cave-tab],[data-cave-act],[data-cave-go],[data-cave-edit],[data-refine-link],.craftControls button) { min-height:40px !important }
+  #infoBody:has(.craftControls,.gradeFrame,.lifeCard) button { min-height:40px; font-size:12px }
+  #infoBody:has(.gradeFrame) .xs { font-size:12px }
 }
 /* 爐位與排程：文字區可收縮換行，按鈕固定在右側不超出畫面。 */
 .furnaceList { list-style:none; margin:6px 0 0; padding:0 }

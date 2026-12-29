@@ -105,6 +105,7 @@
     return
   }
 
+  closeBagPanel()
   if (btn.dataset.nav !== 'report') state.lastNav = state.nav
   state.townPanel = null; town.panelNpc = null
   resetTownTouches()
@@ -114,9 +115,6 @@
 })
 
 // 綁定彈窗右上角的「關閉」按鈕
-$('closeBagBtn').addEventListener('click', closeBagPanel)
-window.addEventListener('resize', () => { if (bagOpen()) placeBagPanel() })
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen()) closeBagPanel() })
 
   // 換選物品 → 自動帶入建議價；改價格／數量 → 即時更新判斷與總價
   // 編輯時保留原本的輸入節點，只更新同類配方的用量、選項與按鈕。
@@ -181,12 +179,10 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
       renderInfo()
     }
   })
-  for (const body of [$('infoBody'), $('bagModalBody')]) {
-    body.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-tool-action]')
-      if (btn) act(btn.dataset.toolAction, { id: btn.dataset.tool })
-    })
-  }
+  $('infoBody').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tool-action]')
+    if (btn) act(btn.dataset.toolAction, { id: btn.dataset.tool })
+  })
 
   $('infoBody').addEventListener('click', async (e) => {
     const btn = e.target.closest('#changeLook, [data-look-skin], [data-look25]')
@@ -283,10 +279,6 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (rAct) return actReport(rAct.dataset.reportAct, rAct.dataset.act)
     const useBtn = e.target.closest('[data-use-item]')
     if (useBtn) return useItem(useBtn.dataset.useItem)
-    const equipBtn = e.target.closest('[data-equip-item]')
-    if (equipBtn) return equipItem(equipBtn.dataset.equipItem)
-    const unequipBtn = e.target.closest('[data-unequip]')
-    if (unequipBtn) return unequipSlot(unequipBtn.dataset.unequip)
     const forgeBtn = e.target.closest('[data-forge]')
     if (forgeBtn) return forgeItem(forgeBtn.dataset.forge, forgeBtn.dataset.aura)
     const sellBtn = e.target.closest('[data-sell-item]')
@@ -311,10 +303,6 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bagOpen())
     if (e.target.closest('[data-leave-loc]')) return backToLocations()
     const sectEl = e.target.closest('[data-sect]')
     if (sectEl) return joinSect(sectEl.dataset.sect)
-    const bagSlot = e.target.closest('[data-bag-slot]')
-    if (bagSlot) { state.bagSlot = bagSlot.dataset.bagSlot; renderInfo(); if (bagOpen()) renderBagPanel(true); return }
-    const bagTab = e.target.closest('[data-bag-tab]')
-    if (bagTab) { state.bagTab = bagTab.dataset.bagTab; renderInfo(); if (bagOpen()) renderBagPanel(true); return }
     const sectTab = e.target.closest('[data-sect-tab]')
     if (sectTab) { state.sectTab = sectTab.dataset.sectTab; return renderInfo() }
     if (e.target.closest('[data-sect-leave]')) return leaveSect()

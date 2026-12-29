@@ -258,12 +258,15 @@
     const win = $('orpgCoreWin'); if (!win) return
     const open = force == null ? win.hidden : force
     if (open && $('core').parentNode !== win) win.appendChild($('core'))   // 把原本的修為圓盤（運功、突破、閉關）搬進視窗
+    if (open) closeBagPanel()
     win.hidden = !open
   }
   function orpgOpen(id) {
     resetTownTouches()
-    if (id === 'core') return orpgToggleCore()
     if (id === 'map') return wmToggle()   // 【世界地圖】
+    if (id === 'bag') return toggleBagPanel()
+    closeBagPanel()
+    if (id === 'core') return orpgToggleCore()
     if (id === 'help') return $('btnHelp').click()
     if (id === 'settings') return gameSettings.open()
     if (id === 'home') { if (town.curMap === 'town') return roTip('你已在主城'); if (town.casting) return; return fieldLeave() }   // 【野外世界】回城
@@ -325,7 +328,7 @@
     w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
     for (const b of w.querySelectorAll('[data-orpg]')) {
       const id = b.dataset.orpg
-      b.setAttribute('aria-pressed', id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
+      b.setAttribute('aria-pressed', id === 'bag' ? bagOpen() : id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
       if (b.hasAttribute('data-gm-only')) b.style.display = state.isGM ? '' : 'none'
     }
     townInsets('layout', w)
