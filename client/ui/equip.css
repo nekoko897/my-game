@@ -29,7 +29,9 @@
   }
   & .equipStage canvas { grid-area:2/2/4/3; width:70px !important; height:105px !important; image-rendering:pixelated }
   & .equipStage strong {
-    grid-area:5/1/6/4; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font:700 14px/20px serif;
+    grid-area:5/1/6/4; display:flex; min-width:0; max-width:100%; white-space:nowrap; font:700 14px/20px serif;
+    & span:first-child { overflow:hidden; text-overflow:ellipsis }
+    & span:last-child { flex:none; white-space:pre }
   }
   & .bagCell { width:52px; height:52px; border-radius:11px }
   & .vacant { border-style:dashed; background:#fff0c677; color:#75461d }
