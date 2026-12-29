@@ -141,7 +141,6 @@
   .veil { position: absolute; inset: 0; background: color-mix(in oklch, var(--background) 55%, transparent); }
   .shell { position: relative; max-width: 1280px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; gap: 16px; padding: 12px; }
   .grid { flex: 1; min-height: 0; display: grid; gap: 16px; }
-  .grid.bag-open > aside:first-child .nav { width: 200px; }
   @media (min-width: 768px) { .shell { padding: 16px; } }
   @media (min-width: 1024px) {
     .shell { height: 100dvh; }

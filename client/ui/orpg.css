@@ -330,11 +330,6 @@ button { white-space:nowrap; flex-shrink:0 }
 #infoBody .tower-head { align-items:flex-start; flex-wrap:wrap; gap:6px }
 #infoBody .tower-head .col { flex:1 1 9em }
 #infoBody .tower-head > span { flex:none; max-width:100% }
-#infoBody .worn-grid {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:0;
-  & .card { padding:6px 8px; margin:0 !important; min-width:0 }
-  & .row { flex-wrap:wrap; gap:3px }
-}
 #townWrap.orpg #orpgChatLog {
   flex:none; line-height:18px; height:144px; scrollbar-width:thin; scrollbar-color:#975722 #f9deaf;
   & li, & li * { line-height:18px; margin:0; padding:0 }
