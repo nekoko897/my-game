@@ -614,8 +614,12 @@
       if (!town.casting && !town.pending) town.target = null
     }
 
+    const beforeX = town.me.x, beforeY = town.me.y
     if (talking || roStep(dt, t, manual, windowOpen)) { dx = 0; dy = 0 }
+    const chased = !town.goalNpc && (town.target != null || town.pending?.ground) &&
+      (town.me.x !== beforeX || town.me.y !== beforeY)
     if (dx || dy) {
+      town.chasePortal = null
       const len = Math.hypot(dx, dy); dx /= len; dy /= len
       const step = m.speed * dt
       const me = town.me
@@ -624,10 +628,12 @@
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
     if ((k.atk || p.atk) && canFight() && !talking && !windowOpen) townBasicAttack(!!k.atk)
-    if (!town.warping && !town.casting && m.deco && m.deco.portals) {   // 【野外世界】踩進傳點就傳送
-      const i = m.deco.portals.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9)
-      if (i >= 0) roWarp(i)
-    }
+    // 追擊或施法走進的傳點，結束戰鬥後仍須離開或主動移動才可使用。
+    const portals = m.deco?.portals
+    const i = portals?.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9) ?? -1
+    if (i < 0) town.chasePortal = null
+    else if (chased) town.chasePortal = portals[i]
+    else if (!town.warping && !town.casting && town.chasePortal !== portals[i]) roWarp(i)
     townSync(t)
     for (const i in town.mobs) {
       const o = town.mobs[i], a = Math.min(1, dt * 10)
@@ -846,7 +852,12 @@
     while (i < pts.length) { let j = pts.length - 1; while (j > i && !clear(from0, pts[j])) j--; out.push(pts[j]); from0 = pts[j]; i = j + 1 }
     return out
   }
-  function roGo(x, y) { town.path = roFindPath(town.me.x, town.me.y, x, y); town.stuck = 0; return !!town.path }
+  function roGo(x, y, approach = false) {
+    town.path = roFindPath(town.me.x, town.me.y, x, y)
+    town.stuck = 0
+    if (town.path && !approach) town.chasePortal = null
+    return !!town.path
+  }
 
   // 沿路徑走一步；回傳是否還在移動
   function roWalk(dt) {
@@ -869,7 +880,7 @@
     const d = Math.hypot(x - town.me.x, y - town.me.y)
     if (d <= reach) { town.path = null; return true }
     if (manual) return false
-    if (!town.path || t - town.chaseAt > 450) { town.chaseAt = t; roGo(x, y) }
+    if (!town.path || t - town.chaseAt > 450) { town.chaseAt = t; roGo(x, y, true) }
     return false
   }
 
