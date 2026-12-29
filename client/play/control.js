@@ -432,7 +432,8 @@
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
     if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
     const k = keyCommand(e.key)   // 以下一律比對程式原本的按鍵，玩家改過的鍵由查表換回
-    if (townPhone() && phoneWindowOpen() && k !== 'escape') return
+    const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
+    if (townPhone() && phoneWindowOpen() && k !== 'escape' && !map[k]) return
     if (k === 'tab' && canFight() && !wm.open && !state.townPanel &&
         !(ORPG && orpgCoreOpen()) && !e.target.isContentEditable && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
@@ -449,7 +450,6 @@
       return
     }   // 【ORPG 介面】不會退回舊選單
     if (k === 'escape' && town.big) { town.big = false; townMount(); return }
-    const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
     if (map[k]) {
       e.preventDefault()
       // 對話期間按住的方向鍵，放開再按才恢復移動。
@@ -565,18 +565,17 @@
     // 移動（客戶端預測，伺服器會再驗證）
     const windowOpen = townPhone() && phoneWindowOpen()
     const talking = townStoryOpen()
-    const paused = talking || windowOpen
-    if (paused) {
+    if (talking) {
       if (!town.storyPaused || town.path || town.goalNpc || town.target != null || town.pending || town.casting || town.aim) {
         roReset()
         town.keys = {}
         town.pad = {}
       }
       if (town.stick?.x || town.stick?.y) town.resetStick?.()
-      if (talking && town.nav) town.nav.auto = false
+      if (town.nav) town.nav.auto = false
     }
     // 關閉後保留本幀收到的新操作，直接恢復移動與尋路。
-    town.storyPaused = paused
+    town.storyPaused = talking
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
     if (townPhone() && town.pad.atk && phoneFightBlocked()) town.stopPhoneAttack()
@@ -592,7 +591,7 @@
       if (!town.casting && !town.pending) town.target = null
     }
 
-    if (paused || roStep(dt, t, manual)) { dx = 0; dy = 0 }
+    if (talking || roStep(dt, t, manual, windowOpen)) { dx = 0; dy = 0 }
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len
       const step = m.speed * dt
@@ -601,7 +600,7 @@
       if (!townCollide(me.x, me.y + dy * step)) me.y += dy * step
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
-    if ((k.atk || p.atk) && canFight() && !paused) townBasicAttack(!!k.atk)
+    if ((k.atk || p.atk) && canFight() && !talking && !windowOpen) townBasicAttack(!!k.atk)
     if (!town.warping && !town.casting && m.deco && m.deco.portals) {   // 【野外世界】踩進傳點就傳送
       const i = m.deco.portals.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9)
       if (i >= 0) roWarp(i)
@@ -619,7 +618,7 @@
     }
     townBarUpdate(t)
     if (ORPG) orpgHud(t)   // 【ORPG 介面】
-    if (ORPG && !windowOpen) navTick(t)   // 【世界地圖】導航
+    if (ORPG && !talking) navTick(t)   // 【世界地圖】導航
     // 其他玩家平滑插值
     for (const [n, o] of Object.entries(town.players)) {
       if (n === net.name) continue
@@ -865,8 +864,9 @@
   }
 
   // 回傳 true 表示本幀站定，包含瞬發與詠唱完成的那一幀。
-  function roStep(dt, t, manual) {
+  function roStep(dt, t, manual, blockAttack) {
     if (town.roMap !== town.curMap) { roReset(); town.roMap = town.curMap }
+    if (blockAttack && (town.casting || town.pending?.attack)) town.casting = town.pending = null
     const me = town.me
     if (town.casting) {   // 詠唱中：不動，時間到就出招
       const c = town.casting
@@ -903,6 +903,7 @@
       if (!roTrackCircle(pg)) { town.pending = town.target = town.path = null; return }
       if (roApproach(pg.x, pg.y, roSkillReach(pg.skill), t, manual)) {
         town.pending = null
+        if (blockAttack) return
         roFace(pg.x, pg.y)
         const opt = { x: pg.x, y: pg.y }
         if (R.skillV2() && pg.target != null) opt.target = pg.target
@@ -916,6 +917,7 @@
         const sk = town.pending && town.pending.skill
         const reach = sk ? roSkillReach(sk) : RO_MELEE_REACH
         if (roApproach(o.x, o.y, reach, t, manual)) {
+          if (blockAttack) return
           roFace(o.x, o.y)
           if (sk) { town.pending = null; roCast(sk, roKind(sk) === 'self' ? {} : { target: o.i }); return !manual || !!town.casting }
           else if (t - town.atkAt >= RO_ASPD_MS) fieldAttack(null, { target: o.i })
