@@ -145,7 +145,7 @@ const SkillFX = (() => {
   const attackSheet = new Image()
   function preload() {
     if (images.hurt) return
-    for (const name of [...names, 'palm-wave', 'palm-hit', 'claw-hit']) {
+    for (const name of [...names, 'palm-wave', 'palm-hit']) {
       const im = images[name] = new Image()
       im.decoding = 'async'
       im.src = 'img/characters/fx/' + name + '.png'
@@ -379,6 +379,8 @@ const SkillFX = (() => {
     return offset
   }
   const drawWorld = ctx => {
+    if (town.view3d.active) actions.clear()
+    else actions.forEach(pruneAction)
     if (town.ghost) roGhost(ctx)
     run(ctx, layers.world)
     run(ctx, layers.claws)
@@ -443,14 +445,49 @@ const SkillFX = (() => {
     ctx.globalAlpha = 1
   }
 
-  function petHit(kind, target, delay, flip) {
-    const art = kind + '-hit', map = town.map, lite = isLite(), step = lite ? 25 : 35
-    const claw = kind === 'claw'
-    const lag = claw && !reduce ? (lite ? 60 : 90) : 0
-    add(claw ? 'claws' : 'world', step * 8, (ctx, k, ms) => {
-      if (town.map !== map || !loaded(art)) return
+  const breathColors = {frog:'#e7ac39',skyfox:'#ffac97',azure:'#26cbc9',qilin:'#ff602d',
+    kunpeng:'#65ceff',baize:'#edf3ff',yinglong:'#ffdc32'}
+  function tintBreath(im) {
+    if (im.naturalWidth !== 1024 || im.naturalHeight !== 128) return
+    for (const id in breathColors) {
+      const c = document.createElement('canvas')
+      c.width = 1024
+      c.height = 128
+      const g = c.getContext('2d')
+      g.drawImage(im,0,0)
+      g.globalCompositeOperation = 'source-atop'
+      g.globalAlpha = .72
+      g.fillStyle = breathColors[id]
+      g.fillRect(0,0,1024,128)
+      images['breath-'+id] = c
+    }
+  }
+  function petJet(ctx,id,x,y,tx,ty,k) {
+    const d = Math.hypot(tx-x,ty-y)
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.rotate(Math.atan2(ty-y,tx-x))
+    ctx.scale(d/32,1)
+    palmGlow(ctx,16,0,26,breathColors[id],k)
+    ctx.scale(1,.32)
+    palmGlow(ctx,16,0,22,'#fffbea',k*.85)
+    ctx.restore()
+  }
+  function petHit(kind, target, delay, flip, id) {
+    const src = kind+'-hit', map = town.map, lite = isLite(), step = lite ? 25 : 35
+    if (!images[src]) {
+      const im = images[src] = new Image()
+      if (kind === 'breath') im.onload = () => tintBreath(im)
+      im.src = 'img/characters/fx/'+src+'.png'
+    }
+    const art = kind === 'breath' ? 'breath-'+id : src
+    const lag = reduce ? 0 : lite ? 60 : 90
+    add('claws', step * 8, (ctx, k, ms) => {
+      if (town.map !== map) return
+      const hit = (kind === 'breath' ? images[art] : loaded(art)) ? art : 'light-hit'
+      if (hit === 'light-hit' && !loaded(hit)) return
       if (reduce) ctx.globalAlpha *= Math.min(1, k * 5, (1-k) * 3)
-      sprite(ctx, art, reduce ? 3 : Math.floor(ms / step), target.x, target.y - (claw && !target.centered ? 8 : 0), claw ? 1.2 : 1, flip)
+      sprite(ctx, hit, reduce ? 3 : Math.floor(ms / step), target.x, target.y - (target.centered ? 0 : 8), 1.2, flip)
     }, delay + lag)
   }
 
@@ -844,17 +881,33 @@ const SkillFX = (() => {
   const ROW = { d: 0, l: 1, r: 2, u: 3 }
   const actors = {}
   const actions = new Map()
+  function onCamera(x,y) {
+    const c = town.cam
+    return !c || (x >= c.x-24 && x <= c.x+town.vw/c.zoom+24 &&
+      y >= c.y-10 && y <= c.y+town.vh/c.zoom+72)
+  }
   function act(name, type, target) {
+    const previous = actions.get(name)
     actions.delete(name)
-    if (type !== 'attack' || town.view3d.active) return
-    const dx = target.x-town.me.x, dy = target.y-town.me.y
-    const dir = Math.abs(dx)>Math.abs(dy) ? (dx>0?'r':'l') : (dy>0?'d':'u')
-    actions.set(name, {dir, time:now(), speed:isLite() ? .7 : 1, map:town.map,
+    const self = name === net.name, who = self ? town.me : town.players[name]
+    if (!who || town.view3d.active || (!self && !onCamera(who.x*32,who.y*32))) return
+    const cast = type === 'cast'
+    const dx = target?.x-who.x, dy = target?.y-who.y
+    const aimed = Number.isFinite(dx+dy) && (dx !== 0 || dy !== 0 || !cast)
+    const dir = !aimed ? null : Math.abs(dx)>Math.abs(dy) ? (dx>0?'r':'l') : (dy>0?'d':'u')
+    actions.set(name, {name,cast,dir,charged:cast && !!previous?.chant && previous.release == null,time:now(),speed:cast ? 1 : isLite() ? .7 : 1,map:town.map,
       sheet:ready(attackSheet) && attackSheet.naturalWidth === 864 && attackSheet.naturalHeight === 864})
   }
   function cancelled(a) {
-    if (a.map !== town.map || state.hp <= 0) a.cancel = true
+    const other = a.name !== net.name
+    const who = other && town.players[a.name]
+    if (a.map !== town.map || town.view3d.active ||
+        (other ? !who || who.dead || who.hp <= 0 : state.hp <= 0)) a.cancel = true
     return a.cancel
+  }
+  function pruneAction(a,name) {
+    if (!a.seen || cancelled(a)) actions.delete(name)
+    a.seen = false
   }
   const smooth = u => u*u*(3-2*u)
   function drawActor(ctx, px, py, f, name, lk, actor, l25) {
@@ -865,12 +918,28 @@ const SkillFX = (() => {
     const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
     if (!sh && !hd) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
-    const t = now(), action = !actor && actions.get(name)
+    const t = now(), self = name === net.name
+    let action = !actor && actions.get(name)
+    const chant = !actor && self && state.hp > 0 && town.casting
+    if (chant && !chant.waiting && !reduce && !town.view3d.active && action?.chant !== chant) {
+      const opt = chant.opt
+      act(name,'cast',town.mobs[opt.target] || opt)
+      action = actions.get(name)
+      action.chant = chant
+    }
+    if (action?.chant && action.chant !== chant && action.release == null &&
+        town.pending?.opt !== action.chant.opt) action.release = t
+    const cast = action?.cast, hold = action?.chant
     const ms = action ? (t-action.time)/action.speed : 420
-    const active = action && ms < 420 && !cancelled(action) && !town.casting
+    const charge = hold ? smooth(seg(ms,0,100))*(1-smooth(seg(t-(action.release ?? t),0,145))) : 0
+    const active = action && (hold ? action.release == null || charge > 0 : ms < (cast ? 460 : 420)) &&
+      !cancelled(action) && onCamera(px,py)
     if (action && !active) actions.delete(name)
+    if (active) action.seen = true
+    if (active && cast && hd && !attackSheet.src) attackSheet.src = '/hd2d/art/hero25-m-attack.webp'
+    const support = cast && !action.dir
     const attack = active && hd && action.sheet
-    const dir = active && (!reduce || attack) ? action.dir : ROW[f] != null ? f : 'd'
+    const dir = active && action.dir && (!reduce || attack) ? action.dir : ROW[f] != null ? f : 'd'
     const ax = actor ? actor.x * 32 : px
     const ay = actor ? actor.y * 32 : py
     let s = actors[name]
@@ -892,7 +961,36 @@ const SkillFX = (() => {
       ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2)
       ctx.fill()
     }
-    if (active && !hd && !reduce) {
+    const split = active && cast && moving && !attack && !reduce
+    if (split) {
+      const cut = hd ? py+9+hd.foot*h/hd.ch-16 : Math.round(py+9-h*.23)
+      if (hd) {
+        const walk = Math.floor(t/hd.walkMs)%hd.walk
+        ctx.drawImage(hd.image,walk*hd.cw,(ROW[dir]+1)*hd.ch-48,hd.cw,48,
+          px-w/2,py+9+hd.foot*h/hd.ch-16,w,16)
+      } else {
+        const legs = Math.round(py+9)-cut
+        ctx.drawImage(sh,col*w,(ROW[dir]+1)*h-legs,w,legs,Math.round(px-w/2),cut,w,legs)
+      }
+      ctx.beginPath()
+      ctx.rect(px-w,py-h*1.2,2*w,cut-py+h*1.2)
+      ctx.clip()
+    }
+    if (active && cast && !reduce) {
+      const pulse = hold ? Math.sin(ms/170)*charge : 0
+      const wind = hold ? charge : action.charged ? 1 : smooth(seg(ms,0,120))
+      const push = hold ? 0 : smooth(seg(ms,120,205))
+      const back = hold ? 0 : smooth(seg(ms,345,460))
+      const drive = -.42*wind+1.42*push-back
+      const side = dir === 'l' ? -1 : dir === 'r' ? 1 : 0
+      const depth = dir === 'u' ? -1 : dir === 'd' ? 1 : 0
+      const step = support || attack ? 0 : drive*(moving ? 3.5 : 7)
+      const stretch = attack && !support ? pulse*.012 : -.085*wind+.15*push-.065*back+.015*pulse
+      ctx.translate(px+side*step,py+9+depth*step)
+      ctx.transform(1-.4*stretch,0,support || attack ? 0 : -.15*side*drive,
+        1+stretch+(support || attack ? 0 : .055*depth*drive),0,0)
+      ctx.translate(-px,-py-9)
+    } else if (active && !hd && !reduce) {
       const side = dir === 'l' ? -1 : dir === 'r' ? 1 : 0
       const depth = dir === 'u' ? -1 : dir === 'd' ? 1 : 0
       const wind = smooth(seg(ms,0,95)), thrust = smooth(seg(ms,95,205))
@@ -922,12 +1020,17 @@ const SkillFX = (() => {
       ctx.imageSmoothingEnabled = true
       ctx.imageSmoothingQuality = 'high'
       const x = px-w/2, y = py+9-h+hd.foot*h/hd.ch
-      const blend = reduce ? Math.min(seg(ms,70,155),1-seg(ms,245,420)) : 1
+      let blend = 1
+      if (hold) blend = charge
+      else if (reduce) blend = cast ? Math.min(seg(ms,80,205),1-seg(ms,345,460)) :
+        Math.min(seg(ms,70,155),1-seg(ms,245,420))
+      else if (support) blend = (action.charged ? 1 : smooth(seg(ms,0,120)))*(1-smooth(seg(ms,120,230)))
       if (!attack || blend < 1) {
         ctx.drawImage(hd.image, frame*hd.cw, ROW[dir]*hd.ch, hd.cw, hd.ch, x,y,w,h)
       }
       if (attack && blend > 0) {
-        const i = reduce ? 3 : ms<40 ? 0 : ms<100 ? 1 : ms<160 ? 2 : ms<250 ? 3 : ms<340 ? 4 : 5
+        const i = reduce ? 3 : hold || support ? 1 : cast ?
+          (ms<45 && !action.charged ? 0 : ms<120 ? 1 : ms<205 ? 2 : ms<345 ? 3 : ms<410 ? 4 : 5) : ms<40 ? 0 : ms<100 ? 1 : ms<160 ? 2 : ms<250 ? 3 : ms<340 ? 4 : 5
         ctx.globalAlpha *= blend
         // 移動時保留走路格的衣襬和雙腳，兩張圖共用腳底基準。
         const legs = moving && !reduce ? 16 : 0
@@ -955,5 +1058,5 @@ const SkillFX = (() => {
       run(ctx,parts,remote)
     }}
   }
-  return { act, petHit, reduce, fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+  return { act, petJet, petHit, reduce, fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()

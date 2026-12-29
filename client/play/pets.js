@@ -98,7 +98,13 @@ const petSprites = (() => {
     return c
   }
 
-  const attacks = { whitetiger:'claw' }
+  const attacks = {
+    whitetiger:'claw', lynx:'claw', ape:'claw', bear:'claw', lion:'claw', marten:'claw',
+    fox:'bite', snowwolf:'bite', python:'bite', scorpion:'bite', starbeast:'bite',
+    rabbit:'ram', hedgehog:'ram', boar:'ram', deer:'ram', rhino:'ram', tortoise:'ram',
+    frog:'breath', skyfox:'breath', azure:'breath', qilin:'breath', kunpeng:'breath', baize:'breath', yinglong:'breath',
+    sparrow:'dive', owl:'dive', bee:'dive', roc:'dive', crane:'dive', vermilion:'dive'
+  }
   const poses = new Map()
   function loadPose(id) {
     if (poses.has(id)) return
@@ -117,9 +123,10 @@ const petSprites = (() => {
     if (id !== p.id) return null
     const contact = SkillFX.reduce ? delay : Math.max(175,delay)
     if (attacks[id]) {
-      SkillFX.petHit(attacks[id],target.at || {x:target.x*TS,y:target.y*TS-6},contact,target.x<p.x)
+      SkillFX.petHit(attacks[id],target.at || {x:target.x*TS,y:target.y*TS-6},contact,target.x<p.x,id)
     }
     if (SkillFX.reduce) return delay
+    p.impact = target.at
     p.start = now + contact - 175
     p.tx = target.x
     p.ty = target.y
@@ -129,7 +136,6 @@ const petSprites = (() => {
   // 站姿四向最遠到中心外 53/144 格圖寬，保守留 3/8。立體每格 4/3 世界單位。
   const base = {}, top = {}, probe = {}, at = {}
   function follow(name, owner, id, now) {
-    if (attacks[id] && !SkillFX.reduce) loadPose(id)
     let p = followers.get(name)
     const side = owner.f === 'r' ? -1 : owner.f === 'l' ? 1 : p?.side || 1
     const y = owner.y + (owner.f === 'd' ? -.22 : .22)
@@ -180,16 +186,39 @@ const petSprites = (() => {
     p.ax = p.x
     p.ay = p.y
     p.jump = p.stretch = 0
-    const u = (now-p.start)/350
+    const u = SkillFX.reduce ? 1 : (now-p.start)/350
+    p.jet = 0
     p.pose = source.original && u >= .28 && u < .71 && poses.get(p.id)
     if (u >= 0 && u < 1) {
       const dx = p.tx-p.x, dy = p.ty-p.y
       const reach = Math.max(0,1-.45/Math.max(.01,Math.hypot(dx,dy)))
       const a = Math.sin(Math.PI*u)
-      p.ax += dx*reach*a
-      p.ay += dy*reach*a
+      const kind = attacks[id], t = 1-Math.abs(2*u-1)
+      let travel = reach*a
       p.jump = a*.25
       p.stretch = .16*Math.sin(4*Math.PI*u)
+      if (kind === 'bite') {
+        const snap = Math.max(0,1-Math.abs(u-.5)*10)
+        travel = reach*(.84*Math.min(1,t*1.35)+.16*snap)
+        p.jump = .06*a
+        p.stretch = .22*snap
+      } else if (kind === 'ram') {
+        const bump = Math.max(0,1-Math.abs(u-.56)*12)
+        travel = reach*(u<.5 ? t*t : Math.min(1,t*1.4)) + bump*Math.min(.15,.22/Math.max(.01,Math.hypot(dx,dy)))
+        p.jump = -.12*a
+        p.stretch = .18*a-.32*bump
+      } else if (kind === 'dive') {
+        travel = reach*(u<.5 ? t*t*t : a)
+        p.jump = u<.5 ? 1.35*Math.sin(Math.PI*t) : .3*Math.sin(Math.PI*t)
+        p.stretch = .14*a
+      } else if (kind === 'breath') {
+        const v = Math.min(1,t/.65)
+        travel = .5*v*(2-v)
+        p.jump = .12*v
+        p.jet = Math.max(0,1-Math.abs(u-.53)*6)
+      }
+      p.ax += dx*travel
+      p.ay += dy*travel
       if (dx) p.face = Math.sign(dx)
     }
     return p
@@ -217,7 +246,11 @@ const petSprites = (() => {
     if (hd.active) hd.view.project(p.ax,p.ay,2.75,top)
     const unit = hd.active ? at.y-top.y : 44
     if (!(unit > 0)) return
+    const cam = town.cam
+    if (!hd.active && cam && (at.x < cam.x-40 || at.x > cam.x+town.vw/cam.zoom+40 ||
+        at.y < cam.y-10 || at.y > cam.y+town.vh/cam.zoom+72)) return
     p.visible = true
+    if (attacks[p.id] && !SkillFX.reduce) loadPose(p.id)
     const img = p.img, fly = flying.has(p.id), rare = p.rare
     const h = unit*p.height, w = unit*p.width
     const breath = Math.sin(p.time/300), step = p.moving ? Math.sin(p.time/68) : 0
@@ -240,6 +273,10 @@ const petSprites = (() => {
     ctx.ellipse(0,0,h*(fly ? .21 : .31),h*.08,0,0,Math.PI*2)
     ctx.fill()
     ctx.translate(0,-h*lift)
+    if (p.jet && !hd.active) {
+      SkillFX.petJet(ctx,p.id,p.face*w*.32,-h*.62,(p.impact?.x ?? p.tx*TS)-at.x,
+        (p.impact?.y ?? p.ty*TS-6)-at.y-8+h*lift,p.jet)
+    }
     ctx.rotate(step*.09)
     ctx.scale(-p.face*(1+p.stretch),1-p.stretch+.028*breath)
     if (rare && quality !== 'low') ctx.drawImage(glow(),-h,-1.5*h,2*h,2*h)
@@ -251,6 +288,7 @@ const petSprites = (() => {
     ctx.restore()
   }
 
+  const near = [], soloQueue = []
   function scene(ctx, acts) {
     frame++
     if (map !== town.curMap) {
@@ -259,7 +297,8 @@ const petSprites = (() => {
     }
     const now = performance.now(), me = town.me
     const quality = hd.active ? hd.quality : gameSetting('gfx.quality')
-    const near = [], limit = townPhone() || quality !== 'high' ? 4 : 8
+    near.length = 0
+    const limit = townPhone() || quality !== 'high' ? 4 : 8
     if (map !== 'cave' && gameSetting('gfx.otherPets') !== false) {
       for (const name in town.players) {
         const o = town.players[name]
@@ -268,13 +307,16 @@ const petSprites = (() => {
         if (near.length === limit && near[limit-1].d <= d) continue
         let i = near.length
         while (i && near[i-1].d > d) i--
-        near.splice(i,0,{name,o,id:o.pt,d})
+        near.push(null)
+        for (let j=near.length-1;j>i;j--) near[j] = near[j-1]
+        near[i] = {name,o,id:o.pt,d}
         if (near.length > limit) near.pop()
       }
     }
     const id = state.activePet != null && state.pets?.find(p => p.uid === state.activePet)?.tpl
     if (validId(id)) near.push({name:net.name,o:me,id})
-    const queue = acts || []
+    soloQueue.length = 0
+    const queue = acts || soloQueue
     for (const item of near) {
       const p = follow(item.name,item.o,item.id,now)
       const crossing = Math.abs(p.ax-p.ox)*TS < 18+p.width*22*(1+p.stretch) && Math.abs(p.ay-p.oy) < .6
