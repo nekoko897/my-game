@@ -116,24 +116,47 @@ const Looks = (() => {
   function gear(equipped) {
     return net.gearLook && typeof R !== 'undefined' && typeof R.gearLook === 'function' ? R.gearLook(equipped) || '' : ''
   }
-  const partsCache = {}, tint = '#a4eaff'
-  let blade, mantle, tinted
+  const partsCache = {}, tinted = {}
+  const tints = ['#bc7950','#a4eaff','#138474','#bc8d30','#819bdf','#ff5136',
+    '#ffea57','#981634','#899747','#209be3','#f6ffff','#ff9625']
+  const lights = ['#bfc6cf','#ff421c','#ad50ff','#261c28','#44dfff','#bd0022',
+    '#acffca','#12eb92','#dffaff','#ff9617']
+  let blade, mantle, bladeCells
+  // 圖集可能只填了部分格，載入後一次檢查透明度。
+  function filledCells(image) {
+    const cv = document.createElement('canvas')
+    cv.width = 1280
+    cv.height = 128
+    const g = cv.getContext('2d')
+    g.drawImage(image,0,0)
+    const pixels = g.getImageData(0,0,1280,128).data
+    const cells = Array(10).fill(false)
+    for (let i=3;i<pixels.length;i+=4)
+      if (pixels[i]) cells[Math.floor(i/512)%10] = true
+    return cells
+  }
   function gearParts(lk,l25,gv) {
     const kind = hd25(lk,l25) ? 'hd25' : lk?.length === 7 ? lk : lk?.[0] === 'm' ? 'customM' : 'custom'
     let weapon = null, armor = null
-    if (net.gearLook && gv) {
-      if (gv === 'w5' || gv === 'w5.a2') {
+    if (net.gearLook && typeof gv === 'string' && gv &&
+        (kind.length !== 7 || cell(sheet(lk)).w === 48)) {
+      const w = /(?:^|\.)w([1-9]|10)(?:\.|$)/.exec(gv)
+      const a = /(?:^|\.)a([1-9]|1[0-2])(?:\.|$)/.exec(gv)
+      if (w) {
         blade ||= loadSheet('img/characters/gear-weapon.webp', true)
-        if (blade.complete && blade.naturalWidth === 1280 && blade.naturalHeight === 128)
-          weapon = partsCache.blade ||= {image:blade,cell:4}
+        const cell = +w[1]-1
+        if (blade.complete && blade.naturalWidth === 1280 && blade.naturalHeight === 128 &&
+            (bladeCells ||= filledCells(blade))[cell])
+          weapon = partsCache['w'+cell] ||= {image:blade,cell,light:lights[cell]}
       }
-      if (kind !== 'custom' && kind !== 'customM' && (gv === 'a2' || gv === 'w5.a2')) {
+      if (a) {
         mantle ||= loadSheet('img/characters/gear-armor.webp', true)
         if (mantle.complete && mantle.naturalWidth === 432 && mantle.naturalHeight === 432)
-          armor = partsCache.mantle ||= {image:mantle,tint}
+          armor = partsCache['a'+a[1]] ||= {image:mantle,tint:tints[a[1]-1]}
       }
     }
-    return {kind,weapon,armor}
+    // 3D 共用姿勢介面，以造型後綴區分揮法。
+    return {kind:weapon?.cell === 5 ? kind+':knife' : weapon?.cell === 6 ? kind+':whip' : kind,weapon,armor}
   }
   // 背劍、握把、肩甲寬度與高度修正。
   const anchors = {
@@ -153,6 +176,8 @@ const Looks = (() => {
       ([0,-1,0,-1,0,1][col] || 0)*(kind === 'custom' || kind === 'customM' ? 3 : 1)
   }
   function gearPose(kind,dir,col,progress) {
+    const knife = kind.endsWith(':knife'), whip = kind.endsWith(':whip')
+    if (knife || whip) kind = kind.slice(0,kind.indexOf(':'))
     const [shoulder,baseY,side,reach,handY] = profile(kind)
     const sign = dir === 'l' || dir === 'd' ? -1 : 1
     const lateral = dir === 'l' || dir === 'r'
@@ -169,7 +194,7 @@ const Looks = (() => {
       return u*u*(3-2*u)
     }
     const held = phase(0,60)*(1-phase(340,420))
-    const cut = phase(95,235), recover = phase(245,340)
+    const cut = knife ? phase(140,232) : phase(95,235), recover = phase(245,340)
     let x = sign*(reach+3), y = handY+dy
     if (kind === 'hd25') {
       x = sign*(5-18*phase(35,75)+33*phase(75,165)-11*recover)
@@ -182,6 +207,18 @@ const Looks = (() => {
       y = handY+dy-sign*(4+6*Math.sin(Math.PI*cut))
       rot = dir === 'd' ? .66+3.65*cut : -1.25+2.5*cut
     }
+    if (knife) {
+      x = lateral ? sign*(reach+6*cut) : sign*reach*(2*cut-1)
+      y = handY+dy-14+22*cut-7*recover
+      rot = lateral ? sign*(.27+2.05*cut-.8*recover) :
+        dir === 'd' ? 1.18+2.06*cut : -1.12+1.94*cut
+    }
+    if (whip && ms >= 60 && ms < 360) {
+      const snap = phase(95,210)*(1-phase(235,360))
+      return {x:lateral ? sign*(4+17*snap) : sign*8,
+        y:handY+dy-9+(lateral ? 6 : 9-sign*12)*snap,
+        rot:lateral ? sign*1.57 : dir === 'd' ? Math.PI : 0,front:dir !== 'u',scale:0}
+    }
     const delta = rot-back.rot
     const arc = lateral && ms < 60 ? rot+sign*(Math.PI+.055) : Math.atan2(Math.sin(delta),Math.cos(delta))
     return {x:back.x+(x-back.x)*held,y:back.y+(y-back.y)*held,
@@ -189,8 +226,8 @@ const Looks = (() => {
       front:held < .5 ? back.front : dir !== 'u',
       scale:back.scale+((custom ? .51 : .45)-back.scale)*held}
   }
-  function armorSheet(image) {
-    if (tinted) return tinted
+  function armorSheet({image,tint}) {
+    if (tinted[tint]) return tinted[tint]
     const cv = document.createElement('canvas')
     cv.width = cv.height = 432
     const g = cv.getContext('2d')
@@ -198,11 +235,12 @@ const Looks = (() => {
     const pixels = g.getImageData(0,0,432,432), rgb = hex(tint)
     for (let i=0;i<pixels.data.length;i++) if (i%4 !== 3) pixels.data[i] = rgb[i%4]*Math.pow(pixels.data[i]/255,.74)
     g.putImageData(pixels,0,0)
-    return tinted = cv
+    return tinted[tint] = cv
   }
   function drawGear(ctx,{lk,l25,gv,dir,col,x,y,w,h,layer,progress}) {
     if (!net.gearLook || !gv) return
     const {kind,weapon,armor} = gearParts(lk,l25,gv)
+    const baseKind = kind.split(':',1)[0]
     if (!weapon && !armor) return
     const front = layer === 'front'
     ctx.save()
@@ -210,16 +248,16 @@ const Looks = (() => {
     ctx.scale(w/48,h/72)
     ctx.imageSmoothingEnabled = true
     if (armor) {
-      const a = profile(kind)
+      const a = profile(baseKind)
       ctx.save()
       ctx.scale((dir === 'r' ? -1 : 1)*a[5],1)
-      ctx.drawImage(armorSheet(armor.image),dir === 'u' ? 288 : dir === 'd' ? 0 : 144,
-        front ? 216 : 0,144,216,-24,-71+a[6]+bob(kind,col),48,72)
+      ctx.drawImage(armorSheet(armor),dir === 'u' ? 288 : dir === 'd' ? 0 : 144,
+        front ? 216 : 0,144,216,-24,-71+a[6]+bob(baseKind,col),48,72)
       ctx.restore()
     }
     if (weapon) {
       const pose = gearPose(kind,dir,col,progress)
-      if (pose.front === front) {
+      if (pose.scale && pose.front === front) {
         ctx.translate(pose.x,pose.y)
         ctx.rotate(pose.rot)
         ctx.scale(pose.scale,pose.scale)
@@ -238,7 +276,6 @@ const Looks = (() => {
       if (hero.complete && hero.naturalWidth === 288 && hero.naturalHeight === 288) return hero
       lk = lk.slice(0, 6)   // 載入中或失敗時只快取自訂造型
     }
-    else if (gv && net.gearLook && (gv === 'a2' || gv === 'w5.a2')) lk = str({...parse(lk),o:1,r:3})
     if (cache[lk]) return cache[lk]
     const o = parse(lk), im = base(o.g)
     if (!im.complete || !im.naturalWidth) return null
@@ -736,16 +773,50 @@ const SkillFX = (() => {
   /* ---------- 攻擊招式：from 施法者、to 目標 ---------- */
   // 回傳命中時間（毫秒），讓傷害數字在動畫打到時才跳出來
   // 劍尖距握把 104 像素，外緣再延伸三個角色單位。
-  function swordTrail(ctx,kind,dir,col,ms,lite) {
+  function whipTrail(ctx,kind,dir,col,ms,lite) {
+    const p = Looks.gearPose(kind,dir,col,ms/420)
+    ctx.translate(p.x,p.y)
+    ctx.rotate(p.rot-Math.PI/2)
+    const k = smooth(seg(ms,60,220))*(1-smooth(seg(ms,225,360)))
+    const n = lite ? 8 : 16, length = 75*k
+    ctx.lineCap = 'round'
+    for (const edge of [true,false]) {
+      ctx.strokeStyle = edge ? '#311e19' : '#bd7943'
+      let x = -4, y = 0
+      for (let i=0;i<=n;i++) {
+        const u = i/n
+        ctx.beginPath()
+        ctx.moveTo(x,y)
+        x = 7+length*u
+        y = Math.sin(Math.PI*u)*Math.sin(6*u-ms*.032)*(17-10*k)
+        ctx.lineTo(x,y)
+        ctx.lineWidth = (edge ? 1.4 : 0)+(i ? 3-2.5*u : 4)
+        ctx.stroke()
+      }
+    }
+    if (k > .96) {
+      ctx.fillStyle = '#78ffae'
+      ctx.beginPath()
+      for (let i=0;i<12;i++) {
+        const r = i%2 ? 2 : 7
+        ctx.lineTo(7+length+r*Math.cos(i*Math.PI/6),r*Math.sin(i*Math.PI/6))
+      }
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(5+length,-2,4,4)
+    }
+  }
+  function swordTrail(ctx,kind,dir,col,ms,lite,weapon) {
+    const knife = weapon.cell === 5, color = weapon.light
     const end = Math.min(235,ms), start = Math.max(95,end-105)
     const n = lite ? 10 : 20, points = []
     for (let i=0;i<=n;i++) {
       const u = i/n, pose = Looks.gearPose(kind,dir,col,lerp(start,end,u)/420)
       const dx = Math.sin(pose.rot), dy = -Math.cos(pose.rot), r = 104*pose.scale+3
-      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:10*Math.sin(Math.PI*u)})
+      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(knife ? 17 : 10)*Math.sin(Math.PI*u)})
     }
-    for (const [depth,color] of [[1,'#44dfff36'],[.72,'#63edff65'],[.44,'#9affffae'],[.19,'#f5ffff']]) {
-      ctx.fillStyle = color
+    for (const [depth,shade] of [[1,color+'56'],[.72,color+'99'],[.44,color+'ee'],[.19,weapon.cell === 3 ? '#ffc344' : knife ? '#ff6060' : '#f5ffff']]) {
+      ctx.fillStyle = shade
       ctx.beginPath()
       for (const p of points) ctx.lineTo(p.x,p.y)
       for (let i=n;i>=0;i--) {
@@ -777,7 +848,7 @@ const SkillFX = (() => {
     add(layer, duration, (ctx, progress, ms) => {
       const k = ms / T
       if (action && cancelled(action)) return
-      const a = hand || P(from)
+      const a = action?.armed ? P(from) : hand || P(from)
       const b = layer === "world" && window.town?.view3d.active && typeof to !== "function" ? hdPoint(to.x / 32, (to.y + 6) / 32, 1) : P(to)
       if (!a || !b) return
       const ang = Math.atan2(b.y - a.y, b.x - a.x)
@@ -786,20 +857,24 @@ const SkillFX = (() => {
       if (palm) {
         if (action?.armed && net.gearLook) {
           const elapsed = (now()-action.time)/action.speed
-          if (elapsed < 95 || elapsed >= 325) return
+          if (!reduce && (elapsed < 60 || elapsed >= 360)) return
           const self = action.name === net.name, who = self ? town.me : town.players[action.name]
           if (!who) return
           const lk = self ? state.look : who.lk
           const gv = self ? Looks.gear(state.equipped) : who.gv
           const {kind,weapon} = Looks.gearParts(lk,net.hero25 && (self ? state.look25 : who.l25),gv)
           if (!weapon) return
-          const small = kind === 'custom' || kind === 'customM'
+          const small = kind.startsWith('custom')
           const scale = action.in3d ? (a.foot-a.chest)/(.56*72) : small ? 2/3 : 1
           ctx.translate(a.x,a.foot)
           ctx.scale(scale,scale)
-          ctx.globalAlpha *= 1-seg(elapsed,235,325)
-          swordTrail(ctx,kind,action.drawDir || action.dir || who.f,action.col || 0,
-            reduce ? 235 : elapsed,lite)
+          const dir = action.drawDir || action.dir || who.f, col = action.col || 0
+          const time = reduce ? 220 : elapsed
+          if (weapon.cell === 6) whipTrail(ctx,kind,dir,col,time,lite)
+          else if (time >= 95 && time < 325) {
+            ctx.globalAlpha *= 1-seg(time,235,325)
+            swordTrail(ctx,kind,dir,col,time,lite,weapon)
+          }
           return
         }
         if (ms >= hit) {
@@ -1148,6 +1223,30 @@ const SkillFX = (() => {
     return !c || (x >= c.x-24 && x <= c.x+town.vw/c.zoom+24 &&
       y >= c.y-10 && y <= c.y+town.vh/c.zoom+72)
   }
+  function swing(data) {
+    if (!net.gearLook || state.nav !== 'town') return
+    const list = Array.isArray(data) ? data : Array.isArray(data?.list) ? data.list : [data]
+    for (const event of list) {
+      if (!event || event.map !== town.curMap || event.name === net.name ||
+          !Number.isFinite(event.x) || !Number.isFinite(event.y)) continue
+      const {name,x,y} = event, who = town.players[name]
+      if (!who || who.dead || who.ghost || who.hp <= 0 || actions.has(name)) continue
+      const source = () => {
+        const height = Looks.height(who.lk,net.hero25 && who.l25)
+        if (town.view3d.active) {
+          const foot = hdPoint(who.x,who.y), chest = hdPoint(who.x,who.y,(height === 72 ? 3 : 2.75)*.56)
+          if (chest.visible === false || chest.x < 0 || chest.x > town.vw || chest.y < 0 || chest.y > town.vh) return null
+          return {x:chest.x,y:chest.y,foot:foot.y,chest:chest.y}
+        }
+        if (!onCamera(who.x*32,who.y*32)) return null
+        const foot = who.y*32+9, chest = foot-height*.56
+        return {x:who.x*32,y:chest,chest,foot}
+      }
+      if (!source()) continue
+      act(name,'attack',event)
+      strike('world',null,source,{x:x*32,y:y*32-6},{owner:name})
+    }
+  }
   function act(name, type, target) {
     const previous = actions.get(name)
     actions.delete(name)
@@ -1161,7 +1260,7 @@ const SkillFX = (() => {
     const gv = self ? Looks.gear(state.equipped) : who.gv
     const lk = self ? state.look : who.lk
     const waiting = net.hero25Only === true && Looks.wants25(lk,net.hero25 && (self ? state.look25 : who.l25)) && !Looks.hd25(lk,true)
-    const armed = !cast && !waiting && !!gv && !!Looks.gearParts(lk,false,gv).weapon
+    const armed = !cast && !waiting && !!gv && !!Looks.gearParts(lk,net.hero25 && (self ? state.look25 : who.l25),gv).weapon
     actions.set(name, {name,cast,dir,in3d,armed,charged:cast && !!previous?.chant && previous.release == null,time:now(),speed:cast ? 1 : isLite() ? .7 : 1,map:town.map,
       sheet:!!attackImage()})
   }
@@ -1213,7 +1312,10 @@ const SkillFX = (() => {
     if (!active) return
     const dir = action.dir || actor.f || 'd'
     if (cast) actor.cast = {dir,progress:hold ? charge : ms/460,hold:!!hold}
-    else actor.swing = {dir,progress:ms/420,armed:action.armed && !!Looks.gearParts(actor.lk,false,actor.gv).weapon}
+    else {
+      action.armed = !!Looks.gearParts(actor.lk,!!actor.hd25,actor.gv).weapon
+      actor.swing = {dir,progress:(reduce && action.armed ? 220 : ms)/420,armed:action.armed}
+    }
   }
   function drawActor(ctx, px, py, f, name, lk, actor, l25) {
     const hd = actor ? actor.hd25 : Looks.hd25(lk, l25)
@@ -1229,9 +1331,11 @@ const SkillFX = (() => {
     if (!sh && !hd && !waiting) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
     const {t,action,cast,hold,ms,charge,active} = actor ? {t:now()} : motion(name,hd,px,py)
+    if (active && !cast && net.gearLook)
+      action.armed = !waiting && !!Looks.gearParts(lk,!!hd,gv).weapon
     const support = cast && !action.dir
     const attack = active && hd && action.sheet
-    const dir = active && action.dir && (!reduce || attack) ? action.dir : ROW[f] != null ? f : 'd'
+    const dir = active && action.dir && (!reduce || attack || action.armed) ? action.dir : ROW[f] != null ? f : 'd'
     const ax = actor ? actor.x * 32 : px
     const ay = actor ? actor.y * 32 : py
     let s = actors[name]
@@ -1259,7 +1363,15 @@ const SkillFX = (() => {
       return true
     }
     const split = active && cast && moving && !attack && !reduce
+    const frame = hd && (moving ? Math.floor(t / hd.walkMs) % hd.walk : hd.walk + Math.floor(t / hd.idleMs) % hd.idle)
+    const overlay = !actor && gv && (hd || lk?.length !== 7 || w === 48) && {
+      lk,l25:!!hd,gv,dir,col:hd ? frame : col,x:hd ? px : Math.round(px),y:hd ? py+9 : Math.round(py+9),w,h,
+      layer:'back',progress:active && action.armed && !cast ? (reduce ? 220 : ms)/420 : null
+    }
+    if (overlay && overlay.progress != null) { action.col = overlay.col; action.drawDir = dir }
     if (split) {
+      ctx.save()
+      if (overlay) Looks.drawGear(ctx,overlay)
       const cut = hd ? py+9+hd.foot*h/hd.ch-16 : Math.round(py+9-h*.23)
       if (hd) {
         const walk = Math.floor(t/hd.walkMs)%hd.walk
@@ -1310,13 +1422,7 @@ const SkillFX = (() => {
       ctx.transform(1+.025*push,.012*side*push,-side*push*4/h,1-(.025+.04*depth)*push,0,0)
       ctx.translate(-px,-py-9)
     }
-    const frame = hd && (moving ? Math.floor(t / hd.walkMs) % hd.walk : hd.walk + Math.floor(t / hd.idleMs) % hd.idle)
-    const overlay = !actor && gv && (hd || lk?.length !== 7 || w === 48) && {
-      lk,l25:!!hd,gv,dir,col:hd ? frame : col,x:hd ? px : Math.round(px),y:hd ? py+9 : Math.round(py+9),w,h,
-      layer:'back',progress:active && action.armed && !cast ? ms/420 : null
-    }
-    if (overlay && overlay.progress != null) { action.col = overlay.col; action.drawDir = dir }
-    if (overlay) Looks.drawGear(ctx,overlay)
+    if (!split && overlay) Looks.drawGear(ctx,overlay)
     const alpha = ctx.globalAlpha
     if (!hd) {
       ctx.drawImage(sh, col * w, ROW[dir] * h, w, h, Math.round(px - w / 2), Math.round(py + 9 - h), w, h)
@@ -1344,6 +1450,7 @@ const SkillFX = (() => {
       }
       ctx.imageSmoothingEnabled = false
     }
+    if (split) ctx.restore()
     if (overlay) {
       ctx.globalAlpha = alpha
       overlay.layer = 'front'
@@ -1367,5 +1474,7 @@ const SkillFX = (() => {
       run(ctx,parts,remote)
     }}
   }
-  return { act, assignMotion, attackSheet:attackImage, petJet, petHit, reduce, fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+  return { swing, act, assignMotion, attackSheet:attackImage, petJet, petHit, reduce, fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()
+
+function onSwing(data) { SkillFX.swing(data) }
