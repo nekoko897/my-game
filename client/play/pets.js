@@ -106,18 +106,30 @@ const petSprites = (() => {
     sparrow:'dive', owl:'dive', bee:'dive', roc:'dive', crane:'dive', vermilion:'dive'
   }
   const poses = new Map()
+  const poseRetry = new Map()
+  const poseScale = {azure:1.16,kunpeng:1.12,skyfox:1.13,rabbit:1.15,owl:1.1}
+  // Mouth offsets from the cropped bottom center, measured left and up.
+  const mouths = {frog:[.37,.67],kunpeng:[.41,.51],skyfox:[.38,.45],azure:[.34,.56],
+    qilin:[.39,.55],baize:[.32,.56],yinglong:[.36,.48]}
   function loadPose(id) {
-    if (poses.has(id)) return
+    if (poses.has(id) || performance.now() < poseRetry.get(id)) return
+    poseRetry.delete(id)
     poses.set(id,null)
     const img = new Image()
+    img.onerror = () => {
+      poses.delete(id)
+      poseRetry.set(id,performance.now()+30000)
+    }
     img.onload = () => {
-      if (img.naturalWidth === 256 && img.naturalHeight === 256) poses.set(id,crop(img,256,256))
+      const pose = img.naturalWidth === 256 && img.naturalHeight === 256 && crop(img,256,256)
+      if (pose) poses.set(id,pose)
+      else img.onerror()
     }
     img.src = '/hd2d/art/pet-'+id+'-attack.png'
   }
   function lunge(name, target, delay = 0) {
     const p = followers.get(name ?? net.name), now = performance.now()
-    if (!p?.visible || map !== town.curMap || now < p.start + 350 ||
+    if (hd.active || !p?.visible || map !== town.curMap || now < p.start + 350 ||
         !Number.isFinite(target?.x) || !Number.isFinite(target.y)) return null
     const id = name == null || name === net.name ? state.pets?.find(v => v.uid === state.activePet)?.tpl : town.players[name]?.pt
     if (id !== p.id) return null
@@ -250,7 +262,7 @@ const petSprites = (() => {
     if (!hd.active && cam && (at.x < cam.x-40 || at.x > cam.x+town.vw/cam.zoom+40 ||
         at.y < cam.y-10 || at.y > cam.y+town.vh/cam.zoom+72)) return
     p.visible = true
-    if (attacks[p.id] && !SkillFX.reduce) loadPose(p.id)
+    if (!hd.active && attacks[p.id] && !SkillFX.reduce) loadPose(p.id)
     const img = p.img, fly = flying.has(p.id), rare = p.rare
     const h = unit*p.height, w = unit*p.width
     const breath = Math.sin(p.time/300), step = p.moving ? Math.sin(p.time/68) : 0
@@ -273,18 +285,20 @@ const petSprites = (() => {
     ctx.ellipse(0,0,h*(fly ? .21 : .31),h*.08,0,0,Math.PI*2)
     ctx.fill()
     ctx.translate(0,-h*lift)
+    const k = h*1.25*(poseScale[p.id] || 1)/img.height
+    const pw = p.pose ? p.pose.width*k : w, ph = p.pose ? p.pose.height*k : h
     if (p.jet && !hd.active) {
-      SkillFX.petJet(ctx,p.id,p.face*w*.32,-h*.62,(p.impact?.x ?? p.tx*TS)-at.x,
+      const mouth = p.pose && mouths[p.id]
+      const x = p.face*pw*(mouth ? mouth[0] : .32)*(1+p.stretch)
+      const y = -ph*(mouth ? mouth[1] : .62)*(1-p.stretch+.028*breath)
+      const cos = Math.cos(step*.09), sin = Math.sin(step*.09)
+      SkillFX.petJet(ctx,p.id,x*cos-y*sin,x*sin+y*cos,(p.impact?.x ?? p.tx*TS)-at.x,
         (p.impact?.y ?? p.ty*TS-6)-at.y-8+h*lift,p.jet)
     }
     ctx.rotate(step*.09)
     ctx.scale(-p.face*(1+p.stretch),1-p.stretch+.028*breath)
     if (rare && quality !== 'low') ctx.drawImage(glow(),-h,-1.5*h,2*h,2*h)
-    if (p.pose) {
-      const k = h*1.25/img.height
-      const pw = p.pose.width*k, ph = p.pose.height*k
-      ctx.drawImage(p.pose,-pw/2,-ph,pw,ph)
-    } else ctx.drawImage(img,-w/2,-h,w,h)
+    ctx.drawImage(p.pose || img,-pw/2,-ph,pw,ph)
     ctx.restore()
   }
 
