@@ -32,7 +32,7 @@ window.addEventListener('pointerdown', e => {
       <button data-page="equip">裝備</button><button data-page="attr">屬性</button>
     </div>
     <div class="characterScroll" hidden>
-      <div id="characterDetails"></div><div id="characterTitle"></div><div id="characterPassword"></div>
+      ${['Basics','Casual','Stats','Status','Buffs','Title','Password'].map(s => `<div id="character${s}"></div>`).join('')}
     </div>
     <div class="lookPage" hidden><button data-page="equip">返回</button><div class="lookList"></div></div>
     <div class="equipBody">
@@ -74,18 +74,31 @@ window.addEventListener('pointerdown', e => {
   }
   function updateSection(el, html) {
     if (el.source === html) return
+    const focusId = el.contains(document.activeElement) && document.activeElement.id
     el.innerHTML = el.source = html
+    if (focusId) $(focusId)?.focus({preventScroll:true})
   }
   function drawAttributes() {
     const scroll = attrs.scrollTop
-    updateSection($('characterDetails'), renderCharacterAttributes())
+    // 分區更新：增益倒數每息都變，不可連帶重建休閒按鈕與其他文字。
+    updateSection($('characterBasics'), renderCharacterBasics())
+    updateSection($('characterCasual'), renderCasual())
+    updateSection($('characterStats'), renderCharacterStats())
+    updateSection($('characterStatus'), renderStatus())
+    updateSection($('characterBuffs'), renderBuffs())
     updateSection($('characterTitle'), titleSelector((R.titlesOf || R.codexTitles)(state), 'characterTitleSelect'))
     // 密碼欄獨立保留，避免同步時重建正在輸入的節點。
     updateSection($('characterPassword'), renderChangePw())
     attrs.scrollTop = scroll
   }
-  attrs.addEventListener('change', e => {
-    if (e.target.id === 'characterTitleSelect') act('setTitle', {title:e.target.value})
+  let titleRequest = 0
+  attrs.addEventListener('change', async e => {
+    if (e.target.id !== 'characterTitleSelect') return
+    const request = ++titleRequest
+    await act('setTitle', {title:e.target.value})
+    // 連續改選時，只由最後一次的結果校正選單。
+    const menu = $('characterTitleSelect')
+    if (menu && request === titleRequest) menu.value = state.title || ''
   })
   attrs.addEventListener('keydown', e => {
     if (e.target.matches('input,select')) e.stopPropagation()
@@ -200,8 +213,8 @@ window.addEventListener('pointerdown', e => {
       return chooseCharacterLook(b)
     }
     if (b.matches('[data-look-skin],[data-look25]')) {
-      return chooseCharacterLook(b).then(() => {
-        if (open() && wardrobe.contains(b)) switchPage('equip')
+      return chooseCharacterLook(b).then(ok => {
+        if (ok && open() && wardrobe.contains(b)) switchPage('equip')
       })
     }
     if (!slot) return

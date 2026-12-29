@@ -49,7 +49,7 @@
     const choices = trial ? skins.flatMap(s => s.n === 1
       ? [s, { n: 1, name: '雲逸 2.5D', v25: true }] : [s]) : skins
     const selected = choices && choices.find(s => s.n === o.n && !!s.v25 === wearing25)
-    return `<section id="characterLook"><b>人物造型</b>
+    return `<section><b>人物造型</b>
       ${choices ? `<div id="lookChoices" class="card">${choices.map(s => `
         <button type="button" ${s.v25 ? 'data-look25' : 'data-look-skin'}="${s.n}" ${s === selected ? 'aria-current="true" disabled' : ''}>
           <canvas width="48" height="72" aria-hidden="true"></canvas>
@@ -233,7 +233,7 @@
     casualBusy = true
     try {
       const effect = on ? `開啟後，${casualEffect()}。` : '關閉後，死亡懲罰與修為獲得恢復正常。'
-      if (!await panelConfirm(`確定要${on ? '開啟' : '關閉'}休閒模式嗎？\n${effect}\n切換後 24 小時內不能再切換。`)) return
+      if (!await panelConfirm(`確定要${on ? '開啟' : '關閉'}休閒模式嗎？\n${effect}\n切換後 24 小時內不能再切換。`, '角色')) return
       await act('setCasual', { on })
     } finally {
       casualBusy = false
@@ -245,13 +245,16 @@
       `<option ${state.title === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '收集圖鑑或累積善惡值可獲得稱號'
   }
 
-  function renderCharacterAttributes() {
-    return `<b>境界　${realmText(state.realm, state.layer)}</b><p class="card">善惡值　${state.karma ?? 0}　${esc(R.karmaText?.(state.karma ?? 0) || '')}</p>${renderCasual()}<dl>` + ATTRIBUTES.map((a) => `
+  function renderCharacterBasics() {
+    return `<b>境界　${realmText(state.realm, state.layer)}</b><p class="card">善惡值　${state.karma ?? 0}　${esc(R.karmaText?.(state.karma ?? 0) || '')}</p>`
+  }
+  function renderCharacterStats() {
+    return '<dl>' + ATTRIBUTES.map((a) => `
           <div class="attr">
             <div class="attr-head"><dt>${a.label}</dt><dd>${a.value + statPts(a.stat)}${statPts(a.stat) ? ` <span class="xs" style="color:var(--accent)">(+${statPts(a.stat)})</span>` : ''}</dd></div>
             <div class="mini-track" aria-hidden="true"><div style="width:${Math.min(100, a.value + statPts(a.stat))}%"></div></div>
             <p class="xs muted">${a.hint}${statPts(a.stat) ? `　丹藥加成：${STAT_META[a.stat].fx(statPts(a.stat))}` : ''}（丹藥已提升 ${statPts(a.stat)} / ${STAT_CAP}）</p>
-          </div>`).join('') + '</dl>' + renderStatus()
+          </div>`).join('') + '</dl>'
   }
 
   function renderInfo() {
@@ -1117,7 +1120,7 @@
 
   function refreshSect() { render(); if (infoView() === 'sect') renderInfo() }
 
-  // 角色分頁：目前宗門特色與增益狀態
+  // 角色視窗「屬性」頁：宗門特色、裝備加成與增益狀態
   // 已穿戴裝備的加成總覽
   function gearSummary() {
     const types = Object.keys(BONUS_TYPES).filter((t) => gearBonus(t) > 0)
@@ -1128,10 +1131,6 @@
     const pet = activePet()
     const tpl = pet && petTpl(pet)
     const trait = petTraitLabel(tpl)
-    const buffs = Object.entries(state.buffs).map(([k, b]) => `${buffText(k, b, ' ')}（剩 ${b.left} 息）`)
-    if (state.breakBonus) buffs.push(`下一次突破機率 +${Math.round(state.breakBonus * 100)}%`)
-    const warBonus = R.sectWarText?.(state)
-    if (warBonus) buffs.push(esc(warBonus))
     return `
       <div class="card" style="margin-top:16px">
         <h3 class="xs" style="color:var(--accent);letter-spacing:.2em">宗門特色</h3>
@@ -1141,7 +1140,16 @@
         <h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">裝備加成</h3>
         <p class="xs" style="margin-top:4px;line-height:1.7">${gearSummary()}</p>
         ${trait ? `<p class="xs pet-trait"><strong>${esc(tpl.name)}</strong> ${esc(trait)}</p>` : ''}
-        <h3 class="xs" style="color:var(--accent);letter-spacing:.2em;margin-top:10px">增益狀態</h3>
+      </div>`
+  }
+  function renderBuffs() {
+    const buffs = Object.entries(state.buffs).map(([k, b]) => `${buffText(k, b, ' ')}（剩 ${b.left} 息）`)
+    if (state.breakBonus) buffs.push(`下一次突破機率 +${Math.round(state.breakBonus * 100)}%`)
+    const warBonus = R.sectWarText?.(state)
+    if (warBonus) buffs.push(esc(warBonus))
+    return `
+      <div class="card" style="margin-top:8px">
+        <h3 class="xs" style="color:var(--accent);letter-spacing:.2em">增益狀態</h3>
         <p class="xs muted" style="margin-top:4px;line-height:1.7">${buffs.join('<br>') || '無'}</p>
       </div>`
   }

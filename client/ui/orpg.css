@@ -626,7 +626,6 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 #infoBody :is(.lifeTabs button[aria-pressed=true],.fateNodes button[aria-expanded=true]) { outline:2px solid var(--accent); outline-offset:1px }
 .fateDetail { grid-column:1/-1; padding:5px; overflow-wrap:anywhere }
 .fateDetail button { display:block; margin:5px 0 }
-#lookChoices[hidden] { display:none }
 #lookChoices {
   display:grid; grid-template-columns:repeat(auto-fit,minmax(min(76px,100%),1fr)); grid-auto-rows:max-content;
   gap:6px; padding:6px; margin:6px 0; max-height:48vh; overflow:auto; min-width:0
