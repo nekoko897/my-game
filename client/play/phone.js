@@ -1,9 +1,55 @@
 // 手機戰鬥鈕、快捷列操作
   function phoneFightBlocked() {
-    if (townStoryOpen()) return true
-    return state.hp <= 0 || state.townPanel || wm.open || town.hotEdit ||
-      document.querySelector('#orpgCoreWin:not([hidden]),#bag-modal:not(.hidden),#help-modal:not([hidden]),#lookWin,dialog[open],[role=alertdialog]:not([hidden])')
+    return state.hp <= 0 || town.hotEdit || phoneWindowOpen()
   }
+  function phoneWindowOpen() {
+    return !!(state.townPanel || wm.open ||
+      document.querySelector('#orpgCoreWin:not([hidden]),#bag-modal:not(.hidden),#equip-modal:not(.hidden),#help-modal:not([hidden]),#lookWin,dialog[open],[role=alertdialog]:not([hidden])'))
+  }
+  // Track each finger separately. A delayed native click can land behind a closed window.
+  const phonePanelTouches = new Map()
+  window.addEventListener('pointerdown', e => {
+    if (!townPhone()) return
+    const panel = e.target.closest?.('#townSide,#orpgCoreWin,#wmWin,#bag-modal,#equip-modal')
+    if (!panel) return
+    const button = e.target.closest('button')
+    if (!button && e.target.closest('.bagTitle,#wmHead,#info-title,#townSide > div:first-child,#orpgCoreWin > div:first-child')) {
+      e.stopPropagation()
+    }
+    if (e.pointerType !== 'touch') return
+    phonePanelTouches.set(e.pointerId, {panel, button, x:e.clientX, y:e.clientY})
+  }, true)
+  window.addEventListener('pointercancel', e => phonePanelTouches.delete(e.pointerId), true)
+  window.addEventListener('pointerup', e => {
+    const tap = phonePanelTouches.get(e.pointerId)
+    if (!tap) return
+    tap.released = true
+    setTimeout(() => {
+      if (phonePanelTouches.get(e.pointerId) === tap) phonePanelTouches.delete(e.pointerId)
+    }, 700)
+    // Inventory buttons already handle pointerup themselves.
+    if (e.isPrimary || !tap.button || tap.panel.matches('#bag-modal,#equip-modal')) return
+    if (Math.hypot(e.clientX-tap.x,e.clientY-tap.y) > 9 ||
+        !tap.button.contains(document.elementFromPoint(e.clientX,e.clientY))) return
+    tap.handled = true
+    tap.button.click()
+  }, true)
+  window.addEventListener('click', e => {
+    if (!e.detail || !townPhone()) return
+    let id = e.pointerId
+    if (id == null && e.sourceCapabilities?.firesTouchEvents !== false) {
+      for (const [finger,t] of phonePanelTouches) {
+        if (t.released && Math.hypot(t.x-e.clientX,t.y-e.clientY) < 10) { id = finger; break }
+      }
+    }
+    const tap = phonePanelTouches.get(id)
+    if (!tap) return
+    phonePanelTouches.delete(id)
+    if (tap.handled || !tap.panel.contains(e.target)) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+  }, true)
   function phoneAimPoint(me, d, blocked) {
     const length = Math.hypot(d.dx, d.dy) || 1
     for (let r = d.ratio * (d.skill.range - .6); r > 0; r -= .1) {

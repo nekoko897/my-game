@@ -20,10 +20,11 @@
   async function wmLoad() {
     const week = sectWarWeek()
     if (wm.data && wm.week === week) return true
-    if (wm.loading) return false
-    wm.loading = true
+    if (!wm.loading) wm.loading = wmFetch(week).finally(() => { wm.loading = null })
+    return wm.loading
+  }
+  async function wmFetch(week) {
     const r = await api('worldmap', {}).catch(() => null)
-    wm.loading = false
     if (!r || !r.ok) { roTip('世界地圖載入失敗，請稍後再試'); return false }
     wm.data = r; wm.byId = {}
     wm.week = week
@@ -105,19 +106,34 @@
     if (p) roGo(p.x, p.y)
     else if (navNext() === 'town' && town.curMap !== 'town') { town.nav.auto = false; roTip(`請先回主城（按 ${keyLabel('b')}），再繼續導航`) }
   }
+  let wmRequest = 0
   function wmToggle(force, tab) {
+    const request = ++wmRequest
     const open = force == null ? !wm.open : force
     if (open && !town.wrap) return
-    resetTownTouches()
-    if (!open) { wm.open = false; const w = $('wmWin'); if (w) w.hidden = true; return }
+    const win = $('wmWin')
+    if (!open) {
+      if (wm.open) resetTownTouches()
+      wm.open = false
+      if (win) win.hidden = true
+      return
+    }
+    // ??????????????????
+    const panel = state.townPanel, bag = bagOpen(), core = orpgCoreOpen()
     wmLoad().then((ok) => {
-      if (!ok) return
-      closeBagPanel()
+      if (!ok || request !== wmRequest || !win || win !== $('wmWin') || !town.wrap) return
+      if (panel !== state.townPanel || bag !== bagOpen() || core !== orpgCoreOpen()) return
+      const here = wmCellOf(wmHere())
+      if (!here) return
+      resetTownTouches()
+      if (typeof closeInventoryWindows === 'function') closeInventoryWindows()
+      else closeBagPanel()
+      if (state.townPanel) closeTownPanel()
+      if (orpgCoreOpen()) orpgToggleCore(false)
       wm.open = true
       if (tab) wm.tab = tab
-      const here = wmCellOf(wmHere())
-      wm.sel = here ? here.id : 'town'
-      const win = $('wmWin'); win.hidden = false
+      wm.sel = here.id
+      win.hidden = false
       wmSize()
       wm.zoom = Math.max(70, Math.min(320, wm.cvW / 5.2)); wm.cx = here.gx; wm.cy = here.gy
       wmPanel(); wmTabs()

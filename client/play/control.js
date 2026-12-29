@@ -432,6 +432,7 @@
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
     if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
     const k = keyCommand(e.key)   // 以下一律比對程式原本的按鍵，玩家改過的鍵由查表換回
+    if (townPhone() && phoneWindowOpen() && k !== 'escape') return
     if (k === 'tab' && canFight() && !wm.open && !state.townPanel &&
         !(ORPG && orpgCoreOpen()) && !e.target.isContentEditable && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
@@ -562,18 +563,20 @@
     if (m.war && !$('aggroTip')) checkWarTip(m)
     corpseExpire(t)
     // 移動（客戶端預測，伺服器會再驗證）
+    const windowOpen = townPhone() && phoneWindowOpen()
     const talking = townStoryOpen()
-    if (talking) {
+    const paused = talking || windowOpen
+    if (paused) {
       if (!town.storyPaused || town.path || town.goalNpc || town.target != null || town.pending || town.casting || town.aim) {
         roReset()
         town.keys = {}
         town.pad = {}
       }
       if (town.stick?.x || town.stick?.y) town.resetStick?.()
-      if (town.nav) town.nav.auto = false
+      if (talking && town.nav) town.nav.auto = false
     }
     // 關閉後保留本幀收到的新操作，直接恢復移動與尋路。
-    town.storyPaused = talking
+    town.storyPaused = paused
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
     if (townPhone() && town.pad.atk && phoneFightBlocked()) town.stopPhoneAttack()
@@ -589,7 +592,7 @@
       if (!town.casting && !town.pending) town.target = null
     }
 
-    if (talking || roStep(dt, t, manual)) { dx = 0; dy = 0 }
+    if (paused || roStep(dt, t, manual)) { dx = 0; dy = 0 }
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len
       const step = m.speed * dt
@@ -598,7 +601,7 @@
       if (!townCollide(me.x, me.y + dy * step)) me.y += dy * step
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
-    if ((k.atk || p.atk) && canFight() && !townStoryOpen()) townBasicAttack(!!k.atk)
+    if ((k.atk || p.atk) && canFight() && !paused) townBasicAttack(!!k.atk)
     if (!town.warping && !town.casting && m.deco && m.deco.portals) {   // 【野外世界】踩進傳點就傳送
       const i = m.deco.portals.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9)
       if (i >= 0) roWarp(i)
@@ -616,7 +619,7 @@
     }
     townBarUpdate(t)
     if (ORPG) orpgHud(t)   // 【ORPG 介面】
-    if (ORPG) navTick(t)   // 【世界地圖】導航
+    if (ORPG && !windowOpen) navTick(t)   // 【世界地圖】導航
     // 其他玩家平滑插值
     for (const [n, o] of Object.entries(town.players)) {
       if (n === net.name) continue

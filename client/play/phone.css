@@ -10,6 +10,14 @@
   &.full { box-shadow:0 0 9px #ffa82f,inset 0 0 6px #f6b54a }
 }
 #townWrap .phoneSlot { display:none; pointer-events:none }
+#townWrap.orpg #wmWin #wmHead {
+  background:repeating-linear-gradient(4deg,transparent 0 4px,#38170526 5px 6px),linear-gradient(#85421e,#53250e);
+  border-radius:9px; box-shadow:inset 0 0 0 1px #48210f,inset 0 0 0 2px #d39b55;
+  padding:2px 6px;
+  & > b, & [data-wm=close] {
+    color:#fff4c8 !important; background:none; border:none; border-image:none; box-shadow:none;
+  }
+}
 html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; overscroll-behavior:none }
 #townWrap.orpg.phoneUi {
   width:100dvw; height:100dvh; border:0;
@@ -79,12 +87,26 @@ html:has(#townWrap.phoneUi), body:has(#townWrap.phoneUi) { overflow:hidden; over
     content:""; position:absolute; inset:0; z-index:7; pointer-events:auto;
   }
   & :is(#townSide,#orpgCoreWin,#wmWin) {
-    inset:var(--st) var(--sr) var(--sb) auto; z-index:8;
-    width:min(520px,100% - var(--sl) - var(--sr)); max-height:none; height:auto;
-    overscroll-behavior:contain;
+    inset:var(--st) var(--sr) var(--sb) var(--sl) !important;
+    width:auto !important; height:auto !important; max-width:none; max-height:none;
+    margin:0; transform:none !important; z-index:8; overflow:hidden; box-sizing:border-box;
+    padding:7px; background:linear-gradient(#ffe8b8,#fff4d9 60%,#f6d698);
+    border:4px solid #663214; border-image:none; border-radius:17px;
+    box-shadow:inset 0 0 0 2px #e5a45b,inset 0 0 13px #99571c,0 12px 32px #33180588;
+    & button { min-height:40px !important; min-width:40px }
+    & :is(#infoBody,.core,#wmInfo) { min-height:0; overflow:auto; overscroll-behavior:contain }
+    & > div:first-child:not(#wmHead), & #info-title {
+      cursor:default; color:#fff4c8 !important; padding:2px 6px; border-image:none;
+      border-radius:9px; box-shadow:inset 0 0 0 1px #48210f,inset 0 0 0 2px #d39b55;
+      background:repeating-linear-gradient(4deg,transparent 0 4px,#38170526 5px 6px),linear-gradient(#85421e,#53250e);
+    }
+    & > div:first-child > b { background:none; border:none; border-image:none; color:inherit !important }
+    & :is(#townSideClose,[data-core-close],[data-wm=close]) { flex:none; color:#fff4c8; background:none; border:none; border-image:none; box-shadow:none }
   }
-  & #wmWin { z-index:9; overflow:auto }
-  & :is(#townSideClose,[data-core-close],[data-wm=close]) { min-height:36px !important; min-width:36px; flex:none }
+  & #townSide #info-title { line-height:36px }
+  & #wmWin #wmHead { gap:4px; cursor:default }
+  & #wmHead .sp { flex:1 }
+  & #wmHead button { padding-inline:6px }
   --map-size:96px;
   --fight-w:200px; --fight-h:192px;
   @media (max-height:365px) {
@@ -232,14 +254,15 @@ body:has(#townWrap.phoneUi) {
   & :is(#help-modal,[role=alertdialog]) > .panel, & #lookWin .look-card {
     width:min(520px,100%) !important; height:100%; max-height:100% !important; overflow:auto;
   }
-  & :is(#bag-modal:not(.hidden),dialog.wood[open]) {
+  & :is(#bag-modal:not(.hidden),#equip-modal:not(.hidden),dialog.wood[open]) {
     inset:var(--popup-inset) !important; margin:auto; z-index:70 !important;
     width:min(520px,100dvw - max(8px,var(--safe-l)) - max(8px,var(--safe-r))) !important;
     height:calc(100dvh - max(8px,var(--safe-t)) - max(8px,var(--safe-b)));
     max-width:none; max-height:none !important; overflow:auto;
   }
-  &:has(#bag-modal:not(.hidden)) #townWrap::after { content:""; position:absolute; inset:0; z-index:10 }
-  & :is(#help-modal,#bag-modal,#lookWin .look-foot,[role=alertdialog],dialog.wood) button { min-height:36px; min-width:36px }
+  & :is(#bag-modal,#equip-modal) button { min-height:40px; min-width:40px }
+  &:has(#bag-modal:not(.hidden),#equip-modal:not(.hidden)) #townWrap::after { content:""; position:absolute; inset:0; z-index:10 }
+  & :is(#help-modal,#lookWin .look-foot,[role=alertdialog],dialog.wood) button { min-height:36px; min-width:36px }
 }
 
 /* 【洞府佈置】佈置按鈕與編輯工具列：沿用 HUD 的暖木卷軸按鈕外觀 */
