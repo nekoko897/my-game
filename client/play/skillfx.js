@@ -1,7 +1,7 @@
 // 功法招式動畫引擎 SkillFX
 /* =========================================================
  * 【招式動畫】SkillFX：劍修角色 + 普攻 + 所有功法的施展動畫
- * - 普攻：御劍飛出、斬擊、收劍
+ * - 普攻：掌擊柔光
  * - 攻伐功法：依功法的屬性字（火／水／雷…）自動配對動畫，傷害倍率越高、品階越高越華麗
  * - 回復／靈力／增益功法：在施法者身上播放對應效果
  * - 野外畫在主城 Canvas 上；魔蛟、回合制戰鬥畫在整頁覆蓋層上
@@ -123,6 +123,7 @@ const SkillFX = (() => {
 
   /* ---------- 屬性 → 動畫型態與配色 [亮, 主, 暗] ---------- */
   const KINDS = {
+    palm:    ['#fffef2', '#ffe7ad', '#9cebe0'],
     sword:   ['#ffffff', '#9fe8ff', '#3b8fd8'],
     fire:    ['#fff3b0', '#ffb347', '#e8412c'],
     water:   ['#e6fbff', '#6fd3f5', '#1f7fc4'],
@@ -139,7 +140,7 @@ const SkillFX = (() => {
     orb:     ['#ffffff', '#9fe8ff', '#4f8fd8'],
   }
   const images = {}, balls = 'fire water ice wood wind dark poison blood orb'.split(' ')
-  const names = [...Object.keys(KINDS).map(k => k + '-hit'), ...balls.map(k => k + '-ball'),
+  const names = [...Object.keys(KINDS).filter(k => k !== 'palm').map(k => k + '-hit'), ...balls.map(k => k + '-ball'),
     'heal-self', 'mp', 'shield', 'buff-atk', 'buff', 'hurt', 'digits-l', 'digits-s']
   function preload() {
     if (images.hurt) return
@@ -179,7 +180,7 @@ const SkillFX = (() => {
   }
   const OVERRIDE = { jgQuan: 'earth', jgZhang: 'earth', ysBen: 'earth', ymLun: 'dark', ysHou: 'wind' }
   function styleOf(skill) {
-    if (!skill) return { kind: 'sword', c: KINDS.sword, power: 1, tier: 0 }
+    if (!skill) return { kind: 'palm', c: KINDS.palm, power: 1, tier: 0 }
     let kind = OVERRIDE[skill.id]
     if (!kind) for (const ch of String(skill.element || '') + (R.skillV2() ? '' : String(skill.name || ''))) if (CHAR_KIND[ch]) { kind = CHAR_KIND[ch]; break }
     kind = KINDS[kind] ? kind : 'orb'
@@ -440,20 +441,19 @@ const SkillFX = (() => {
   // 回傳命中時間（毫秒），讓傷害數字在動畫打到時才跳出來
   function strike(layer, skill, from, to, opt = {}) {
     const st = styleOf(skill), z = (opt.scale || (layer === 'screen' ? 1.7 : 1)) * (1 + (st.power - 1) * 0.3 + st.tier * 0.15)
-    const owner = opt.owner
+    const palm = st.kind === 'palm'
     const big = st.tier >= 2 || st.power >= 2.2
-    const lite = opt.remote || isLite(), step = lite ? 40 : 60   // step：命中圖每格的毫秒數
-    const T = ({ sword: 520, thunder: 560, earth: 640, light: 600, blade: 760 }[st.kind] || 620) * (lite ? .7 : 1)
-    const hitAt = { sword: 0.42, thunder: 0.28, earth: 0.35, light: 0.3, blade: 0.55 }[st.kind] || 0.5
+    const lite = opt.remote || isLite(), step = palm ? 30 : lite ? 40 : 60   // step：命中圖每格的毫秒數
+    const T = ({ palm: 420, sword: 520, thunder: 560, earth: 640, light: 600, blade: 760 }[st.kind] || 620) * (lite ? .7 : 1)
+    const hitAt = { palm: 220 / 420, sword: 0.42, thunder: 0.28, earth: 0.35, light: 0.3, blade: 0.55 }[st.kind] || 0.5
     const c = st.c
-    const sparks = parts(lite ? 4 : 10 + st.tier * 6, () => ({ a: rnd(0, Math.PI * 2), d: rnd(12, 30) * z, s: rnd(2, 4), g: rnd(0, 1), c: Math.random() < 0.5 ? c[0] : c[1] }))
+    const sparks = palm ? [] : parts(lite ? 4 : 10 + st.tier * 6, () => ({ a: rnd(0, Math.PI * 2), d: rnd(12, 30) * z, s: rnd(2, 4), g: rnd(0, 1), c: Math.random() < 0.5 ? c[0] : c[1] }))
     const trail = []
-    if (owner && (st.kind === 'sword')) busy[owner] = now() + T
     const impactFx = () => { if (big && !opt.remote) shake(layer === 'world' ? 3 : 5, 200) }
     let impacted = false
     // 飛行與收劍維持原時鐘，命中圖另留七格播放時間
-    const hit = Math.round(T * hitAt), duration = Math.max(T, hit + step * 7)
-    const art = st.kind + '-hit', ball = st.kind + '-ball', scale = size(layer, st, skill, opt)
+    const hit = Math.round(T * hitAt), duration = palm ? T : Math.max(T, hit + step * 7)
+    const art = palm ? 'light-hit' : st.kind + '-hit', ball = st.kind + '-ball', scale = size(layer, st, skill, opt)
     const useHit = loaded(art), useBall = loaded(ball)
     add(layer, duration, (ctx, progress, ms) => {
       const k = ms / T
@@ -463,7 +463,22 @@ const SkillFX = (() => {
       const ang = Math.atan2(b.y - a.y, b.x - a.x)
       if (ms >= hit && !impacted) { impacted = true; impactFx() }
       const kt = seg(k, 0, hitAt), ki = seg(k, hitAt, 1)
+      if (palm && ms < hit && !reduce) {
+        const reach = Math.min(10 * z, Math.hypot(b.x - a.x, b.y - a.y))
+        const push = kt * kt
+        const x = lerp(a.x + Math.cos(ang) * reach, b.x, push)
+        const y = lerp(a.y + Math.sin(ang) * reach, b.y, push)
+        const alpha = clamp01(kt * 3)
+        glow(ctx, x, y, 20 * z, c[2], alpha * .45)
+        glow(ctx, x, y, 13 * z, c[1], alpha * .8)
+        glow(ctx, x, y, 7 * z, c[0], alpha)
+      }
+      if (palm && !useHit) {
+        if (ms >= hit) glow(ctx, b.x, b.y, 24 * z, c[1], 1 - ki)
+        return
+      }
       if (useHit) {
+        if (palm && reduce) ctx.globalAlpha = clamp01((ms - hit) / 60)
         const frame = 1 + Math.floor((ms - hit) / step)
         const mirror = b.x < a.x && (st.kind === 'sword' || st.kind === 'blood')
         if (frame >= 0 && frame < 8) sprite(ctx, art, frame, b.x, b.y, scale, mirror, st.kind === 'thunder' ? 152 : 64)
@@ -777,9 +792,7 @@ const SkillFX = (() => {
 
   /* ---------- 劍修角色（取代原本的方塊人；圖沒載到時回傳 false 改用舊畫法） ---------- */
   const ROW = { d: 0, l: 1, r: 2, u: 3 }
-  // 飛劍相對腳底中心的位置 [x, y, 畫在身體後面]
-  const SWORD_AT = { d: [13, -23, false], u: [-23, -23, false], r: [-22, -25, true], l: [12, -25, true] }
-  const actors = {}, busy = {}
+  const actors = {}
   function drawActor(ctx, px, py, f, name, lk, actor, l25) {
     const hd = actor ? actor.hd25 : Looks.hd25(lk, l25)
     const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
@@ -807,15 +820,6 @@ const SkillFX = (() => {
       ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2)
       ctx.fill()
     }
-    const [sx, sy, behind] = SWORD_AT[dir]
-    const showSword = !(busy[name] > t)
-    const drawIdleSword = () => {
-      if (!showSword || !ready(sword)) return
-      const x = Math.round(px + (sx + 5) * scale - 5), y = Math.round(py + sy * scale + Math.sin(t / 330) * 2)
-      glow(ctx, x + 5, y + 14, 9, 'rgba(127,216,255,.35)')
-      ctx.drawImage(sword, x, y)
-    }
-    if (behind) drawIdleSword()
     if (!hd) {
       ctx.drawImage(sh, col * w, ROW[dir] * h, w, h, Math.round(px - w / 2), Math.round(py + 9 - h), w, h)
     } else if (!actor) {
@@ -826,7 +830,6 @@ const SkillFX = (() => {
         px - w / 2, py + 9 - h + hd.foot * h / hd.ch, w, h)
       ctx.imageSmoothingEnabled = false
     }
-    if (!behind) drawIdleSword()
     ctx.restore()
     return true
   }
@@ -834,7 +837,7 @@ const SkillFX = (() => {
   // 把舊動畫交給同一個播放佇列，載圖中的招式也受數量與地圖限制。
   function fieldFallback(skill, from, to, remote) {
     const index = layers.world.length
-    const opt = remote ? {scale:.65,remote:true} : {owner:net.name}
+    const opt = remote ? {scale:.65,remote:true} : {}
     const hit = roAttackSkill(skill) ? strike('world',skill,from,to,opt) : 0
     if (!hit) selfCast('world',skill,from,opt)
     const parts = layers.world.splice(index)
