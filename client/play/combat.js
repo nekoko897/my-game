@@ -497,7 +497,8 @@
         return
       }
       // 從背包或其他面板使用回程符時，也回到地圖畫面
-      if (bagOpen()) closeBagPanel()
+      if (typeof closeInventoryWindows === 'function') closeInventoryWindows()
+      else if (bagOpen()) closeBagPanel()
       town.panelNpc = state.townPanel = null
       if (state.nav !== 'town') { town.big = true; state.lastNav = state.nav; state.nav = 'town' }
       town.inited = true
@@ -611,7 +612,8 @@
     for (const [t, tone] of d.logs || []) addLog(t, tone)
     fieldKill.rewardFx(town.map, d.name, null, d)
     render()
-    if (bagOpen()) renderBagPanel(true)
+    if (typeof renderInventoryWindows === 'function') renderInventoryWindows()
+    else if (bagOpen()) renderBagPanel(true)
   }
   const sendingSkills = new Map()
   function fieldAttack(skill, opt = {}, deadline = Infinity) {
