@@ -79,45 +79,6 @@
   }
 
 
-document.getElementById('bagModalBody').addEventListener('click', (e) => {
-  const unBtn = e.target.closest('[data-modal-unequip]');
-  if (unBtn) {
-    unequipSlot(unBtn.dataset.modalUnequip);
-    openBagModal();
-    return;
-  }
-  const slotBtn = e.target.closest('[data-bag-slot]');
-  if (slotBtn) {
-    state.bagSlot = slotBtn.dataset.bagSlot;
-    renderBagPanel(true);
-    return;
-  }
-  const tabBtn = e.target.closest('[data-bag-tab]');
-  if (tabBtn) {
-    state.bagTab = tabBtn.dataset.bagTab;
-    renderBagPanel(true);
-    if (infoView() === 'bag') renderInfo();
-    return;
-  }
-  const useBtn = e.target.closest('[data-modal-use]');
-  if (useBtn) {
-    useItem(useBtn.dataset.modalUse);
-    if (useBtn.dataset.modalUse !== 'sectScroll') openBagModal(); // 回程符等待確認後關閉
-    return;
-  }
-  const equipBtn = e.target.closest('[data-modal-equip]');
-  if (equipBtn) {
-    equipItem(equipBtn.dataset.modalEquip);
-    openBagModal();
-    return;
-  }
-  const sellBtn = e.target.closest('[data-modal-sell]');
-  if (sellBtn) {
-    sellItem(sellBtn.dataset.modalSell);
-    openBagModal(); // 動作後重新整理彈窗內容
-    return;
-  }
-});
   
 
 

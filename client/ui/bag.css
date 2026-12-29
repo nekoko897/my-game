@@ -1,0 +1,85 @@
+#nav [data-nav="bag"][aria-pressed=true] { background:#ffe4a8; color:#53260e }
+#bag-modal.hidden { display:none !important }
+#bag-modal#bag-modal:not(.hidden) {
+  position:fixed; z-index:60; display:flex; flex-direction:column;
+  width:min(380px,100dvw); height:min(500px,100dvh); box-sizing:border-box;
+  margin:0; padding:7px; overflow:hidden !important; user-select:none;
+  background:linear-gradient(#ffe8b8,#fff4d9 60%,#f6d698);
+  border:4px solid #663214; border-radius:17px;
+  box-shadow:inset 0 0 0 2px #e5a45b,inset 0 0 13px #99571c,0 12px 32px #33180588;
+  color-scheme:light; color:#48270f; font-size:13px;
+  --foreground:#48270f; --muted-fg:#65442a; --accent:#74400d;
+  & dialog {
+    margin:auto; width:min(308px,92dvw); background:#fff1cc; color:#48270f; text-align:center;
+    border:4px solid #673719; border-radius:14px; box-shadow:inset 0 0 0 2px #d6994b,0 10px 35px #32150580;
+  }
+  & dialog::backdrop { background:#24110480 }
+  & dialog button { min-width:80px; margin:5px }
+  & dialog p { margin:8px; font-size:15px }
+  & * { box-sizing:border-box }
+  & button {
+    min-width:0; min-height:40px; padding:2px 6px; margin:0; font-family:inherit;
+    font-size:13px; font-weight:700; line-height:1.2; color:#462409; cursor:pointer;
+    background:linear-gradient(#fff5d8,#efc583); border:1px solid #995a2c; border-radius:8px;
+    box-shadow:inset 0 1px #fff9dc,0 1px 2px #66321042; text-shadow:none; touch-action:manipulation;
+  }
+  & button:hover:not(:disabled) { filter:brightness(1.06) }
+  & button[aria-pressed=true], & .bagActions button:first-child {
+    color:#fff9de; background:linear-gradient(#266448,#10412f); box-shadow:inset 0 0 0 2px #dcad65
+  }
+  & .bagTitle, & .bagMoney {
+    display:flex; align-items:center; justify-content:space-between; padding:0 8px; color:#fff4c8;
+    border-radius:9px; box-shadow:inset 0 0 0 1px #48210f,inset 0 0 0 2px #d39b55;
+    background:repeating-linear-gradient(4deg,transparent 0 4px,#38170526 5px 6px),linear-gradient(#85421e,#53250e);
+  }
+  & .bagTitle { cursor:move; font:700 17px serif; letter-spacing:3px; padding-right:0 }
+  & .bagTitle button { width:40px; background:transparent; color:#fff6d5; border:none; box-shadow:none }
+  & .bagTabs { display:grid; grid-template-columns:repeat(4,1fr) 1.6fr 1fr; gap:2px; margin:5px 0 }
+  & .bagTabs button { padding:0; white-space:nowrap }
+  & .bagBody, & .bagLeft, & .bagDetail { display:flex; flex-direction:column; min-height:0; min-width:0; flex:1 }
+  & small { text-align:center; font-size:12px; line-height:19px }
+  & .bagGrid, & .bagWorn:not([hidden]) {
+    display:grid; grid-template-columns:repeat(6,48px); grid-auto-rows:48px; gap:6px;
+    justify-content:center; align-content:start; padding:0 0 4px;
+  }
+  & .bagWorn:not([hidden]) { grid-template-columns:repeat(5,48px); background:#dcaf72; padding:4px; margin-bottom:4px; border-radius:9px }
+  & .bagGrid { flex:1; overflow:auto; overscroll-behavior:contain; overflow-anchor:none; touch-action:pan-y }
+  & .bagCell {
+    position:relative; display:grid; place-items:center; width:100%; height:48px; padding:0;
+    background:radial-gradient(ellipse at 55% 75%,#fff5d4,#e5b977);
+    border:2px solid #aa743f; box-shadow:inset 0 2px 5px #6e320c54,0 1px #fffcea;
+    opacity:1; font-size:12px; touch-action:pan-y;
+  }
+  & .bagCell:disabled { background:#e8c996; cursor:default; border-color:#c09155 }
+  & [data-rarity="精良"] { border-color:#28704c }
+  & [data-rarity="稀有"] { border-color:#2366ac }
+  & [data-rarity="史詩"] { border-color:#8c389f }
+  & .bagCell.chosen { outline:2px solid #8a4300; outline-offset:-2px; box-shadow:inset 0 0 0 5px #fff67f,0 0 6px #f67d00; background:#ffd56a }
+  & .itemArt { width:33px }
+  & .itemArt::before { font-size:26px }
+  & .bagQty { position:absolute; bottom:0; right:0; padding:0 3px; color:white; background:#41240e; border-radius:5px; font:700 11px/14px sans-serif }
+  & .bagDetail { flex:0 0 min(136px,36dvh); background:#fff7df; box-shadow:inset 0 0 7px #b8733440; border:1px solid #be8950; border-radius:10px; padding:6px; margin:4px 0 }
+  & .bagText { flex:1; min-height:0; overflow:auto }
+  & .bagText p { margin:0; color:#523117 !important; line-height:1.35 !important; font-size:12px }
+  & .bagActions { display:flex; align-items:center; justify-content:center; gap:4px }
+  & .bagMoney { justify-content:space-evenly; min-height:34px; gap:4px; font:bold 12px/1.4 sans-serif; font-variant-numeric:tabular-nums }
+}
+body:has(#townWrap.phoneUi) #bag-modal#bag-modal:not(.hidden) {
+  margin:auto; height:min(500px,100dvh - 16px);
+}
+@media (orientation:landscape) and (min-width:510px) {
+  body:has(#townWrap.phoneUi) #bag-modal#bag-modal:not(.hidden) {
+    & .bagBody { flex-direction:row; gap:6px }
+    & .bagLeft { flex:0 0 56% }
+    & .bagGrid, & .bagWorn:not([hidden]) { grid-template-columns:repeat(5,minmax(0,48px)); column-gap:4px }
+    & .bagDetail { flex:1 }
+    & .bagActions { flex-wrap:wrap }
+  }
+}
+@media (max-width:380px) {
+  #bag-modal#bag-modal:not(.hidden) {
+    & .bagGrid { grid-template-columns:repeat(5,minmax(0,48px)) }
+    & .bagTabs button { font-size:11px }
+    & .bagMoney { padding:4px; font-size:11px }
+  }
+}

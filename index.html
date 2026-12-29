@@ -67,6 +67,7 @@
 <link rel="stylesheet" href="./client/play/phone.css">
 <link rel="stylesheet" href="./client/ui/story.css">
 <link rel="stylesheet" href="./client/ui/auction.css">
+<link rel="stylesheet" href="./client/ui/bag.css">
 <link rel="stylesheet" href="./client/ui/adventure.css">
 <link rel="stylesheet" href="./client/ui/mijing.css">
 <link rel="stylesheet" href="./client/ui/settings.css">
@@ -321,12 +322,7 @@ document.addEventListener('webkitfullscreenchange', fullscreenChanged)
   </div>
 </div>
 
-<div id="bag-modal" class="panel hidden" role="dialog" aria-label="修仙行囊" style="position: fixed; z-index: 50; display: flex; flex-direction: column; width: 360px; max-width: calc(100vw - 16px); padding: 14px; box-sizing: border-box; box-shadow: 0 8px 32px var(--dialog-shadow); background: var(--background);">
-  <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
-    <h2 class="panel-title" style="margin: 0;">修仙行囊</h2>
-    <button type="button" class="small-btn" id="closeBagBtn">關閉</button>
-  </div>
-  <div id="bagModalBody" style="overflow-y: auto; flex: 1; padding-right: 4px;"></div>
+<div id="bag-modal" class="panel hidden" role="dialog" aria-label="修仙行囊">
 </div>
 
 <!-- 共用遊戲規則：道具、秘境、宗門等資料與計算公式（伺服器載入同一份，數值以伺服器為準） -->
@@ -347,6 +343,7 @@ document.addEventListener('webkitfullscreenchange', fullscreenChanged)
 <script src="./client/play/draw.js" defer></script>
 <script src="./client/play/phone.js" defer></script>
 <script src="./client/ui/auction.js" defer></script>
+<script src="./client/ui/bag.js" defer></script>
 <script src="./client/ui/panels.js" defer></script>
 <script src="./client/ui/actions.js" defer></script>
 <script src="./client/ui/adventure.js" defer></script>
