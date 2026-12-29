@@ -65,3 +65,7 @@ body:has(#townWrap.phoneUi) #equip-modal#equip-modal:not(.hidden) {
     & .equipStage { flex:0 0 48%; align-self:safe center }
   }
 }
+#lookChoices canvas.gearPreview, .equipStage canvas.gearPreview {
+  transform:scale(1.5);
+  pointer-events:none;
+}

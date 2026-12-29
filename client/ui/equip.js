@@ -54,7 +54,7 @@ window.addEventListener('pointerdown', e => {
   const find = s => win.querySelector(s)
   const cells = [...win.querySelectorAll('[data-slot]')]
   const open = () => !win.classList.contains('hidden')
-  let gearView, wardrobeHero
+  let gearView, wardrobeHero, wardrobeGear
   let selected, hover, frame, sheet, look, petId, detailId
   const lock = find('[data-op=lock]')
   const off = find('[data-op=off]')
@@ -71,7 +71,10 @@ window.addEventListener('pointerdown', e => {
     for (const b of win.querySelectorAll('.equipTabs button')) b.setAttribute('aria-pressed', b.dataset.page === page)
     wardrobeHero = net.hero25
     find('.lookList').innerHTML = page === 'look' ? renderCharacterLook() : ''
-    if (page === 'look') drawLookPreview()
+    if (page === 'look') {
+      wardrobeGear = Looks.gear(state.equipped)
+      drawLookPreview()
+    }
     render()
   }
   function updateSection(el, html) {
@@ -133,11 +136,15 @@ window.addEventListener('pointerdown', e => {
     frame = 0
     if (!open()) return
     if (page === 'attr') return drawAttributes()
+    const gv = Looks.gear(state.equipped)
     if (page === 'look') {
       if (wardrobeHero !== net.hero25) switchPage('look')
+      else if (wardrobeGear !== gv) {
+        wardrobeGear = gv
+        drawLookPreview()
+      }
       return
     }
-    const gv = Looks.gear(state.equipped)
     const source = Looks.hd25(state.look, net.hero25 && state.look25) || Looks.sheet(state.look, gv)
     if (source && (source !== sheet || gearView !== gv || look !== state.look)) {
       drawLookFrame(find('.equipStage canvas'), state.look, state.look25)
