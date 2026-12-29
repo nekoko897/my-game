@@ -430,10 +430,21 @@
     if (townStoryOpen()) return
     if (townPhone() && (town.hotEdit || (['Enter',' '].includes(e.key) && e.target.closest?.('#townWrap button')))) return
     if (e.key === 'Enter' && e.target.closest?.('#townBar [data-hotset]')) return
-    if (state.nav !== 'town' || townTyping() || $('lookWin')) return   // 【人物造型】創建畫面開著時不操作角色
+    if (state.nav !== 'town' || townTyping() || $('lookWin')?.offsetWidth) return   // 【人物造型】創建畫面開著時不操作角色
     const k = keyCommand(e.key)   // 以下一律比對程式原本的按鍵，玩家改過的鍵由查表換回
     const map = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' }
-    if (townPhone() && phoneWindowOpen() && k !== 'escape' && !map[k]) return
+    if (townPhone() && k !== 'escape' && !map[k]) {
+      const current = phoneVisiblePanel() || (wm.open ? 'map' : state.townPanel)
+      if (current) {
+        if (!ORPG || e.altKey || e.ctrlKey || e.metaKey || ORPG_KEYS[k] !== current) return
+        e.preventDefault()
+        if (!e.repeat) {
+          if (current === 'help') $('closeHelpBtn').click()
+          else orpgOpen(current)
+        }
+        return
+      }
+    }
     if (k === 'tab' && canFight() && !wm.open && !state.townPanel &&
         !(ORPG && orpgCoreOpen()) && !e.target.isContentEditable && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
@@ -462,7 +473,7 @@
     else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) {
       e.preventDefault()
       const panel = ORPG_KEYS[k]
-      if (panel !== 'bag' || !e.repeat) orpgOpen(panel)
+      if (!e.repeat || (!townPhone() && panel !== 'bag')) orpgOpen(panel)
     }
     else if (k === 'e' || k === 'enter') { if (!e.repeat || !town.near?.sectSpot) townInteract() }   // 按住不放不會反覆進出駐地
     else if (k === ' ' || k === 'j') { gatherStop(); town.keys.atk = true; e.preventDefault() }
@@ -555,7 +566,7 @@
         roReset()
       }
     }
-    if (town.skillDrag && !phoneDragValid(town.skillDrag)) town.cancelSkillDrag()
+    if (town.skillDrag && !phoneDragValid(town.skillDrag, false)) town.cancelSkillDrag()
     if (caveEditor) return
     gatherMapSync(m && isOnline() && canFight() && !inCave() && !m.tower && !m.trib ? m : null)   // 試煉塔、渡劫台不能採集
     if (!m || !isOnline()) { if (town.casting || town.pending || town.skillDrag) roReset(); return hdLeave() }
@@ -563,7 +574,7 @@
     if (m.war && !$('aggroTip')) checkWarTip(m)
     corpseExpire(t)
     // 移動（客戶端預測，伺服器會再驗證）
-    const windowOpen = townPhone() && phoneWindowOpen()
+    const windowOpen = townPhone() && phoneWindowOpen(false)
     const talking = townStoryOpen()
     if (talking) {
       if (!town.storyPaused || town.path || town.goalNpc || town.target != null || town.pending || town.casting || town.aim) {
@@ -578,7 +589,7 @@
     town.storyPaused = talking
     const k = town.keys, p = town.pad
     let dx = ((k.r || p.r) ? 1 : 0) - ((k.l || p.l) ? 1 : 0), dy = ((k.d || p.d) ? 1 : 0) - ((k.u || p.u) ? 1 : 0)
-    if (townPhone() && town.pad.atk && phoneFightBlocked()) town.stopPhoneAttack()
+    if (townPhone() && town.pad.atk && phoneFightBlocked(false)) town.stopPhoneAttack()
     if (state.hp <= 0 && townPhone()) town.resetStick?.()
     if (town.stick) {
       dx += town.stick.x

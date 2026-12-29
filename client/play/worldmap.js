@@ -130,6 +130,8 @@
       else closeBagPanel()
       if (state.townPanel) closeTownPanel()
       if (orpgCoreOpen()) orpgToggleCore(false)
+      $('help-modal').hidden = true
+      if ($('settingsWin')?.open) $('settingsWin').close()
       wm.open = true
       if (tab) wm.tab = tab
       wm.sel = here.id
