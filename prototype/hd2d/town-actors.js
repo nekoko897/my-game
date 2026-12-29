@@ -111,6 +111,7 @@ export function createActors(scene, world, size, drawActor) {
 
   // 場景離開時由 town-embed 統一回收，兩層護甲共用貼圖。
   const layers = [];
+  const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const root = new T.Matrix4(), part = new T.Matrix4(), tint = new T.Color();
   let cape, shoulder, blade, attacks, attackAlpha;
 
@@ -123,16 +124,21 @@ export function createActors(scene, world, size, drawActor) {
     mat.color.copy(material.color);
     if (sword) mat.color.multiplyScalar(1.2);
     mat.customProgramCacheKey = () => 'gear' + cols;
-    mat.onBeforeCompile = shader => {
+    // 攻擊圖與投影必須取同一格，深度材質只需套用圖集座標。
+    const frameUV = shader => {
       shader.vertexShader = 'attribute vec4 frame;\n' + shader.vertexShader
-        // 與站立身體同樣朝上受光，略過實例的揮劍旋轉與身體傾斜。
-        .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * vec3(0., 1., 0.);')
         .replace('#include <uv_vertex>', `
           #include <uv_vertex>
           vec2 marginUV = .5 / vec2(${sword ? '128.,128.' : '144.,216.'});
           if (frame.z < 0.) vMapUv.x = 1. - vMapUv.x;
           vMapUv = (frame.xy + clamp(vMapUv, marginUV, 1. - marginUV)) / vec2(${cols}., ${rows}.);
-        `)
+        `);
+    };
+    mat.onBeforeCompile = shader => {
+      frameUV(shader);
+      shader.vertexShader = shader.vertexShader
+        // 與站立身體同樣朝上受光，略過實例的揮劍旋轉與身體傾斜。
+        .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * vec3(0., 1., 0.);')
         .replace('#include <project_vertex>', `
           #include <project_vertex>
           // 只偏移深度，斜視時仍共用腳底與握點。
@@ -153,6 +159,13 @@ export function createActors(scene, world, size, drawActor) {
       `);
     };
     const mesh = new T.InstancedMesh(geo, mat, 64);
+    if (cols === 6 && rows === 4) {
+      mesh.castShadow = true;
+      mesh.customDepthMaterial = new T.MeshDepthMaterial({
+        alphaTest: mat.alphaTest, side: T.DoubleSide, depthPacking: T.RGBADepthPacking
+      });
+      mesh.customDepthMaterial.onBeforeCompile = frameUV;
+    }
     mesh.frustumCulled = false;
     mesh.count = 0;
     layers.push(mesh);
@@ -170,6 +183,7 @@ export function createActors(scene, world, size, drawActor) {
     map.premultiplyAlpha = true;
     map.needsUpdate = true;
     mesh.material.map = map;
+    if (mesh.customDepthMaterial) mesh.customDepthMaterial.map = map;
   }
 
   function place(mesh, col, row, flip, depth, dx, dy, width, height, angle = 0) {
@@ -207,8 +221,10 @@ export function createActors(scene, world, size, drawActor) {
     if (weapon) {
       blade ||= layer(10, 1, true);
       bind(blade, weapon.image);
-      const pose = !actor.cast && actor.swing?.armed
-        ? looks.gearPose(kind, dir, col, actor.swing.progress) : back;
+      // 主城的馭獸鞭只顯示背上的捲圈。減少動態時固定在出招中段。
+      const pose = weapon.cell !== 6 && !actor.cast && actor.swing?.armed
+        ? looks.gearPose(kind, dir, reduced?.matches ? 0 : col,
+          reduced?.matches ? .5 : actor.swing.progress, weapon.cell) : back;
       const size = 128 * scale * pose.scale;
       place(blade, weapon.cell, 0, 1, pose.front ? 3 : -1, pose.x * scale, -pose.y * scale, size, size, -pose.rot);
     }
@@ -216,6 +232,7 @@ export function createActors(scene, world, size, drawActor) {
 
   function actionFrame(motion, cast) {
     if (cast?.hold) return 1;
+    if (reduced?.matches) return 3;
     const ms = motion.progress * (cast ? 460 : 420);
     if (cast) return ms < 45 ? 0 : ms < 120 ? 1 : ms < 205 ? 2 : ms < 345 ? 3 : ms < 410 ? 4 : 5;
     return ms < 40 ? 0 : ms < 100 ? 1 : ms < 160 ? 2 : ms < 250 ? 3 : ms < 340 ? 4 : 5;
@@ -340,7 +357,7 @@ export function createActors(scene, world, size, drawActor) {
           bodies.setMatrixAt(bodyCount++, matrix.makeTranslation(x, slot.bottom + 1.5, z));
         }
         spriteZ += actor.f === 'l' || actor.f === 'r' ? -.01 : .01;
-      } else if (motion) {
+      } else if (motion && !reduced?.matches) {
         const drive = actor.cast?.hold ? motion.progress : Math.sin(Math.PI * motion.progress);
         slot.lean = (dir === 'l' ? -1 : dir === 'r' ? 1 : 0) * .11 * drive;
         slot.lift = (dir === 'u' ? 1 : dir === 'd' ? -1 : 0) * .09 * drive;
