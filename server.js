@@ -13,6 +13,8 @@ const PORT = process.env.PORT || 3000
 const R = require('./shared/game-rules.js')
 const skillV2 = process.env.SKILL_V2 === '1'
 const hero25 = process.env.HERO25 === '1'
+// 僅轉換送出的外觀，保留存檔供回退。
+const hero25Only = hero25 && process.env.HERO25ONLY === '1'
 const gearLook = process.env.GEARLOOK === '1' && typeof R.gearLook === 'function'
 if (skillV2) R.setSkillV2(true)
 const TOWER = require('./tower.js')   // 【試煉塔】樓層地圖與 BOSS 設定
@@ -1742,13 +1744,21 @@ function gearView(s) {
   gearCache.set(s, { weapon, armor, gv })
   return gv
 }
+function clientLook(s) {
+  const look = s?.look || null
+  if (hero25Only && (look === null || look.startsWith('m'))) {
+    return { look: look === null ? 'm000001' : look.slice(0, 6) + '1', look25: 1 }
+  }
+  return { look, look25: hero25 ? (s?.look25 || null) : null }
+}
 function posList() {
   const online = new Set(onlineKeys())
   return [...positions.entries()].filter(([k, p]) => p.m !== 'cave' && online.has(k)).map(([k, p]) => {
     const { name, save } = db.players[k]
     const gv = gearView(save)
+    const { look, look25 } = clientLook(save)
     return { n: name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), f: p.f, m: p.m, pt: activePetId(save),
-      lk: save?.look || undefined, ...(hero25 && save?.look25 === 1 && { l25: 1 }), tt: save?.title || undefined, ...(gv && { gv }) }
+      lk: look || undefined, ...(look25 === 1 && { l25: 1 }), tt: save?.title || undefined, ...(gv && { gv }) }
   })
 }
 const ensurePos = (key) => { if (!positions.has(key)) { positions.set(key, { x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, f: 'd', t: Date.now(), m: 'town', awayReq: 0, lastAct: now() }); posDirty = true } return positions.get(key) }
@@ -2060,7 +2070,7 @@ function fightingBoss(key) {
 function clientSave(s) {
   const f = practiceState.get(s), state = R.publicSave(s)
   if (f && !fightingBoss(f.key)) Object.assign(state,f.state)
-  if (!hero25) state.look25 = null
+  Object.assign(state, clientLook(s))
   return state
 }
 function dummyInfo(a) {
@@ -3365,7 +3375,7 @@ async function handle(req, res) {
     posDirty = true
     combatMap(key,positions.get(key))
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
-    send(res, 'hello', { gearLook, ...(skillV2 && { towerInfo: towerInfo(key) }), party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
+    send(res, 'hello', { hero25Only, gearLook, ...(skillV2 && { towerInfo: towerInfo(key) }), party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
     mjRefund(key)   // 【小秘境】伺服器重啟中斷的副本退還次數
     const mjHere = MAPS[positions.get(key)?.m]
     if (mjHere?.mijing && !mjHere.mijing.done) send(res, 'mijing', mjStatus(mjHere))   // 【小秘境】補送目前波次與剩餘時間
@@ -3435,7 +3445,7 @@ async function handle(req, res) {
       R.advance(sv, now(), logs)   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定，並結算洞府
       checkArts(key, sv, logs, true)
       sv.v = (sv.v || 0) + 1; dirty = true
-      return json(res, 200, { token, skillV2, hero25, gearLook, name: pl.name, created, gm: isGMKey(key), save: clientSave(sv), mail: pl.mail || [], logs })
+      return json(res, 200, { token, skillV2, hero25, hero25Only, gearLook, name: pl.name, created, gm: isGMKey(key), save: clientSave(sv), mail: pl.mail || [], logs })
     }
     const key = sessionKey(b.token)
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
@@ -3444,11 +3454,22 @@ async function handle(req, res) {
     // 請求處理後外型有變就通知其他玩家
     if (gearLook) {
       const before = gearView(pl.save)
-      res.once('finish', () => {
+      // 正常完成與中途斷線都會觸發 close。
+      res.once('close', () => {
         if (before !== gearView(pl.save)) posDirty = true
       })
     }
 
+    if (hero25Only && p === '/api/act') {
+      const type = String(b.type)
+      // 讓舊分頁能關閉創角窗，存檔仍保留未選擇狀態。
+      if (type === 'setLook' && pl.save.look == null) {
+        return json(res, 200, { ok: true, logs: [], state: clientSave(pl.save) })
+      }
+      if (type === 'setLook' || type === 'setHeroLook') {
+        return json(res, 200, { ok: false, error: '目前只開放雲逸 2.5D 造型' })
+      }
+    }
     if (!hero25 && p === '/api/act' && String(b.type) === 'setHeroLook' && b.p?.v25) {
       return json(res, 200, { ok: false, error: '這個造型尚未開放。' })
     }
@@ -3614,7 +3635,7 @@ async function handle(req, res) {
         sendTo(key, 'caveMap', ev)
       }
       sectHomeCheck(key)   // 【宗門駐地】退宗或改投他宗：立即送回主城
-      return json(res, 200, { ok: !error, error, logs, map:changedMap, ...(support && { hits }), ...(fxAt && { fxAt }), ...(type === 'sync' && { skillV2, hero25, gearLook }), state: clientSave(s) })
+      return json(res, 200, { ok: !error, error, logs, map:changedMap, ...(support && { hits }), ...(fxAt && { fxAt }), ...(type === 'sync' && { skillV2, hero25, hero25Only, gearLook }), state: clientSave(s) })
     }
     if (p === '/api/mail/ack') {
       // 傳書在送出時已入帳，這裡只是清掉已讀的通知
