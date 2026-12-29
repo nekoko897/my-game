@@ -368,6 +368,11 @@
     return {play,receive,zone,draw}
   })()
 
+  function meleePoint(mob, x, y) {
+    if (mob?.bossArt) return { x:x*TS, y:y*TS - mob.bossArt.height*.45, centered:true }
+    return { x:x*TS, y:y*TS + mobImpact(mob) }
+  }
+
   function roShowHits(hits, map, skill, targets, tg, hitMs, dot, r = {}) {
     const v2 = R.skillV2()
     if (v2 && map !== town.map) return
@@ -384,7 +389,7 @@
       const combo = h.x && h.n === '靈寵合擊' && state.activePet != null && state.activePet !== ''
       if (!dot && !lunged && map === town.map && typeof petLunge === 'function' &&
           (primary?.pd > 0 ? h === primary : combo)) {
-        contact = petLunge(null, {x:h.mx,y:h.my,at}, delay)
+        contact = petLunge(null, {x:h.mx,y:h.my,at:meleePoint(mob,h.mx,h.my)}, delay)
         lunged = true
       }
       const petDelay = Math.max(delay,contact ?? delay)
@@ -675,7 +680,7 @@
         return a
       }
       impactAt = performance.now() + SkillFX.strike('world', null, palmFrom,
-        { x: tg.x * TS, y: tg.y * TS + mobImpact(tg) }, { owner: net.name })
+        meleePoint(tg,tg.x,tg.y), { owner: net.name })
     }
     const map = town.map
     const targets = skill && (R.skillV2() || skill.aoe) ? { ...town.mobs } : null
