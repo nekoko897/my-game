@@ -41,7 +41,7 @@ window.addEventListener('pointerdown', e => {
         ${Object.entries(EQUIP_SLOTS).map(([slot,d]) =>
           `<button class="bagCell" data-slot="${slot}" aria-label="${d.label}"></button>`).join('')}
         <button id="changeLook">更換造型</button>
-        <strong></strong>
+        <strong><span></span><span></span></strong>
       </div>
       <div class="equipInfo">
         <button data-op="pets">出戰靈寵<span></span>›</button>
@@ -86,19 +86,30 @@ window.addEventListener('pointerdown', e => {
     updateSection($('characterStats'), renderCharacterStats())
     updateSection($('characterStatus'), renderStatus())
     updateSection($('characterBuffs'), renderBuffs())
-    updateSection($('characterTitle'), titleSelector((R.titlesOf || R.codexTitles)(state), 'characterTitleSelect'))
+    if (pendingTitle === null) drawTitle()
     // 密碼欄獨立保留，避免同步時重建正在輸入的節點。
     updateSection($('characterPassword'), renderChangePw())
     attrs.scrollTop = scroll
   }
-  let titleRequest = 0
+  let pendingTitle = null
+  function drawTitle() {
+    updateSection($('characterTitle'), titleSelector((R.titlesOf || R.codexTitles)(state), 'characterTitleSelect'))
+  }
   attrs.addEventListener('change', async e => {
     if (e.target.id !== 'characterTitleSelect') return
-    const request = ++titleRequest
-    await act('setTitle', {title:e.target.value})
-    // 連續改選時，只由最後一次的結果校正選單。
+    const sending = pendingTitle !== null
+    pendingTitle = e.target.value
+    if (sending) return
+    let title
+    do {
+      title = pendingTitle
+      try { await act('setTitle', {title}) }
+      catch (error) { console.error(error) }
+    } while (pendingTitle !== title)
+    pendingTitle = null
+    drawTitle()
     const menu = $('characterTitleSelect')
-    if (menu && request === titleRequest) menu.value = state.title || ''
+    if (menu) menu.value = state.title || ''
   })
   attrs.addEventListener('keydown', e => {
     if (e.target.matches('input,select')) e.stopPropagation()
@@ -127,9 +138,11 @@ window.addEventListener('pointerdown', e => {
       sheet = source
       look = state.look
     }
-    const title = pname() + ' · ' + realmText(state.realm, state.layer)
-    const name = find('.equipStage strong')
-    if (name.source !== title) name.textContent = name.source = title
+    const [name, realm] = find('.equipStage strong').children
+    const text = pname()
+    const level = ' · ' + realmText(state.realm, state.layer)
+    if (name.title !== text) name.textContent = name.title = text
+    if (realm.textContent !== level) realm.textContent = level
     const pet = activePet(), tpl = pet && petTpl(pet)
     if (petId !== (tpl?.id || '')) {
       petId = tpl?.id || ''
