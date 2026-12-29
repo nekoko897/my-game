@@ -303,10 +303,11 @@
       return times
     }
     function receive(d) {
-      if (!R.skillV2() || hd.active || d.n === net.name || !fxTownOn()) return
+      if (!R.skillV2() || (hd.active && !net.gearLook) || d.n === net.name || !fxTownOn()) return
       const skill = R.skillById(d.s)
       if (!skill) return
       SkillFX.act(d.n,'cast',roAttackSkill(skill) && (d.tx !== d.x || d.ty !== d.y) ? {x:d.tx,y:d.ty} : null)
+      if (hd.active) return
       const beats = play(skill,d,[],true)
       // 世界王廣播以施放者自身為目標，沒有地圖上的撲擊位置。
       if ((d.tx !== d.x || d.ty !== d.y) && skill.effects?.some(e => e.t === 'dmg') &&
