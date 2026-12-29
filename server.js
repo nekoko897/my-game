@@ -1731,7 +1731,7 @@ function activePetId(s) {
   const id = s.pets.find(p => p?.uid === s.activePet)?.tpl
   if (id && R.PET_TEMPLATES?.some(t => t.id === id)) return id
 }
-// ????????????????????????????
+// 外型代號依武器與護甲快取，裝備沒變就不重算
 const gearCache = new WeakMap()
 function gearView(s) {
   if (!gearLook || !s?.equipped) return ''
@@ -3441,7 +3441,7 @@ async function handle(req, res) {
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
     const pl = db.players[key]
 
-    // ?????????????????????????????
+    // 請求處理後外型有變就通知其他玩家
     if (gearLook) {
       const before = gearView(pl.save)
       res.once('finish', () => {
