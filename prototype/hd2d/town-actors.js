@@ -117,13 +117,16 @@ export function createActors(scene, world, size, drawActor) {
   function layer(cols, rows, sword = false) {
     const geo = new T.PlaneGeometry(1, 1);
     if (sword) geo.translate(0, 44 / 128, 0);
-    for (let i = 0; i < 4; i++) geo.attributes.normal.setXYZ(i, 0, 1, 0);
+    const armor = cols === 3 && rows === 2;
     geo.setAttribute('frame', new T.InstancedBufferAttribute(new Float32Array(256), 4));
     const mat = new T.MeshStandardMaterial({ alphaTest: .45 });
     mat.color.copy(material.color);
+    if (sword) mat.color.multiplyScalar(1.2);
     mat.customProgramCacheKey = () => 'gear' + cols;
     mat.onBeforeCompile = shader => {
       shader.vertexShader = 'attribute vec4 frame;\n' + shader.vertexShader
+        // 與站立身體同樣朝上受光，略過實例的揮劍旋轉與身體傾斜。
+        .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * vec3(0., 1., 0.);')
         .replace('#include <uv_vertex>', `
           #include <uv_vertex>
           vec2 marginUV = .5 / vec2(${sword ? '128.,128.' : '144.,216.'});
@@ -135,10 +138,17 @@ export function createActors(scene, world, size, drawActor) {
           // 只偏移深度，斜視時仍共用腳底與握點。
           gl_Position.z -= frame.w * .000001 * gl_Position.w;
         `);
+      // 護甲依照二維染色公式，在轉入線性空間前套用灰階曲線與實例顏色。
+      if (armor) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '');
       // 預乘後取樣，再還原顏色以免透明邊緣發黑。
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
         vec4 gearPixel = texture2D(map, vMapUv);
         gearPixel.rgb /= max(gearPixel.a, .001);
+        ${armor ? `
+          #ifdef USE_COLOR
+            gearPixel.rgb = vColor.rgb * pow(gearPixel.rgb, vec3(.74));
+          #endif
+        ` : ''}
         diffuseColor *= sRGBTransferEOTF(gearPixel);
       `);
     };
@@ -188,7 +198,7 @@ export function createActors(scene, world, size, drawActor) {
       const column = dir === 'u' ? 2 : dir === 'd' ? 0 : 1;
       const flip = dir === 'r' ? -1 : 1;
       const y = (35 - offset - bob) * scale;
-      tint.set(armor.tint);
+      tint.set(armor.tint).convertLinearToSRGB();
       cape.setColorAt(cape.count, tint);
       shoulder.setColorAt(shoulder.count, tint);
       place(cape, column, 1, flip, dir === 'u' ? 1 : -2, 0, y, 48 * width * scale, actor.height);
