@@ -5,7 +5,7 @@ const bagUI = (() => {
     ['材料','material','treasure'], ['靈寵洞府','egg','feed','seed','cub'], ['其他']
   ]
   win.innerHTML = `
-    <div class="bagTitle"><strong>◆　修仙行囊</strong><button data-op="close" aria-label="關閉">✕</button></div>
+    <div class="bagTitle"><strong>◆　修仙行囊</strong><button class="inventorySwitch" data-op="wardrobe">裝備</button><button data-op="close" aria-label="關閉">✕</button></div>
     <div class="bagTabs">${tabs.map(([name], i) => `<button data-tab="${i}">${name}</button>`).join('')}</div>
     <div class="bagBody">
       <div class="bagLeft"><small></small><div class="bagWorn"></div><div class="bagGrid"></div></div>
@@ -37,7 +37,7 @@ const bagUI = (() => {
   }
   const open = () => !win.classList.contains('hidden')
   const quickEffects = new Set(['restoreHp','restoreMp','restoreAll','buff'])
-  const touches = new Map(), cells = new Map()
+  const cells = new Map()
   let tab = 0, filterSlot, selected, hover, frame
   function close() {
     if (!open()) return
@@ -55,6 +55,7 @@ const bagUI = (() => {
     win.classList.remove('hidden')
     document.querySelector('[data-nav="bag"]')?.setAttribute('aria-pressed','true')
     gameWindows.raise(win)
+    arrangeInventory(win)
     page(0)
   }
   function page(index) {
@@ -115,8 +116,12 @@ const bagUI = (() => {
     const money = n => Number(n || 0).toLocaleString('en-US')
     patch(find('.bagMoney'), `<span>靈石 ${money(state.stones)}</span><span>仙玉 ${money(state.jade)}</span>` +
       (state.sect ? `<span>貢獻 ${money(state.contribution)}</span>` : ''))
-    if (tab === 2) Object.keys(EQUIP_SLOTS).forEach((slot,i) =>
-      update(worn.children[i] || cell(worn), state.equipped[slot], 1, slot))
+    if (tab === 2) Object.keys(EQUIP_SLOTS).forEach((slot,i) => {
+      const b = worn.children[i] || cell(worn)
+      update(b, state.equipped[slot], 1, slot)
+      const pressed = String(filterSlot === slot)
+      if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed)
+    })
     const ids = Object.keys(state.inventory).filter(id => {
       if (!(state.inventory[id] > 0) || !ITEMS[id]) return false
       if (filterSlot) return ITEMS[id].type === 'equip' && ITEMS[id].equip?.slot === filterSlot
@@ -154,6 +159,7 @@ const bagUI = (() => {
     }
     if (dialog.contains(b)) return
     b.blur()
+    if (op === 'wardrobe') return showEquipPanel()
     if (op === 'close') return close()
     if (index != null) return page(+index)
     if (b.wornSlot) {
@@ -204,18 +210,6 @@ const bagUI = (() => {
     const effects = [].concat(def.effect || [])
     if (effects.length && effects.every(effect => quickEffects.has(effect.type))) useItem(id)
   })
-  win.addEventListener('pointerdown', e => {
-    const b = e.target.closest('button')
-    if (e.pointerType === 'touch' && b) {
-      touches.set(e.pointerId, {b, x:e.clientX, y:e.clientY, item:b.item || selected?.item})
-      b.setPointerCapture(e.pointerId)
-    }
-  })
-  function motion(e) {
-    const t = touches.get(e.pointerId)
-    if (t && Math.hypot(e.clientX-t.x,e.clientY-t.y) > 9) touches.delete(e.pointerId)
-  }
-  win.addEventListener('pointermove', motion)
   // Compatibility clicks can target the game after the panel disappears.
   let recent = []
   const near = (t,e) => Math.hypot(e.clientX-t.x,e.clientY-t.y) <= 24
@@ -232,25 +226,49 @@ const bagUI = (() => {
   }
   window.addEventListener('click', suppressTouchClick, true)
   window.addEventListener('dblclick', suppressTouchClick, true)
-  win.addEventListener('pointerup', e => {
-    motion(e)
-    if (e.pointerType === 'touch') {
-      const now = performance.now()
-      recent = recent.filter(t => now < t.until)
-      recent.push({x:e.clientX, y:e.clientY, until:now+700})
+  function bindButtons(win, activate, identity) {
+    const touches = new Map()
+    win.addEventListener('pointerdown', e => {
+      const b = e.target.closest('button')
+      if (e.pointerType === 'touch' && b) {
+        touches.set(e.pointerId, {b, x:e.clientX, y:e.clientY, item:identity(b)})
+        b.setPointerCapture(e.pointerId)
+      }
+    })
+    function motion(e) {
+      const t = touches.get(e.pointerId)
+      if (t && Math.hypot(e.clientX-t.x,e.clientY-t.y) > 9) touches.delete(e.pointerId)
     }
-    const t = touches.get(e.pointerId)
-    touches.delete(e.pointerId)
-    if (t && t.b.contains(document.elementFromPoint(e.clientX,e.clientY)) &&
-        (!t.b.closest('.bagActions,.bagGrid,.bagWorn') || t.item === (t.b.item || selected?.item))) activate(t.b)
-  })
-  win.addEventListener('pointercancel', e => {
-    touches.delete(e.pointerId)
-  })
-  win.addEventListener('click', e => {
-    if (e.detail && (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents)) return
-    activate(e.target.closest('button'))
-  })
+    win.addEventListener('pointermove', motion)
+    win.addEventListener('pointerup', e => {
+      motion(e)
+      if (e.pointerType === 'touch') {
+        const now = performance.now()
+        recent = recent.filter(t => now < t.until)
+        recent.push({x:e.clientX, y:e.clientY, until:now+700})
+      }
+      const t = touches.get(e.pointerId)
+      touches.delete(e.pointerId)
+      if (t && t.b.contains(document.elementFromPoint(e.clientX,e.clientY)) &&
+          t.item === identity(t.b)) activate(t.b)
+    })
+    win.addEventListener('pointercancel', e => {
+      touches.delete(e.pointerId)
+    })
+    win.addEventListener('click', e => {
+      if (e.detail && (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents)) return
+      activate(e.target.closest('button'))
+    })
+    return touches
+  }
+  const touches = bindButtons(win, activate, b =>
+    b.closest('.bagActions,.bagGrid,.bagWorn') ? b.item || selected?.item : null)
+  function showSlot(slot) {
+    if (!open()) toggle()
+    else gameWindows.raise(win)
+    page(2)
+    filterSlot = slot
+  }
   window.addEventListener('keydown', e => {
     if (open() && e.repeat && (e.key === 'Enter' || e.key === ' ') &&
         (dialog.open || win.contains(e.target))) {
@@ -260,7 +278,7 @@ const bagUI = (() => {
     // Preserve native focus traversal and button activation.
     if (dialog.open) e.stopImmediatePropagation()
   }, true)
-  return {open, close, toggle, refresh, ask}
+  return {open, close, toggle, refresh, ask, bindButtons, showSlot}
 })()
 function bagOpen() { return bagUI.open() }
 function closeBagPanel() { bagUI.close() }

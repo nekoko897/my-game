@@ -14,6 +14,7 @@
     { id: 'codex', label: '圖鑑', key: 'n' },
     { id: 'party', label: '隊伍', key: '' },   // 【組隊】排在最後，前面項目的圖集順序才不會跑掉
     { id: 'settings', label: '設定', key: '', icon: ICON('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>') },
+    { id: 'equip', label: '裝備', key: 'u', icon: ICON('<path d="M8 3l-6 4 2 5 3-1-1 10h12l-1-10 3 1 2-5-6-4-4 5zM8 3l8 10M7 15h10M7 18h10"/>') },
   ]
   const ORPG_KEYS = Object.fromEntries(ORPG_MENU.filter((m) => m.key).map((m) => [m.key, m.id]))
   const ORPG_HUD = `
@@ -57,13 +58,12 @@
       button.querySelector('kbd').textContent = key
     }
     w.querySelector('#orpgChatInput').placeholder = `${keyLabel('enter')} 聊天，/p 隊伍，/w 道號 內容 密語`
-    w.querySelector('[data-wm="close"]').textContent = `關閉 ✕（${keyLabel('m')}）`
   }
   function orpgBind(w) {
     bindTownStick(w.querySelector('#phStick'))
     bindPhoneFight(w)
     const menu = w.querySelector('#orpgMenu')
-    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}">${m.id === 'settings' ? m.icon : ['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? '<kbd></kbd>' : ''}</button>`).join('')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.gm ? 'data-gm-only' : ''} title="${m.label}">${['settings','equip'].includes(m.id) ? m.icon : ['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? '<kbd></kbd>' : ''}</button>`).join('')
     orpgKeyLabels(w)
     window.addEventListener('settingschange', ({ detail }) => { if (detail.key === 'ctl.keys') orpgKeyLabels(w) })
     hdMenu(w.querySelector('#townCol'))
@@ -266,14 +266,7 @@
     resetTownTouches()
     if (id === 'map') return wmToggle()   // 【世界地圖】
     if (id === 'bag') return toggleBagPanel()
-    if (id === 'equip') {
-      if (!window.toggleEquipPanel) return
-      const opening = !window.equipOpen?.()
-      if (opening) gameWindows.inventory('equip')
-      window.toggleEquipPanel()
-      if (opening && $('equip-modal')) gameWindows.raise($('equip-modal'))
-      return
-    }
+    if (id === 'equip') return toggleEquipPanel()
     if (id === 'core') return orpgToggleCore()
     if (id === 'help') return $('btnHelp').click()
     if (id === 'settings') { gameWindows.closeAll(); return gameSettings.open() }
@@ -337,7 +330,7 @@
     w.querySelector('#orpgWallet').textContent = `靈石 ${state.stones.toLocaleString()}　仙玉 ${state.jade.toLocaleString()}`
     for (const b of w.querySelectorAll('[data-orpg]')) {
       const id = b.dataset.orpg
-      b.setAttribute('aria-pressed', id === 'bag' ? bagOpen() : id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
+      b.setAttribute('aria-pressed', id === 'equip' ? equipOpen() : id === 'bag' ? bagOpen() : id === 'core' ? orpgCoreOpen() : id === 'map' ? wm.open : state.townPanel === id)
       if (b.hasAttribute('data-gm-only')) b.style.display = state.isGM ? '' : 'none'
     }
     townInsets('layout', w)
