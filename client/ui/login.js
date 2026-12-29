@@ -18,6 +18,7 @@
     net.token = r.token; net.name = r.name
     state.isGM = !!r.gm
     receiveLookFlags(r, true)
+    if (!net.hero25Only) Looks.preloadBase?.()
     receiveSkillMode(r)
     applyServerState(r.save)
     if (net.hero25Only) Looks.hd25(state.look, net.hero25 && state.look25)

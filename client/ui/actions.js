@@ -20,6 +20,10 @@
     if (hero === net.hero25 && gear === net.gearLook && only === net.hero25Only) return false
     // hello 可能先於同步存檔抵達，回退時等伺服器送回原造型。
     if (only !== net.hero25Only) pendingLookRestore = !login && net.hero25Only === true && !only
+    if (!login && only && !net.hero25Only && (!state.look || state.look.startsWith('m'))) {
+      state.look = state.look ? state.look.slice(0, 6) + '1' : 'm000001'
+      state.look25 = 1
+    }
     net.hero25Only = only
     if (only && $('lookWin')) lookClose()
     net.hero25 = hero
