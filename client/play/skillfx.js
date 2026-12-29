@@ -145,7 +145,6 @@ const SkillFX = (() => {
   const attackSheet = new Image()
   function preload() {
     if (images.hurt) return
-    attackSheet.src = '/hd2d/art/hero25-m-attack.webp'
     for (const name of [...names, 'palm-wave', 'palm-hit', 'claw-hit']) {
       const im = images[name] = new Image()
       im.decoding = 'async'
@@ -447,11 +446,11 @@ const SkillFX = (() => {
   function petHit(kind, target, delay, flip) {
     const art = kind + '-hit', map = town.map, lite = isLite(), step = lite ? 25 : 35
     const claw = kind === 'claw'
-    const lag = claw ? (lite ? 60 : 90) : 0
+    const lag = claw && !reduce ? (lite ? 60 : 90) : 0
     add(claw ? 'claws' : 'world', step * 8, (ctx, k, ms) => {
       if (town.map !== map || !loaded(art)) return
       if (reduce) ctx.globalAlpha *= Math.min(1, k * 5, (1-k) * 3)
-      sprite(ctx, art, reduce ? 3 : Math.floor(ms / step), target.x, target.y - (claw ? 8 : 0), claw ? 1.2 : 1, flip)
+      sprite(ctx, art, reduce ? 3 : Math.floor(ms / step), target.x, target.y - (claw && !target.centered ? 8 : 0), claw ? 1.2 : 1, flip)
     }, delay + lag)
   }
 
@@ -854,18 +853,21 @@ const SkillFX = (() => {
       sheet:ready(attackSheet) && attackSheet.naturalWidth === 864 && attackSheet.naturalHeight === 864})
   }
   function cancelled(a) {
-    if (a.map !== town.map || town.casting || town.ghost || state.hp <= 0) a.cancel = true
+    if (a.map !== town.map || state.hp <= 0) a.cancel = true
     return a.cancel
   }
   const smooth = u => u*u*(3-2*u)
   function drawActor(ctx, px, py, f, name, lk, actor, l25) {
     const hd = actor ? actor.hd25 : Looks.hd25(lk, l25)
+    if (hd && name === net.name && net.hero25 && state.look25 && !attackSheet.src) {
+      attackSheet.src = '/hd2d/art/hero25-m-attack.webp'
+    }
     const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
     if (!sh && !hd) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
     const t = now(), action = !actor && actions.get(name)
     const ms = action ? (t-action.time)/action.speed : 420
-    const active = action && ms < 420 && !cancelled(action)
+    const active = action && ms < 420 && !cancelled(action) && !town.casting
     if (action && !active) actions.delete(name)
     const attack = active && hd && action.sheet
     const dir = active && (!reduce || attack) ? action.dir : ROW[f] != null ? f : 'd'

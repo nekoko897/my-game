@@ -59,7 +59,10 @@ const petSprites = (() => {
       const img = new Image()
       function finish(result) {
         if (!result && !mon && Object.hasOwn(monsters,id)) return load(true)
-        if (result) s.image = result
+        if (result) {
+          s.image = result
+          s.original = !mon
+        }
         for (const paint of s.pending) paint()
         s.pending = null
       }
@@ -130,7 +133,7 @@ const petSprites = (() => {
     let p = followers.get(name)
     const side = owner.f === 'r' ? -1 : owner.f === 'l' ? 1 : p?.side || 1
     const y = owner.y + (owner.f === 'd' ? -.22 : .22)
-    const img = sprite(id).image, rare = divine.has(id)
+    const source = sprite(id), img = source.image, rare = divine.has(id)
     const height = rare ? .95 : .68, width = height*Math.min(1.45,img.width/img.height)
     let tile = TS, unit = 44, half = 18, offset = 0, center = owner.x*TS, head, feet
     if (hd.active) {
@@ -178,7 +181,7 @@ const petSprites = (() => {
     p.ay = p.y
     p.jump = p.stretch = 0
     const u = (now-p.start)/350
-    p.pose = u >= .28 && u < .71 && poses.get(p.id)
+    p.pose = source.original && u >= .28 && u < .71 && poses.get(p.id)
     if (u >= 0 && u < 1) {
       const dx = p.tx-p.x, dy = p.ty-p.y
       const reach = Math.max(0,1-.45/Math.max(.01,Math.hypot(dx,dy)))
