@@ -54,6 +54,7 @@ window.addEventListener('pointerdown', e => {
   const find = s => win.querySelector(s)
   const cells = [...win.querySelectorAll('[data-slot]')]
   const open = () => !win.classList.contains('hidden')
+  let gearView, wardrobeHero
   let selected, hover, frame, sheet, look, petId, detailId
   const lock = find('[data-op=lock]')
   const off = find('[data-op=off]')
@@ -68,6 +69,7 @@ window.addEventListener('pointerdown', e => {
     wardrobe.hidden = page !== 'look'
     find('.equipTabs').hidden = page === 'look'
     for (const b of win.querySelectorAll('.equipTabs button')) b.setAttribute('aria-pressed', b.dataset.page === page)
+    wardrobeHero = net.hero25
     find('.lookList').innerHTML = page === 'look' ? renderCharacterLook() : ''
     if (page === 'look') drawLookPreview()
     render()
@@ -131,10 +133,15 @@ window.addEventListener('pointerdown', e => {
     frame = 0
     if (!open()) return
     if (page === 'attr') return drawAttributes()
-    if (page === 'look') return
-    const source = Looks.hd25(state.look, net.hero25 && state.look25) || Looks.sheet(state.look)
-    if (source && (source !== sheet || look !== state.look)) {
+    if (page === 'look') {
+      if (wardrobeHero !== net.hero25) switchPage('look')
+      return
+    }
+    const gv = Looks.gear(state.equipped)
+    const source = Looks.hd25(state.look, net.hero25 && state.look25) || Looks.sheet(state.look, gv)
+    if (source && (source !== sheet || gearView !== gv || look !== state.look)) {
       drawLookFrame(find('.equipStage canvas'), state.look, state.look25)
+      gearView = gv
       sheet = source
       look = state.look
     }
@@ -179,7 +186,7 @@ window.addEventListener('pointerdown', e => {
   function render(force) {
     if (open() && !frame) frame = requestAnimationFrame(draw)
   }
-  document.addEventListener('lookLoaded', render)
+  document.addEventListener('lookLoaded', () => { sheet = null; render() })
   function close() {
     if (!open()) return
     attrs.scrollTop = 0

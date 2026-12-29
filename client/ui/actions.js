@@ -10,10 +10,22 @@
    * 前端的 tick() 只做「畫面預測」（回血、冷卻倒數、閉關），每 3 秒向伺服器同步一次，以伺服器數值為準。
    * 在主控台改 state 只會改到畫面，下一次同步就會被伺服器的數值蓋回來。
    * ========================================================= */
+  function receiveLookFlags(r) {
+    if (!r || !('gearLook' in r || 'hero25' in r)) return false
+    const hero = 'hero25' in r ? r.hero25 === true : net.hero25
+    const gear = r.gearLook === true
+    if (hero === net.hero25 && gear === net.gearLook) return false
+    net.hero25 = hero
+    net.gearLook = gear
+    document.dispatchEvent(new Event('lookLoaded'))
+    return true
+  }
   function applyServerState(sv) {
     if (!sv) return
     if (state.v != null && sv.v != null && sv.v < state.v) return   // 比目前舊的回應（網路先後順序），忽略
+    const gv = Looks.gear(state.equipped)
     Object.assign(state, sv)   // 伺服器狀態不含介面欄位（目前分頁等），不會被蓋掉
+    if (gv !== Looks.gear(state.equipped)) document.dispatchEvent(new Event('lookLoaded'))
     if (R.skillV2() && typeof roResBar === 'function') roResBar()
   }
   function showResult(r, opt = {}) {
@@ -31,10 +43,9 @@
     if (!isOnline()) { addLog('需要登入連線。', 'danger'); return null }
     const r = await api('act', { type, p })
     if (type === 'sync') {
-      const heroChanged = typeof r?.hero25 === 'boolean' && net.hero25 !== r.hero25
-      if (heroChanged) net.hero25 = r.hero25
+      const lookChanged = receiveLookFlags(r)
       const changed = receiveSkillMode(r)
-      if (changed || heroChanged) opt = { ...opt, info: true }
+      if (changed || lookChanged) opt = { ...opt, info: true }
       else if (R.skillV2() && infoView() === 'techniques' && r.state) {
         const progress = s => [s.heart, s.sect, s.mastery, s.masteryDay, s.res, s.learned, s.arts, s.secret, s.contribution, s.inventory, s.story, s.codex, s.adv]
         if (JSON.stringify(progress(state)) !== JSON.stringify(progress(r.state))) opt = { ...opt, info: true }

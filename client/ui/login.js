@@ -18,6 +18,7 @@
     net.token = r.token; net.name = r.name
     state.isGM = !!r.gm
     net.hero25 = r.hero25 === true
+    net.gearLook = r.gearLook === true
     receiveSkillMode(r)
     applyServerState(r.save)
     $('login-screen').classList.add('hidden')
