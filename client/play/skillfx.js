@@ -135,11 +135,14 @@ const Looks = (() => {
       if (pixels[i]) cells[Math.floor(i/512)%10] = true
     return cells
   }
+  const isFixed = lk => lk?.length === 7 && RX.test(lk)
   function gearParts(lk,l25,gv) {
-    const kind = hd25(lk,l25) ? 'hd25' : lk?.length === 7 ? lk : lk?.[0] === 'm' ? 'customM' : 'custom'
+    const hd = hd25(lk,l25)
+    const fixed = !hd && isFixed(lk)
+    const kind = hd ? 'hd25' : fixed ? lk : lk?.[0] === 'm' ? 'customM' : 'custom'
     let weapon = null, armor = null
     if (net.gearLook && typeof gv === 'string' && gv &&
-        (kind.length !== 7 || cell(sheet(lk)).w === 48)) {
+        (!fixed || cell(sheet(lk)).w === 48)) {
       const w = /(?:^|\.)w([1-9]|10)(?:\.|$)/.exec(gv)
       const a = /(?:^|\.)a([1-9]|1[0-2])(?:\.|$)/.exec(gv)
       if (w) {
@@ -168,7 +171,7 @@ const Looks = (() => {
     hd25:   [15,-55,16,11,-30,1,0]
   }
   function profile(kind) {
-    if (kind?.length === 7) return anchors[kind[0]+kind[6]] || anchors.fixed
+    if (isFixed(kind)) return anchors[kind[0]+kind[6]] || anchors.fixed
     return anchors[kind] || anchors.fixed
   }
   function bob(kind,col) {
@@ -269,7 +272,7 @@ const Looks = (() => {
   function sheet(lk,gv) {
     lk = lk || DEFAULT
     if (net.hero25Only === true && lk[0] === 'm') return null
-    if (lk.length === 7 && RX.test(lk)) {
+    if (isFixed(lk)) {
       const g = lk[0], n = +lk[6]
       const path = n === 1 ? `img/characters/hero-${g}.png` : `/hd2d/art/look-${skin(n).key}-${g}.png`
       const hero = heroes[path] || (heroes[path] = loadSheet(path))
@@ -293,6 +296,12 @@ const Looks = (() => {
   }
   return {
     height: (lk,on) => net.hero25Only === true && wants25(lk,on) ? heroCell.h : cell(sheet(lk)).h,
+    preloadBase() {
+      if (net.hero25Only) return
+      base('m')
+      base('f')
+      SkillFX.preloadBase()
+    },
     gear, gearParts, gearPose, drawGear, attackSheet: () => SkillFX.attackSheet(),
     GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, hd25, wants25, silhouette, heroName,
     get SKINS() {
@@ -304,6 +313,9 @@ const Looks = (() => {
 
 const SkillFX = (() => {
   const sheet = new Image(), sword = new Image()
+  function preloadBase() {
+    if (!net.hero25Only && !sheet.src) sheet.src = 'img/characters/jianxiu.png'
+  }
   sword.src = 'img/characters/jianxiu_sword.png'    // 10×22，劍尖朝下
   const ready = (im) => im.complete && im.naturalWidth > 0
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1326,7 +1338,7 @@ const SkillFX = (() => {
       net.gearLook ? town.players[name]?.gv || '' : ''
     const only = net.hero25Only === true
     const waiting = only && !hd && Looks.wants25(lk,l25)
-    if (!only && !sheet.src) sheet.src = 'img/characters/jianxiu.png'
+    preloadBase()
     const sh = waiting || hd ? null : Looks.sheet(lk,gv) || (!only && ready(sheet) ? sheet : null)
     if (!sh && !hd && !waiting) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
@@ -1474,7 +1486,7 @@ const SkillFX = (() => {
       run(ctx,parts,remote)
     }}
   }
-  return { swing, act, assignMotion, attackSheet:attackImage, petJet, petHit, reduce, fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+  return { swing, act, assignMotion, attackSheet:attackImage, petJet, petHit, reduce, fieldFallback, preloadBase, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()
 
 function onSwing(data) { SkillFX.swing(data) }
