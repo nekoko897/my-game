@@ -111,6 +111,7 @@
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
     on('dummy', d => { if (es === net.es) showDummyStats(d) })
     on('hello', (d) => {
+      if (es === net.es) receiveLookFlags(d)
       if (es === net.es) clearDummyPanel()
       // 同圖重連會換掉地圖物件，保留本次進圖的提示紀錄。
       if (d.town && realmNoticeMap && realmNoticeMap === town.map && d.here?.map.id === town.curMap) {

@@ -17,8 +17,31 @@
       drawLookFrame(card.querySelector('canvas'), base + (v25 ? '1' : Number(card.dataset.lookSkin) || ''), v25)
     }
   }
+  function drawEquippedLook(ctx, lk, gv, hd, sheet, x, y, w, h) {
+    const col = hd ? 16 : 4
+    const cell = hd ? { w: hd.cw, h: hd.ch } : Looks.cell(sheet)
+    const foot = hd ? hd.foot * h / hd.ch : 0
+    const pose = { lk, gv, l25: !!hd, dir: 'd', col, x: x + w/2, y: y + h - foot,
+      w, h, progress: null, layer: 'back' }
+    Looks.drawGear(ctx, pose)
+    ctx.imageSmoothingEnabled = !!hd
+    ctx.drawImage(sheet, col * cell.w, 0, cell.w, cell.h, x, y, w, h)
+    pose.layer = 'front'
+    Looks.drawGear(ctx, pose)
+  }
   function drawLookFrame(cv, look, v25) {
     const hd = net.hero25 && v25 && Looks.hd25(look, true)
+    const gv = Looks.gear(state.equipped)
+    if (gv) {
+      const sheet = hd ? hd.image : Looks.sheet(look, gv)
+      if (!sheet) return
+      cv.width = 192
+      cv.height = 288
+      Object.assign(cv.style, { width: hd ? '48px' : '', height: hd ? '72px' : '', imageRendering: hd ? 'auto' : '' })
+      const w = hd ? 144 : Looks.cell(sheet).w * 3
+      drawEquippedLook(cv.getContext('2d'), look, gv, hd, sheet, (192-w)/2, (288-w*1.5)/2, w, w*1.5)
+      return
+    }
     if (hd) {
       cv.width = 96
       cv.height = 144
@@ -28,7 +51,7 @@
       ctx.drawImage(hd.image, 16 * hd.cw, 0, hd.cw, hd.ch, 0, 0, cv.width, cv.height)
       return
     }
-    if (cv.width === 96) {
+    if (cv.width !== 48) {
       cv.width = 48
       cv.height = 72
       Object.assign(cv.style, { width: '', height: '', imageRendering: '' })
