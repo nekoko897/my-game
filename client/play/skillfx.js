@@ -73,7 +73,108 @@ const Looks = (() => {
     }
     return hdSheet
   }
-  function sheet(lk) {
+  function gear(equipped) {
+    return net.gearLook && typeof R !== 'undefined' && typeof R.gearLook === 'function' ? R.gearLook(equipped) || '' : ''
+  }
+  const partsCache = {}, tint = '#83bdd5'
+  let blade, mantle, tinted
+  function gearParts(lk,l25,gv) {
+    const kind = hd25(lk,l25) ? 'hd25' : lk?.length === 7 ? lk : lk?.[0] === 'm' ? 'customM' : 'custom'
+    let weapon = null, armor = null
+    if (net.gearLook && gv) {
+      if (gv === 'w5' || gv === 'w5.a2') {
+        blade ||= loadSheet('img/characters/gear-weapon.webp')
+        if (blade.complete && blade.naturalWidth === 1280 && blade.naturalHeight === 128)
+          weapon = partsCache.blade ||= {image:blade,cell:4}
+      }
+      if (kind !== 'custom' && kind !== 'customM' && (gv === 'a2' || gv === 'w5.a2')) {
+        mantle ||= loadSheet('img/characters/gear-armor.webp')
+        if (mantle.complete && mantle.naturalWidth === 432 && mantle.naturalHeight === 432)
+          armor = partsCache.mantle ||= {image:mantle,tint}
+      }
+    }
+    return {kind,weapon,armor}
+  }
+  // 背劍、握把、肩甲寬度與高度修正。
+  const anchors = {
+    custom: [10,-11,5,10,-21,1,0],
+    customM:[11,-12,5,11,-22,1,0],
+    fixed:  [12,-16,6,12,-30,1,0],
+    f2:     [8,-13,4,10,-27,.93,3],
+    m6:     [14,-17,7,14,-31,1.15,-1],
+    hd25:   [13,-17,6,11,-30,1,0]
+  }
+  function profile(kind) {
+    if (kind?.length === 7) return anchors[kind[0]+kind[6]] || anchors.fixed
+    return anchors[kind] || anchors.fixed
+  }
+  function bob(kind,col) {
+    return kind === 'hd25' ? [0,0,0,0,-.33,-.67,-.67,-.33][col%8] || 0 :
+      ([0,-1,0,-1,0,1][col] || 0)*(kind === 'custom' || kind === 'customM' ? 3 : 1)
+  }
+  function gearPose(kind,dir,col,progress) {
+    const [hip,baseY,side,reach,handY] = profile(kind)
+    const sign = dir === 'l' || dir === 'd' ? -1 : 1
+    const lateral = dir === 'l' || dir === 'r'
+    const dy = bob(kind,col)
+    const custom = kind === 'custom' || kind === 'customM'
+    // 旋轉採順時針弧度，縮放為每個原圖像素所佔的角色單位。
+    if (progress == null) return {x:-sign*(lateral ? side : hip),y:baseY+dy,
+      rot:sign*(lateral ? .48 : .69),front:dir === 'u',scale:custom ? .43 : .56}
+    const ms = progress*420
+    const phase = (a,b) => {
+      const u = Math.max(0,Math.min(1,(ms-a)/(b-a)))
+      return u*u*(3-2*u)
+    }
+    const wind = phase(0,95), cut = phase(95,235), recover = phase(245,420)
+    let x = sign*(reach+(lateral ? 3 : -2)), y = handY+dy
+    if (kind === 'hd25') {
+      const i = ms<40 ? 0 : ms<100 ? 1 : ms<160 ? 2 : ms<250 ? 3 : ms<340 ? 4 : 5
+      x = sign*(lateral ? [5,-13,14,20,18,9] : [6,6,8,10,9,10])[i]
+      y = (lateral ? [-28,-29,-34,-37,-34,-27] : [-26,-29,-34,-38,-35,-25])[i]
+    }
+    return {x,y,rot:sign*(.65-1.45*wind+(dir === 'u' ? 1.8 : 3.12)*cut-.95*recover),front:true,scale:custom ? .36 : .45}
+  }
+  function armorSheet(image) {
+    if (tinted) return tinted
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 432
+    const g = cv.getContext('2d')
+    g.drawImage(image,0,0)
+    const pixels = g.getImageData(0,0,432,432), rgb = hex(tint)
+    for (let i=0;i<pixels.data.length;i++) if (i%4 !== 3) pixels.data[i] *= rgb[i%4]/255
+    g.putImageData(pixels,0,0)
+    return tinted = cv
+  }
+  function drawGear(ctx,{lk,l25,gv,dir,col,x,y,w,h,layer,progress}) {
+    if (!net.gearLook || !gv) return
+    const {kind,weapon,armor} = gearParts(lk,l25,gv)
+    if (!weapon && !armor) return
+    const front = layer === 'front'
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.scale(w/48,h/72)
+    ctx.imageSmoothingEnabled = true
+    if (armor) {
+      const a = profile(kind)
+      ctx.save()
+      ctx.scale((dir === 'r' ? -1 : 1)*a[5],1)
+      ctx.drawImage(armorSheet(armor.image),dir === 'u' ? 288 : dir === 'd' ? 0 : 144,
+        front ? 216 : 0,144,216,-24,-71+a[6]+bob(kind,col),48,72)
+      ctx.restore()
+    }
+    if (weapon) {
+      const pose = gearPose(kind,dir,col,progress)
+      if (pose.front === front) {
+        ctx.translate(pose.x,pose.y)
+        ctx.rotate(pose.rot)
+        ctx.scale(pose.scale,pose.scale)
+        ctx.drawImage(weapon.image,weapon.cell*128,0,128,128,-64,-108,128,128)
+      }
+    }
+    ctx.restore()
+  }
+  function sheet(lk,gv) {
     lk = lk || DEFAULT
     if (lk.length === 7 && RX.test(lk)) {
       const g = lk[0], n = +lk[6]
@@ -82,6 +183,7 @@ const Looks = (() => {
       if (hero.complete && hero.naturalWidth === 288 && hero.naturalHeight === 288) return hero
       lk = lk.slice(0, 6)   // 載入中或失敗時只快取自訂造型
     }
+    else if (gv && net.gearLook && (gv === 'a2' || gv === 'w5.a2')) lk = str({...parse(lk),o:1,r:3})
     if (cache[lk]) return cache[lk]
     const o = parse(lk), im = base(o.g)
     if (!im.complete || !im.naturalWidth) return null
@@ -99,6 +201,7 @@ const Looks = (() => {
   }
   base('m'); base('f')   // 先載入底圖
   return {
+    gear, gearParts, gearPose, drawGear, attackSheet: () => SkillFX.attackSheet(),
     GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, hd25, heroName,
     get SKINS() {
       const g = typeof state !== 'undefined' && state.look ? parse(state.look).g : 'm'
@@ -391,7 +494,7 @@ const SkillFX = (() => {
     return offset
   }
   const drawWorld = ctx => {
-    if (town.view3d.active) actions.clear()
+    if (town.view3d.active && !net.gearLook) actions.clear()
     else actions.forEach(pruneAction)
     if (town.ghost) roGhost(ctx)
     run(ctx, layers.world)
@@ -607,6 +710,22 @@ const SkillFX = (() => {
       if (ms >= hit && !impacted) { impacted = true; impactFx() }
       const kt = seg(k, 0, hitAt), ki = seg(k, hitAt, 1)
       if (palm) {
+        if (action?.armed && net.gearLook) {
+          if (ms < start) return
+          const u = reduce ? 1 : seg(ms,start,hit)
+          ctx.translate(lerp(a.x,b.x,u),lerp(a.y,b.y,u))
+          ctx.rotate(ang)
+          ctx.globalAlpha *= 1-ki
+          const r = (12+8*u+7*ki)*z
+          for (const [width,color] of [[7,'#42e7f855'],[3,'#9dfaff'],[1.5,'#ffffff']]) {
+            ctx.strokeStyle = color
+            ctx.lineWidth = width*z
+            ctx.beginPath()
+            ctx.arc(-r,0,r,-1.18,1.18)
+            ctx.stroke()
+          }
+          return
+        }
         if (ms >= hit) {
           const fade = reduce ? Math.min(1,(ms-hit)/60,(duration-ms)/70) : 1
           ctx.globalAlpha = fade
@@ -957,53 +1076,78 @@ const SkillFX = (() => {
     const previous = actions.get(name)
     actions.delete(name)
     const self = name === net.name, who = self ? town.me : town.players[name]
-    if (!who || town.view3d.active || (!self && !onCamera(who.x*32,who.y*32))) return
+    const in3d = !!town.view3d.active
+    if (!who || (in3d ? !net.gearLook : !self && !onCamera(who.x*32,who.y*32))) return
     const cast = type === 'cast'
     const dx = target?.x-who.x, dy = target?.y-who.y
     const aimed = Number.isFinite(dx+dy) && (dx !== 0 || dy !== 0 || !cast)
     const dir = !aimed ? null : Math.abs(dx)>Math.abs(dy) ? (dx>0?'r':'l') : (dy>0?'d':'u')
-    actions.set(name, {name,cast,dir,charged:cast && !!previous?.chant && previous.release == null,time:now(),speed:cast ? 1 : isLite() ? .7 : 1,map:town.map,
-      sheet:ready(attackSheet) && attackSheet.naturalWidth === 864 && attackSheet.naturalHeight === 864})
+    const gv = self ? Looks.gear(state.equipped) : who.gv
+    const armed = !cast && !!gv && !!Looks.gearParts(self ? state.look : who.lk,false,gv).weapon
+    actions.set(name, {name,cast,dir,in3d,armed,charged:cast && !!previous?.chant && previous.release == null,time:now(),speed:cast ? 1 : isLite() ? .7 : 1,map:town.map,
+      sheet:!!attackImage()})
   }
   function cancelled(a) {
     const other = a.name !== net.name
     const who = other && town.players[a.name]
-    if (a.map !== town.map || town.view3d.active ||
+    if (a.map !== town.map || a.in3d !== !!town.view3d.active || (a.in3d && !net.gearLook) ||
+        (net.gearLook && (other ? who?.ghost : state.ghost || state.dead)) ||
         (other ? !who || who.dead || who.hp <= 0 : state.hp <= 0)) a.cancel = true
     return a.cancel
   }
   function pruneAction(a,name) {
-    if (!a.seen || cancelled(a)) actions.delete(name)
+    const expired = a.chant ? a.release != null && now()-a.release >= 145 :
+      now()-a.time >= a.speed*(a.cast ? 460 : 420)
+    if (cancelled(a) || (a.in3d ? expired : !a.seen)) actions.delete(name)
     a.seen = false
   }
   const smooth = u => u*u*(3-2*u)
+  function motion(name,hd,px,py) {
+    const t = now(), self = name === net.name
+    let action = actions.get(name)
+    const chant = self && state.hp > 0 && town.casting
+    if (chant && !chant.waiting && !reduce && (!town.view3d.active || net.gearLook) && action?.chant !== chant) {
+      const opt = chant.opt
+      act(name,'cast',town.mobs[opt.target] || opt)
+      action = actions.get(name)
+      if (action) action.chant = chant
+    }
+    if (action?.chant && action.chant !== chant && action.release == null &&
+        town.pending?.opt !== action.chant.opt) action.release = t
+    const cast = action?.cast, hold = action?.chant
+    const ms = action ? Math.max(0,t-action.time)/action.speed : 420
+    const charge = hold ? smooth(seg(ms,0,100))*(1-smooth(seg(t-(action.release ?? t),0,145))) : 0
+    const active = action && (hold ? action.release == null || charge > 0 : ms < (cast ? 460 : 420)) &&
+      !cancelled(action) && (action.in3d || onCamera(px,py))
+    if (action && !active) actions.delete(name)
+    if (active) action.seen = true
+    if (active && (cast || net.gearLook) && hd) requestImage(attackSheet,'/hd2d/art/hero25-m-attack.webp')
+    if (active && hd && net.gearLook && attackImage()) action.sheet = true
+    return {t,action,cast,hold,ms,charge,active}
+  }
+  function attackImage() {
+    return ready(attackSheet) && attackSheet.naturalWidth === 864 && attackSheet.naturalHeight === 864 ? attackSheet : null
+  }
+  function assignMotion(actor) {
+    actor.swing = actor.cast = null
+    if (!net.gearLook || !town.view3d.active) return
+    const {action,active,ms,hold,charge,cast} = motion(actor.id,actor.hd25)
+    if (!active) return
+    const dir = action.dir || actor.f || 'd'
+    if (cast) actor.cast = {dir,progress:hold ? charge : ms/460,hold:!!hold}
+    else actor.swing = {dir,progress:ms/420,armed:action.armed && !!Looks.gearParts(actor.lk,false,actor.gv).weapon}
+  }
   function drawActor(ctx, px, py, f, name, lk, actor, l25) {
     const hd = actor ? actor.hd25 : Looks.hd25(lk, l25)
     if (hd && name === net.name && net.hero25 && state.look25) {
       requestImage(attackSheet,'/hd2d/art/hero25-m-attack.webp')
     }
-    const sh = Looks.sheet(lk) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
+    const gv = actor ? actor.gv : name === net.name ? Looks.gear(state.equipped) :
+      net.gearLook ? town.players[name]?.gv || '' : ''
+    const sh = Looks.sheet(lk,gv) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
     if (!sh && !hd) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
-    const t = now(), self = name === net.name
-    let action = !actor && actions.get(name)
-    const chant = !actor && self && state.hp > 0 && town.casting
-    if (chant && !chant.waiting && !reduce && !town.view3d.active && action?.chant !== chant) {
-      const opt = chant.opt
-      act(name,'cast',town.mobs[opt.target] || opt)
-      action = actions.get(name)
-      action.chant = chant
-    }
-    if (action?.chant && action.chant !== chant && action.release == null &&
-        town.pending?.opt !== action.chant.opt) action.release = t
-    const cast = action?.cast, hold = action?.chant
-    const ms = action ? (t-action.time)/action.speed : 420
-    const charge = hold ? smooth(seg(ms,0,100))*(1-smooth(seg(t-(action.release ?? t),0,145))) : 0
-    const active = action && (hold ? action.release == null || charge > 0 : ms < (cast ? 460 : 420)) &&
-      !cancelled(action) && onCamera(px,py)
-    if (action && !active) actions.delete(name)
-    if (active) action.seen = true
-    if (active && cast && hd) requestImage(attackSheet,'/hd2d/art/hero25-m-attack.webp')
+    const {t,action,cast,hold,ms,charge,active} = actor ? {t:now()} : motion(name,hd,px,py)
     const support = cast && !action.dir
     const attack = active && hd && action.sheet
     const dir = active && action.dir && (!reduce || attack) ? action.dir : ROW[f] != null ? f : 'd'
@@ -1080,10 +1224,16 @@ const SkillFX = (() => {
       ctx.transform(1+.025*push,.012*side*push,-side*push*4/h,1-(.025+.04*depth)*push,0,0)
       ctx.translate(-px,-py-9)
     }
+    const frame = hd && (moving ? Math.floor(t / hd.walkMs) % hd.walk : hd.walk + Math.floor(t / hd.idleMs) % hd.idle)
+    const overlay = !actor && gv && (hd || lk?.length !== 7 || w === 48) && {
+      lk,l25:!!hd,gv,dir,col:hd ? frame : col,x:hd ? px : Math.round(px),y:hd ? py+9 : Math.round(py+9),w,h,
+      layer:'back',progress:active && action.armed && !cast ? ms/420 : null
+    }
+    if (overlay) Looks.drawGear(ctx,overlay)
+    const alpha = ctx.globalAlpha
     if (!hd) {
       ctx.drawImage(sh, col * w, ROW[dir] * h, w, h, Math.round(px - w / 2), Math.round(py + 9 - h), w, h)
     } else if (!actor) {
-      const frame = moving ? Math.floor(t / hd.walkMs) % hd.walk : hd.walk + Math.floor(t / hd.idleMs) % hd.idle
       ctx.imageSmoothingEnabled = true
       ctx.imageSmoothingQuality = 'high'
       const x = px-w/2, y = py+9-h+hd.foot*h/hd.ch
@@ -1107,6 +1257,11 @@ const SkillFX = (() => {
       }
       ctx.imageSmoothingEnabled = false
     }
+    if (overlay) {
+      ctx.globalAlpha = alpha
+      overlay.layer = 'front'
+      Looks.drawGear(ctx,overlay)
+    }
     ctx.restore()
     return true
   }
@@ -1125,5 +1280,5 @@ const SkillFX = (() => {
       run(ctx,parts,remote)
     }}
   }
-  return { act, petJet, petHit, reduce, fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+  return { act, assignMotion, attackSheet:attackImage, petJet, petHit, reduce, fieldFallback, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()
