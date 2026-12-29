@@ -91,7 +91,7 @@
     renderSkills()
     if (infoView() === 'realm') renderInfo()
   })
-  $('btnHelp').addEventListener('click', () => { resetTownTouches(); openHelp() })
+  $('btnHelp').addEventListener('click', () => { resetTownTouches(); gameWindows.closeAll(); openHelp() })
   $('closeHelpBtn').addEventListener('click', closeHelp)
   helpModal.addEventListener('click', (e) => { if (e.target === helpModal) closeHelp() })
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !helpModal.hidden) closeHelp() })
@@ -105,7 +105,7 @@
     return
   }
 
-  closeBagPanel()
+  closeInventoryWindows()
   if (btn.dataset.nav !== 'report') state.lastNav = state.nav
   state.townPanel = null; town.panelNpc = null
   resetTownTouches()

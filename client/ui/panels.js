@@ -261,7 +261,7 @@
       state.townPanel = 'auction'
       renderNav()
     }
-    if (state.townPanel && bagOpen()) closeBagPanel()
+    const changed = gameWindows.switchPanel(state.townPanel)
     storyUI.visit()
     syncSectWar()
     syncSectBuild()
@@ -269,12 +269,14 @@
     if (infoView() === 'auction') return
     const view = infoView()
     const body = $('infoBody')
+    const scroll = changed ? 0 : body.scrollTop
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
     for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'pwOld', 'pwNew', 'pwNew2', 'partyName', 'partyText', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const active = document.activeElement
-    const focusId = active?.id
+    const focusId = body.contains(active) ? active.id : null
+    const caret = focusId && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null
     // 份數可能由多張卡共用，洞府用配方編號，工坊用煉製按鈕的物品編號定位。
     const card = body.contains(active) && active.matches('[data-batch],[data-craft-aura]') ? active.closest('li') : null
     const forge = card?.querySelector('[data-forge]')?.dataset.forge
@@ -357,6 +359,9 @@
       next?.querySelector(active.matches('[data-batch]') ? '[data-batch]' : '[data-craft-aura]')?.focus({ preventScroll: true })
     } else if (focusId) $(focusId)?.focus({ preventScroll: true })
     if (state.nav === 'town') townMount(); else townUnmount()
+    gameWindows.layout()
+    if (caret) $(focusId)?.setSelectionRange(...caret)
+    body.scrollTop = scroll
     if (infoView() === 'world') { updateChat(); updateOnline() }
     tickTimers()
   }
@@ -1233,7 +1238,7 @@
     $('coreHint').textContent = hint + (buffs.length ? ` ｜ 增益：${buffs.join('、')}` : '')
 
     renderSkills()
-    if (bagOpen()) renderBagPanel()
+    renderInventoryWindows()
     if (infoView() === 'codex' && codexSnapshot !== codexVersion()) renderInfo()
     // 拍賣場／戰鬥中的畫面需要每秒即時更新，其餘分頁（背包、交易所…）的刷新由各自的操作函式自行呼叫 renderInfo()
     if (infoView() === 'realm' && state.battle) renderInfo()
