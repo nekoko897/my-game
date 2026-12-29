@@ -1,7 +1,8 @@
 // 連線層：API、即時推送、聊天、斷線提示
   function refreshAfterItem() {
     render()
-    if (['market', 'auction', 'pets', 'sect', 'character'].includes(infoView())) renderInfo()
+    if (equipOpen()) renderEquipPanel()
+    if (['market', 'auction', 'pets', 'sect'].includes(infoView())) renderInfo()
   }
 
 
