@@ -205,7 +205,8 @@ export function createActors(scene, world, size, drawActor) {
       bind(cape, armor.image);
       shoulder.material.map = cape.material.map;
       // 與二維肩甲的造型修正一致，起伏取自背劍錨點。
-      const skin = kind.length === 7 ? kind[0] + kind[6] : '';
+      const baseKind = kind.split(':', 1)[0];
+      const skin = baseKind.length === 7 ? baseKind[0] + baseKind[6] : '';
       const width = skin === 'm6' ? 1.15 : skin === 'f2' ? .93 : 1;
       const offset = skin === 'm6' ? -1 : skin === 'f2' ? 3 : 0;
       const bob = back.y - looks.gearPose(kind, dir, 0, null).y;
