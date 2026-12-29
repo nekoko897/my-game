@@ -1,10 +1,27 @@
 // 手機戰鬥鈕、快捷列操作
-  function phoneFightBlocked() {
-    return state.hp <= 0 || town.hotEdit || phoneWindowOpen()
+  function phoneFightBlocked(refresh = true) {
+    return state.hp <= 0 || town.hotEdit || phoneWindowOpen(refresh)
   }
-  function phoneWindowOpen() {
-    return !!(state.townPanel || wm.open ||
-      document.querySelector('#orpgCoreWin:not([hidden]),#bag-modal:not(.hidden),#equip-modal:not(.hidden),#help-modal:not([hidden]),#lookWin,dialog[open],[role=alertdialog]:not([hidden])'))
+  const phonePanels = '#orpgCoreWin,#bag-modal,#equip-modal,#help-modal,#lookWin,dialog,[role=alertdialog]'
+  let phonePanelCache
+  // ?????????????????????????
+  const phonePanelObserver = new MutationObserver(() => { phonePanelCache = undefined })
+  window.addEventListener('resize', () => { phonePanelCache = undefined })
+  function phoneVisiblePanel(refresh = true) {
+    if (!refresh && phonePanelCache !== undefined) return phonePanelCache
+    phonePanelObserver.disconnect()
+    phonePanelObserver.observe(document.body, { childList: true })
+    let panel = null
+    for (const el of document.querySelectorAll(phonePanels)) {
+      phonePanelObserver.observe(el, { attributeFilter: ['hidden','class','style','open'] })
+      if (!el.offsetWidth || getComputedStyle(el).visibility !== 'visible') continue
+      if (el.matches('#lookWin,dialog[open],[role=alertdialog]')) return phonePanelCache = 'modal'
+      panel = ({'orpgCoreWin':'core','bag-modal':'bag','equip-modal':'equip','help-modal':'help'})[el.id] || 'modal'
+    }
+    return phonePanelCache = panel
+  }
+  function phoneWindowOpen(refresh = true) {
+    return !!(state.townPanel || wm.open || phoneVisiblePanel(refresh))
   }
   // Track each finger separately. A delayed native click can land behind a closed window.
   const phonePanelTouches = new Map()
@@ -71,8 +88,8 @@
     }
     return best
   }
-  function phoneDragValid(d) {
-    return townPhone() && canFight() && town.curMap === d.map && !phoneFightBlocked() &&
+  function phoneDragValid(d, refresh = true) {
+    return townPhone() && canFight() && town.curMap === d.map && !phoneFightBlocked(refresh) &&
       !document.hidden && d.button.skill === d.skill && !d.button.hidden
   }
   function phoneSkillReady(s, slot) {
