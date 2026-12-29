@@ -9,13 +9,6 @@
   box-shadow:inset 0 0 0 2px #e5a45b,inset 0 0 13px #99571c,0 12px 32px #33180588;
   color-scheme:light; color:#48270f; font-size:13px;
   --foreground:#48270f; --muted-fg:#65442a; --accent:#74400d;
-  & dialog {
-    margin:auto; width:min(308px,92dvw); background:#fff1cc; color:#48270f; text-align:center;
-    border:4px solid #673719; border-radius:14px; box-shadow:inset 0 0 0 2px #d6994b,0 10px 35px #32150580;
-  }
-  & dialog::backdrop { background:#24110480 }
-  & dialog button { min-width:80px; margin:5px }
-  & dialog p { margin:8px; font-size:15px }
   & * { box-sizing:border-box }
   & button {
     min-width:0; min-height:40px; padding:2px 6px; margin:0; font-family:inherit;
@@ -109,3 +102,33 @@ body:has(#townWrap.phoneUi) #bag-modal#bag-modal:not(.hidden) {
     & .bagMoney { padding:4px; font-size:11px }
   }
 }
+
+dialog.itemConfirm {
+  box-sizing:border-box; margin:auto; width:min(308px,92dvw); background:#fff1cc; color:#48270f;
+  text-align:center; border:4px solid #673719; border-radius:14px; font-size:15px;
+}
+dialog.itemConfirm::backdrop { background:#24110480 }
+dialog.itemConfirm button {
+  min-width:80px; min-height:40px; margin:5px; background:#f6d598; color:#462409;
+  border:1px solid #995a2c; border-radius:8px; touch-action:manipulation;
+}
+.bagCell.itemLocked::after {
+  content:""; position:absolute; top:2px; left:2px; width:17px; height:17px; z-index:2;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9V6a4 4 0 0 1 8 0v3' fill='none' stroke='%23402112' stroke-width='3'/%3E%3Crect x='2' y='7' width='14' height='10' rx='2' fill='%23ffdb69' stroke='%23402112' stroke-width='2'/%3E%3Cpath stroke='%23402112' stroke-width='2' d='M9 10v4'/%3E%3C/svg%3E");
+}
+#bag-modal#bag-modal:not(.hidden) {
+  & .bagActions { flex-wrap:wrap; font-size:12px }
+  & .bagDetail:has(.saleQty) { flex-basis:182px }
+  & .saleQty { display:flex; width:100%; align-items:center; justify-content:center; gap:3px }
+  & .saleQty button { padding:2px; min-width:32px; font-size:12px }
+  & .saleQty strong { text-align:center; min-width:22px; font-variant-numeric:tabular-nums }
+  & [data-op=sell] { max-width:100%; overflow-wrap:anywhere }
+}
+@media (orientation:landscape) and (min-width:510px) {
+  body:has(#townWrap.phoneUi) #bag-modal#bag-modal:not(.hidden) {
+    & .bagLeft { flex-basis:52% }
+    & .bagDetail:has(.saleQty) { flex:1 }
+    & .saleQty button { min-width:34px }
+  }
+}
+button.small-btn[data-sell-item] { min-height:40px }

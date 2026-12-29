@@ -111,7 +111,7 @@ const auctionUI = (() => {
       html = '<p>成交物品、款項與退款會以傳書寄到。</p>'+group('我上架的',listed)+group('我領先的競標',leading)
     } else {
       const all = selling() ? Object.entries(state.inventory)
-        .filter(([id,q])=>q>0 && ITEMS[id] && !ITEMS[id].noAuction && /^[a-z]+$/i.test(id) && !SHOP_ITEMS.includes(id))
+        .filter(([id,q])=>q>0 && !bagUI.locked(id) && ITEMS[id] && !ITEMS[id].noAuction && /^[a-z]+$/i.test(id) && !SHOP_ITEMS.includes(id))
         .map(([id,qty])=>({id,item:id,qty})) : net.auctions.filter(a=>ITEMS[a.item])
       const matches = (a,i) => !i || category(a.item)===cats[i]
       get('cats').querySelectorAll('button').forEach((b,i)=>{
@@ -209,7 +209,8 @@ const auctionUI = (() => {
     let reason = ''
     if (pending) reason = '交易處理中'
     else if (selling()) {
-      if (own().length>=5) reason = '已達上架上限'
+      if (bagUI.locked(selected)) reason = '已上鎖'
+      else if (own().length>=5) reason = '已達上架上限'
       else if (!Number.isInteger(qty)||qty<1||qty>stock()) reason = '請檢查背包數量'
     } else if (!a || a.endsAt<=serverNow()) reason = '這筆拍賣已結束'
     else if (mine(a.seller)) reason = '你的商品，無法出價'

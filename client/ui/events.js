@@ -290,7 +290,7 @@ window.addEventListener('keydown', e => {
     const forgeBtn = e.target.closest('[data-forge]')
     if (forgeBtn) return forgeItem(forgeBtn.dataset.forge, forgeBtn.dataset.aura)
     const sellBtn = e.target.closest('[data-sell-item]')
-    if (sellBtn) return sellItem(sellBtn.dataset.sellItem)
+    if (sellBtn) return bagUI.sell(sellBtn.dataset.sellItem, 1, sellBtn)
     const step = e.target.closest('[data-shop-step]')?.dataset.shopStep
     if (step) {
       const input = e.target.closest('.shop-order').querySelector('input')
