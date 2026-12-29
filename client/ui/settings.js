@@ -30,7 +30,7 @@ window.gameSettings = (() => {
     ['core', '突破', 'v'], ['character', '角色', 'c'], ['bag', '背包', 'i'], ['techniques', '功法', 'k'],
     ['pets', '靈寵', 'p'], ['sect', '宗門', 'g'], ['tower', '試煉塔', 't'], ['cave', '洞府', 'f'],
     ['life', '生活', 'l'], ['codex', '圖鑑', 'n'], ['map', '地圖', 'm'], ['world', '世界', 'o'],
-    ['home', '回城', 'b'], ['help', '說明', 'h'],
+    ['home', '回城', 'b'], ['help', '說明', 'h'], ['equip', '裝備', 'u'],
   ].map(([id, label, def]) => ({ id, label, def }))
 
   /* ---------- 存取 ---------- */

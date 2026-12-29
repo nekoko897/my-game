@@ -1,6 +1,6 @@
 #nav [data-nav="bag"][aria-pressed=true] { background:#ffe4a8; color:#53260e }
 #bag-modal.hidden { display:none !important }
-#bag-modal#bag-modal:not(.hidden) {
+:is(#bag-modal#bag-modal,#equip-modal#equip-modal):not(.hidden) {
   position:fixed; z-index:60; display:flex; flex-direction:column;
   width:min(380px,100dvw); height:min(517px,100dvh); box-sizing:border-box;
   margin:0; padding:7px; overflow:hidden !important; user-select:none;
@@ -34,6 +34,7 @@
   }
   & .bagTitle { cursor:move; font:700 17px serif; letter-spacing:3px; padding-right:0 }
   & .bagTitle button { width:40px; background:transparent; color:#fff6d5; border:none; box-shadow:none }
+  & .bagTitle .inventorySwitch { margin-left:auto; width:54px; color:#ffdf93; border-right:1px solid #ffda8655; border-radius:0 }
   & .bagTabs { display:grid; grid-template-columns:repeat(4,1fr) 1.6fr 1fr; gap:2px; margin:5px 0 }
   & .bagTabs button { padding:0; white-space:nowrap }
   & .bagBody, & .bagLeft, & .bagDetail { display:flex; flex-direction:column; min-height:0; min-width:0; flex:1 }
