@@ -299,7 +299,6 @@ const bagUI = (() => {
   }, true)
   window.addEventListener('keyup', e => {
     if (e.key === 'Escape') held = false
-    if (dialog.open) e.stopImmediatePropagation()
   }, true)
   return {open, close, toggle, refresh, ask}
 })()
