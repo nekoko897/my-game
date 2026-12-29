@@ -204,7 +204,7 @@ const SkillFX = (() => {
   }
 
   /* ---------- 效果佇列：world＝主城 Canvas（世界座標 px），screen＝整頁覆蓋層（螢幕 px） ---------- */
-  const layers = { world: [], screen: [] }
+  const layers = { world: [], claws: [], screen: [] }
   let shakeUntil = 0, shakeAmp = 0
   function add(layer, dur, draw, delay = 0) {
     const e = { t0: now() + delay, dur, draw }
@@ -379,7 +379,12 @@ const SkillFX = (() => {
     if (layer === 'screen') startOverlay()
     return offset
   }
-  const drawWorld = ctx => { if (town.ghost) roGhost(ctx); run(ctx, layers.world); run(ctx, numbers.world) }
+  const drawWorld = ctx => {
+    if (town.ghost) roGhost(ctx)
+    run(ctx, layers.world)
+    run(ctx, layers.claws)
+    run(ctx, numbers.world)
+  }
 
   // 覆蓋層（魔蛟、回合制戰鬥用）：有效果時才建立並跑動畫迴圈
   let ov = null, ovRaf = 0
@@ -440,12 +445,14 @@ const SkillFX = (() => {
   }
 
   function petHit(kind, target, delay, flip) {
-    const art = kind + '-hit', map = town.map, step = isLite() ? 25 : 35
-    add('world', step * 8, (ctx, k, ms) => {
+    const art = kind + '-hit', map = town.map, lite = isLite(), step = lite ? 25 : 35
+    const claw = kind === 'claw'
+    const lag = claw ? (lite ? 60 : 90) : 0
+    add(claw ? 'claws' : 'world', step * 8, (ctx, k, ms) => {
       if (town.map !== map || !loaded(art)) return
       if (reduce) ctx.globalAlpha *= Math.min(1, k * 5, (1-k) * 3)
-      sprite(ctx, art, reduce ? 3 : Math.floor(ms / step), target.x, target.y, 1, flip)
-    }, delay)
+      sprite(ctx, art, reduce ? 3 : Math.floor(ms / step), target.x, target.y - (claw ? 8 : 0), claw ? 1.2 : 1, flip)
+    }, delay + lag)
   }
 
   const palmHalos = new Map()
@@ -514,7 +521,7 @@ const SkillFX = (() => {
           ctx.translate(x,y)
           ctx.rotate(ang)
           if (b.x < hand.x) ctx.scale(1,-1)
-          sprite(ctx,'palm-wave',Math.floor(u*8),0,0,scale*(.55+.3*u))
+          sprite(ctx,'palm-wave',Math.min(5,Math.floor(u*6)),0,0,scale*(.55+.3*u))
         } else {
           if (!lite) palmGlow(ctx,x,y,20*z,c[2],.45)
           palmGlow(ctx,x,y,13*z,c[1],.8)
@@ -883,7 +890,21 @@ const SkillFX = (() => {
       ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2)
       ctx.fill()
     }
-    if (active && !attack && !reduce) {
+    if (active && !hd && !reduce) {
+      const side = dir === 'l' ? -1 : dir === 'r' ? 1 : 0
+      const depth = dir === 'u' ? -1 : dir === 'd' ? 1 : 0
+      const wind = smooth(seg(ms,0,95)), thrust = smooth(seg(ms,95,205))
+      const push = -.43*wind + 1.43*thrust - smooth(seg(ms,245,420))
+      // 起步後平滑收短跨距，這一擊內停步也不再往前滑。
+      if (moving && action.moveAt == null) action.moveAt = ms
+      const stride = action.moveAt == null ? 1 : 1 - .5*smooth(seg(ms-action.moveAt,0,90))
+      const step = 7*push*stride
+      const stretch = -.04*wind + .1*thrust - .125*smooth(seg(ms,220,270)) + .065*smooth(seg(ms,270,395))
+      const zoom = 1 + .06*depth*push
+      ctx.translate(px+side*step,py+9+depth*step)
+      ctx.transform(zoom*(1-.5*stretch),0,-side*.158*push,zoom*(1+stretch),0,0)
+      ctx.translate(-px,-py-9)
+    } else if (active && !attack && !reduce) {
       const push = -0.45*smooth(seg(ms,0,95)) + 1.45*smooth(seg(ms,95,205)) - smooth(seg(ms,245,420))
       const side = dir === 'l' ? -1 : dir === 'r' ? 1 : 0
       const depth = dir === 'u' ? -1 : dir === 'd' ? 1 : 0
