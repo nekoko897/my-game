@@ -277,17 +277,22 @@
     state.townPanel = id; town.panelNpc = null; renderInfo()
   }
   const ORPG_TONE = { danger: 'var(--tone-danger-2)', gold: 'var(--tone-gold)', success: 'var(--tone-success)', normal: 'var(--tone-text)' }
-  function drawHudPortrait() {
+  function drawHudPortrait(force = false) {
     const face = town.wrap?.querySelector('#orpgStatus canvas,#phFace canvas')
     if (!face) return
     const hd = net.hero25 && state.look25 && Looks.hd25(state.look, true)
-    const sheet = hd ? hd.image : Looks.sheet(state.look)
-    if (sheet && face.sourceSheet !== sheet) {
+    const gv = Looks.gear(state.equipped)
+    const sheet = hd ? hd.image : Looks.sheet(state.look, gv)
+    if (sheet && (force || face.sourceSheet !== sheet || face.gearView !== gv || face.look !== state.look)) {
       const ctx = face.getContext('2d')
       ctx.imageSmoothingEnabled = !!hd
       face.style.imageRendering = hd ? 'auto' : ''
       ctx.clearRect(0, 0, 96, 96)
-      if (hd) {
+      if (gv) {
+        const {w, h} = hd ? {w:48,h:72} : Looks.cell(sheet)
+        const scale = hd ? 80/w : 96/Math.min(w, h*.65)
+        drawEquippedLook(ctx, state.look, gv, hd, sheet, 48-w*scale/2, hd ? 0 : -h*.04*scale, w*scale, h*scale)
+      } else if (hd) {
         // The portrait clips a 180% canvas. Leave room for the crown and shoulders.
         ctx.drawImage(sheet, 16 * hd.cw, 0, hd.cw, hd.cw, 8, 0, 80, 80)
       } else {
@@ -303,6 +308,8 @@
       } catch { /* 跨來源圖像保留完整上緣 */ }
       face.style.marginTop = (7 - top * 180 / 96) + '%'
       face.sourceSheet = sheet
+      face.gearView = gv
+      face.look = state.look
     }
   }
   document.addEventListener('lookLoaded', drawHudPortrait)
