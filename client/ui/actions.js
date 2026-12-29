@@ -10,14 +10,24 @@
    * 前端的 tick() 只做「畫面預測」（回血、冷卻倒數、閉關），每 3 秒向伺服器同步一次，以伺服器數值為準。
    * 在主控台改 state 只會改到畫面，下一次同步就會被伺服器的數值蓋回來。
    * ========================================================= */
-  function receiveLookFlags(r) {
-    if (!r || !('gearLook' in r || 'hero25' in r)) return false
-    const hero = 'hero25' in r ? r.hero25 === true : net.hero25
-    const gear = r.gearLook === true
-    if (hero === net.hero25 && gear === net.gearLook) return false
+  let pendingLookRestore = false
+  function receiveLookFlags(r, login = false) {
+    if (login) pendingLookRestore = false
+    if (!r || !login && !('gearLook' in r || 'hero25' in r || 'hero25Only' in r)) return false
+    const hero = login || 'hero25' in r ? r.hero25 === true : net.hero25
+    const gear = login || 'gearLook' in r ? r.gearLook === true : net.gearLook
+    const only = login || 'hero25Only' in r ? r.hero25Only === true : net.hero25Only
+    if (hero === net.hero25 && gear === net.gearLook && only === net.hero25Only) return false
+    // hello 可能先於同步存檔抵達，回退時等伺服器送回原造型。
+    if (only !== net.hero25Only) pendingLookRestore = !login && net.hero25Only === true && !only
+    net.hero25Only = only
+    if (only && $('lookWin')) lookClose()
     net.hero25 = hero
     net.gearLook = gear
-    document.dispatchEvent(new Event('lookLoaded'))
+    if (!login) {
+      document.dispatchEvent(new Event('lookLoaded'))
+      renderNav()
+    }
     return true
   }
   function applyServerState(sv) {
@@ -25,6 +35,10 @@
     if (state.v != null && sv.v != null && sv.v < state.v) return   // 比目前舊的回應（網路先後順序），忽略
     const gv = Looks.gear(state.equipped)
     Object.assign(state, sv)   // 伺服器狀態不含介面欄位（目前分頁等），不會被蓋掉
+    if (pendingLookRestore && 'look' in sv) {
+      pendingLookRestore = false
+      if (sv.look === null) lookOpen(false)
+    }
     if (gv !== Looks.gear(state.equipped)) document.dispatchEvent(new Event('lookLoaded'))
     if (R.skillV2() && typeof roResBar === 'function') roResBar()
   }

@@ -282,13 +282,16 @@
     if (!face) return
     const hd = net.hero25 && state.look25 && Looks.hd25(state.look, true)
     const gv = Looks.gear(state.equipped)
-    const sheet = hd ? hd.image : Looks.sheet(state.look, gv)
+    const placeholder = !hd && lookPlaceholder(state.look, state.look25)
+    const sheet = hd ? hd.image : placeholder || Looks.sheet(state.look, gv)
     if (sheet && (force || face.sourceSheet !== sheet || face.gearView !== gv || face.look !== state.look)) {
       const ctx = face.getContext('2d')
       ctx.imageSmoothingEnabled = !!hd
       face.style.imageRendering = hd ? 'auto' : ''
       ctx.clearRect(0, 0, 96, 96)
-      if (gv) {
+      if (placeholder) {
+        Looks.silhouette(ctx, 48, 120, 80, 120)
+      } else if (gv) {
         const {w, h} = hd ? {w:48,h:72} : Looks.cell(sheet)
         const scale = hd ? 80/w : 96/Math.min(w, h*.65)
         drawEquippedLook(ctx, state.look, gv, hd, sheet, 48-w*scale/2, hd ? 0 : -h*.04*scale, w*scale, h*scale)

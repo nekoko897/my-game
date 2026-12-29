@@ -195,7 +195,7 @@ window.addEventListener('keydown', e => {
 
   // 回傳是否換裝成功，由角色視窗決定要不要切回裝備頁。
   async function chooseCharacterLook(btn) {
-    if (switchingLook || btn.disabled) return
+    if (net.hero25Only || switchingLook || btn.disabled) return
     const menu = $('lookChoices')
     function setBusy(busy) {
       switchingLook = busy

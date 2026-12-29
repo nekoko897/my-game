@@ -62,7 +62,7 @@ window.addEventListener('pointerdown', e => {
   const attrs = find('.characterScroll')
   const wardrobe = find('.lookPage')
   function switchPage(next) {
-    page = next
+    page = net.hero25Only && next === 'look' ? 'equip' : next
     hover = null
     find('.equipBody').hidden = page !== 'equip'
     attrs.hidden = page !== 'attr'
@@ -135,6 +135,8 @@ window.addEventListener('pointerdown', e => {
   function draw() {
     frame = 0
     if (!open()) return
+    find('#changeLook').hidden = !!net.hero25Only
+    if (net.hero25Only && page === 'look') switchPage('equip')
     if (page === 'attr') return drawAttributes()
     const gv = Looks.gear(state.equipped)
     if (page === 'look') {
@@ -145,7 +147,7 @@ window.addEventListener('pointerdown', e => {
       }
       return
     }
-    const source = Looks.hd25(state.look, net.hero25 && state.look25) || Looks.sheet(state.look, gv)
+    const source = Looks.hd25(state.look, net.hero25 && state.look25) || lookPlaceholder(state.look, state.look25) || Looks.sheet(state.look, gv)
     if (source && (source !== sheet || gearView !== gv || look !== state.look)) {
       drawLookFrame(find('.equipStage canvas'), state.look, state.look25)
       gearView = gv
@@ -234,7 +236,7 @@ window.addEventListener('pointerdown', e => {
     if (b.id === 'casualToggle') return casualToggle()
     if (b.hasAttribute('data-pw-change')) return changePw()
     if (b.id === 'changeLook') {
-      if (switchingLook) return
+      if (net.hero25Only || switchingLook) return
       if (!state.look) return lookOpen(false)
       if (Looks.SKINS) return switchPage('look')
       return chooseCharacterLook(b)
