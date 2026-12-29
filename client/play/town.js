@@ -44,7 +44,7 @@
   function keyLabel(original) {
     const action = window.gameSettings && keyActions().find(a => (originalKey(a.id) || actionDefault(a)) === original)
     const k = action ? keyOf(action.id) : original
-    if (!k) return '未設定'
+    if (!k || keyCommand(k) !== original) return '未設定'
     return k === ' ' ? '空白鍵' : k[0].toUpperCase() + k.slice(1)
   }
   function slotKeysLabel() {
