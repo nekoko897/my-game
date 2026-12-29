@@ -1431,6 +1431,7 @@
       if (from < 0) roSetSlot(i, value)
       else if (from !== i) roSwapSlots(from, i)
       if (roHotbar()[i] !== value) return false
+      town.barSig = ''   // 設定選單也要更新，townBarUpdate 會等 select 失焦再重畫
       roTip(`已放到快捷列第 ${i + 1} 格`, '#ffd27a')
       return true
     }
@@ -1440,12 +1441,13 @@
     if (!town.dragging) return
     clearTimeout(roDragTimer)
     roDragObserver?.disconnect()
+    roDragObserver = null
     town.dragging = false
     town.barSig = ''
     document.body.classList.remove('item-dragging')
     document.querySelectorAll('[data-fslot]').forEach(el => { el.style.outline = '' })
   }
-  // 來源格被移除時，瀏覽器可能不會送出拖曳結束事件。
+  // 只有背包格消失時取消拖曳，功法與快捷列重畫後仍可放下。
   function roWatchDrag(source) {
     roDragObserver = new MutationObserver(() => {
       if (!source.isConnected || source.closest('.hidden,[hidden],dialog:not([open])')) roEndDrag()
@@ -1467,8 +1469,8 @@
       e.dataTransfer.effectAllowed = 'copy'
       town.dragging = true
       roDragTimer = setTimeout(() => document.body.classList.add('item-dragging'), 0)
+      roWatchDrag(item)
     } else return
-    roWatchDrag(sl || sk || item)
     const art = item ? item.querySelector('.itemArt') || item.firstElementChild : (sl || sk).querySelector('.skillArt')
     if (art) e.dataTransfer.setDragImage(art, art.offsetWidth / 2, art.offsetHeight / 2)
   })
@@ -1478,6 +1480,14 @@
   window.addEventListener('dragend', roEndDrag, true)
   window.addEventListener('blur', roEndDrag)
   window.addEventListener('pagehide', roEndDrag)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) roEndDrag() })
+  // 來源格重畫後 dragend 可能無法冒泡，恢復一般滑鼠操作時補清理。
+  function roCheckDragButtons(e) {
+    if (town.dragging && !roDragObserver && (e.type === 'mousedown' || e.buttons === 0)) roEndDrag()
+  }
+  window.addEventListener('mousedown', roCheckDragButtons, true)
+  window.addEventListener('mousemove', roCheckDragButtons, true)
+  window.addEventListener('pointermove', roCheckDragButtons, true)
   document.addEventListener('drop', (e) => {
     const sl = e.target.closest && e.target.closest('[data-fslot]'); if (!sl) return
     e.preventDefault(); sl.style.outline = ''
