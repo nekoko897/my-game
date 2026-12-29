@@ -680,7 +680,8 @@
       SkillFX.act(net.name, 'attack', tg)
       const palmFrom = () => {
         const a = fxMe()
-        a.y = !hd.active && Looks.hd25(state.look,net.hero25 && state.look25) ? a.foot-38 : a.chest
+        const on = net.hero25 && state.look25
+        a.y = !hd.active && (net.hero25Only === true ? Looks.wants25(state.look,on) : Looks.hd25(state.look,on)) ? a.foot-38 : a.chest
         return a
       }
       impactAt = performance.now() + SkillFX.strike('world', null, palmFrom,
@@ -734,7 +735,7 @@
       return { x: chest.x, y: chest.y, foot: foot.y, chest: chest.y }
     }
     const foot = town.me.y * TS + 9
-    return { x: town.me.x * TS, y: foot - 21, foot, chest: foot - Looks.cell(Looks.sheet(state.look)).h * 0.56 }
+    return { x: town.me.x * TS, y: foot - 21, foot, chest: foot - Looks.height(state.look,net.hero25 && state.look25) * 0.56 }
   }
   const fxTownOn = () => state.nav === 'town' && !!town.cv && town.cv.isConnected
   function fxFieldSkill(skill, r) {   // 野外施展攻伐功法；回傳打中目標的時間（毫秒）

@@ -50,26 +50,66 @@ const Looks = (() => {
   }
   const customCell = { w: 32, h: 48 }, heroCell = { w: 48, h: 72 }
   const cell = sh => sh && sh.width === 288 ? heroCell : customCell
-  function loadSheet(file) {
+  function loadSheet(file, retry = false) {
     const im = new Image()
+    if (retry) im.onerror = () => setTimeout(() => { im.src = file }, 30000)
     im.onload = () => document.dispatchEvent(new Event('lookLoaded'))
     im.src = file
     return im
   }
   const base = g => bases[g] || (bases[g] = loadSheet('img/characters/look-' + g + '.png'))
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
-  let hdStarted = false, hdSheet = null
+  let hdStarted = false, hdSheet = null, failures = 0
+  function wants25(lk, on) {
+    return !!on && lk?.length === 7 && lk[0] === 'm' && lk[6] === '1' && RX.test(lk)
+  }
+  function silhouette(ctx, x, y, w, h) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(w/48, h/72)
+    ctx.fillStyle = 'rgba(131,166,174,.86)'
+    ctx.beginPath()
+    ctx.moveTo(-4,-62)
+    ctx.bezierCurveTo(-10,-70,10,-70,4,-62)
+    ctx.bezierCurveTo(12,-59,8,-49,11,-44)
+    ctx.lineTo(20,-24)
+    ctx.lineTo(13,-20)
+    ctx.lineTo(9,-31)
+    ctx.quadraticCurveTo(10,-18,18,-6)
+    ctx.lineTo(9,-5)
+    ctx.lineTo(10,0)
+    ctx.lineTo(4,0)
+    ctx.lineTo(0,-9)
+    ctx.lineTo(-4,0)
+    ctx.lineTo(-10,0)
+    ctx.lineTo(-9,-5)
+    ctx.lineTo(-18,-7)
+    ctx.quadraticCurveTo(-10,-18,-9,-31)
+    ctx.lineTo(-14,-20)
+    ctx.lineTo(-21,-24)
+    ctx.lineTo(-12,-43)
+    ctx.quadraticCurveTo(-17,-38,-21,-40)
+    ctx.bezierCurveTo(-7,-46,-13,-58,-4,-62)
+    ctx.fill()
+    ctx.restore()
+  }
+  function load25() {
+    const image = new Image()
+    const retry = () => setTimeout(load25, [2000,10000][failures++] || 30000)
+    const loaded = () => {
+      if (image.naturalWidth !== 2592 || image.naturalHeight !== 864) return retry()
+      hdSheet = { image, cw: 144, ch: 216, foot: 3, walk: 16, idle: 2, walkMs: 31, idleMs: 600 }
+      document.dispatchEvent(new Event('lookLoaded'))
+    }
+    image.onerror = retry
+    image.onload = () => image.decode ? image.decode().then(loaded, retry) : loaded()
+    image.src = '/hd2d/art/hero25-m.webp'
+  }
   function hd25(lk, on) {
-    if (!on || !lk || lk.length !== 7 || lk[0] !== 'm' || lk[6] !== '1' || !RX.test(lk)) return null
+    if (!wants25(lk,on)) return null
     if (!hdStarted) {
       hdStarted = true
-      const image = new Image()
-      image.src = '/hd2d/art/hero25-m.webp'
-      if (image.decode) image.decode().then(() => {
-        if (image.naturalWidth !== 2592 || image.naturalHeight !== 864) return
-        hdSheet = { image, cw: 144, ch: 216, foot: 3, walk: 16, idle: 2, walkMs: 31, idleMs: 600 }
-        document.dispatchEvent(new Event('lookLoaded'))
-      }, () => {}) // Keep the legacy sheet on decode failure.
+      load25()
     }
     return hdSheet
   }
@@ -83,12 +123,12 @@ const Looks = (() => {
     let weapon = null, armor = null
     if (net.gearLook && gv) {
       if (gv === 'w5' || gv === 'w5.a2') {
-        blade ||= loadSheet('img/characters/gear-weapon.webp')
+        blade ||= loadSheet('img/characters/gear-weapon.webp', true)
         if (blade.complete && blade.naturalWidth === 1280 && blade.naturalHeight === 128)
           weapon = partsCache.blade ||= {image:blade,cell:4}
       }
       if (kind !== 'custom' && kind !== 'customM' && (gv === 'a2' || gv === 'w5.a2')) {
-        mantle ||= loadSheet('img/characters/gear-armor.webp')
+        mantle ||= loadSheet('img/characters/gear-armor.webp', true)
         if (mantle.complete && mantle.naturalWidth === 432 && mantle.naturalHeight === 432)
           armor = partsCache.mantle ||= {image:mantle,tint}
       }
@@ -190,6 +230,7 @@ const Looks = (() => {
   }
   function sheet(lk,gv) {
     lk = lk || DEFAULT
+    if (net.hero25Only === true && lk[0] === 'm') return null
     if (lk.length === 7 && RX.test(lk)) {
       const g = lk[0], n = +lk[6]
       const path = n === 1 ? `img/characters/hero-${g}.png` : `/hd2d/art/look-${skin(n).key}-${g}.png`
@@ -213,10 +254,10 @@ const Looks = (() => {
     g.putImageData(d, 0, 0)
     return (cache[lk] = cv)
   }
-  base('m'); base('f')   // 先載入底圖
   return {
+    height: (lk,on) => net.hero25Only === true && wants25(lk,on) ? heroCell.h : cell(sheet(lk)).h,
     gear, gearParts, gearPose, drawGear, attackSheet: () => SkillFX.attackSheet(),
-    GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, hd25, heroName,
+    GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, hd25, wants25, silhouette, heroName,
     get SKINS() {
       const g = typeof state !== 'undefined' && state.look ? parse(state.look).g : 'm'
       return fallbackSkins.map((_, n) => ({ n, name: heroName(g, n) }))
@@ -226,7 +267,6 @@ const Looks = (() => {
 
 const SkillFX = (() => {
   const sheet = new Image(), sword = new Image()
-  sheet.src = 'img/characters/jianxiu.png'          // 32×48 一格；列：下左右上；欄：走路 0-3、待機 4-5
   sword.src = 'img/characters/jianxiu_sword.png'    // 10×22，劍尖朝下
   const ready = (im) => im.complete && im.naturalWidth > 0
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1119,7 +1159,9 @@ const SkillFX = (() => {
     const aimed = Number.isFinite(dx+dy) && (dx !== 0 || dy !== 0 || !cast)
     const dir = !aimed ? null : Math.abs(dx)>Math.abs(dy) ? (dx>0?'r':'l') : (dy>0?'d':'u')
     const gv = self ? Looks.gear(state.equipped) : who.gv
-    const armed = !cast && !!gv && !!Looks.gearParts(self ? state.look : who.lk,false,gv).weapon
+    const lk = self ? state.look : who.lk
+    const waiting = net.hero25Only === true && Looks.wants25(lk,net.hero25 && (self ? state.look25 : who.l25)) && !Looks.hd25(lk,true)
+    const armed = !cast && !waiting && !!gv && !!Looks.gearParts(lk,false,gv).weapon
     actions.set(name, {name,cast,dir,in3d,armed,charged:cast && !!previous?.chant && previous.release == null,time:now(),speed:cast ? 1 : isLite() ? .7 : 1,map:town.map,
       sheet:!!attackImage()})
   }
@@ -1180,8 +1222,11 @@ const SkillFX = (() => {
     }
     const gv = actor ? actor.gv : name === net.name ? Looks.gear(state.equipped) :
       net.gearLook ? town.players[name]?.gv || '' : ''
-    const sh = Looks.sheet(lk,gv) || (ready(sheet) ? sheet : null)   // 【人物造型】依造型換色的角色圖
-    if (!sh && !hd) return false
+    const only = net.hero25Only === true
+    const waiting = only && !hd && Looks.wants25(lk,l25)
+    if (!only && !sheet.src) sheet.src = 'img/characters/jianxiu.png'
+    const sh = waiting || hd ? null : Looks.sheet(lk,gv) || (!only && ready(sheet) ? sheet : null)
+    if (!sh && !hd && !waiting) return false
     ctx.save(); ctx.imageSmoothingEnabled = false
     const {t,action,cast,hold,ms,charge,active} = actor ? {t:now()} : motion(name,hd,px,py)
     const support = cast && !action.dir
@@ -1196,7 +1241,7 @@ const SkillFX = (() => {
     s.y = ay
     const moving = t - s.mv < 140
     const col = moving ? Math.floor(t / 125) % 4 : 4 + (Math.floor(t / 500) % 2)
-    const { w, h } = hd ? { w: 48, h: 72 } : Looks.cell(sh)
+    const { w, h } = hd || waiting ? { w: 48, h: 72 } : Looks.cell(sh)
     const scale = w / Looks.cell(null).w
     if (actor) {
       const zoom = actor.height * 24 / h
@@ -1207,6 +1252,11 @@ const SkillFX = (() => {
       ctx.beginPath()
       ctx.ellipse(px, py + 8, 10 * scale, 4 * scale, 0, 0, Math.PI * 2)
       ctx.fill()
+    }
+    if (waiting) {
+      Looks.silhouette(ctx,px,py+9,w,h)
+      ctx.restore()
+      return true
     }
     const split = active && cast && moving && !attack && !reduce
     if (split) {

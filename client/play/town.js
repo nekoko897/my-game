@@ -454,7 +454,7 @@
     ctx.save()
     ctx.translate(cx, footY)
     ctx.imageSmoothingEnabled = false
-    townActor(ctx, 0, -9 / TS, actor === hd.frame.me ? '#e8e1c8' : '#7fb0e0', actor.id, actor.f, false, actor === hd.frame.me, actor.lk, actor, !!actor.hd25)
+    townActor(ctx, 0, -9 / TS, actor === hd.frame.me ? '#e8e1c8' : '#7fb0e0', actor.id, actor.f, false, actor === hd.frame.me, actor.lk, actor, null, actor.wants25)
     ctx.restore()
   }
   function hdAssign(actor, id, pos, lk) {
@@ -463,10 +463,12 @@
     actor.y = pos.y
     actor.f = pos.f
     actor.lk = lk
-    actor.hd25 = Looks.hd25(lk, net.hero25 && (id === net.name ? state.look25 : pos.l25))
-    actor.gv = id === net.name ? Looks.gear(state.equipped) : net.gearLook ? pos.gv || '' : ''
+    actor.wants25 = Looks.wants25(lk, net.hero25 && (id === net.name ? state.look25 : pos.l25))
+    actor.hd25 = Looks.hd25(lk, actor.wants25)
+    const waiting = net.hero25Only === true && actor.wants25 && !actor.hd25
+    actor.gv = waiting ? '' : id === net.name ? Looks.gear(state.equipped) : net.gearLook ? pos.gv || '' : ''
     SkillFX.assignMotion(actor)
-    actor.height = actor.hd25 || Looks.cell(Looks.sheet(lk)).h === 72 ? 3 : 2.75
+    actor.height = actor.hd25 || waiting || Looks.cell(Looks.sheet(lk)).h === 72 ? 3 : 2.75
     return actor
   }
   // 獨立於遊戲限幀，取較短的兩成分位間隔，減少載入時掉幀的影響。
