@@ -436,7 +436,9 @@
     if (townPhone() && k !== 'escape' && !map[k]) {
       const current = phoneVisiblePanel() || (wm.open ? 'map' : state.townPanel)
       if (current) {
-        if (!ORPG || e.altKey || e.ctrlKey || e.metaKey || ORPG_KEYS[k] !== current) return
+        if (!ORPG || e.altKey || e.ctrlKey || e.metaKey) return
+        const id = ORPG_KEYS[k]
+        if (id !== current && !(current === 'equip' && id === 'character' && hasCharacterPanel())) return
         e.preventDefault()
         if (!e.repeat) {
           if (current === 'help') $('closeHelpBtn').click()
@@ -525,6 +527,11 @@
   window.addEventListener('pageshow', syncPlayAway)
   window.addEventListener('pointerup', () => { if (!townPhone()) town.pad.atk = false })
 
+  // 舊版也有 showEquipPanel，但無法記住導師。
+  function hasCharacterPanel() {
+    return typeof showEquipPanel === 'function' && typeof equipNpc === 'function'
+  }
+
   function townInteract() {
     if (caveEditor) return
     if (townStoryOpen()) return
@@ -536,6 +543,11 @@
     if (n.panel === '__towerclear') return towerClearStone()   // 【試煉塔】
     if (!n.obj && !n.tab && typeof storyTalk === 'function' && storyTalk(n)) return
     if (n.tab) state.caveTab = n.tab   // 【洞府】設施直接開到對應分頁
+    if (n.panel === 'character' && hasCharacterPanel()) {
+      gameWindows.closeAll()
+      showEquipPanel('attr', n)
+      return
+    }
     if (town.big) { state.townPanel = n.panel; town.panelNpc = n; renderInfo(); return }   // 全螢幕：面板開在地圖右側
     state.lastNav = state.nav; state.nav = n.panel
     renderNav(); renderInfo()
@@ -668,6 +680,10 @@
       prompt.classList.toggle('fade', !best && inFieldMap() && t > town.promptUntil)
     }
     if (state.townPanel && town.panelNpc && Math.hypot(town.panelNpc.x - town.me.x, town.panelNpc.y - town.me.y) > 3.5) closeTownPanel()   // 走遠自動關閉
+    if (hasCharacterPanel() && equipOpen()) {
+      const npc = equipNpc()
+      if (npc && Math.hypot(npc.x - town.me.x, npc.y - town.me.y) > 3.5) closeEquipPanel()
+    }
     townDraw(t, dt)
   }
 
