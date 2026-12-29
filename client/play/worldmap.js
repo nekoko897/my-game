@@ -118,7 +118,7 @@
       if (win) win.hidden = true
       return
     }
-    // ??????????????????
+    // 記錄開圖前的視窗狀態，載入期間若已切換視窗就不再開啟地圖。
     const panel = state.townPanel, bag = bagOpen(), core = orpgCoreOpen()
     wmLoad().then((ok) => {
       if (!ok || request !== wmRequest || !win || win !== $('wmWin') || !town.wrap) return
