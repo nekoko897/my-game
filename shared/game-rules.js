@@ -4628,7 +4628,13 @@
 
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
   const validItemId = id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(ITEMS, id)
-  const GEAR_LOOKS = Object.freeze({ qingshuangSword: 'w5', scaleArmor: 'a2' })
+  const GEAR_LOOKS = Object.freeze({
+    ironSword: 'w1', fireBlade: 'w2', thunderSword: 'w3', chaosSword: 'w4', qingshuangSword: 'w5',
+    xuehunBlade: 'w6', yushouWhip: 'w7', jadeSword: 'w8', frostSword: 'w9', sunSword: 'w10',
+    hideRobe: 'a1', scaleArmor: 'a2', dragonArmor: 'a3', ancientArmor: 'a4',
+    wanjianRobe: 'a5', danhuoRobe: 'a6', arhatCassock: 'a7', xuehaiArmor: 'a8',
+    yushouArmor: 'a9', waterArmor: 'a10', silkRobe: 'a11', sunArmor: 'a12'
+  })
 
   function gearLook(equipped) {
     if (!equipped || typeof equipped !== 'object') return ''
