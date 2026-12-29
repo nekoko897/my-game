@@ -145,7 +145,13 @@
   }
   const exchangeCurrency = (amount) => act('exchange', { amount })
   const equipItem = (id) => act('equip', { id })
-  const unequipSlot = (slot) => act('unequip', { slot })
+  const removingSlots = new Set()
+  async function unequipSlot(slot) {
+    if (removingSlots.has(slot)) return
+    removingSlots.add(slot)
+    try { return await act('unequip', { slot }) }
+    finally { removingSlots.delete(slot) }
+  }
   const forgeItem = (id, aura) => act('forge', { id, aura })
 
   /* ---------- 靈寵 ---------- */

@@ -1,7 +1,7 @@
 // control.js 對選單按鍵會連續觸發，僅攔截裝備的重複事件。
 window.addEventListener('keydown', e => {
   if (e.repeat && !e.isComposing && !e.target.closest?.('input,textarea,[contenteditable]') &&
-      !e.ctrlKey && !e.metaKey && !e.altKey && keyCommand(e.key) === 'u') {
+      !e.ctrlKey && !e.metaKey && !e.altKey && ORPG_KEYS[keyCommand(e.key)] === 'equip') {
     e.preventDefault()
     e.stopImmediatePropagation()
   }

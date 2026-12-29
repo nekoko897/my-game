@@ -1,22 +1,19 @@
 ﻿// 暫時並排不覆寫 gameWindows 記住的拖曳位置。
 function arrangeInventory(win) {
-  win.style.removeProperty('--inventory-x')
   const other = $(win.id === 'bag-modal' ? 'equip-modal' : 'bag-modal')
-  if (!other.offsetWidth || townPhone()) return
+  for (const el of [win, other]) el.style.removeProperty('--inventory-x')
+  if (!win.offsetWidth || !other.offsetWidth || townPhone()) return
   const a = win.getBoundingClientRect(), b = other.getBoundingClientRect()
   if (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right) return
-  const room = Math.max(b.left, innerWidth - b.right)
-  if (room < a.width) return
-  const gap = Math.min(10, room - a.width)
-  const x = b.left > innerWidth - b.right ? b.left - a.width - gap : b.right + gap
-  win.style.setProperty('--inventory-x', x + 'px')
+  const spare = innerWidth - a.width - b.width
+  if (spare < 0) return
+  const gap = Math.min(10, spare)
+  const before = b.left > innerWidth - b.right
+  const x = before ? Math.max(b.left, a.width + gap) : Math.min(b.left, spare - gap)
+  other.style.setProperty('--inventory-x', x + 'px')
+  win.style.setProperty('--inventory-x', (before ? x - a.width - gap : x + b.width + gap) + 'px')
 }
-window.addEventListener('resize', () => {
-  for (const id of ['bag-modal','equip-modal']) {
-    const win = $(id)
-    if (win.style.getPropertyValue('--inventory-x')) arrangeInventory(win)
-  }
-})
+window.addEventListener('resize', () => arrangeInventory($('equip-modal')))
 window.addEventListener('pointerdown', e => {
   const win = e.target.closest('.bagTitle')?.closest('#bag-modal,#equip-modal')
   if (win && !e.target.closest('button') && e.pointerType === 'mouse' && !e.button) {
@@ -84,6 +81,7 @@ window.addEventListener('pointerdown', e => {
       const slot = b.dataset.slot, id = state.equipped[slot] || ''
       if (b.item === id) continue
       changed = true
+      if (selected === b) selected = null
       b.item = id
       const d = ITEMS[id], label = EQUIP_SLOTS[slot].label
       b.classList.toggle('vacant', !d)
@@ -95,7 +93,12 @@ window.addEventListener('pointerdown', e => {
       const sums = new Map()
       for (const b of cells) for (const {type,value} of ITEMS[b.item]?.equip.bonuses || [])
         sums.set(type, (sums.get(type) || 0) + value)
-      find('.equipTotal span').textContent = Array.from(sums, ([k,v]) => BONUS_TYPES[k](+v.toFixed(6))).join('、') || '尚無裝備加成'
+      find('.equipTotal span').innerHTML = Array.from(sums, ([k,v]) => {
+        const full = BONUS_TYPES[k](+v.toFixed(6))
+        const text = k === 'lifesteal' ? full.replace('擊殺妖獸回復', '擊殺回血').replace(' 氣血', '') : full
+        const split = text.indexOf(' ')
+        return `<span>${text.slice(0,split)}<strong>${text.slice(split+1)}</strong></span>`
+      }).join('') || '尚無裝備加成'
       detail()
     }
   }

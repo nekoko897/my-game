@@ -136,6 +136,12 @@ const gameWindows = (() => {
   window.addEventListener('keyup', e => { if (e.key === 'Escape') held = false }, true)
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.isComposing) return
+    if (document.querySelector('[aria-labelledby="dcTitle"]')?.offsetWidth) {
+      held = true
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      return
+    }
     if (e.target.id === 'orpgChatInput') { held = true; return }
     const active = document.activeElement
     const dialog = active.closest('dialog[open]') || document.querySelector('dialog[open]')
@@ -156,8 +162,7 @@ const gameWindows = (() => {
       close = () => {
         if (dialog.dispatchEvent(new Event('cancel', {cancelable:true})) && dialog.open) dialog.close('cancel')
       }
-    } else if (partyUI.asks.size) close = [...partyUI.asks.values()].at(-1).close
-    else if (!$('help-modal').hidden) close = () => $('closeHelpBtn').click()
+    } else if (!$('help-modal').hidden) close = () => $('closeHelpBtn').click()
     else if (window.equipOpen?.() && (!bagOpen() || topInventory?.id === 'equip-modal')) close = window.closeEquipPanel
     else if (bagOpen()) close = closeBagPanel
     else if (wm.open) close = () => wmToggle(false)
