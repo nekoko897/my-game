@@ -695,7 +695,7 @@
   const RO_MELEE_REACH = 1.6    // 普攻要走到多近（伺服器判定 2 格）
   Object.assign(town, { path: null, target: null, selectionOnly: false, goalNpc: null, pending: null, aim: null, casting: null, marker: null, mouse: null, roMap: null, chaseAt: 0, stuck: 0 })
 
-  function roReset() { gatherStop(); resetTownTouches(); town.moveEpoch = (town.moveEpoch || 0) + 1; Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
+  function roReset() { roEndDrag(); gatherStop(); resetTownTouches(); town.moveEpoch = (town.moveEpoch || 0) + 1; Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
   function roNearbyMobs(range) {
     const { x, y } = town.me
     return Object.values(town.mobs)
@@ -1400,7 +1400,7 @@
         return `<button type="button" class="btn btn-ghost skillSlot" style="${count ? '' : 'filter:grayscale(1);opacity:.55'}" draggable="true" data-fslot="${i}" title="${name} × ${count}｜拖曳可換位置">${key(i)}${roPillFace(pill)}<span class="skillName">${name}</span></button>`
       }
       const s = id && SKILLS.find((x) => x.id === id), ok = s && usable.includes(s)
-      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" aria-label="快捷鍵 ${esc(keyLabel(String(i + 1)))} 空格" title="空格：把功法拖到這裡">${key(i)}</button>`
+      if (!ok) return `<button type="button" class="btn btn-ghost" style="${base}" data-fslot="${i}" aria-label="快捷鍵 ${esc(keyLabel(String(i + 1)))} 空格" title="空格：把功法或丹藥拖到這裡">${key(i)}</button>`
       const low = state.mp < roCost(s)
       const tag = R.skillV2() ? roTag(s) : s.range ? (s.aoe ? '範圍' : s.cast ? `詠唱${s.cast}s` : '瞬發') : '輔助'
       const label = `${esc(keyLabel(String(i + 1)))} ${esc(s.name)}，消耗 ${roCost(s)} 靈力`
@@ -1414,21 +1414,76 @@
     try { localStorage.setItem('roHotbar:' + (net.name || ''), JSON.stringify(bar)) } catch (e) {}
     town.barSig = ''
   }
-  // 拖曳：快捷列格子互換；從功法視窗拖功法進來（同一個功法只會留一格）
+  window.quickPill = {
+    can(id) {
+      return typeof id === 'string' && roPill(id) && state.inventory[id] > 0
+    },
+    slots() {
+      const skills = usableSkills()
+      return roHotbar().map((id, i) => ({
+        i, label: keyLabel(String(i + 1)),
+        name: ITEMS[roSlotPill(id)]?.name || skills.find(s => s.id === id)?.name || '空'
+      }))
+    },
+    put(i, id) {
+      if (!Number.isInteger(i) || i < 0 || i >= RO_SLOTS || !quickPill.can(id)) return false
+      const value = 'item:' + id, from = roHotbar().indexOf(value)
+      if (from < 0) roSetSlot(i, value)
+      else if (from !== i) roSwapSlots(from, i)
+      if (roHotbar()[i] !== value) return false
+      roTip(`已放到快捷列第 ${i + 1} 格`, '#ffd27a')
+      return true
+    }
+  }
+  let roDragTimer, roDragObserver
+  function roEndDrag() {
+    if (!town.dragging) return
+    clearTimeout(roDragTimer)
+    roDragObserver?.disconnect()
+    town.dragging = false
+    town.barSig = ''
+    document.body.classList.remove('item-dragging')
+    document.querySelectorAll('[data-fslot]').forEach(el => { el.style.outline = '' })
+  }
+  // 來源格被移除時，瀏覽器可能不會送出拖曳結束事件。
+  function roWatchDrag(source) {
+    roDragObserver = new MutationObserver(() => {
+      if (!source.isConnected || source.closest('.hidden,[hidden],dialog:not([open])')) roEndDrag()
+    })
+    for (let el = source; el; el = el.parentElement) {
+      roDragObserver.observe(el, { childList: true, attributeFilter: ['class','hidden','open'] })
+    }
+  }
   document.addEventListener('dragstart', (e) => {
+    roEndDrag()
+    const item = e.target.closest?.('[data-item-drag]')
     const sl = e.target.closest && e.target.closest('[data-fslot]'), sk = e.target.closest && e.target.closest('[data-skill-drag]')
     if (sl) { e.dataTransfer.setData('text/plain', 'slot:' + sl.dataset.fslot); e.dataTransfer.effectAllowed = 'move'; town.dragging = true }
     else if (sk) { e.dataTransfer.setData('text/plain', 'skill:' + sk.dataset.skillDrag); e.dataTransfer.effectAllowed = 'copy'; town.dragging = true }
-    const art = (sl || sk)?.querySelector('.skillArt')
+    else if (item) {
+      const id = item.dataset.itemDrag
+      if (!quickPill.can(id)) return e.preventDefault()
+      e.dataTransfer.setData('text/plain', 'item:' + id)
+      e.dataTransfer.effectAllowed = 'copy'
+      town.dragging = true
+      roDragTimer = setTimeout(() => document.body.classList.add('item-dragging'), 0)
+    } else return
+    roWatchDrag(sl || sk || item)
+    const art = item ? item.querySelector('.itemArt') || item.firstElementChild : (sl || sk).querySelector('.skillArt')
     if (art) e.dataTransfer.setDragImage(art, art.offsetWidth / 2, art.offsetHeight / 2)
   })
   document.addEventListener('dragover', (e) => { const sl = e.target.closest && e.target.closest('[data-fslot]'); if (sl && town.dragging) { e.preventDefault(); sl.style.outline = '2px solid var(--accent)' } })
   document.addEventListener('dragleave', (e) => { const sl = e.target.closest && e.target.closest('[data-fslot]'); if (sl) sl.style.outline = '' })
+  window.addEventListener('drop', roEndDrag, true)
+  window.addEventListener('dragend', roEndDrag, true)
+  window.addEventListener('blur', roEndDrag)
+  window.addEventListener('pagehide', roEndDrag)
   document.addEventListener('drop', (e) => {
     const sl = e.target.closest && e.target.closest('[data-fslot]'); if (!sl) return
     e.preventDefault(); sl.style.outline = ''
     const d = e.dataTransfer.getData('text/plain') || '', to = Number(sl.dataset.fslot)
     if (d.startsWith('slot:')) { const from = Number(d.slice(5)); if (from !== to) roSwapSlots(from, to) }
+    else if (d.startsWith('item:')) quickPill.put(to, d.slice(5))
     else if (d.startsWith('skill:')) {
       const id = d.slice(6)
       if (R.skillV2() && !usableSkills().some(s => s.id === id)) return
@@ -1437,5 +1492,4 @@
       roTip(`已放到快捷列第 ${to + 1} 格`, '#ffd27a')
     }
   })
-  document.addEventListener('dragend', () => { town.dragging = false; town.barSig = '' })
 
