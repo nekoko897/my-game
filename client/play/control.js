@@ -458,7 +458,11 @@
     }
     else if ((k === 'enter' || k === 'e') && town.near?.resource) { e.preventDefault(); if (!e.repeat) townInteract() }
     else if (k === 'enter' && ORPG) { e.preventDefault(); const i = $('orpgChatInput'); if (i) i.focus() }   // 【ORPG 介面】Enter 聊天
-    else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) { e.preventDefault(); orpgOpen(ORPG_KEYS[k]) }
+    else if (ORPG && !e.altKey && !e.ctrlKey && !e.metaKey && ORPG_KEYS[k]) {
+      e.preventDefault()
+      const panel = ORPG_KEYS[k]
+      if (panel !== 'bag' || !e.repeat) orpgOpen(panel)
+    }
     else if (k === 'e' || k === 'enter') { if (!e.repeat || !town.near?.sectSpot) townInteract() }   // 按住不放不會反覆進出駐地
     else if (k === ' ' || k === 'j') { gatherStop(); town.keys.atk = true; e.preventDefault() }
     else if (/^[1-9]$/.test(k) && !useBattleHotkeys()) roUseSlot(Number(k) - 1)

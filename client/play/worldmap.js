@@ -112,6 +112,7 @@
     if (!open) { wm.open = false; const w = $('wmWin'); if (w) w.hidden = true; return }
     wmLoad().then((ok) => {
       if (!ok) return
+      closeBagPanel()
       wm.open = true
       if (tab) wm.tab = tab
       const here = wmCellOf(wmHere())
