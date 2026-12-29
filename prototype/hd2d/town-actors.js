@@ -58,9 +58,9 @@ export function createActors(scene, world, size, drawActor) {
   let bodies, bodyAlpha;
 
   // 每格縮至顯示尺寸，只保留透明度，整張約 243 KiB。
-  function readBodyAlpha(image) {
+  function readBodyAlpha(image, columns = 18) {
     try {
-      const canvas = new OffscreenCanvas(18 * 48, 4 * 72);
+      const canvas = new OffscreenCanvas(columns * 48, 4 * 72);
       const mask = canvas.getContext('2d');
       mask.drawImage(image, 0, 0, canvas.width, canvas.height);
       const pixels = mask.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -74,10 +74,11 @@ export function createActors(scene, world, size, drawActor) {
 
   function hitBody(slot, dx, y) {
     if (Math.abs(dx) > 1 || y < 0 || y > 3) return false;
-    if (!bodyAlpha) return Math.abs(dx) <= .6;
-    const px = slot.col * 48 + Math.min(47, Math.floor((dx + 1) * 24));
+    const alpha = slot.actionCol != null ? attackAlpha : bodyAlpha;
+    if (!alpha) return Math.abs(dx) <= .6;
+    const px = (slot.actionCol ?? slot.col) * 48 + Math.min(47, Math.floor((dx + 1) * 24));
     const py = slot.row * 72 + Math.min(71, Math.floor((3 - y) * 24));
-    return bodyAlpha[py * 18 * 48 + px] >= 128;
+    return alpha[py * (slot.actionCol != null ? 6 : 18) * 48 + px] >= 128;
   }
 
   // 全員共用同一張雲逸圖集。停用時保留，離開主城由場景統一釋放。
@@ -106,6 +107,108 @@ export function createActors(scene, world, size, drawActor) {
     bodies.castShadow = true;
     bodies.frustumCulled = false;
     scene.add(bodies);
+  }
+
+  // 場景離開時由 town-embed 統一回收，兩層護甲共用貼圖。
+  const layers = [];
+  const root = new T.Matrix4(), part = new T.Matrix4(), tint = new T.Color();
+  let cape, shoulder, blade, attacks, attackAlpha;
+
+  function layer(cols, rows, sword = false) {
+    const geo = new T.PlaneGeometry(1, 1);
+    if (sword) geo.translate(0, 44 / 128, 0);
+    for (let i = 0; i < 4; i++) geo.attributes.normal.setXYZ(i, 0, 1, 0);
+    geo.setAttribute('frame', new T.InstancedBufferAttribute(new Float32Array(256), 4));
+    const mat = new T.MeshStandardMaterial({ alphaTest: .45 });
+    mat.color.copy(material.color);
+    mat.customProgramCacheKey = () => 'gear' + cols;
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = 'attribute vec4 frame;\n' + shader.vertexShader
+        .replace('#include <uv_vertex>', `
+          #include <uv_vertex>
+          vec2 marginUV = .5 / vec2(${sword ? '128.,128.' : '144.,216.'});
+          if (frame.z < 0.) vMapUv.x = 1. - vMapUv.x;
+          vMapUv = (frame.xy + clamp(vMapUv, marginUV, 1. - marginUV)) / vec2(${cols}., ${rows}.);
+        `)
+        .replace('#include <project_vertex>', `
+          #include <project_vertex>
+          // 只偏移深度，斜視時仍共用腳底與握點。
+          gl_Position.z -= frame.w * .000001 * gl_Position.w;
+        `);
+      // 預乘後取樣，再還原顏色以免透明邊緣發黑。
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+        vec4 gearPixel = texture2D(map, vMapUv);
+        gearPixel.rgb /= max(gearPixel.a, .001);
+        diffuseColor *= sRGBTransferEOTF(gearPixel);
+      `);
+    };
+    const mesh = new T.InstancedMesh(geo, mat, 64);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    layers.push(mesh);
+    scene.add(mesh);
+    return mesh;
+  }
+
+  function bind(mesh, image) {
+    const old = mesh.material.map;
+    if (old?.image === image) return;
+    old?.dispose();
+    const map = new T.Texture(image);
+    map.minFilter = map.magFilter = T.LinearFilter;
+    map.generateMipmaps = false;
+    map.premultiplyAlpha = true;
+    map.needsUpdate = true;
+    mesh.material.map = map;
+  }
+
+  function place(mesh, col, row, flip, depth, dx, dy, width, height, angle = 0) {
+    const index = mesh.count++;
+    mesh.geometry.attributes.frame.setXYZW(index, col, row, flip, depth);
+    part.makeRotationZ(angle).scale(point.set(width, height, 1)).setPosition(dx, dy, 0);
+    mesh.setMatrixAt(index, part.premultiply(root));
+  }
+
+  function dress(actor, looks, dir, col) {
+    if (!looks?.gearParts || !looks.gearPose) return;
+    const { kind, armor, weapon } = looks.gearParts(actor.lk, !!actor.hd25, actor.gv);
+    if (!armor && !weapon) return;
+    const back = looks.gearPose(kind, dir, col, null);
+    const scale = actor.height / 72;
+    if (armor) {
+      cape ||= layer(3, 2);
+      shoulder ||= layer(3, 2);
+      bind(cape, armor.image);
+      shoulder.material.map = cape.material.map;
+      // 與二維肩甲的造型修正一致，起伏取自背劍錨點。
+      const skin = kind.length === 7 ? kind[0] + kind[6] : '';
+      const width = skin === 'm6' ? 1.15 : skin === 'f2' ? .93 : 1;
+      const offset = skin === 'm6' ? -1 : skin === 'f2' ? 3 : 0;
+      const bob = back.y - looks.gearPose(kind, dir, 0, null).y;
+      const column = dir === 'u' ? 2 : dir === 'd' ? 0 : 1;
+      const flip = dir === 'r' ? -1 : 1;
+      const y = (35 - offset - bob) * scale;
+      tint.set(armor.tint);
+      cape.setColorAt(cape.count, tint);
+      shoulder.setColorAt(shoulder.count, tint);
+      place(cape, column, 1, flip, dir === 'u' ? 1 : -2, 0, y, 48 * width * scale, actor.height);
+      place(shoulder, column, 0, flip, dir === 'u' ? 2 : 1, 0, y, 48 * width * scale, actor.height);
+    }
+    if (weapon) {
+      blade ||= layer(10, 1, true);
+      bind(blade, weapon.image);
+      const pose = !actor.cast && actor.swing?.armed
+        ? looks.gearPose(kind, dir, col, actor.swing.progress) : back;
+      const size = 128 * scale * pose.scale;
+      place(blade, weapon.cell, 0, 1, pose.front ? 3 : -1, pose.x * scale, -pose.y * scale, size, size, -pose.rot);
+    }
+  }
+
+  function actionFrame(motion, cast) {
+    if (cast?.hold) return 1;
+    const ms = motion.progress * (cast ? 460 : 420);
+    if (cast) return ms < 45 ? 0 : ms < 120 ? 1 : ms < 205 ? 2 : ms < 345 ? 3 : ms < 410 ? 4 : 5;
+    return ms < 40 ? 0 : ms < 100 ? 1 : ms < 160 ? 2 : ms < 250 ? 3 : ms < 340 ? 4 : 5;
   }
 
   function update(dt, state, camera) {
@@ -145,6 +248,7 @@ export function createActors(scene, world, size, drawActor) {
     elapsed += dt;
     const refresh = elapsed >= 1 / 15;
     if (refresh) elapsed = 0;
+    for (const mesh of layers) mesh.count = 0;
     let n = 0, bodyCount = 0, dirty = false;
     for (let i = 0; i < count; i++) {
       const actor = nearest[i];
@@ -164,13 +268,27 @@ export function createActors(scene, world, size, drawActor) {
       const hd = actor.hd25;
       const image = hd?.image ?? null;
       const changed = image !== (slot.image ?? null);
-      if (refresh || changed) {
+      const motion = actor.cast || actor.swing;
+      const dir = motion?.dir || actor.f || 'd';
+      const looks = actor.gv || motion ? (typeof Looks !== 'undefined' ? Looks : globalThis.Looks) : null;
+      if (refresh || changed || (!hd && (actor.gv || motion || slot.geared) &&
+          (slot.dir !== dir || slot.gv !== actor.gv))) {
+        if (!hd && (actor.gv || motion || slot.geared)) {
+          const now = performance.now();
+          if (!slot.ready || Math.hypot(x - slot.lastX, z - slot.lastZ) > .25 * TILE / 32) slot.move = now;
+          slot.lastX = x;
+          slot.lastZ = z;
+          slot.col = now - slot.move < 140 ? Math.floor(now / 125) % 4 : 4 + Math.floor(now / 500) % 2;
+          slot.dir = dir;
+          slot.gv = actor.gv;
+        }
+        slot.geared = !!(actor.gv || motion);
         ctx.save();
         ctx.beginPath();
         ctx.rect(slot.left, slot.top, w, h);
         ctx.clip();
         ctx.clearRect(slot.left, slot.top, w, h);
-        drawActor(ctx, actor, slot.left + w / 2, slot.top + foot, time);
+        drawActor(ctx, !hd && dir !== actor.f && motion ? { ...actor, f: dir } : actor, slot.left + w / 2, slot.top + foot, time);
         ctx.restore();
         slot.ready = true;
         slot.image = image;
@@ -178,7 +296,10 @@ export function createActors(scene, world, size, drawActor) {
       }
       if (!slot.ready) continue;
       slot.used = true;
-      let swordZ = z;
+      let spriteZ = z;
+      slot.actionCol = null;
+      slot.lean = slot.lift = 0;
+      if (actor.gv || motion) root.makeTranslation(x, 0, z);
       if (hd) {
         prepareBodies(image);
         // 主城時間為毫秒，保留遠端玩家兩次位置廣播間的走路動作。
@@ -195,18 +316,41 @@ export function createActors(scene, world, size, drawActor) {
           ? Math.floor((time - slot.walkStart) / hd.walkMs) % hd.walk
           : hd.walk + Math.floor((time - slot.idleStart) / hd.idleMs) % hd.idle;
         slot.col = col;
-        slot.row = rows[actor.f] ?? 0;
-        bodies.geometry.attributes.cell.setXY(bodyCount, col, 3 - slot.row);
+        slot.row = rows[dir] ?? 0;
         slot.bottom = -3 * hd.foot / hd.ch;
-        bodies.setMatrixAt(bodyCount++, matrix.makeTranslation(x, slot.bottom + 1.5, z));
-        swordZ += actor.f === 'l' || actor.f === 'r' ? -.01 : .01;
+        const attack = motion && looks?.attackSheet?.();
+        if (attack) {
+          attacks ||= layer(6, 4);
+          if (attacks.material.map?.image !== attack) attackAlpha = readBodyAlpha(attack, 6);
+          bind(attacks, attack);
+          slot.actionCol = actionFrame(motion, actor.cast);
+          place(attacks, slot.actionCol, 3 - slot.row, 1, 0, 0, slot.bottom + 1.5, 2, 3);
+        } else {
+          bodies.geometry.attributes.cell.setXY(bodyCount, col, 3 - slot.row);
+          bodies.setMatrixAt(bodyCount++, matrix.makeTranslation(x, slot.bottom + 1.5, z));
+        }
+        spriteZ += actor.f === 'l' || actor.f === 'r' ? -.01 : .01;
+      } else if (motion) {
+        const drive = actor.cast?.hold ? motion.progress : Math.sin(Math.PI * motion.progress);
+        slot.lean = (dir === 'l' ? -1 : dir === 'r' ? 1 : 0) * .11 * drive;
+        slot.lift = (dir === 'u' ? 1 : dir === 'd' ? -1 : 0) * .09 * drive;
+        root.elements[4] = slot.lean;
+        root.elements[13] = slot.lift;
       }
+      if (actor.gv) dress(actor, looks, dir, slot.col);
       slot.x = x;
       slot.z = z;
       cells.setXY(n, j % 8, 7 - Math.floor(j / 8));
-      sprites.setMatrixAt(n, matrix.makeTranslation(x, 0, swordZ));
+      sprites.setMatrixAt(n, !hd && motion ? root : matrix.makeTranslation(x, 0, spriteZ));
       shadows.setMatrixAt(n, matrix.makeTranslation(x, world.shadowHeight, z));
       n++;
+    }
+    for (const mesh of layers) {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.geometry.attributes.frame.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     if (dirty) texture.needsUpdate = true;
     if (bodies) {
@@ -230,6 +374,10 @@ export function createActors(scene, world, size, drawActor) {
       const t = (slot.z - ray.origin.z) / ray.direction.z;
       if (t < 0 || t >= limit) continue;
       ray.at(t, point);
+      if (!slot.image) {
+        point.y -= slot.lift;
+        point.x -= slot.lean * point.y;
+      }
       const x = Math.floor((point.x - slot.x) / unit + w / 2);
       const y = Math.floor(foot - point.y / unit);
       if (x < 0 || x >= w || y < 0 || y >= h) continue;
