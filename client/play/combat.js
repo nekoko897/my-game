@@ -663,7 +663,7 @@
     const aim = tg || (opt.x != null ? { x: opt.x, y: opt.y } : null)
     if (aim) roFace(aim.x, aim.y)
     let impactAt = 0
-    if (!skill && tg && fxTownOn()) impactAt = performance.now() + SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS + mobImpact(tg) }, { owner: net.name })   // 【招式動畫】普攻：御劍出擊
+    if (!skill && tg && fxTownOn()) impactAt = performance.now() + SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS + mobImpact(tg) }, { owner: net.name })   // 【招式動畫】普攻：掌擊
     const map = town.map
     const targets = skill && (R.skillV2() || skill.aoe) ? { ...town.mobs } : null
     const body = { skill: skill ? skill.id : null, target: opt.target ?? null, x: opt.x, y: opt.y }
@@ -761,7 +761,7 @@
     if (dealt) SkillFX.number('screen', '#infoBody .combatant .monster-icon', Number(dealt[1]), skill ? 1 : 0, hit)
     if (counter) SkillFX.number('screen', '#infoBody .combatant .avatar', Number(counter[1]), 2, hit + 250)
   }
-  function fxBattleHit(hp0, r) {   // 回合制普攻：御劍出擊，被反擊時頭像閃紅
+  function fxBattleHit(hp0, r) {   // 回合制普攻：掌擊，被反擊時頭像閃紅
     const me = '#infoBody .combatant .avatar', hit = SkillFX.strike('screen', null, me, '#infoBody .combatant .monster-icon')
     fxBattleNumbers(r, null, hit)
     if (state.hp < hp0) setTimeout(() => SkillFX.hurt('screen', me), hit + 250)
