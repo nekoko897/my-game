@@ -17,10 +17,10 @@
     if (r.error || !r.token) { err.textContent = r.error || '登入失敗'; return }
     net.token = r.token; net.name = r.name
     state.isGM = !!r.gm
-    net.hero25 = r.hero25 === true
-    net.gearLook = r.gearLook === true
+    receiveLookFlags(r, true)
     receiveSkillMode(r)
     applyServerState(r.save)
+    if (net.hero25Only) Looks.hd25(state.look, net.hero25 && state.look25)
     $('login-screen').classList.add('hidden')
     enterOnline(r)
   })
@@ -34,7 +34,7 @@
     connectStream()
     applyMail(r.mail)
     if (R.skillV2()) setTimeout(skillIntro, 1100)
-    if (!state.look) setTimeout(() => lookOpen(!!r.created), 400)   // 【人物造型】新帳號、還沒創建造型的舊帳號
+    if (!net.hero25Only && !state.look) setTimeout(() => lookOpen(!!r.created), 400)   // 【人物造型】新帳號、還沒創建造型的舊帳號
   }
 
   /* =========================================================
@@ -44,7 +44,7 @@
   const LOOK_DIRS = ['d', 'l', 'u', 'r'], LOOK_ROW = { d: 0, l: 1, r: 2, u: 3 }
   const lookUI = { o: null, dir: 0, spinAt: 0, raf: 0 }
   function lookOpen(isNew) {
-    if ($('lookWin') || state.look) return
+    if (net.hero25Only || $('lookWin') || state.look) return
     lookUI.o = Looks.parse(Looks.DEFAULT); lookUI.isNew = !!isNew; lookUI.dir = 0; lookUI.spinAt = performance.now()
     const w = document.createElement('div'); w.id = 'lookWin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'lookTitle')
     w.innerHTML = `<div class="look-card">

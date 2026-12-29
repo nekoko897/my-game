@@ -29,9 +29,21 @@
     pose.layer = 'front'
     Looks.drawGear(ctx, pose)
   }
+  function lookPlaceholder(look, v25) {
+    return net.hero25Only && Looks.silhouette && Looks.wants25?.(look, net.hero25 && v25)
+      ? Looks.silhouette : null
+  }
   function drawLookFrame(cv, look, v25) {
     const hd = net.hero25 && v25 && Looks.hd25(look, true)
     const gv = Looks.gear(state.equipped)
+    if (!hd && lookPlaceholder(look, v25)) {
+      cv.classList.remove('gearPreview')
+      cv.width = 96
+      cv.height = 144
+      cv.style.imageRendering = 'auto'
+      Looks.silhouette(cv.getContext('2d'), 48, 144, 96, 144)
+      return
+    }
     if (gv) {
       const sheet = hd ? hd.image : Looks.sheet(look, gv)
       if (!sheet) return
