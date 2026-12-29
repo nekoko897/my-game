@@ -377,12 +377,13 @@
       const px = self ? me.x : o.x, py = self ? me.y : o.y
       acts.push({ y: py, f: () => {
         const lk = self ? state.look : o.lk
-        const tag = townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, lk, null, null, net.hero25 && (self ? state.look25 : o.l25))
+        const l25 = net.hero25 && (self ? state.look25 : o.l25)
+        const tag = townActor(ctx, px, py, self ? '#e8e1c8' : '#7fb0e0', n, self ? me.f : o.f, false, self, lk, null, null, l25)
         if (self) {
           town.selfTag = tag
           gatherSwing(ctx, me, npcTime)
         }
-        townBubble(ctx, n, px, py, lk, null, tag)
+        townBubble(ctx, n, px, py, lk, null, tag, l25)
       } })
     }
     const tgt = canFight() ? (roMob() || (town.hover && town.hover.mob) || null) : null   // 【RO 操作】鎖定或滑鼠指著的妖獸
@@ -1026,7 +1027,7 @@
     const px = x * TS, py = y * TS, img = townImgs[isNpc ? 'npc' : 'player']
     if (!isNpc && SkillFX.drawActor(ctx, px, py, f, name, lk, actor, l25)) {   // 【招式動畫】劍修角色（圖片沒載到才用下面的舊畫法）
       if (actor) return
-      const badge = playerBadge(name, self), badgeY = py - townLookOffset(lk) - 34
+      const badge = playerBadge(name, self), badgeY = py - townLookOffset(lk,l25) - 34
       return playerTag(ctx, name, self, badge, px, badgeY)
     }
     if (actor) {
@@ -1055,16 +1056,16 @@
     if (npc) townStoryDraw(ctx, npc, px, badgeY - badge.h / 2)
   }
 
-  function townLookOffset(lk) {
-    return Looks.cell(Looks.sheet(lk)).h === Looks.cell(null).h ? 0 : 36
+  function townLookOffset(lk,l25) {
+    return Looks.height(lk,l25) === Looks.cell(null).h ? 0 : 36
   }
-  function townBubble(ctx, name, x, y, lk, head, tag) {
+  function townBubble(ctx, name, x, y, lk, head, tag,l25) {
     let m = null
     for (let i = net.chat.length - 1; i >= 0; i--) { const c = net.chat[i]; if (!c.sys && !c.to && c.from === name) { m = c; break } }
     if (!m || serverNow() - m.t > 6000) return
     const image = playerTextImage(m.text, 'bubble', 12, 18)
     const px = head ? head.x : x * TS
-    const py = head ? head.y - 25 : y * TS - 48 - townLookOffset(lk)
+    const py = head ? head.y - 25 : y * TS - 48 - townLookOffset(lk,l25)
     const cam = head ? { x: 0, y: 0 } : town.cam
     const right = cam.x + town.vw / (cam.zoom || 1) - 2
     let left = Math.max(cam.x + 2, Math.min(right - image.w, px - image.w / 2))
