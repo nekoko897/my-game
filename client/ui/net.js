@@ -140,6 +140,7 @@
     on('mon', (d) => townSetMobs(d))
     on('dot', d => { if (R.skillV2() && typeof roDot === 'function') roDot(d) })
     on('foefx', d => { if (R.skillV2() && typeof roFoeFx === 'function') roFoeFx(d) })
+    on('swing', data => { if (typeof onSwing === 'function') onSwing(data) })
     on('hit', (d) => fieldHit(d))
     on('corpse', d => { if (typeof corpseAdd === 'function') corpseAdd(d) })
     on('killSkip', d => {
