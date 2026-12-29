@@ -2,6 +2,7 @@
   function renderNav() {
     $('nav').innerHTML = NAV.filter((n) => !n.gm || state.isGM).map((n) => `
       <li><button type="button" data-nav="${n.id}" title="${(NAV_HELP[n.id] || '').replace(/"/g, '&quot;')}" ${n.id === state.nav ? 'aria-current="page"' : ''}>${n.icon}${n.label}</button></li>`).join('')
+    $('nav').querySelector('[data-nav="bag"]')?.setAttribute('aria-pressed', bagOpen())
   }
 
   // 目前右側面板顯示哪一頁：主城全螢幕時，跟 NPC 交談會在地圖旁開啟對應面板（state.townPanel）
@@ -260,6 +261,7 @@
       state.townPanel = 'auction'
       renderNav()
     }
+    if (state.townPanel && bagOpen()) closeBagPanel()
     storyUI.visit()
     syncSectWar()
     syncSectBuild()
@@ -291,9 +293,6 @@
         break
       case 'techniques':
         html = renderTechniques()
-        break
-      case 'bag':
-        html = renderBag()
         break
       case 'pets':
         html = renderPets()
@@ -525,150 +524,6 @@
     return html
   }
 
-  /* ---------- 背包分類 ----------
-   * 依 ITEMS 的 type 分組；新增道具 type 時若沒列在這裡，會自動歸入「其他」。
-   * 每個分類內依稀有度（高→低）再依名稱排序。 */
-  const BAG_TABS = [
-    { id: 'all', label: '全部' },
-    { id: 'pill', label: '丹藥符籙', types: ['pill', 'talisman'] },
-    { id: 'equip', label: '裝備', types: ['equip'] },
-    { id: 'tool', label: '工具', types: ['tool'] },
-    { id: 'material', label: '材料', types: ['material'] },
-    { id: 'treasure', label: '天材地寶', types: ['treasure'] },
-    { id: 'pet', label: '靈寵', types: ['egg', 'feed'] },
-    { id: 'cave', label: '洞府', types: ['seed', 'cub'] },
-    { id: 'other', label: '其他' },
-  ]
-  const RARITY_RANK = { '史詩': 0, '稀有': 1, '精良': 2, '普通': 3 }
-  const bagTabOf = (id) => { const t = (ITEMS[id] || {}).type; const tab = BAG_TABS.find((x) => x.types && x.types.includes(t)); return tab ? tab.id : 'other' }
-  const bagSorted = () => Object.entries(state.inventory).filter(([id, q]) => q > 0 && ITEMS[id])
-    .sort(([a], [b]) => (RARITY_RANK[ITEMS[a].rarity] ?? 9) - (RARITY_RANK[ITEMS[b].rarity] ?? 9) || ITEMS[baseItem(a)].name.localeCompare(ITEMS[baseItem(b)].name, 'zh-Hant') || baseItem(a).localeCompare(baseItem(b)) || (ITEMS[b].quality || 0) - (ITEMS[a].quality || 0))
-  function bagTabsHtml(all) {
-    const cur = state.bagTab || 'all'
-    const cnt = {}; all.forEach(([id]) => { const t = bagTabOf(id); cnt[t] = (cnt[t] || 0) + 1 })
-    return `<div class="actions" style="justify-content:flex-start;gap:6px;margin-bottom:10px;flex-wrap:wrap">${BAG_TABS.filter((t) => t.id === 'all' || cnt[t.id] || t.id === cur).map((t) =>
-      `<button type="button" class="small-btn" data-bag-tab="${t.id}" style="${cur === t.id ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${t.label}<span class="num muted"> ${t.id === 'all' ? all.length : cnt[t.id] || 0}</span></button>`).join('')}</div>`
-  }
-  const bagFiltered = (all) => {
-    const cur = state.bagTab || 'all'
-    let r = cur === 'all' ? all : all.filter(([id]) => bagTabOf(id) === cur)
-    if (cur === 'equip' && state.bagSlot && state.bagSlot !== 'all') r = r.filter(([id]) => ITEMS[id].equip && ITEMS[id].equip.slot === state.bagSlot)
-    return r
-  }
-  // 「裝備」分類下再依部位細分（兵器／護甲／頭冠／靴履／佩飾）
-  function bagSlotTabsHtml(all) {
-    if ((state.bagTab || 'all') !== 'equip') return ''
-    const eq = all.filter(([id]) => bagTabOf(id) === 'equip'), cur = state.bagSlot || 'all'
-    const cnt = (sl) => eq.filter(([id]) => ITEMS[id].equip && ITEMS[id].equip.slot === sl).length
-    return `<div class="actions" style="justify-content:flex-start;gap:6px;margin:-4px 0 10px;flex-wrap:wrap">${[['all', '全部部位', eq.length], ...Object.entries(EQUIP_SLOTS).map(([k, v]) => [k, `${v.icon}${v.label}`, cnt(k)])].map(([k, label, n]) =>
-      `<button type="button" class="small-btn" data-bag-slot="${k}" style="${cur === k ? 'background:color-mix(in oklch, var(--primary) 20%, transparent)' : ''}">${label}<span class="num muted"> ${n}</span></button>`).join('')}</div>`
-  }
-
-  // 已穿戴裝備卡片（每個部位一張，附「卸下」鍵）；attr 為卸下按鈕的 data 屬性名（資訊頁與背包視窗各自綁事件）
-  function wornCards(attr) {
-    return Object.entries(EQUIP_SLOTS).map(([slot, sd]) => {
-      const id = state.equipped[slot], def = id && ITEMS[id]
-      if (!def) return `<li class="card" style="list-style:none;margin-bottom:6px"><span class="xs muted">${sd.icon} ${sd.label}：空</span></li>`
-      return `
-      <li class="card" style="list-style:none;margin-bottom:6px">
-        <div class="row" style="align-items:baseline"><span class="bold">${itemArt(id)} ${gearName(id)}</span><span class="xs" style="color:${rarityColor(def.rarity)}">${sd.label} · ${def.rarity} · 已穿戴</span></div>
-        <p class="xs muted" style="margin-top:4px">${def.desc}</p>
-        <p class="xs" style="margin-top:2px;color:var(--accent)">${def.equip.bonuses.map((b) => BONUS_TYPES[b.type](b.value)).join('、')}</p>
-        <div class="actions" style="justify-content:flex-start;margin-top:6px"><button type="button" class="small-btn" ${attr}="${slot}">卸下</button></div>
-      </li>`
-    }).join('')
-  }
-  function renderBag() {
-    const equipped = wornCards('data-unequip')
-    const allEntries = bagSorted(), entries = bagFiltered(allEntries)
-    const items = entries.length ? entries.map(([id, qty]) => {
-      const def = ITEMS[id]
-      return `
-        <li class="item-card">
-          <div class="item-icon">${itemArt(id)}</div>
-          <div class="col" style="flex:1;min-width:0">
-            <div class="row" style="align-items:baseline">
-              <span class="bold">${gearName(id)}</span>
-              <span class="xs num muted">× ${qty}</span>
-            </div>
-            <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.equip ? ` · ${EQUIP_SLOTS[def.equip.slot].icon}${EQUIP_SLOTS[def.equip.slot].label}` : ''}</span>
-            ${itemInfo(id)}
-            <div class="actions" style="justify-content:flex-start;margin-top:6px;gap:8px">
-              ${bagToolAction(id)}
-              ${def.effect ? `<button type="button" class="small-btn" data-use-item="${id}">使用</button>` : ''}
-              ${def.equip ? `<button type="button" class="small-btn" data-equip-item="${id}">穿戴</button>` : ''}
-              ${def.sell > 0 ? `<button type="button" class="small-btn" data-sell-item="${id}">出售（${sellPrice(id)} 靈石）</button>` : ''}
-            </div>
-          </div>
-        </li>`
-    }).join('') : `<li class="xs muted">${allEntries.length ? '此分類沒有物品。' : '行囊空空，去秘境歷練拾取些物件吧。'}</li>`
-    return `
-      <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">已穿戴裝備</h3>
-      <ul class="worn-grid">${equipped}</ul>
-      <h3 class="panel-title" style="font-size:12px;margin:18px 0 8px">物品欄</h3>
-      ${bagTabsHtml(allEntries)}${bagSlotTabsHtml(allEntries)}
-      <ul class="item-list">${items}</ul>`
-  }
-
-  /* ---------- 背包視窗（左側） ---------- */
-  let bagHtmlCache = ''
-  const bagOpen = () => !$('bag-modal').classList.contains('hidden')
-  function renderBagPanel(force) {
-    const body = $('bagModalBody')
-    const allEntries = bagSorted(), entries = bagFiltered(allEntries)
-    const curTab = state.bagTab || 'all'
-    const worn = (curTab === 'all' || curTab === 'equip') ? `<h3 class="panel-title" style="font-size:12px;margin:0 0 8px">已穿戴裝備</h3><ul class="worn-grid" style="margin-bottom:12px">${wornCards('data-modal-unequip')}</ul>` : ''
-    const html = (allEntries.length ? bagTabsHtml(allEntries) + bagSlotTabsHtml(allEntries) : '') + worn + (entries.length ? entries.map(([id, qty]) => {
-      const def = ITEMS[id]
-      return `
-        <div class="item-card" style="margin-bottom: 10px;">
-          <div class="item-icon">${itemArt(id)}</div>
-          <div class="col" style="flex:1;min-width:0">
-            <div class="row" style="align-items:baseline">
-              <span class="bold">${gearName(id)}</span>
-              <span class="xs num muted">× ${qty}</span>
-            </div>
-            <span class="xs" style="color:${rarityColor(def.rarity)}">${def.rarity}${def.equip ? ` · ${EQUIP_SLOTS[def.equip.slot].icon}${EQUIP_SLOTS[def.equip.slot].label}` : ''}</span>
-            ${itemInfo(id)}
-            <div class="actions" style="justify-content:flex-start;margin-top:6px;gap:8px">
-              ${bagToolAction(id)}
-              ${def.effect ? `<button type="button" class="small-btn" data-modal-use="${id}">使用</button>` : ''}
-              ${def.equip ? `<button type="button" class="small-btn" data-modal-equip="${id}">穿戴</button>` : ''}
-              ${def.sell > 0 ? `<button type="button" class="small-btn" data-modal-sell="${id}">出售（${sellPrice(id)} 靈石）</button>` : ''}
-            </div>
-          </div>
-        </div>`
-    }).join('') : `<p class="xs muted">${allEntries.length ? '此分類沒有物品。' : '行囊空空，去秘境歷練拾取些物件吧。'}</p>`)
-    if (force || html !== bagHtmlCache) { const st = body.scrollTop; body.innerHTML = html; body.scrollTop = st; bagHtmlCache = html }
-  }
-  // 桌面（≥1200px）：把左欄加寬，背包視窗貼在導覽列右側，中間的修為圓盤只是被擠窄、不會被蓋住
-  // 窄螢幕：背包改成貼在畫面底部的面板，高度只佔修為區塊下方的空間，修為與進度條仍看得到
-  function placeBagPanel() {
-    const m = $('bag-modal'), grid = document.querySelector('.grid'), main = grid.querySelector('main'), nav = document.querySelector('.nav')
-    grid.classList.remove('bag-open'); grid.style.gridTemplateColumns = ''
-    let docked = false
-    if (window.innerWidth >= 1200) {
-      const w = Math.max(280, Math.min(360, main.getBoundingClientRect().width - 340 - 12))
-      grid.style.gridTemplateColumns = `${200 + 12 + w}px 1fr 300px`
-      grid.classList.add('bag-open')
-      const r = nav.getBoundingClientRect()
-      Object.assign(m.style, { width: w + 'px', left: (r.right + 12) + 'px', right: 'auto', top: r.top + 'px', bottom: 'auto', maxHeight: Math.max(200, window.innerHeight - r.top - 12) + 'px' })
-      // 保險：若版面沒有真的把修為區塊讓開（例如被其他樣式覆蓋），就退回底部面板
-      docked = m.getBoundingClientRect().right <= $('core').getBoundingClientRect().left + 4
-      if (!docked) { grid.classList.remove('bag-open'); grid.style.gridTemplateColumns = '' }
-    }
-    if (!docked) {
-      // 高度只用「修為區塊」下方剩餘的空間，確保圓盤、進度與運功按鈕不被蓋住（空間太小時至少留 160px）
-      const room = window.innerHeight - $('core').getBoundingClientRect().bottom - 16
-      Object.assign(m.style, { width: 'auto', left: '8px', right: '8px', top: 'auto', bottom: '8px', maxHeight: Math.max(160, Math.min(room, window.innerHeight * 0.5)) + 'px' })
-    }
-  }
-  function openBagModal() { resetTownTouches(); $('bag-modal').classList.remove('hidden'); placeBagPanel(); renderBagPanel(true) }
-  function closeBagPanel() {
-    $('bag-modal').classList.add('hidden'); bagHtmlCache = ''
-    const grid = document.querySelector('.grid'); grid.classList.remove('bag-open'); grid.style.gridTemplateColumns = ''
-  }
-  const toggleBagPanel = () => (bagOpen() ? closeBagPanel() : openBagModal())
 
   let lastPetHtml = ''
   function updatePetPanel(body, html) {
