@@ -1,4 +1,5 @@
 function closeInventoryWindows() {
+  bagUI.cancelAsk()
   closeBagPanel()
   window.closeEquipPanel?.()
 }
@@ -53,7 +54,13 @@ const gameWindows = (() => {
   }
   function place(el, point) {
     const side = el.matches(floating)
-    if (side && compact()) return
+    if (compact()) {
+      const style = side ? $('townWrap').style : el.style
+      style.removeProperty(side ? '--panel-left' : 'left')
+      style.removeProperty(side ? '--panel-top' : 'top')
+      if (!side) style.removeProperty('--inventory-x')
+      return
+    }
     const id = key(el)
     if (!positions.has(id)) {
       let saved
@@ -103,10 +110,19 @@ const gameWindows = (() => {
       place(el)
     }
   }
-  window.addEventListener('resize', () => {
+  let resizeFrame
+  function fitWindows() {
+    cancelAnimationFrame(resizeFrame)
+    resizeFrame = requestAnimationFrame(refit)
+  }
+  function refit() {
     layout()
     for (const el of document.querySelectorAll(inventorySelector)) if (el.offsetWidth) place(el)
-  })
+    arrangeInventory($('equip-modal'))
+  }
+  window.addEventListener('resize', fitWindows)
+  window.addEventListener('orientationchange', fitWindows)
+  window.visualViewport?.addEventListener('resize', fitWindows)
   window.addEventListener('pointerdown', e => {
     const el = e.target.closest(floating + ',' + inventorySelector)
     if (!el) return
