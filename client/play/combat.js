@@ -372,7 +372,7 @@
     const v2 = R.skillV2()
     if (v2 && map !== town.map) return
     const primary = hits.find(h => !h.x)
-    let lunged = false
+    let lunged = false, contact = null
     for (const [i, h] of hits.entries()) {
       const beats = Array.isArray(hitMs) ? hitMs : null
       const delay = beats ? Math.min(700,beats[0]) : hitMs + i * 40
@@ -384,20 +384,24 @@
       const combo = h.x && h.n === '靈寵合擊' && state.activePet != null && state.activePet !== ''
       if (!dot && !lunged && map === town.map && typeof petLunge === 'function' &&
           (primary?.pd > 0 ? h === primary : combo)) {
-        petLunge(null, {x:h.mx,y:h.my}, delay)
+        contact = petLunge(null, {x:h.mx,y:h.my,at}, delay)
         lunged = true
       }
+      const petDelay = Math.max(delay,contact ?? delay)
+      const petKill = h.hp === 0 && (combo || (pd > 0 && (!mob?.hp || owner < mob.hp)))
+      const fallDelay = petKill ? petDelay : delay
       const count = pd && !owner ? 0 : beats && !extra ? Math.min(beats.length,owner || 1) : 1
       let offset
       for (let j=0;j<count;j++) {
         const amount = count === 1 ? owner : Math.floor(owner/count) + (j < owner%count ? 1 : 0)
-        offset = SkillFX.number('world',at,amount,skill ? 1 : 0,j ? beats[j] : delay,'',h.mi,extra)
+        offset = SkillFX.number('world',at,amount,skill ? 1 : 0,j ? beats[j] : combo ? petDelay : delay,'',h.mi,extra)
       }
-      if (pd > 0) offset = SkillFX.number('world',at,pd,skill ? 1 : 0,delay,'',h.mi,null,true)
+      if (pd > 0) offset = SkillFX.number('world',at,pd,skill ? 1 : 0,petDelay,'',h.mi,null,true)
       if (!dot && h.hp === 0 && offset != null && map === town.map) {
         const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
-        fieldKill.rewardFx(map, name, performance.now() + delay + 450)
+        fieldKill.rewardFx(map, name, performance.now() + fallDelay + 450)
       }
+      if (petKill && mob && map === town.map) mob.fallAt = performance.now() + fallDelay
       const o = town.mobs[h.mi]
       if (map === town.map && o) {
         if (beats && h.dmg > 0) {
@@ -663,7 +667,16 @@
     const aim = tg || (opt.x != null ? { x: opt.x, y: opt.y } : null)
     if (aim) roFace(aim.x, aim.y)
     let impactAt = 0
-    if (!skill && tg && fxTownOn()) impactAt = performance.now() + SkillFX.strike('world', null, fxMe, { x: tg.x * TS, y: tg.y * TS + mobImpact(tg) }, { owner: net.name })   // 【招式動畫】普攻：掌擊
+    if (!skill && tg && fxTownOn()) {
+      SkillFX.act(net.name, 'attack', tg)
+      const palmFrom = () => {
+        const a = fxMe()
+        a.y = !hd.active && Looks.hd25(state.look,net.hero25 && state.look25) ? a.foot-38 : a.chest
+        return a
+      }
+      impactAt = performance.now() + SkillFX.strike('world', null, palmFrom,
+        { x: tg.x * TS, y: tg.y * TS + mobImpact(tg) }, { owner: net.name })
+    }
     const map = town.map
     const targets = skill && (R.skillV2() || skill.aoe) ? { ...town.mobs } : null
     const body = { skill: skill ? skill.id : null, target: opt.target ?? null, x: opt.x, y: opt.y }
