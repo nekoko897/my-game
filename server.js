@@ -326,11 +326,22 @@ function sysChat(text) { const m = { from: '天道', text, sys: true, t: now() }
 // 傳書：伺服器發給玩家的東西（拍賣所得、退款、GM 贈送、魔蛟獎勵…）。
 // 【第二階段】在這裡「直接入帳」到伺服器存檔，再通知前端顯示訊息；前端不再自己加減數值。
 // pl.mail 只保留通知文字（玩家離線時，下次登入會看到），最多 50 則。
+function hasStock(inv, item, qty) {
+  return inv != null && Object.hasOwn(inv, item) && Number.isSafeInteger(inv[item]) && inv[item] > 0 && inv[item] >= qty
+}
+function creditItem(inv, item, qty) {
+  const count = Object.hasOwn(inv, item) ? inv[item] : 0
+  if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(qty) || qty <= 0 || !Number.isSafeInteger(count + qty)) return false
+  inv[item] = count + qty
+  return true
+}
 function mail(key, m) {
   const p = playerOf(key); if (!p) return
   const s = getSave(key)
   if (m.kind === 'stones') s.stones = Math.max(0, s.stones + (Number(m.amount) || 0))
-  else if (m.kind === 'item' && R.ITEMS[m.item]) s.inventory[m.item] = (s.inventory[m.item] || 0) + (Number(m.qty) || 1)
+  else if (m.kind === 'item') {
+    if (!Object.hasOwn(R.ITEMS, m.item) || !creditItem(s.inventory, m.item, Number(m.qty ?? 1))) return
+  }
   else if (m.kind === 'xp') s.xp = Math.min(R.required(s), s.xp + R.xpGain(s, Number(m.amount) || 0))
   else if (m.kind === 'reward') { s.stones = Math.max(0, s.stones + (Number(m.stones) || 0)); s.jade = Math.max(0, (Number(s.jade) || 0) + (Number(m.jade) || 0)) }   // 【宗門爭鋒】靈石＋仙玉
   else if (m.kind === 'contribution') {
@@ -437,7 +448,11 @@ setInterval(() => {
 }, 1000)
 
 /* ---------- 拍賣 ---------- */
+function validAuctionItem(a) {
+  return Object.hasOwn(R.ITEMS, a.item) && Number.isSafeInteger(a.qty) && a.qty > 0
+}
 function npcBidLimit(a) {
+  if (!validAuctionItem(a)) return 0
   const sell = R.ITEMS[a.item]?.sell
   return sell > 0 ? Math.floor(sell * a.qty * 1.3) : 0
 }
@@ -447,6 +462,10 @@ setInterval(() => {
   db.auctions = db.auctions.filter((a) => {
     if (a.endsAt > t) return true
     changed = true; dirty = true
+    if (!validAuctionItem(a)) {
+      if (a.bidder && !isNpc(a.bidder)) mail(a.bidder, { kind: 'stones', amount: a.current, text: '拍賣品無效，退還靈石。' })
+      return false
+    }
     // 舊拍賣若已有超額的 NPC 出價，按流標退回，避免超額付款。
     if (a.bidder && (!isNpc(a.bidder) || a.current <= npcBidLimit(a))) {
       mail(a.seller, { kind: 'stones', amount: a.current, text: `你上架的物品被「${nameOf(a.bidder)}」以 ${a.current} 靈石標走。` })
@@ -794,6 +813,7 @@ function sectDonate(key, b) {
   const wantStones = Number(b.stones || 0), wantQty = Number(b.qty || 0)
   if (![wantStones, wantQty].every((n) => Number.isSafeInteger(n) && n >= 0)) return fail('捐獻數量必須是正整數')
   if (!wantStones && !wantQty) return fail('請填寫捐獻數量')
+  if (wantQty && !Object.hasOwn(R.ITEMS, build.mat)) return fail('無此道具')
   if (wantQty && b.item !== build.mat) return fail(`「${build.name}」只收「${R.ITEMS[build.mat].name}」`)
   // 超過這一級剩餘所需的部分不收
   const stones = Math.min(wantStones, Math.max(0, cost.stones - prog.stones)), qty = Math.min(wantQty, Math.max(0, cost.qty - prog.qty))
@@ -801,7 +821,7 @@ function sectDonate(key, b) {
   // 全部檢查完才扣除（GM 物品無限，與拍賣上架相同）
   const inv = s.inventory
   if (s.stones < stones) return fail('靈石不足')
-  if ((inv[build.mat] || 0) < qty) return fail('背包中的材料數量不足')
+  if (qty && !hasStock(inv, build.mat, qty)) return fail('背包中的材料數量不足')
   s.stones -= stones
   if (qty && !s.gm) { inv[build.mat] -= qty; if (inv[build.mat] <= 0) delete inv[build.mat] }
   const gain = R.sectDonateAdd(s, R.donateContrib('stones', stones) + R.donateContrib('item', qty, build.mat), now())   // 套用每日上限並更新 s.sectDonate
@@ -2990,13 +3010,13 @@ function mjReward(map, key, online) {   // 通關寶箱：在線直接入帳；�
   if (!online) {
     const text = `小秘境「${map.name}」通關寶箱` + (logs.length ? '，' + logs.map(([msg]) => msg).join(' ') : '')
     mail(key, { kind: 'reward', stones: reward.stones, jade: reward.jade, text: `${text}：靈石 ${reward.stones}${reward.jade ? `、仙玉 ${reward.jade}` : ''}` })
-    for (const { item, qty } of reward.items) if (R.ITEMS[item]) mail(key, { kind: 'item', item, qty, text: `${text}：${R.ITEMS[item].name} × ${qty}` })
+    for (const { item, qty } of reward.items) if (Object.hasOwn(R.ITEMS, item)) mail(key, { kind: 'item', item, qty, text: `${text}：${R.ITEMS[item].name} × ${qty}` })
     return
   }
   const s = getSave(key)
   s.stones += reward.stones
   s.jade = (Number(s.jade) || 0) + reward.jade
-  for (const { item, qty } of reward.items) if (R.ITEMS[item]) s.inventory[item] = (s.inventory[item] || 0) + qty
+  for (const { item, qty } of reward.items) if (Object.hasOwn(R.ITEMS, item)) creditItem(s.inventory, item, qty)
   s.v = (s.v || 0) + 1; dirty = true
   sendTo(key, 'mijingDone', { win: true, reward, ...(skillV2 && { logs }), state: clientSave(s) })
 }
@@ -3585,7 +3605,7 @@ async function handle(req, res) {
       const item = String(b.item || ''), qty = num(b.qty || 1, 1, 99999)
       const contribution = num(b.contribution, 0, 1e7)   // 宗門貢獻（0～1e7）
       if (!stones && !item && !contribution) return json(res, 400, { error: '請至少填寫靈石、選擇道具或填寫宗門貢獻' })
-      if (item && !(/^[A-Za-z]{1,24}$/.test(item) && ITEM_DEFS[item])) return json(res, 400, { error: '無此道具' })
+      if (item && !(/^[A-Za-z]{1,24}$/.test(item) && Object.hasOwn(ITEM_DEFS, item))) return json(res, 400, { error: '無此道具' })
       const reason = String(b.text || '').trim().replace(/[<>]/g, '').slice(0, 60), note = reason ? `（${reason}）` : ''
       if (stones) mail(tk, { kind: 'stones', amount: stones, text: `天道傳書：獲贈 ${stones} 靈石${note}` })
       if (item) mail(tk, { kind: 'item', item, qty, text: `天道傳書：獲贈 ${ITEM_DEFS[item].icon || ''}「${ITEM_DEFS[item].name || item}」× ${qty}${note}` })
@@ -3605,7 +3625,7 @@ async function handle(req, res) {
       const item = String(b.item || ''), qty = num(b.qty || 1, 1, 99999)
       const contribution = num(b.contribution, 0, 1e7)   // 宗門貢獻（0～1e7）
       if (!stones && !item && !contribution) return json(res, 400, { error: '請至少填寫靈石、選擇道具或填寫宗門貢獻' })
-      if (item && !(/^[A-Za-z]{1,24}$/.test(item) && ITEM_DEFS[item])) return json(res, 400, { error: '無此道具' })
+      if (item && !(/^[A-Za-z]{1,24}$/.test(item) && Object.hasOwn(ITEM_DEFS, item))) return json(res, 400, { error: '無此道具' })
       const reason = String(b.text || '').trim().replace(/[<>]/g, '').slice(0, 60), note = reason ? `（${reason}）` : ''
       const targets = Object.keys(db.players).filter((k) => Object.hasOwn(db.players, k) && !isNpc(k) && !isGMKey(k))
       const onlineSet = new Set(onlineKeys())
@@ -3831,7 +3851,7 @@ async function handle(req, res) {
       return json(res, 200, { ok, x: me.x, y: me.y })
     }
     if (p === '/api/enter') {   // 換地圖：主城 <-> 秘境野外
-      const id = String(b.map || ''), map = MAPS[id]
+      const id = String(b.map || ''), map = Object.hasOwn(MAPS, id) && MAPS[id]
       if (!map) return json(res, 400, { error: '地圖不存在' })
       if (tribs.has(key)) return json(res, 403, { error: TRIB_LOCKED })   // 【渡劫】
       if (map.cave) return json(res, 403, { error: '請用「洞府」選單傳送回洞府' })
@@ -4086,15 +4106,15 @@ async function handle(req, res) {
     if (p === '/api/auction/list') {
       // price 為整組起標總價（客戶端 = 每件單價 × 數量），qty 為上架數量
       const item = String(b.item || ''), qty = num(b.qty || 1, 1, 99999), price = num(b.price, 1, 1e12)
+      if (!Object.hasOwn(R.ITEMS, item)) return json(res, 400, { error: '無此道具' })
       if (!/^[A-Za-z]{1,24}$/.test(item) || price < 1 || qty < 1) return json(res, 400, { error: '參數錯誤' })
       if (db.auctions.filter((a) => a.seller === key).length >= 5) return json(res, 400, { error: '最多同時上架 5 件' })
-      if (!R.ITEMS[item]) return json(res, 400, { error: '無此道具' })
       if (R.ITEMS[item].noAuction) return json(res, 400, { error: '這個物品不能上架拍賣場。' })   // 功法殘頁等
       if (R.SHOP_ITEMS.includes(item)) return json(res, 400, { error: '交易所販售的道具無法上架拍賣場。' })
       // 以伺服器存檔驗證持有數量，並在伺服器端扣除（GM 物品無限）
       const s = getSave(key), inv = s.inventory
       if (R.isLocked?.(s, item)) return json(res, 400, { error: '「' + R.ITEMS[item].name + '」已上鎖，請先解鎖。' })
-      if ((inv[item] || 0) < qty) return json(res, 400, { error: '背包中的物品數量不足' })
+      if (!hasStock(inv, item, qty)) return json(res, 400, { error: '背包中的物品數量不足' })
       if (!s.gm) { inv[item] -= qty; if (inv[item] <= 0) delete inv[item] }
       s.v = (s.v || 0) + 1
       const a = { id: 'a' + db.nextId++, seller: key, item, qty, start: price, current: price, bidder: null, inc: auctionMinInc(price), endsAt: now() + 180000 }
@@ -4105,6 +4125,7 @@ async function handle(req, res) {
     if (p === '/api/auction/bid') {
       const a = db.auctions.find((x) => x.id === b.id)
       if (!a || a.endsAt <= now()) return json(res, 404, { error: '拍賣已結束' })
+      if (!validAuctionItem(a)) return json(res, 400, { error: '無此道具' })
       if (a.seller === key) return json(res, 400, { error: '不能競標自己的物品' })
       if (a.bidder === key) return json(res, 400, { error: '你已是最高出價者' })
       

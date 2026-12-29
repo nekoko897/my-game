@@ -5579,15 +5579,12 @@
     const fn = Object.prototype.hasOwnProperty.call(ACTIONS, type) && ACTIONS[type]
     if (!fn) fail('未知的操作')
     const out = []
-    // 上鎖與出售失敗時，連時間與版本也維持原狀。
-    const atomic = type === 'lock' || type === 'sell' || type === 'sellMany'
-    const base = atomic ? JSON.parse(JSON.stringify(save)) : save
-    const caveDone = advance(base, now, out)
-    base.v = (base.v || 0) + 1
-    const work = atomic ? base : JSON.parse(JSON.stringify(base))
-    try { fn(work, p || {}, out, Object.assign({}, extra || {}, { now, caveDone })) } catch (e) { e.out = atomic ? [] : out; throw e }
+    const caveDone = advance(save, now, out)
+    save.v = (save.v || 0) + 1
+    const work = JSON.parse(JSON.stringify(save))
+    try { fn(work, p || {}, out, Object.assign({}, extra || {}, { now, caveDone })) } catch (e) { e.out = out; throw e }   // 失敗：存檔只保留時間流逝的部分
     autoTools(work, out)
-    work.v = base.v + 1
+    work.v = save.v + 1
     for (const k of Object.keys(save)) delete save[k]
     Object.assign(save, work)
     return out
