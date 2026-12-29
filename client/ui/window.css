@@ -78,12 +78,12 @@
 }
 
 /* Only the job list and market need a width query. */
-#townWrap.orpg:not(.phoneUi) #townSide:has(#infoBody > .lifeCard,.shop-order) {
+#townWrap.orpg:not(.phoneUi) #townSide:has(#infoBody > .lifeCard > button[data-life],.shop-order,[data-sell-item]) {
   container:town-list / inline-size;
 }
 /* 700px outer width minus the two 4px borders and 7px paddings. */
 @container town-list (min-width:678px) {
-  #townSide #infoBody:has(> .lifeCard),
+  #townSide #infoBody:has(> .lifeCard > button[data-life]),
   #townSide #infoBody > .stack:has(.shop-order,[data-sell-item]) {
     display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-content:start;
     & > .lifeTabs { grid-column:1/-1 }
