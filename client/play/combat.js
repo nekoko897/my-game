@@ -306,6 +306,7 @@
       if (!R.skillV2() || hd.active || d.n === net.name || !fxTownOn()) return
       const skill = R.skillById(d.s)
       if (!skill) return
+      SkillFX.act(d.n,'cast',roAttackSkill(skill) && (d.tx !== d.x || d.ty !== d.y) ? {x:d.tx,y:d.ty} : null)
       const beats = play(skill,d,[],true)
       // 世界王廣播以施放者自身為目標，沒有地圖上的撲擊位置。
       if ((d.tx !== d.x || d.ty !== d.y) && skill.effects?.some(e => e.t === 'dmg') &&
@@ -711,6 +712,7 @@
     let hitMs = 0
     if (skill && fxTownOn() && (!R.skillV2() || map === town.map)) {   // 【招式動畫】功法動畫，傷害數字等打中才跳
       const at = R.skillV2() && r.fxAt ? {x:r.fxAt.tx,y:r.fxAt.ty} : skill.aoe ? { x: opt.x, y: opt.y } : { x: r.mx, y: r.my }
+      if (map === town.map) SkillFX.act(net.name,'cast',roKind(skill) === 'self' ? null : at)
       hitMs = fieldEffects.play(skill,r.fxAt,hits) || SkillFX.strike('world', skill, fxMe, { x: at.x * TS, y: at.y * TS + (skill.aoe ? -6 : mobImpact(tg || town.mobs[r.mi])) }, { owner: net.name })
       SkillFX.callout('world', fxMe, skill.name)   // 出招時喊出功法名
     }
@@ -738,6 +740,7 @@
     return SkillFX.strike('world', skill, fxMe, { x: r.mx * TS, y: r.my * TS + mobImpact(town.mobs[r.mi]) }, { owner: net.name })
   }
   function fxSkillCast(skill, r, before) {   // 野外以外施展成功：回合制的攻伐功法、各處的回復／靈力／增益功法
+    if (fxTownOn()) SkillFX.act(net.name,'cast',roAttackSkill(skill) && r.fxAt ? {x:r.fxAt.tx,y:r.fxAt.ty} : null)
     const beats = fxTownOn() && fieldEffects.play(skill,r.fxAt,r.hits || [])
     if (R.skillV2() && r.hits?.length) {
       roShowHits(r.hits, town.map, skill, null, null, beats || 0, false, r)
