@@ -1,0 +1,188 @@
+{
+  "cell": [
+    144,
+    216
+  ],
+  "ms": 62,
+  "frames": [
+    {
+      "frame": 0,
+      "ground": "R",
+      "feet": {
+        "R": [
+          81,
+          213
+        ],
+        "L": [
+          61,
+          190
+        ]
+      },
+      "bob": 1,
+      "head": [
+        74,
+        74
+      ]
+    },
+    {
+      "frame": 1,
+      "ground": "R",
+      "feet": {
+        "R": [
+          74,
+          208
+        ],
+        "L": [
+          62,
+          184
+        ]
+      },
+      "bob": 0,
+      "head": [
+        74,
+        73
+      ]
+    },
+    {
+      "frame": 2,
+      "ground": "R",
+      "feet": {
+        "R": [
+          66,
+          204
+        ],
+        "L": [
+          81,
+          189
+        ]
+      },
+      "bob": -1,
+      "head": [
+        74,
+        72
+      ]
+    },
+    {
+      "frame": 3,
+      "ground": "R",
+      "feet": {
+        "R": [
+          59,
+          200
+        ],
+        "L": [
+          90,
+          198
+        ]
+      },
+      "bob": 0,
+      "head": [
+        74,
+        73
+      ]
+    },
+    {
+      "frame": 4,
+      "ground": "L",
+      "feet": {
+        "R": [
+          51,
+          196
+        ],
+        "L": [
+          93,
+          206
+        ]
+      },
+      "bob": 1,
+      "head": [
+        74,
+        74
+      ]
+    },
+    {
+      "frame": 5,
+      "ground": "L",
+      "feet": {
+        "R": [
+          56,
+          191
+        ],
+        "L": [
+          85,
+          202
+        ]
+      },
+      "bob": 0,
+      "head": [
+        74,
+        73
+      ]
+    },
+    {
+      "frame": 6,
+      "ground": "L",
+      "feet": {
+        "R": [
+          67,
+          189
+        ],
+        "L": [
+          78,
+          197
+        ]
+      },
+      "bob": -1,
+      "head": [
+        74,
+        72
+      ]
+    },
+    {
+      "frame": 7,
+      "ground": "L",
+      "feet": {
+        "R": [
+          83,
+          204
+        ],
+        "L": [
+          70,
+          192
+        ]
+      },
+      "bob": 0,
+      "head": [
+        74,
+        73
+      ]
+    }
+  ],
+  "metrics": {
+    "頭部扣起伏位移": 0,
+    "臉部不同像素": 0,
+    "右腳漂移": 0.959,
+    "左腳漂移": 1.068,
+    "輪廓異或面積": [
+      1277,
+      1278,
+      1551,
+      1135,
+      1204,
+      1323,
+      1421,
+      1455
+    ],
+    "接點比": 0.938,
+    "目視項目": "接縫、方向、殘色及花紋閃動需人工檢視"
+  },
+  "method": "頭部以冠頂中心下移56像素定位。鞋底橫座標由人工標點平移，縱座標取透明度過半末列，第6格右腳遮擋處用標點。",
+  "generation": [
+    {
+      "tool": "image_gen",
+      "attempt": 1,
+      "purpose": "依底稿與定稿繪製八格",
+      "prompt": "Use case: stylized-concept. Redraw image 1 exactly as 4 columns 2 rows of eight full body walk cycle sprites, 1536x1152, using image 2's exquisite outlined painted chibi boy, exact clothing hair face and proportions. Flat solid hot magenta background, no shadows grid or text. All facing diagonally toward viewer and right, BOTH eyes visible, hairpin tassel stays on screen RIGHT, jade pendant right, same lapel as image 2. Match EACH skeleton's gesture individually, red is near arm and leg, blue far, replace colors with costume. Top row near arm swings from stretched behind to forward across belly while near boot starts foremost then moves back under body and behind. Bottom row near arm starts forward across belly then swings back, far boot starts forward and near boot behind then passes to front. Keep alternating feet, close together at passing poses columns 2-3. Identical head and scale, complete crown and boots within each cell with margins."
+    }
+  ]
+}
