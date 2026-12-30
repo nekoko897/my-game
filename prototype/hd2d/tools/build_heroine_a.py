@@ -157,17 +157,13 @@ for i,l,r in [(5,0,800),(11,800,1400),(12,1400,src.width)]:
     k=src.crop((l,0,r,src.height))
     k.putalpha(k.getchannel('A').point(lambda x:x if x>=24 else 0))
     frames[i]=register(fit(k.crop(k.getbbox()),420))
-    # 依相鄰格調整擺臂、髮尾及鞋底高度
-    arm=np.clip((Y-175)/60,0,1)*np.clip((340-Y)/60,0,1)
-    spread=np.clip((Y-160)/100,0,1)*np.clip((406-Y)/50,0,1)
-    dx=spread*np.clip((X-210)*.2,-14,24)
-    dx+=arm*np.clip((274-X)/65,0,1)*np.clip((X-65)/55,0,1)*(34 if i!=12 else -10)
+    # 保留來源圖的腰身、擺臂與裙寬，只調整下襬及鞋底高度。
     dy=-np.clip(1-abs(Y-363)/70,0,1)*(11 if i==5 else 10 if i==11 else 4)
     if i in (5,12):
         dy-=np.clip(1-abs(Y-355)/55,0,1)*np.interp(X,[123,165,235,265],[10,0,0,13 if i==5 else 0])
     if i==12:
         dy+=np.clip((Y-372)/42,0,1)*np.interp(X,[192,197],[-8,23])
-    frames[i]=warp(frames[i],grid-np.dstack((dx,dy)))
+    frames[i]=warp(frames[i],grid-np.dstack((np.zeros_like(dy),dy)))
 for i,a in enumerate(frames):
     shift=[-2,1,-1,-1,4,0,-6,-5,-6,7,1,0,0,-3,-1,1][i]
     if shift:
