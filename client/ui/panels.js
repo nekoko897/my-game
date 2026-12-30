@@ -98,6 +98,12 @@
   }
   const lifeOrigin = kind => kind === 'skin' ? '妖獸剝皮' : kind === 'wood' ? '伐木' : '野外採集'
   function lifeSource(id) {
+    if (R.XP_PILLS.includes(id)) {
+      const places = R.LOCATIONS.filter(loc =>
+        loc.monsters.some(m => m.loot.some(drop => drop.item === id && drop.chance > 0))
+      ).map(loc => loc.name)
+      return `<p class="lifeLevel xs" style="white-space:normal;overflow-wrap:anywhere">取得方式：妖獸掉落（${places.join('、')}）</p>`
+    }
     const node = R.LIFE_NODES[id]
     if (!node) return ''
     return `<p class="lifeLevel">來源：第 ${node.ring} 圈${lifeOrigin(node.kind)}（${R.LIFE[node.kind].name} ${node.lv} 級）</p>`

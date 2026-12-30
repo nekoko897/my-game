@@ -60,6 +60,10 @@
   async function act(type, p = {}, opt) {
     if (!isOnline()) { addLog('需要登入連線。', 'danger'); return null }
     const r = await api('act', { type, p })
+    // 拒絕時若未附存檔，立即取回背包與爐位排程，保留原操作的錯誤訊息。
+    if ((type === 'caveCraft' || type === 'buy') && r?.ok === false && !r.state) {
+      await act('sync')
+    }
     if (type === 'sync') {
       const lookChanged = receiveLookFlags(r)
       const changed = receiveSkillMode(r)
