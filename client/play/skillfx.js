@@ -59,9 +59,18 @@ const Looks = (() => {
   }
   const base = g => bases[g] || (bases[g] = loadSheet('img/characters/look-' + g + '.png'))
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
-  let hdStarted = false, hdSheet = null, failures = 0
+  const bodies = {}, attacks = {}
+  function attackSheet(lk) {
+    const sex = lk?.[0] === 'f' ? 'f' : 'm'
+    if (sex === 'f' && !net.hero25Only) return null
+    if (!(sex in attacks)) {
+      attacks[sex] = null
+      load25(sex,true)
+    }
+    return attacks[sex]
+  }
   function wants25(lk, on) {
-    return !!on && lk?.length === 7 && lk[0] === 'm' && lk[6] === '1' && RX.test(lk)
+    return !!on && lk?.length === 7 && (lk[0] === 'm' || net.hero25Only === true) && lk[6] === '1' && RX.test(lk)
   }
   function silhouette(ctx, x, y, w, h) {
     ctx.save()
@@ -93,25 +102,31 @@ const Looks = (() => {
     ctx.fill()
     ctx.restore()
   }
-  function load25() {
+  function load25(sex, attack = false, failures = 0) {
     const image = new Image()
-    const retry = () => setTimeout(load25, [2000,10000][failures++] || 30000)
+    const retry = () => setTimeout(() => load25(sex,attack,failures+1), [2000,10000][failures] || 30000)
     const loaded = () => {
-      if (image.naturalWidth !== 2592 || image.naturalHeight !== 864) return retry()
-      hdSheet = { image, cw: 144, ch: 216, foot: 3, walk: 16, idle: 2, walkMs: 31, idleMs: 600 }
+      if (image.naturalWidth !== (attack ? 864 : 2592) || image.naturalHeight !== 864) return retry()
+      if (attack) {
+        attacks[sex] = image
+        return
+      }
+      bodies[sex] = { sex, legs: sex === 'f' ? 9 : 16, get attack() { return attackSheet(sex) },
+        image, cw: 144, ch: 216, foot: 3, walk: 16, idle: 2, walkMs: 31, idleMs: 600 }
       document.dispatchEvent(new Event('lookLoaded'))
     }
     image.onerror = retry
     image.onload = () => image.decode ? image.decode().then(loaded, retry) : loaded()
-    image.src = '/hd2d/art/hero25-m.webp'
+    image.src = '/hd2d/art/hero25-'+sex+(attack ? '-attack' : '')+'.webp'
   }
   function hd25(lk, on) {
     if (!wants25(lk,on)) return null
-    if (!hdStarted) {
-      hdStarted = true
-      load25()
+    const sex = lk[0]
+    if (!(sex in bodies)) {
+      bodies[sex] = null
+      load25(sex)
     }
-    return hdSheet
+    return bodies[sex]
   }
   function gear(equipped) {
     return net.gearLook && typeof R !== 'undefined' && typeof R.gearLook === 'function' ? R.gearLook(equipped) || '' : ''
@@ -139,7 +154,7 @@ const Looks = (() => {
   function gearParts(lk,l25,gv) {
     const hd = hd25(lk,l25)
     const fixed = !hd && isFixed(lk)
-    const kind = hd ? 'hd25' : fixed ? lk : lk?.[0] === 'm' ? 'customM' : 'custom'
+    const kind = hd ? (hd.sex === 'f' ? 'hd25f' : 'hd25') : fixed ? lk : lk?.[0] === 'm' ? 'customM' : 'custom'
     let weapon = null, armor = null
     if (net.gearLook && typeof gv === 'string' && gv &&
         (!fixed || cell(sheet(lk)).w === 48)) {
@@ -168,14 +183,28 @@ const Looks = (() => {
     fixed:  [15,-54,15,12,-30,1,0],
     f2:     [13,-51,13,10,-27,.93,3],
     m6:     [17,-56,18,14,-31,1.15,-1],
+    hd25f:  [18,-53,18,11,-30,.88,-3],
     hd25:   [15,-55,16,11,-30,1,0]
   }
   function profile(kind) {
     if (isFixed(kind)) return anchors[kind[0]+kind[6]] || anchors.fixed
     return anchors[kind] || anchors.fixed
   }
+  function gearFit(kind) {
+    const a = profile(kind.split(':',1)[0])
+    return {width:a[5],offset:a[6]}
+  }
+  // Palm centers in 144x216 cells. Mirror the pixel index for right-facing frames.
+  const palms = {
+    d:[[57,142],[55,114],[47,107],[44,105],[45,107],[38,146]],
+    l:[[66,122],[98,136],[24,113],[21,113],[26,113],[92,146]],
+    u:[[120,147],[109,139],[126,95],[135,71],[129,85],[110,145]]
+  }
+  function swingFrame(ms) {
+    return ms<40 ? 0 : ms<100 ? 1 : ms<160 ? 2 : ms<250 ? 3 : ms<340 ? 4 : 5
+  }
   function bob(kind,col) {
-    return kind === 'hd25' ? [0,0,0,0,-.33,-.67,-.67,-.33][col%8] || 0 :
+    return kind === 'hd25' || kind === 'hd25f' ? [0,0,0,0,-.33,-.67,-.67,-.33][col%8] || 0 :
       ([0,-1,0,-1,0,1][col] || 0)*(kind === 'custom' || kind === 'customM' ? 3 : 1)
   }
   function gearPose(kind,dir,col,progress) {
@@ -189,8 +218,8 @@ const Looks = (() => {
     // 旋轉採順時針弧度，縮放為每個原圖像素所佔的角色單位。
     const back = {x:-sign*(lateral ? side : shoulder),y:baseY+dy,
       rot:Math.PI-sign*(lateral ? .055 : custom ? .76 : .64),
-      front:dir === 'u',scale:custom ? .50 : .56}
-    if (progress == null || progress <= 0 || progress >= 1) return back
+      front:dir === 'u' && kind !== 'hd25f',scale:custom ? .50 : .56}
+    if (progress == null || progress < 0 || (progress === 0 && kind !== 'hd25f') || progress >= 1) return back
     const ms = progress*420
     const phase = (a,b) => {
       const u = Math.max(0,Math.min(1,(ms-a)/(b-a)))
@@ -215,6 +244,18 @@ const Looks = (() => {
       y = handY+dy-14+22*cut-7*recover
       rot = lateral ? sign*(.27+2.05*cut-.8*recover) :
         dir === 'd' ? 1.18+2.06*cut : -1.12+1.94*cut
+    }
+    if (kind === 'hd25f') {
+      const [px,py] = palms[lateral ? 'l' : dir][swingFrame(ms)]
+      x = (dir === 'r' ? 143-px : px)/3-24
+      y = py/3-72+3/3
+      if (whip && ms >= 60 && ms < 360)
+        return {x,y,rot:lateral ? sign*1.57 : dir === 'd' ? Math.PI : 0,front:dir !== 'u',scale:0}
+      if (dir === 'd') rot = 1.65+2.75*cut
+      if (lateral) rot = sign*(.45-1.2*phase(0,95)+1.25*phase(95,120)+1.65*cut-.85*recover)
+      const delta = rot-back.rot
+      return {x,y,rot:held === 1 ? rot : back.rot+held*Math.atan2(Math.sin(delta),Math.cos(delta)),
+        front:dir !== 'u',scale:back.scale-.11*held}
     }
     if (whip && ms >= 60 && ms < 360) {
       const snap = phase(95,210)*(1-phase(235,360))
@@ -250,12 +291,13 @@ const Looks = (() => {
     ctx.translate(x,y)
     ctx.scale(w/48,h/72)
     ctx.imageSmoothingEnabled = true
-    if (armor) {
+    const capeBehind = baseKind === 'hd25f' && dir === 'u'
+    if (armor && !(capeBehind && front)) {
       const a = profile(baseKind)
       ctx.save()
       ctx.scale((dir === 'r' ? -1 : 1)*a[5],1)
       ctx.drawImage(armorSheet(armor),dir === 'u' ? 288 : dir === 'd' ? 0 : 144,
-        front ? 216 : 0,144,216,-24,-71+a[6]+bob(baseKind,col),48,72)
+        front || capeBehind ? 216 : 0,144,216,-24,-71+a[6]+bob(baseKind,col),48,72)
       ctx.restore()
     }
     if (weapon) {
@@ -271,7 +313,7 @@ const Looks = (() => {
   }
   function sheet(lk,gv) {
     lk = lk || DEFAULT
-    if (net.hero25Only === true && lk[0] === 'm') return null
+    if (net.hero25Only === true && (lk[0] === 'm' || lk[0] === 'f')) return null
     if (isFixed(lk)) {
       const g = lk[0], n = +lk[6]
       const path = n === 1 ? `img/characters/hero-${g}.png` : `/hd2d/art/look-${skin(n).key}-${g}.png`
@@ -302,7 +344,8 @@ const Looks = (() => {
       base('f')
       SkillFX.preloadBase()
     },
-    gear, gearParts, gearPose, drawGear, attackSheet: () => SkillFX.attackSheet(),
+    gear, gearParts, gearPose, drawGear, attackSheet, gearFit, swingFrame,
+    attackReady: lk => !!attacks[lk?.[0] || 'm'],
     GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, hd25, wants25, silhouette, heroName,
     get SKINS() {
       const g = typeof state !== 'undefined' && state.look ? parse(state.look).g : 'm'
@@ -348,7 +391,6 @@ const SkillFX = (() => {
   const images = {}, balls = 'fire water ice wood wind dark poison blood orb'.split(' ')
   const names = [...Object.keys(KINDS).filter(k => k !== 'palm').map(k => k + '-hit'), ...balls.map(k => k + '-ball'),
     'heal-self', 'mp', 'shield', 'buff-atk', 'buff', 'hurt', 'digits-l', 'digits-s']
-  const attackSheet = new Image()
   function requestImage(im,url,onload) {
     if (im.src && !(now() >= im.retryAt)) return
     im.retryAt = Infinity
@@ -1274,7 +1316,7 @@ const SkillFX = (() => {
     const waiting = net.hero25Only === true && Looks.wants25(lk,net.hero25 && (self ? state.look25 : who.l25)) && !Looks.hd25(lk,true)
     const armed = !cast && !waiting && !!gv && !!Looks.gearParts(lk,net.hero25 && (self ? state.look25 : who.l25),gv).weapon
     actions.set(name, {name,cast,dir,in3d,armed,charged:cast && !!previous?.chant && previous.release == null,time:now(),speed:cast ? 1 : isLite() ? .7 : 1,map:town.map,
-      sheet:!!attackImage()})
+      sheet:Looks.attackReady(lk)})
   }
   function cancelled(a) {
     const other = a.name !== net.name
@@ -1310,12 +1352,11 @@ const SkillFX = (() => {
       !cancelled(action) && (action.in3d || onCamera(px,py))
     if (action && !active) actions.delete(name)
     if (active) action.seen = true
-    if (active && (cast || net.gearLook) && hd) requestImage(attackSheet,'/hd2d/art/hero25-m-attack.webp')
-    if (active && hd && net.gearLook && attackImage()) action.sheet = true
+    if (active && hd && (cast || net.gearLook)) {
+      const attack = hd.attack
+      if (net.gearLook) action.sheet = !!attack
+    }
     return {t,action,cast,hold,ms,charge,active}
-  }
-  function attackImage() {
-    return ready(attackSheet) && attackSheet.naturalWidth === 864 && attackSheet.naturalHeight === 864 ? attackSheet : null
   }
   function assignMotion(actor) {
     actor.swing = actor.cast = null
@@ -1332,7 +1373,7 @@ const SkillFX = (() => {
   function drawActor(ctx, px, py, f, name, lk, actor, l25) {
     const hd = actor ? actor.hd25 : Looks.hd25(lk, l25)
     if (hd && name === net.name && net.hero25 && state.look25) {
-      requestImage(attackSheet,'/hd2d/art/hero25-m-attack.webp')
+      void hd.attack
     }
     const gv = actor ? actor.gv : name === net.name ? Looks.gear(state.equipped) :
       net.gearLook ? town.players[name]?.gv || '' : ''
@@ -1346,7 +1387,7 @@ const SkillFX = (() => {
     if (active && !cast && net.gearLook)
       action.armed = !waiting && !!Looks.gearParts(lk,!!hd,gv).weapon
     const support = cast && !action.dir
-    const attack = active && hd && action.sheet
+    const attack = active && hd && action.sheet && hd.attack
     const dir = active && action.dir && (!reduce || attack || action.armed) ? action.dir : ROW[f] != null ? f : 'd'
     const ax = actor ? actor.x * 32 : px
     const ay = actor ? actor.y * 32 : py
@@ -1384,11 +1425,11 @@ const SkillFX = (() => {
     if (split) {
       ctx.save()
       if (overlay) Looks.drawGear(ctx,overlay)
-      const cut = hd ? py+9+hd.foot*h/hd.ch-16 : Math.round(py+9-h*.23)
+      const cut = hd ? py+9+hd.foot*h/hd.ch-hd.legs : Math.round(py+9-h*.23)
       if (hd) {
         const walk = Math.floor(t/hd.walkMs)%hd.walk
-        ctx.drawImage(hd.image,walk*hd.cw,(ROW[dir]+1)*hd.ch-48,hd.cw,48,
-          px-w/2,py+9+hd.foot*h/hd.ch-16,w,16)
+        ctx.drawImage(hd.image,walk*hd.cw,(ROW[dir]+1)*hd.ch-hd.legs*3,hd.cw,hd.legs*3,
+          px-w/2,cut,w,hd.legs)
       } else {
         const legs = Math.round(py+9)-cut
         ctx.drawImage(sh,col*w,(ROW[dir]+1)*h-legs,w,legs,Math.round(px-w/2),cut,w,legs)
@@ -1452,13 +1493,42 @@ const SkillFX = (() => {
       }
       if (attack && blend > 0) {
         const i = reduce ? 3 : hold || support ? 1 : cast ?
-          (ms<45 && !action.charged ? 0 : ms<120 ? 1 : ms<205 ? 2 : ms<345 ? 3 : ms<410 ? 4 : 5) : ms<40 ? 0 : ms<100 ? 1 : ms<160 ? 2 : ms<250 ? 3 : ms<340 ? 4 : 5
+          (ms<45 && !action.charged ? 0 : ms<120 ? 1 : ms<205 ? 2 : ms<345 ? 3 : ms<410 ? 4 : 5) : Looks.swingFrame(ms)
         ctx.globalAlpha *= blend
         // 移動時保留走路格的衣襬和雙腳，兩張圖共用腳底基準。
-        const legs = moving && !reduce ? 16 : 0
-        ctx.drawImage(attackSheet,i*144,ROW[dir]*216,144,216-legs*3,x,y,w,h-legs)
-        if (legs) ctx.drawImage(hd.image,frame*hd.cw,(ROW[dir]+1)*hd.ch-legs*3,
-          hd.cw,legs*3,x,y+h-legs,w,legs)
+        const legs = moving && !reduce ? hd.legs : 0
+        if (legs && hd.sex === 'f') {
+          // Tuck the walking boots under the curved hem, including the raised rear foot.
+          const side = dir === 'l' || dir === 'r'
+          const overlap = side ? 8 : 4
+          const rows = legs*3+overlap
+          ctx.drawImage(hd.image,frame*hd.cw,(ROW[dir]+1)*hd.ch-rows,
+            hd.cw,rows,x,y+h-rows/3,w,rows/3)
+          const drop = i === 5 ? 1 : i < 2 ? [2,6,6,8][ROW[dir]] : [1,4,4,5][ROW[dir]]
+          const hem = y+h-legs+drop/3
+          ctx.save()
+          ctx.beginPath()
+          ctx.moveTo(x,y)
+          ctx.lineTo(x+w,y)
+          ctx.lineTo(x+w,hem-10.4)
+          ctx.quadraticCurveTo(x+w/2,hem+10.4,x,hem-10.4)
+          ctx.clip()
+          if (dir === 'u' && i >= 2 && i <= 4) {
+            ctx.beginPath()
+            ctx.moveTo(x,y)
+            ctx.lineTo(x+w,y)
+            ctx.lineTo(x+w,hem-15)
+            ctx.lineTo(x+31,hem-1)
+            ctx.lineTo(x,hem+5)
+            ctx.clip()
+          }
+          ctx.drawImage(attack,i*144,ROW[dir]*216,144,216,x,y,w,h)
+          ctx.restore()
+        } else {
+          ctx.drawImage(attack,i*144,ROW[dir]*216,144,216-legs*3,x,y,w,h-legs)
+          if (legs) ctx.drawImage(hd.image,frame*hd.cw,(ROW[dir]+1)*hd.ch-legs*3,
+            hd.cw,legs*3,x,y+h-legs,w,legs)
+        }
       }
       ctx.imageSmoothingEnabled = false
     }
@@ -1486,7 +1556,7 @@ const SkillFX = (() => {
       run(ctx,parts,remote)
     }}
   }
-  return { swing, act, assignMotion, attackSheet:attackImage, petJet, petHit, reduce, fieldFallback, preloadBase, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
+  return { swing, act, assignMotion, attackSheet:Looks.attackSheet, petJet, petHit, reduce, fieldFallback, preloadBase, preload, assetsReady, number, strike, selfCast, callout, hurt, drawActor, drawWorld, shakeOffset, shake, styleOf, OVERRIDE, KINDS }
 })()
 
 function onSwing(data) { SkillFX.swing(data) }
