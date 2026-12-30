@@ -149,11 +149,19 @@ export function createActors(scene, world, size, drawActor) {
         // 圖集倒序，最下十格是白色滑光。收窄原本峰值 .46 的三角漸層。
         if (vEffect.x < 9.5) {
           float band = min(pixel.a / .46, 1.);
-          diffuseColor.a *= .35 * band * band;
+          float col = floor(vMapUv.x * 10.);
+          if (col == 3.) diffuseColor.rgb *= vec3(.32, .055, 1.);
+          if (col == 4.) diffuseColor.rgb *= vec3(.12, .62, 1.);
+          diffuseColor.a *= (col == 3. ? .16 : col == 4. ? .22 : .35) * band * band;
         } else {
           pixel.rgb /= max(pixel.a, .001);
           diffuseColor *= sRGBTransferEOTF(pixel);
           diffuseColor.a *= vEffect.z;
+          // 青霜的光暈與光焰偏藍，保留獨立星芒的亮度。
+          if (floor(vMapUv.x * 10.) == 4. && vEffect.x > 10.5) {
+            diffuseColor.rgb *= vec3(.16, .58, 1.);
+            diffuseColor.a *= .82;
+          }
         }
         // 線性後製目標上，以暗底疊亮色的亮度曲線近似畫布混色。直接輸出 sRGB 時略過。
         if ((vEffect.x < 9.5 || (vEffect.y > 0. && vEffect.x > 10.5 && vEffect.x < 14.5))
@@ -187,13 +195,13 @@ export function createActors(scene, world, size, drawActor) {
     const frameUV = shader => {
       // 格子右緣與下一格左緣共用座標，武器格號由實例直接提供。
       if (sword) {
-        shader.vertexShader = 'flat out float vWeaponCol;\n' + shader.vertexShader;
-        shader.fragmentShader = 'flat in float vWeaponCol;\n' + shader.fragmentShader;
+        shader.vertexShader = 'flat out vec2 vWeapon;\n' + shader.vertexShader;
+        shader.fragmentShader = 'flat in vec2 vWeapon;\n' + shader.fragmentShader;
       }
       shader.vertexShader = 'attribute vec4 frame;\n' + shader.vertexShader
         .replace('#include <uv_vertex>', `
           #include <uv_vertex>
-          ${sword ? 'vWeaponCol = frame.x;' : ''}
+          ${sword ? 'vWeapon = frame.xz;' : ''}
           vec2 marginUV = ${sword ? 'vec2(0.)' : '.5 / vec2(144.,216.)'};
           if (frame.z < 0.) vMapUv.x = 1. - vMapUv.x;
           vMapUv = (frame.xy + clamp(vMapUv, marginUV, 1. - marginUV)) / vec2(${cols}., ${rows}.);
@@ -217,11 +225,14 @@ export function createActors(scene, world, size, drawActor) {
           // 由實際圖高取得新舊格寬，為較粗的取樣層保留半像素。
           vec2 dims = vec2(textureSize(map, 0));
           vec2 px = vMapUv * dims;
-          float lod = clamp(log2(max(length(dFdx(px)), length(dFdy(px)))), 0., 4.);
+          // 青霜細刃略取較清晰的層級，避免深色外框與亮刃平均。
+          bool frost = vWeapon.x == 4. && vWeapon.y > 1.;
+          float lod = clamp(log2(max(length(dFdx(px)), length(dFdy(px)))) - (frost ? .55 : 0.), 0., 4.);
           vec2 pad = .5 * exp2(ceil(lod)) / dims;
-          float edge = vWeaponCol / 10.;
+          float edge = vWeapon.x / 10.;
           vec2 safeUV = clamp(vMapUv, vec2(edge, 0.) + pad, vec2(edge + .1, 1.) - pad);
           vec4 gearPixel = textureLod(map, safeUV, lod);
+          if (frost) diffuseColor.rgb *= vec3(.35, .72, 1.) / 1.2;
         ` : 'vec4 gearPixel = texture2D(map, vMapUv);'}
         gearPixel.rgb /= max(gearPixel.a, .001);
         ${armor ? `
@@ -312,15 +323,18 @@ export function createActors(scene, world, size, drawActor) {
     if (weapon) {
       blade ||= layer(10, 1, true);
       bind(blade, weapon.image, weapon.size || 128);
-      // 主城的馭獸鞭只顯示背上的捲圈。減少動態時固定在出招中段。
-      const pose = weapon.cell !== 6 && !actor.cast && actor.swing?.armed
+      // 二維特效層在這段時間繪製手鞭，背鞭與附屬特效一起隱藏。
+      const armed = !actor.cast && actor.swing?.armed;
+      if (weapon.cell === 6 && armed && actor.swing.progress >= 60 / 420 && actor.swing.progress < 360 / 420) return;
+      const pose = weapon.cell !== 6 && armed
         ? looks.gearPose(kind, dir, reduced?.matches ? 0 : col,
           reduced?.matches ? .5 : actor.swing.progress, weapon.cell) : back;
       const u = scale * pose.scale;
       const depth = pose.front && !(hair && pose === back) ? 3 : -1;
       const x = pose.x * scale, y = -pose.y * scale, angle = -pose.rot;
       const { cell, glow, aura, star, flow, q } = weapon;
-      place(blade, cell, 0, 1, depth, x, y, 128 * u, 128 * u, angle);
+      // 正值維持原朝向，借用翻轉欄位傳遞品質。
+      place(blade, cell, 0, 1 + (q || 0), depth, x, y, 128 * u, 128 * u, angle);
       if (!glow || !u) return;
       halo ||= effects(false);
       bind(halo, glow.image);
