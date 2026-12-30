@@ -166,10 +166,16 @@ export function createActors(scene, world, size, drawActor) {
     mat.customProgramCacheKey = () => 'gear' + cols;
     // 攻擊圖與投影必須取同一格，深度材質只需套用圖集座標。
     const frameUV = shader => {
+      // 格子右緣與下一格左緣共用座標，武器格號由實例直接提供。
+      if (sword) {
+        shader.vertexShader = 'flat out float vWeaponCol;\n' + shader.vertexShader;
+        shader.fragmentShader = 'flat in float vWeaponCol;\n' + shader.fragmentShader;
+      }
       shader.vertexShader = 'attribute vec4 frame;\n' + shader.vertexShader
         .replace('#include <uv_vertex>', `
           #include <uv_vertex>
-          vec2 marginUV = .5 / vec2(${sword ? '0.,0.' : '144.,216.'});
+          ${sword ? 'vWeaponCol = frame.x;' : ''}
+          vec2 marginUV = ${sword ? 'vec2(0.)' : '.5 / vec2(144.,216.)'};
           if (frame.z < 0.) vMapUv.x = 1. - vMapUv.x;
           vMapUv = (frame.xy + clamp(vMapUv, marginUV, 1. - marginUV)) / vec2(${cols}., ${rows}.);
         `);
@@ -194,7 +200,7 @@ export function createActors(scene, world, size, drawActor) {
           vec2 px = vMapUv * dims;
           float lod = clamp(log2(max(length(dFdx(px)), length(dFdy(px)))), 0., 4.);
           vec2 pad = .5 * exp2(ceil(lod)) / dims;
-          float edge = floor(vMapUv.x * 10.) * .1;
+          float edge = vWeaponCol / 10.;
           vec2 safeUV = clamp(vMapUv, vec2(edge, 0.) + pad, vec2(edge + .1, 1.) - pad);
           vec4 gearPixel = textureLod(map, safeUV, lod);
         ` : 'vec4 gearPixel = texture2D(map, vMapUv);'}
