@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 import cv2 as cv
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -99,10 +99,51 @@ def check(name,frames,labels,cols):
     font = ImageFont.truetype('msjh.ttc',30)
     for i,im in enumerate(frames):
         x,y = i%cols*432,i//cols*690
-        big = im.resize((432,648),Image.Resampling.NEAREST)
+        big = resize(im,(432,648))
         panel.paste(big,(x,y),big)
         draw.text((x+216,y+665),labels[i],font=font,anchor='mm',fill='white')
     panel.save(D/f'check-{name}.png')
+
+
+def stabilize(raw,z):
+    # 固定頭部和軀幹，袖口保留實畫，裙側沿關鍵格光流移動
+    a = [np.array(im.convert('RGBa')) for im in raw]
+    y,x = np.indices(a[0].shape[:2],dtype='f')
+    v,u = y/z,abs(x/z-72)
+    def fade(t):
+        t = np.clip(t,0,1)
+        return t*t*(3-2*t)
+    def sample(im,xx,yy):
+        return cv.remap(im,xx,yy,cv.INTER_CUBIC)
+    def halfway(l,r):
+        gray = [cv.cvtColor(im,cv.COLOR_RGBA2GRAY) for im in (l,r)]
+        flow = cv.DISOpticalFlow_create(cv.DISOPTICAL_FLOW_PRESET_MEDIUM)
+        def move(im,i):
+            dx,dy = cv.split(flow.calc(gray[i],gray[1-i],None))
+            return sample(im,x-dx*.5,y-dy*.5)
+        return cv.addWeighted(move(l,0),.5,move(r,1),.5,0)
+    arm = fade((u-16)/6)*fade((46-u)/6)*fade((v-91)/15)*fade((155-v)/7)
+    skirt = fade((v-142)/14)
+    mask = np.maximum(arm,skirt)[:,:,None]
+    for i,im in enumerate(a):
+        shift = round(z*[-1,0,0,-1,-2,-2,-2,-1][i%8])
+        base = np.roll(a[14],shift,axis=0)
+        moving = halfway(a[i-1],a[(i+1)%16]) if i%2 else im
+        sleeve = a[i-1] if i in (5,13) else im
+        outer = (fade((v-145)/9)*fade((u-24)/9))[:,:,None]
+        moving = sleeve*(1-outer)+moving*outer
+        moving = sample(moving,x,y-shift*fade((163-v)/28))
+        if i in (3,11):
+            # 使用下一格承重靴，依腳步位置平移
+            side = 1 if i==3 else -1
+            toe = (fade((v-179)/7)*fade(((x/z-72)*side+6+14*fade((v-191)/8))/5))[:,:,None]
+            im = im*(1-toe)+sample(a[i+1],x+side*z*2,y)*toe
+        foot = fade((v-164)/9)[:,:,None]
+        data = (base*(1-mask)+moving*mask)*(1-foot)+im*foot
+        data = data.clip(0,255).round().astype('uint8')
+        result = np.array(Image.frombytes('RGBa',raw[0].size,data.tobytes()).convert('RGBA'))
+        result[cloth(result),:3] += 1
+        yield Image.fromarray(result)
 
 
 def build():
@@ -110,35 +151,45 @@ def build():
     labels = ['正面','朝左','背面','朝左走路','雲逸']
     for im,label in zip(stand,labels):
         record(im,label)
-    check('stand',stand+[left.crop((0,0,144,216)),hero.crop((2304,216,2448,432))],labels,5)
     down = [k for pair in zip(cuts('walk-down-key',4,2),cuts('walk-down-mid',4,2)) for k in pair]
     scales = [.381,.390,.384,.393,.384,.393,.388,.394,.387,.393,.383,.389,.384,.400,.387,.395]
     heights = [195,197,196,198,196,198,197,198,197,197,196,197,196,198,196,198]
-    frames = [render(k,s,1,h) for k,s,h in zip(down,scales,heights)]
+    def sequence(z):
+        return list(stabilize([render(k,s,z,h) for k,s,h in zip(down,scales,heights)],z))
+    frames,large = sequence(1),sequence(4/3)
+    data = np.stack([np.array(im.convert('RGBa'),dtype='f')[:,:,:3] for im in frames])
+    for step in (1,2):
+        diff = abs(data-np.roll(data,-step,axis=0)).mean((1,2,3))
+        lines.append(f'144×216 預乘 RGB 平均絕對差，跨 {step} 格含循環 {diff.mean():.3f}，逐格 {diff.astype(float).round(2).tolist()}')
+
     nums = list(map(str,range(1,17)))
     lines.append('正面')
     for im,label in zip(frames,nums):
         record(im,label)
-    check('down',frames,nums,4)
-    check('down-keys',frames[::2],nums[::2],4)
-    for w,seq,name in [(144,frames,'walk-down-game.webp'),(192,[render(k,s,4/3,h) for k,s,h in zip(down,scales,heights)],'walk-down.png')]:
+    check('down',large,nums,4)
+
+    for w,seq,name in [(144,frames,'walk-down-game.webp'),(192,large,'walk-down.png')]:
         sheet = Image.new('RGBA',(16*w,w*3//2))
         for i,im in enumerate(seq):
             sheet.paste(im,(i*w,0))
         sheet.save(D/name,lossless=True)
     for z,suffix in [(1,''),(3,'-3x')]:
         seq = []
-        for i,im in enumerate(frames):
-            pair = Image.new('RGB',(288,216),'#5c7464')
+        for i,im in enumerate(frames if z==1 else large):
+            pair = Image.new('RGB',(288*z,216*z),'#5c7464')
             male = hero.crop((144*i,0,144*i+144,216))
+            male = resize(male,(144*z,216*z))
+            im = resize(im,(144*z,216*z))
             pair.paste(male,(0,0),male)
-            pair.paste(im,(144,0),im)
-            seq.append(pair.resize((288*z,216*z),Image.Resampling.NEAREST))
+            pair.paste(im,(144*z,0),im)
+            seq.append(pair)
         seq[0].save(D/f'compare-down{suffix}.webp',save_all=True,append_images=seq[1:],duration=31,loop=0,lossless=True)
     lines.append('背面')
-    up = [render(k,.453) for k in cuts('walk-up-key',4,2)]
+    up = [render(k,197/k.height) for k in cuts('walk-up-key',4,2)]
     for im,label in zip(up,nums[::2]):
         record(im,label)
+    up = [render(k,197/k.height,2) for k in cuts('walk-up-key',4,2)]
+    stand = [render(k,196/703,2) for k in cuts('stand',3,1)]
     check('up-keys',up[:4]+[stand[2]]+up[4:]+[stand[2]],nums[:8:2]+['背面']+nums[8::2]+['背面'],5)
 
 
@@ -150,9 +201,6 @@ stylized-concept。只畫參考圖最右一位的完全背面，朝遠方走的�
 正面重畫，採用此版
 precise-object-edit。原圖兩排四欄透明精細遊戲人物表。絕對維持原有每一人每一隻手腳的左右位置與前後關係！只輕微調整成下一瞬間，手臂稍微收回，第三欄雙手略微開始擺動。第二欄的前靴改成完全踩平不見鞋底（上排第二人畫面右腳平踩較低，下排第二人畫面左腳平踩較低）。第三欄抬起的腳稍微伸向觀眾。第一與第四欄靴子角度略收。頭髮臉睜眼五官衣裙寬度身高畫風位置原封不動。無字無陰影。""",'格號 頭頂 靴底下界 頭寬 腰帶中線 裙寬 髮寬 衣料平均RGB']
     build()
-    lines.extend([
-        '正面含首尾相鄰差最大：頭寬 1、腰帶 1、裙寬 4、髮寬 3。髮寬沿用腰際外輪廓，背面含擺動袖口，腰帶被遮住。',
-        '人工複核：正面偶數格裙襬較窄，4、12 靴頭偏扁，6 雙手同時向前，16 接 1 頭頂由 11 到 14。背面 1、7、9、15 手掌較張，3 到 5 裙寬差 7，13 到 15 腰際外輪廓差 7。'
-    ])
+    lines.append("背面重畫，內建 image_gen，第七張。stylized-concept。透明背景精細遊戲動作圖集，兩排四欄共八人，無文字無陰影。只複製參考圖最右背面人物八次，完全正背面朝遠方小步走。嚴格照抄站姿尺寸比例與細節，雙髻珠穗只在畫面左，無臉無玉墜無衣襟。長紫髮尖到雲紋，外袍加長蓋到靴筒中段，白裙下緣在身高90%，只露極短黑靴，絕無長腿。手臂緊貼身側前後微擺，手背自然垂直指尖併攏朝地，禁止手掌朝外或側舉，前擺手藏身前。以下左右均為畫面。上排第一左靴遠高小右靴近低露底，左手後擺可見右手隱藏。第二左靴承重右靴離地左手稍後。第三左靴支撐右靴提起經過雙手身側。第四右靴向遠方前伸左靴近右手後擺。下排第一右靴遠高小左靴近低露底，右手後擺左手藏。第二右靴承重左靴離地右手稍後。第三右靴支撐左靴提起經過雙手身側。第四左靴向遠方前伸右靴近左手後擺。")
     print(*lines[2:],sep='\n')
     report.write_text(report.read_text('utf8').split(marker)[0]+'\n'.join(lines)+'\n','utf8')
