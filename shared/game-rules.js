@@ -188,7 +188,7 @@
     nineLeafZhi: { name: '九葉仙芝', icon: '🍄', type: 'material', rarity: '史詩', sell: 95, desc: '九葉俱全，乃凝元丹的主藥' },
     starOre: { name: '星隕礦', icon: '☄️', type: 'material', rarity: '史詩', sell: 100, desc: '墜自天外，可提煉星辰鐵' },
     qi: { name: '回氣丹', icon: '💊', type: 'pill', rarity: '普通', sell: 15, buy: 40, currency: 'stones', effect: { type: 'restoreMp', value: 40 }, desc: '以靈草煉成的基礎丹藥，服後靈力緩緩回流' },
-    foundation: { name: '培元丹', icon: '🧪', type: 'pill', rarity: '精良', sell: 60, buy: 150, currency: 'stones', effect: { type: 'addXpPercent', value: 0.20 }, desc: '固本培元的丹藥，助修士穩固根基' },
+    foundation: { name: '培元丹', icon: '🧪', type: 'pill', rarity: '精良', sell: 60, noAuction: true, effect: { type: 'addXpPercent', value: 0.20 }, desc: '固本培元的丹藥，助修士穩固根基' },
     spiritGrass: { name: '靈草', icon: '🌿', type: 'material', rarity: '普通', sell: 8, desc: '生長於靈氣濃郁之地的草藥，煉丹常用材料' },
     beastHide: { name: '靈獸皮', icon: '🦴', type: 'material', rarity: '普通', sell: 12, desc: '堅韌的靈獸毛皮，可用於製作法袍' },
     demonCore: { name: '妖丹', icon: '🔴', type: 'material', rarity: '精良', sell: 35, desc: '妖獸體內凝結的靈力結晶，煉丹煉器皆可用' },
@@ -373,7 +373,7 @@
 
   // ───── 商店（原 index.html）─────
   /* 交易所「仙品鋪」要賣什麼，就把 ITEMS 裡有設定 buy 價格的道具 id 填進這個陣列 */
-  const SHOP_ITEMS = ['hoeA', 'pickA', 'axeA', 'knifeA', 'qi', 'bigQi', 'hpPill', 'huichun', 'foundation', 'commonEgg', 'commonFeed', 'zhuanggu', 'kaiqiao', 'ningshen', 'zhuanyun']
+  const SHOP_ITEMS = ['hoeA', 'pickA', 'axeA', 'knifeA', 'qi', 'bigQi', 'hpPill', 'huichun', 'commonEgg', 'commonFeed', 'zhuanggu', 'kaiqiao', 'ningshen', 'zhuanyun']
 
   // ───── 裝備煉器寶箱（原 index.html）─────
   /* =========================================================
@@ -833,21 +833,27 @@
   // 煉器：通用裝備沿用 FORGE_RECIPES（成功率 = 1 − 原本的失敗率），時間與洞府等級依佩戴境界而定
   const FORGE_CAVE_MIN = { 0: 20, 1: 30, 2: 45, 3: 60, 4: 90, 5: 120, 6: 150 }, FORGE_CAVE_LV = { 0: 1, 1: 1, 2: 2, 3: 3, 4: 3, 5: 4, 6: 4 }
   // 配方：{ id, item 產物, qty 每份產出幾個, mats 每份材料, stones 每份靈石, min 每份分鐘, lv 需要的洞府等級, rate 基礎成功率 }
+  const XP_PILLS = ['foundation', 'xisui', 'ningyuan']
+  // 僅供舊存檔的爐位與排程結算、退料，不列入新製作與圖鑑。
+  const RETIRED_RECIPES = {
+    dan: [
+      { id: 'foundation', item: 'foundation', qty: 1, mats: { spiritGrass: 3, zhuguo: 2, spiritEgg: 1 }, min: 15, lv: 1, rate: 0.85 },
+      { id: 'xisui', item: 'xisui', qty: 1, mats: { snowLotus: 2, fireLotus: 1, demonCore: 2 }, min: 40, lv: 3, rate: 0.7 },
+      { id: 'zhiNingyuan', item: 'ningyuan', qty: 1, mats: { nineLeafZhi: 6, sunGinseng: 3 }, min: 60, lv: 5, job: 6, rate: 0.8 },
+      { id: 'ningyuan', item: 'ningyuan', qty: 1, mats: { lingzhi: 2, snowLotus: 3, demonCore: 4 }, min: 90, lv: 5, rate: 0.55 },
+    ],
+  }
   const CAVE_RECIPES = {
     dan: [
       { id: 'qi', item: 'qi', qty: 3, mats: { spiritGrass: 2 }, min: 5, lv: 1, rate: 0.95 },
       { id: 'hpPill', item: 'hpPill', qty: 3, mats: { spiritGrass: 2, spiritEgg: 1 }, min: 5, lv: 1, rate: 0.95 },
       { id: 'bigQi', item: 'bigQi', qty: 2, mats: { spiritGrass: 3, zhuguo: 1 }, min: 10, lv: 1, rate: 0.9 },
-      { id: 'foundation', item: 'foundation', qty: 1, mats: { spiritGrass: 3, zhuguo: 2, spiritEgg: 1 }, min: 15, lv: 1, rate: 0.85 },
       { id: 'beastPill', item: 'beastPill', qty: 2, mats: { demonCore: 1, spiritEgg: 2 }, min: 15, lv: 1, rate: 0.85 },
       { id: 'huichun', item: 'huichun', qty: 1, mats: { zhuguo: 2, spiritGrass: 2, beastBlood: 1 }, min: 20, lv: 2, rate: 0.85 },
       { id: 'kuangbao', item: 'kuangbao', qty: 1, mats: { fireLotus: 1, beastBlood: 1 }, min: 20, lv: 2, rate: 0.8 },
-      { id: 'xisui', item: 'xisui', qty: 1, mats: { snowLotus: 2, fireLotus: 1, demonCore: 2 }, min: 40, lv: 3, rate: 0.7 },
       { id: 'sunPojing', item: 'pojing', qty: 1, mats: { sunGinseng: 3, zhuguo: 3 }, min: 36, lv: 3, job: 4, rate: 0.8 },
       { id: 'pojing', item: 'pojing', qty: 1, mats: { snowLotus: 2, zhuguo: 3, spiritJade: 1 }, min: 45, lv: 3, rate: 0.7 },
       { id: 'bigHpPill', item: 'bigHpPill', qty: 1, mats: { lingzhi: 1, fireLotus: 2 }, min: 60, lv: 4, rate: 0.65 },
-      { id: 'zhiNingyuan', item: 'ningyuan', qty: 1, mats: { nineLeafZhi: 6, sunGinseng: 3 }, min: 60, lv: 5, job: 6, rate: 0.8 },
-      { id: 'ningyuan', item: 'ningyuan', qty: 1, mats: { lingzhi: 2, snowLotus: 3, demonCore: 4 }, min: 90, lv: 5, rate: 0.55 },
     ],
     qi: [
 
@@ -950,7 +956,7 @@
   }
   // 以配方編號找出所屬職業，介面傳入配方副本也能套用。
   const recipeKinds = {}
-  for (const [kind, recipes] of Object.entries(CAVE_RECIPES)) {
+  for (const [kind, recipes] of [...Object.entries(CAVE_RECIPES), ...Object.entries(RETIRED_RECIPES)]) {
     for (const r of recipes) recipeKinds[r.id] = kind
   }
   const craftLevels = (s, r) => (s.life?.[recipeKinds[r.id]]?.lv || 1) - 1
@@ -969,7 +975,8 @@
     return { A: level(fate?.A), B: level(fate?.B), C: level(fate?.C) }
   }
   const caveMs = (s, r, n = 1) => Math.round(r.min * 60000 * n * (caveLv(s) ? caveLv(s).speed : 1) * (1 - craftLevels(s, r) * 0.01) * (1 - fateBonus(s, recipeKinds[r.id] + 'A')))   // 煉製所需時間
-  const caveRecipe = (fac, id) => (CAVE_RECIPES[fac] || []).find((r) => r.id === id) || null
+  const retiredRecipe = (fac, id) => RETIRED_RECIPES[fac]?.find((r) => r.id === id)
+  const caveRecipe = (fac, id) => CAVE_RECIPES[fac]?.find((r) => r.id === id) || retiredRecipe(fac, id) || null
   const fmtDur = (min) => {
     // 不足一小時先換算成整秒，讓秒數自然進位。
     if (min > 0 && min < 60) {
@@ -1623,6 +1630,7 @@
     },
     caveCraft(s, p, out, ctx) {
       const c = atCave(s, ctx), fac = caveFac(p), F = CAVE_FACS[fac], queue = c.queue[fac]
+      if (retiredRecipe(fac, String(p.r || ''))) fail('此丹已不能煉製，可從妖獸身上取得')
       const slot = c.jobs[fac].findIndex((job) => !job)   // -1 = 沒有空爐位，改排入排程
       if (slot < 0 && queue.length >= CAVE_QUEUE_MAX) fail('爐位與排程都滿了。')
       const r = caveRecipe(fac, String(p.r || ''))
@@ -1697,7 +1705,6 @@
     { item: 'spiritJade', weight: 8, min: 1, max: 2 },
     { item: 'ancientCoin', weight: 7, min: 1, max: 2 },
     { item: 'advancedFeed', weight: 6, min: 1, max: 2 },
-    { item: 'xisui', weight: 5, min: 1, max: 1 },
     { item: 'pojing', weight: 4, min: 1, max: 1 },
     { item: 'jadePouch', weight: 4, min: 1, max: 1 },
     { item: 'starIron', weight: 3, min: 1, max: 1 },
@@ -1709,7 +1716,6 @@
     { item: 'tongmingDan', weight: 1, min: 1, max: 1 },
     { item: 'tongshenDan', weight: 1, min: 1, max: 1 },
     { item: 'tianmingDan', weight: 1, min: 1, max: 1 },
-    { item: 'ningyuan', weight: 1, min: 1, max: 1 },
     { item: 'dujie', weight: 1, min: 1, max: 1 },
   ]
 
@@ -1917,6 +1923,16 @@
     hundunvoid: [{ item: 'skyGold', chance: 0.08, min: 1, max: 1 }, { item: 'thunderWood', chance: 0.08, min: 1, max: 1 }],
     shangguxu: [{ item: 'skyGold', chance: 0.12, min: 1, max: 1 }, { item: 'divineForgeStone', chance: 0.04, min: 1, max: 1 }],
   }
+  // 各境界每隻妖獸的額外掉落率，個別妖獸原有的同種掉落優先。
+  const XP_PILL_RATES = [
+    { foundation: 0.03 },
+    { foundation: 0.03, xisui: 0.015 },
+    { xisui: 0.025, ningyuan: 0.005 },
+    { xisui: 0.025, ningyuan: 0.005 },
+    { xisui: 0.015 },
+    { xisui: 0.025, ningyuan: 0.005 },
+    { xisui: 0.005 },
+  ]
   LOCATIONS.sort((a, b) => a.reqRealm - b.reqRealm) // 依解鎖境界排序
   /* 妖獸成長：玩家氣血上限隨境界提高，妖獸數值也要跟著放大。
    * 以「該秘境解鎖境界、第一層」的氣血上限相對起始值的倍率 k 為基準：
@@ -1932,6 +1948,13 @@
     })
   })
   LOCATIONS.forEach((loc) => loc.monsters.forEach((m) => m.loot.push(...[...REALM_PET_LOOT, ...REALM_COMMON_LOOT].filter((e) => (e.minRealm || 0) <= loc.reqRealm), ...(LOCATION_FORGE_LOOT[loc.id] || []))))
+  for (const { reqRealm, monsters } of LOCATIONS) {
+    for (const [item, chance] of Object.entries(XP_PILL_RATES[reqRealm] || {})) {
+      for (const m of monsters) {
+        if (!m.loot.some(e => e.item === item)) m.loot.push({ item, chance, min: 1, max: 1 })
+      }
+    }
+  }
 
   // ───── 宗門（原 index.html）─────
   /* =========================================================
@@ -5620,7 +5643,7 @@
     return out
   }
 
-  const API = { isLocked, secretInfo, LOADOUT_MAX, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, withPractice, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, KILL, killRealmMul, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, GEAR_LOOKS, gearLook, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, petBonus, petTraitText, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveDummyOf, caveDummyMove, caveGrid, caveNpcs }
+  const API = { RETIRED_RECIPES, XP_PILLS, isLocked, secretInfo, LOADOUT_MAX, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, withPractice, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, KILL, killRealmMul, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, GEAR_LOOKS, gearLook, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, petBonus, petTraitText, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveDummyOf, caveDummyMove, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
