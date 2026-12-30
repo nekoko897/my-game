@@ -2,7 +2,8 @@
  * 啟動：node server.js   → 開啟 http://localhost:3000
  * 資料存於 Supabase 雲端資料庫（使用內建 https 模組）。
  * 遊戲規則與資料在 shared/game-rules.js（前端與伺服器共用）。伺服器是唯一計算與保存數值的地方。
- * HERO25=1 → 開放雲逸 2.5D 造型（預設關閉）。
+ * HERO25=1 → 開放男女 2.5D 造型（預設關閉）。
+ * HERO25ONLY=1 → 搭配 HERO25=1，只顯示男女 2.5D 造型，新帳號可首次選角。
  * REPORTS_KEY 工作室看板讀取玩家回報用的金鑰；未設定時停用
  * 測試用環境變數：ACCOUNT_PER_IP=0 → 不限制同一網路建立帳號的數量與間隔（預設最多 3 個、每 2 天 1 個；正式環境不要設定）。
  */
@@ -3495,6 +3496,7 @@ async function handle(req, res) {
       // 重複選角先回傳最新造型，合法選角沿用下方一般操作的限流。
       const needLook = needsLook(pl)
       if (!needLook || (b.p.look !== 'm00000' && b.p.look !== 'f00000')) {
+        if (limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
         return json(res, 200, { ok: false, error: needLook ? '造型資料不正確' : '此帳號無法再次選擇造型。', needLook, state: clientSave(pl.save) })
       }
     } else if (hero25Only && p === '/api/act') {
@@ -3505,7 +3507,7 @@ async function handle(req, res) {
         return json(res, 200, { ok: true, logs: [], state: clientSave(pl.save) })
       }
       if (type === 'setLook' || type === 'setHeroLook') {
-        return json(res, 200, { ok: false, error: '目前只開放雲逸 2.5D 造型' })
+        return json(res, 200, { ok: false, error: '目前只開放 2.5D 造型' })
       }
     }
     if (!hero25 && p === '/api/act' && String(b.type) === 'setHeroLook' && b.p?.v25) {
