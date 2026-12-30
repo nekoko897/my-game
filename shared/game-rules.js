@@ -185,7 +185,7 @@
     thunderCopper: { name: '雷紋銅', icon: '🟠', type: 'material', rarity: '稀有', sell: 65, desc: '銅面生有雷紋，研粉可製符' },
     sunGinseng: { name: '赤陽參', icon: '🥕', type: 'material', rarity: '史詩', sell: 75, desc: '吸飽日華的靈參，可助破境' },
     moltenGold: { name: '熔金石', icon: '🌋', type: 'material', rarity: '史詩', sell: 80, desc: '蘊有地火，可熔煉隕礦' },
-    nineLeafZhi: { name: '九葉仙芝', icon: '🍄', type: 'material', rarity: '史詩', sell: 95, desc: '九葉俱全，乃凝元丹的主藥' },
+    nineLeafZhi: { name: '九葉仙芝', icon: '🍄', type: 'material', rarity: '史詩', sell: 95, desc: '九葉俱全，可煉成仙芝液' },
     starOre: { name: '星隕礦', icon: '☄️', type: 'material', rarity: '史詩', sell: 100, desc: '墜自天外，可提煉星辰鐵' },
     qi: { name: '回氣丹', icon: '💊', type: 'pill', rarity: '普通', sell: 15, buy: 40, currency: 'stones', effect: { type: 'restoreMp', value: 40 }, desc: '以靈草煉成的基礎丹藥，服後靈力緩緩回流' },
     foundation: { name: '培元丹', icon: '🧪', type: 'pill', rarity: '精良', sell: 60, noAuction: true, effect: { type: 'addXpPercent', value: 0.20 }, desc: '固本培元的丹藥，助修士穩固根基' },
