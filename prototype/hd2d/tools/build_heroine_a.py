@@ -20,7 +20,7 @@ def cut(name,i):
     im=Image.fromarray(a)
     return im.crop(im.getbbox())
 
-def tone(im,ref=None):
+def tone(im,ref=None,guide=False):
     a=np.array(im)
     rgb=a[:,:,:3].astype('float32')
     if ref:
@@ -28,7 +28,11 @@ def tone(im,ref=None):
         for j in range(3):
             q=[1,10,25,50,75,90,99]
             rgb[:,:,j]=np.interp(rgb[:,:,j],np.percentile(rgb[:,:,j][a[:,:,3]>180],q),np.percentile(b[:,:,j][b[:,:,3]>180],q))
-    # 僅在淺色裙料內消除斑點，保留深色摺線
+    a[:,:,:3]=rgb
+    if not guide:
+        return Image.fromarray(a)
+    # 舊色階只供定位與光流計算，維持原動作
+
     r,g,b=cv.split(rgb)
     m=(np.indices(r.shape)[0]>im.height*.645)&(b>g-10)&(r>g-10)
     w=(m*np.clip((g-120)/55,0,1))[:,:,None]
@@ -40,6 +44,7 @@ def fit(im,h):
     return resize(im,(round(im.width*h/im.height),h))
 
 keys=[cut('attempt1' if i==6 else 'src',i) for i in range(8)]
+guides=[fit(tone(k,keys[2] if i==6 else None,True),420) for i,k in enumerate(keys)]
 keys=[fit(tone(k,keys[2] if i==6 else None),420) for i,k in enumerate(keys)]
 from build_hero_a import flow,warp
 
@@ -57,25 +62,26 @@ def register(k):
     x,y=cv.minMaxLoc(match)[3]
     return warp(a,grid+[x-120,y-27])
 
-def halfway(a,b):
-    f=flow(a,b)
+def halfway(a,f):
+
     return warp(a,grid-.5*warp(f,grid-.5*f))
 
 poses=list(map(register,keys))
+motion=list(map(register,guides))
 frames=[]
 for i,a in enumerate(poses):
     frames.append(a)
     if i==3:
-        mid=halfway(a,poses[4])
+        mid=halfway(a,flow(motion[3],motion[4]))
     elif i==4:
         # 靴尖隨步幅向前，保持靴跟原形
-        f=flow(poses[5],a)
+        f=flow(motion[5],motion[4])
         d=.5*warp(f,grid-.5*f)
         t=np.clip((Y-320)/65,0,1)[:,:,None]
         boot=np.dstack((-20+24*np.clip((X-166)/40,0,1),np.clip((146-X)*.25,0,10)))
         mid=warp(poses[5],grid-d*(1-t)-boot*t)
     else:
-        mid=register(fit(tone(cut('mid-src',i),keys[2]),420))
+        mid=register(fit(tone(cut('mid-src',i),guides[2]),420))
     frames.append(mid)
 
 hero=Image.open(D.parents[1]/'hero25-m.webp').convert('RGBA')
@@ -109,26 +115,66 @@ def cloth(a):
     y=np.indices(g.shape)[0]/len(g)
     return (m>230)&(y>.42)&(y<.76)&(g>r+2)&(g>b-4)&(g>65)&(g<220)
 
+def regions(seed, minimum):
+    disk=lambda n: cv.getStructuringElement(cv.MORPH_ELLIPSE,(n,n))
+    m=cv.morphologyEx(np.uint8(seed),cv.MORPH_OPEN,disk(3))
+    m=cv.morphologyEx(m,cv.MORPH_CLOSE,disk(7))
+    _,labels,stats,_=cv.connectedComponentsWithStats(m)
+    keep=stats[:,4]>=minimum
+    keep[0]=False
+    m=np.uint8(keep[labels])
+    holes=m.copy()
+    cv.floodFill(holes,None,(0,0),1)
+    return cv.GaussianBlur(np.float32(m | (1-holes)),(0,0),1.6)
+
 def balance(a,i):
     rgb=a[:,:,:3].astype('f')
-    r,g,b=cv.split(rgb)
-    mask=cloth(a)
-    delta=np.array([137,150,142])-rgb[mask].mean(0)+[3,-2,1,-2,-1,5,0,0,-1,-3,-3,0,-17,-1,2,0][i]
-    weight=np.clip((g-r+3)/7,0,1)*np.clip((g-b+9)/8,0,1)*np.clip((g-40)/30,0,1)
-    weight*=np.clip((Y-148)/20,0,1)*np.clip((380-Y)/30,0,1)
-    a[:,:,:3]=np.clip(rgb+weight[:,:,None]*delta,0,255)
-    return a
-
+    if i==14:
+        # 沿玉墜旁滾邊上下兩端的切面內插
+        for y in range(236,292):
+            t=(y-236)/56
+            x=np.arange(195,250)
+            u=x-204-21*t
+            f=np.clip((9-abs(u))/3,0,1)*min(1,t*8,(1-t)*8)
+            for c in range(3):
+                v=rgb[:,:,c]
+                patch=(1-t)*np.interp(u+204,X[0],v[236])+t*np.interp(u+225,X[0],v[292])
+                v[y,x]+=f*(patch-v[y,x])
+    r,g,b=cv.split(cv.GaussianBlur(rgb,(3,3),.7))
+    opaque=a[:,:,3]>230
+    skirt=regions(opaque&(Y>224)&(g>114)&(b>=g)&(r>=g-4)&(b>r-6),190)
+    robe=regions(opaque&(Y>139)&(Y<375)&(g>r+2)&(g>b-4)&(g>53),45)
+    robe*=np.clip((Y-139)/22,0,1)*np.clip((375-Y)/20,0,1)
+    smooth=cv.bilateralFilter(rgb,9,29,3)
+    rgb+=(smooth-rgb)*robe[:,:,None]
+    clean=cv.bilateralFilter(cv.medianBlur(rgb,5),13,42,5)
+    strength=skirt*(1-robe)*np.clip((g-120)/55,0,1)
+    rgb+=((clean*.72+[71.4,70.56,70])-rgb)*strength[:,:,None]
+    delta=np.array([137,150,142])-rgb[cloth(a)].mean(0)
+    return rgb,robe[:,:,None],delta
 for i,a in enumerate(frames):
     shift=[-2,1,-1,-1,4,4,-6,-5,-6,7,1,5,9,-3,-1,1][i]
     if shift:
         a=warp(a,grid-np.dstack((X*0,shift*2.12*(np.clip((X-170)/32,0,1) if i==12 else 1)*np.clip(1-abs(Y-367)/54,0,1))))
-    a=balance(a.copy(),i)
-    a=np.round(base*w+a*(1-w)).astype('uint8')
-    im=Image.fromarray(a)
+    rgb,area,delta=balance(a,i)
+    a=a.copy()
+    im=Image.fromarray(np.round(base*w+a*(1-w)).astype("uint8"))
     _,top,_,bottom=im.getchannel('A').point(lambda t:255 if t>=115 else 0).getbbox()
     im=im.crop((0,top,400,bottom))
     h=196+[0,0,1,1,2,2,1,1][i%8]
+    best=float("inf")
+    for _ in range(10):
+        a[:,:,:3]=np.clip(np.rint(rgb+area*delta),0,255)
+        merged=np.round(base*w+a*(1-w)).astype("uint8")
+        trial=Image.fromarray(merged).crop((0,top,400,bottom))
+        sample=np.asarray(render(trial,1,h))
+        error=[135,148,141]-sample[cloth(sample),:3].mean(0)
+        if abs(error).max()<best:
+            best=abs(error).max()
+            im=trial
+        if best<.35:
+            break
+        delta+=error*1.2
     internal=render(im,4/3,h)
     g=render(im,1,h)
     big=render(im,3,h)
@@ -162,6 +208,22 @@ for i in range(16):
     hem=np.where(skirt[145:198,44:102])[0].max()+144
     light=cv.cvtColor(a,cv.COLOR_RGBA2GRAY)[cloth(a)].mean()
     assert g.getbbox()[3]==213
-    rows.append((light,g.getbbox()[1],hem))
-for i,(l,t,h) in enumerate(rows):
-    print(f'{i+1:02} {l:.1f} {rows[(i+1)%16][0]-l:+.1f} {t} {h}')
+    rows.append((light,g.getbbox()[1],hem,a[cloth(a),:3].mean(0)))
+
+report=D/'walk-prompts.txt'
+header=report.read_text(encoding='utf-8-sig').split('格號 亮度')[0]
+lines=['格號 亮度 亮度差 頭頂Y 裙底Y 外袍平均RGB 下一格減本格RGB']
+for i,(l,t,h,color) in enumerate(rows):
+    nxt=rows[(i+1)%16]
+    lines.append(f'{i+1:02} {l:.1f} {nxt[0]-l:+.1f} {t} {h} '+
+                 ' '.join(f'{v:.2f}' for v in color)+'  '+
+                 ' '.join(f'{v:+.2f}' for v in nxt[3]-color))
+lines.extend(['最弱為第 10 格前靴從跨步轉踩平仍偏快，第 11 格遠手指線較擠。逐格看圖，未實時播放。',
+              '本次生圖 0 次。保留舊光流定位，白裙連通區羽化清斑，青綠布料保邊平滑並依遊戲尺寸調色，第 15 格局部修復滾邊。',
+              '下襬檢查圖由左至右、由上至下為第 1 至 16 格，最後一列為定稿。'])
+report.write_text(header+'\n'.join(lines)+'\n',encoding='utf-8')
+sheet=Image.new('RGB',(3500,2875),bg)
+for i,panel in enumerate(large+[check.crop((3024,0,3888,648))]):
+    crop=panel.crop((482,370,832,600))
+    sheet.paste(crop.resize((875,575)),(875*(i%4),575*(i//4)))
+sheet.save(D/'check-hem.png')
