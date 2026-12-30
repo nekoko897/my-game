@@ -4641,13 +4641,17 @@
     try {
       if (Array.isArray(equipped)) return ''
       const codes = []
+      let weaponQuality = 0
       for (const slot of ['weapon', 'armor']) {
         if (!Object.hasOwn(equipped, slot)) continue
         const id = equipped[slot]
         if (!validItemId(id) || ITEMS[id].equip?.slot !== slot) continue
         const base = ITEMS[id].base || id
-        if (Object.hasOwn(GEAR_LOOKS, base)) codes.push(GEAR_LOOKS[base])
+        if (!Object.hasOwn(GEAR_LOOKS, base)) continue
+        codes.push(GEAR_LOOKS[base])
+        if (slot === 'weapon') weaponQuality = ITEMS[id].quality
       }
+      if (weaponQuality) codes.push('q' + weaponQuality)
       return codes.join('.')
     } catch {
       return ''
