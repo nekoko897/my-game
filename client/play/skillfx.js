@@ -142,8 +142,9 @@ const Looks = (() => {
   function loadAura() {
     return new Promise(resolve => {
       const im = new Image()
-      im.onerror = () => resolve(null)
-      im.onload = () => resolve(im.naturalWidth === 3200 && im.naturalHeight === 320 ? im : null)
+      const timer = setTimeout(() => resolve(null),5000)
+      im.onerror = () => { clearTimeout(timer); resolve(null) }
+      im.onload = () => { clearTimeout(timer); resolve(im.naturalWidth === 3200 && im.naturalHeight === 320 ? im : null) }
       im.src = 'img/characters/gear-aura-v2.webp'
     })
   }
@@ -170,14 +171,22 @@ const Looks = (() => {
     }
     im.onload = async () => {
       if (im.naturalWidth !== size*10 || im.naturalHeight !== size) return im.onerror()
-      const art = await aura
-      const cells = filledCells(im,size)
-      const glow = surface(1600,2560)
-      if (art && size === 256) auraCells = filledCells(art,320)
-      cells.forEach((ok,i) => {
-        if (ok) bakeWeapon(im,size,i,glow,auraCells[i] && art)
-      })
-      glowAtlas = glow.canvas
+      let cells
+      try {
+        cells = filledCells(im,size)
+        const art = size === 256 && await aura
+        const glow = surface(1600,2560)
+        if (art) auraCells = filledCells(art,320)
+        cells.forEach((ok,i) => {
+          if (ok) bakeWeapon(im,size,i,glow,auraCells[i] && art)
+        })
+        glowAtlas = glow.canvas
+      } catch (err) {
+        cells ||= Array(10).fill(true)
+        glowAtlas = null
+        auraCells = []
+        console.warn('Weapon FX unavailable',err)
+      }
       bladeCells = cells
       blade = im
       document.dispatchEvent(new Event('lookLoaded'))
@@ -223,12 +232,12 @@ const Looks = (() => {
       for (let j=0;j<N;j++) {
         if (!d[j] || d[j]>45) continue
         const r = d[j]/3, k = j*4
-        const c = r<1.5 ? bright : row ? color : 0x261934
+        const c = r<=2 ? bright : color
         b[k] = c>>16
         b[k+1] = (c>>8)&255
         b[k+2] = c&255
-        b[k+3] = r<1.5 ? (r===1 ? 225 : 155) :
-          row ? (151+boost*32)*Math.exp(-((r-1)**2)/(width*width)) : r<=2.3 ? 58 : 0
+        b[k+3] = r<=2 ? (r===1 ? 250 : r<2 ? 210 : 116) :
+          row ? (151+boost*32)*Math.exp(-((r-1)**2)/(width*width)) : 0
       }
       g.putImageData(rim,x,row*160)
     }
@@ -244,11 +253,20 @@ const Looks = (() => {
       g.globalAlpha = 1
       g.drawImage(flame.canvas,x,480)
     }
-    for (const y of [500,820]) {
+    // Average the first solid scanline in the same coordinates as the FX.
+    let tipX = 0, tipY = 0, count = 0
+    if (i !== 6) for (let j=0;j<N;j++) {
+      if (count && j>=160*(tipY+1)) break
+      if (a[j*4+3]<96) continue
+      tipY = Math.floor(j/160)
+      tipX += j%160+.5
+      count++
+    }
+    if (count) for (const y of [480.5+tipY,800.5+tipY]) {
       g.beginPath()
       for (let j=0;j<8;j++) {
         const r = j%2 ? 1.6 : 8
-        g.lineTo(x+80+r*Math.cos(j*Math.PI/4),y+r*Math.sin(j*Math.PI/4))
+        g.lineTo(x+tipX/count+r*Math.cos(j*Math.PI/4),y+r*Math.sin(j*Math.PI/4))
       }
       g.strokeStyle = hue(i)
       g.lineWidth = 1
@@ -284,7 +302,9 @@ const Looks = (() => {
   let loadingWeapons = false
   const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
   function gearMotion() {
-    return !reducedMotion?.matches && gameSetting('gfx.quality') !== 'low' && gameSetting('gfx.skillFx') !== 'lite'
+    const hd = window.town?.view3d
+    const quality = hd?.active ? hd.quality : gameSetting('gfx.quality')
+    return !reducedMotion?.matches && quality !== 'low' && gameSetting('gfx.skillFx') !== 'lite'
   }
   const flowFrame = ms => 6+Math.floor(ms%1600/160)
   const nearest = Array(8), distances = new Float64Array(8)
@@ -345,10 +365,10 @@ const Looks = (() => {
           const q = +(gv.match(/\.q([1-4])$/)?.[1] || 0)
           weapon = partsCache['w'+cell+':'+size+':'+q] ||= {
             image:blade,cell,size,q,light:q ? hue(cell) : lights[cell],accent:accent(cell),
-            glow:q ? {image:glowAtlas,col:cell,row:q-1} : null,
+            glow:glowAtlas && q ? {image:glowAtlas,col:cell,row:q-1} : null,
             aura:q >= 3 && auraCells[cell] ? {image:glowAtlas,col:cell,row:4} : null,
-            star:q === 4 ? {image:glowAtlas,col:cell,row:5} : null,
-            flow:q >= 3 ? {image:glowAtlas,col:cell} : null
+            star:glowAtlas && cell !== 6 && q === 4 ? {image:glowAtlas,col:cell,row:5} : null,
+            flow:glowAtlas && q >= 3 ? {image:glowAtlas,col:cell} : null
           }
         }
       }
@@ -467,6 +487,18 @@ const Looks = (() => {
     g.putImageData(pixels,0,0)
     return tinted[tint] = cv
   }
+  // Shared weapon-local buffer. Transform the actor's torso into grip space.
+  const frontFX = surface(160,160), torso = surface(80,128)
+  torso.translate(40,64)
+  torso.scale(34*Math.sqrt(1.15),58*Math.sqrt(1.15))
+  const soft = torso.createRadialGradient(0,0,0,0,0,1)
+  soft.addColorStop(.79,'rgba(0,0,0,.45)')
+  soft.addColorStop(1,'rgba(0,0,0,0)')
+  torso.fillStyle = soft
+  torso.fillRect(-1,-1,2,2)
+  function drawFXRow(ctx,glow,row) {
+    ctx.drawImage(glow.image,glow.col*160,row*160,160,160,-80,-124,160,160)
+  }
   function drawGear(ctx,{lk,l25,gv,dir,col,x,y,w,h,layer,progress,name,time}) {
     if (!net.gearLook || !gv) return
     const {kind,weapon,armor} = gearParts(lk,l25,gv)
@@ -496,22 +528,35 @@ const Looks = (() => {
         ctx.imageSmoothingQuality = 'high'
         const moving = flow && time != null && gearMotion()
         if (glow) {
-          const draw = row => ctx.drawImage(glow.image,cell*160,row*160,160,160,-80,-124,160,160)
-          draw(moving ? (weapon.aura ? 1 : 2) : glow.row)
+          const fx = front ? frontFX : ctx
+          if (front) {
+            fx.setTransform(1,0,0,1,80,124)
+            fx.clearRect(-80,-124,160,160)
+          }
+          drawFXRow(fx,glow,moving ? (weapon.aura ? 1 : 2) : glow.row)
           if (moving && weapon.aura) for (let pass=0;pass<2;pass++) {
             const s = auraSample(weapon.q,time,pass)
-            ctx.save()
-            ctx.globalAlpha *= s.alpha
-            ctx.rotate(s.rot)
-            ctx.scale(s.scale,s.scale)
-            draw(weapon.aura.row)
-            ctx.restore()
+            fx.save()
+            fx.globalAlpha *= s.alpha
+            fx.rotate(s.rot)
+            fx.scale(s.scale,s.scale)
+            drawFXRow(fx,glow,weapon.aura.row)
+            fx.restore()
           }
           if (moving && weapon.star) {
-            ctx.save()
-            ctx.globalAlpha *= starAlpha(time)
-            draw(weapon.star.row)
-            ctx.restore()
+            fx.save()
+            fx.globalAlpha *= starAlpha(time)
+            drawFXRow(fx,glow,weapon.star.row)
+            fx.restore()
+          }
+          if (front) {
+            fx.save()
+            fx.globalCompositeOperation = 'destination-out'
+            fx.scale(1/pose.scale,1/pose.scale)
+            fx.rotate(-pose.rot)
+            fx.drawImage(torso.canvas,-pose.x-20,-pose.y-65,40,64)
+            fx.restore()
+            ctx.drawImage(fx.canvas,-80,-124)
           }
         }
         ctx.drawImage(weapon.image,cell*size,0,size,size,-64,-108,128,128)
@@ -1080,16 +1125,17 @@ const SkillFX = (() => {
     }
   }
   function swordTrail(ctx,kind,dir,col,ms,lite,weapon) {
-    const knife = weapon.cell === 5, color = weapon.light
+    const knife = weapon.cell === 5, basic = !weapon.q
+    const color = basic && weapon.cell === 3 ? '#683d91' : weapon.light
     const strong = weapon.q === 4 && Looks.gearMotion()
     const end = Math.min(235,ms), start = Math.max(95,end-105)
     const n = lite ? 10 : 20, points = []
     for (let i=0;i<=n;i++) {
       const u = i/n, pose = Looks.gearPose(kind,dir,col,lerp(start,end,u)/420)
       const dx = Math.sin(pose.rot), dy = -Math.cos(pose.rot), r = 104*pose.scale+3
-      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(strong ? 1.55 : 1)*10*Math.sin(Math.PI*u)})
+      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(strong ? 15.5 : basic && knife ? 17 : 10)*Math.sin(Math.PI*u)})
     }
-    for (const [depth,shade] of [[1,color+(strong ? '58' : '42')],[.72,color+(strong ? 'aa' : '88')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? '#ffe1bb' : '#f5ffff']]) {
+    for (const [depth,shade] of [[1,color+(basic ? '56' : strong ? '58' : '42')],[.72,color+(basic ? '99' : strong ? 'aa' : '88')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? (basic ? '#ff6060' : '#ffe1bb') : '#f5ffff']]) {
       ctx.fillStyle = shade
       ctx.beginPath()
       for (const p of points) ctx.lineTo(p.x,p.y)
