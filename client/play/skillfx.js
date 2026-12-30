@@ -135,7 +135,7 @@ const Looks = (() => {
   const tints = ['#bc7950','#a4eaff','#138474','#bc8d30','#819bdf','#ff5136',
     '#ffea57','#981634','#899747','#209be3','#f6ffff','#ff9625']
   const lights = ['#bfc6cf','#ff421c','#ad50ff','#261c28','#44dfff','#bd0022',
-    '#acffca','#12eb92','#dffaff','#ff9617']
+    '#13dc85','#12eb92','#379fff','#ff9617']
   let blade, mantle, bladeCells, glowAtlas, auraCells = []
   // All FX cells are 160 square, grip (80,124). Rows 0..3 are complete
   // static backs, 4 flame, 5 sparkle, 6..15 blade highlights.
@@ -195,7 +195,9 @@ const Looks = (() => {
     return im
   }
   const hue = i => i === 3 ? '#9944ff' : lights[i]
-  const accent = i => i === 3 ? '#ffda68' : i === 4 ? '#dfffff' : '#fffbe7'
+  const highlights = ['#e0e6ef','#ffb078','#e1adff','#ffda68','#aef5ff',
+    '#ff9295','#a2ffcd','#91ffbd','#98deff','#ffdf87']
+  const accent = i => highlights[i]
   function bakeWeapon(im,size,i,g,art) {
     const mask = surface(160,160), x = i*160
     mask.drawImage(im,i*size,0,size,size,16,16,128,128)
@@ -271,15 +273,16 @@ const Looks = (() => {
       g.strokeStyle = hue(i)
       g.lineWidth = 1
       g.stroke()
-      g.fillStyle = '#fff'
+      g.fillStyle = accent(i)
       g.fill()
     }
     const end = i===3 ? 88 : 94
+    const opacity = i===2 || i===7 || i===9 ? .21 : .46
     for (let f=0;f<10;f++) {
       const y = (6+f)*160, center = end+13-f*(end+10)/9
       const grad = g.createLinearGradient(0,y+center-24,0,y+center+24)
       for (const t of [0,.25,.5,.75,1])
-        grad.addColorStop(t,'rgba(255,255,255,'+(.46*Math.sin(Math.PI*t)**2)+')')
+        grad.addColorStop(t,accent(i)+Math.round(255*opacity*Math.sin(Math.PI*t)**2).toString(16).padStart(2,'0'))
       g.fillStyle = grad
       g.fillRect(x,y,160,end)
       g.globalCompositeOperation = 'destination-in'
@@ -1090,39 +1093,108 @@ const SkillFX = (() => {
   /* ---------- 攻擊招式：from 施法者、to 目標 ---------- */
   // 回傳命中時間（毫秒），讓傷害數字在動畫打到時才跳出來
   // 劍尖距握把 104 像素，外緣再延伸三個角色單位。
+  // Shared centerline for the glow, braid and fittings.
+  const whipY = new Float32Array(17)
   function whipTrail(ctx,kind,dir,col,ms,lite,weapon) {
     const p = Looks.gearPose(kind,dir,col,ms/420)
     ctx.translate(p.x,p.y)
     ctx.rotate(p.rot-Math.PI/2)
     const k = smooth(seg(ms,60,220))*(1-smooth(seg(ms,225,360)))
-    const n = lite ? 8 : 16, length = 75*k
-    ctx.lineCap = 'round'
-    for (const layer of (weapon.q ? [2,1,0] : [1,0])) {
-      ctx.strokeStyle = [ '#854525','#351910',weapon.light ][layer]
-      let x = 6, y = 0
+    const hd = weapon.size === 256, base = hd ? 14 : 6
+    const q = weapon.q, moving = q && Looks.gearMotion()
+    const n = 16, dx = (75-base)*k/n
+    ctx.lineCap = ctx.lineJoin = 'round'
+    for (let i=0;i<=n;i++) {
+      const u = i/n
+      whipY[i] = Math.sin(Math.PI*u)*Math.sin(6*u-ms*.032)*(17-10*k)*k
+    }
+    if (q && k>0) {
+      ctx.beginPath()
+      ctx.moveTo(base,0)
+      for (let i=1;i<=n;i++) ctx.lineTo(base+i*dx,whipY[i])
+      ctx.lineTo(base+n*dx+7*k,-2*k)
+      ctx.save()
+      if (moving && q>=2) {
+        ctx.strokeStyle = weapon.light
+        ctx.globalAlpha *= .17+.065*q+(q>=3 ? .08*Math.sin(ms*.045) : 0)
+        ctx.lineWidth = 6+2*q
+        ctx.stroke()
+      }
+      ctx.restore()
+      ctx.strokeStyle = q>=3 ? weapon.accent : weapon.light
+      ctx.lineWidth = 5.4+.7*q
+      ctx.stroke()
+    }
+    for (let layer=1;layer>=0;layer--) {
+      ctx.strokeStyle = layer ? '#32180e' : '#92502a'
       for (let i=1;i<=n;i++) {
-        const u = i/n
         ctx.beginPath()
-        ctx.moveTo(x,y)
-        x = 6+length*u
-        y = Math.sin(Math.PI*u)*Math.sin(6*u-ms*.032)*(17-10*k)*k
-        ctx.lineTo(x,y)
-        ctx.lineWidth = 2.4-2*u+layer*1.15
+        ctx.moveTo(base+(i-1)*dx,whipY[i-1])
+        ctx.lineTo(base+i*dx,whipY[i])
+        ctx.lineWidth = 2.8-1.6*i/n+layer*1.35
         ctx.stroke()
       }
     }
-    const z = weapon.size/128
-    ctx.save()
+    if (k>.04) for (let i=1;i<=n;i++) {
+      const tip = i===n, dy = whipY[i]-whipY[i-1]
+      ctx.save()
+      ctx.translate(base+(tip ? i : i-.5)*dx,whipY[i]-(tip ? 0 : dy*.5))
+      ctx.rotate(Math.atan2(dy,dx))
+      ctx.scale(k,Math.min(1,k*3)*(1.12-.46*i/n))
+      ctx.beginPath()
+      if (tip) {
+        ctx.moveTo(-1,-2.7)
+        ctx.quadraticCurveTo(4,-1,8,-3)
+        ctx.quadraticCurveTo(5,2.5,-1,2.7)
+      } else if (i%2) {
+        ctx.moveTo(-1,-1.4)
+        ctx.lineTo(1,1.4)
+        ctx.strokeStyle = '#d08b4c'
+        ctx.lineWidth = 1
+        ctx.stroke()
+        ctx.restore()
+        continue
+      } else {
+        ctx.moveTo(-2.6,-2.5)
+        ctx.quadraticCurveTo(0,-.4,2.6,-2.5)
+        ctx.lineTo(2.6,2.5)
+        ctx.quadraticCurveTo(0,.4,-2.6,2.5)
+      }
+      ctx.closePath()
+      ctx.strokeStyle = '#432411'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.fillStyle = '#ffe7af'
+      ctx.fill()
+      if (tip && moving && q===4) {
+        ctx.strokeStyle = weapon.accent
+        ctx.lineWidth = 1.8
+        for (let j=-1;j<=1;j++) {
+          const y = j*6+2*Math.sin(ms*.07)
+          ctx.beginPath()
+          ctx.moveTo(5,y+3)
+          ctx.quadraticCurveTo(10,y+2,13-Math.abs(j)*2,y-3)
+          ctx.stroke()
+        }
+      }
+      ctx.restore()
+    }
     ctx.rotate(Math.PI/2)
     ctx.scale(.42,.42)
-    ctx.drawImage(weapon.image,(weapon.cell*128+54)*z,92*z,20*z,34*z,-10,-16,20,34)
-    ctx.restore()
-    if (weapon.q && k>0) {
-      ctx.fillStyle = weapon.accent
+    // V2 beast head starts at the bottom of the coil. Keep grip (128,216).
+    if (hd) {
       ctx.beginPath()
-      ctx.arc(6+length,0,k*(1+weapon.q*.35),0,Math.PI*2)
-      ctx.fill()
-    }
+      ctx.moveTo(-10,-33)
+      ctx.lineTo(-5.5,-37.5)
+      ctx.lineTo(0,-35)
+      ctx.lineTo(5.5,-37.5)
+      ctx.lineTo(10,-33)
+      ctx.lineTo(10,17)
+      ctx.lineTo(-10,17)
+      ctx.closePath()
+      ctx.clip()
+      ctx.drawImage(weapon.image,weapon.cell*256+108,140,40,110,-10,-38,20,55)
+    } else ctx.drawImage(weapon.image,weapon.cell*128+54,92,20,34,-10,-16,20,34)
   }
   function swordTrail(ctx,kind,dir,col,ms,lite,weapon) {
     const knife = weapon.cell === 5, basic = !weapon.q
@@ -1135,7 +1207,7 @@ const SkillFX = (() => {
       const dx = Math.sin(pose.rot), dy = -Math.cos(pose.rot), r = 104*pose.scale+3
       points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(strong ? 15.5 : basic && knife ? 17 : 10)*Math.sin(Math.PI*u)})
     }
-    for (const [depth,shade] of [[1,color+(basic ? '56' : strong ? '58' : '42')],[.72,color+(basic ? '99' : strong ? 'aa' : '88')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? (basic ? '#ff6060' : '#ffe1bb') : '#f5ffff']]) {
+    for (const [depth,shade] of [[1,color+(basic ? '56' : strong ? '58' : '42')],[.72,color+(basic ? '99' : strong ? 'aa' : '88')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? (basic ? '#ff6060' : '#ffe1bb') : weapon.accent]]) {
       ctx.fillStyle = shade
       ctx.beginPath()
       for (const p of points) ctx.lineTo(p.x,p.y)
