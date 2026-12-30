@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import cv2 as cv
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -215,18 +215,8 @@ def build():
     export(frames,large,nums,'down',0)
     up = list(rear(1))
     export(up,list(rear(4/3)),nums,'up',648)
-    a = np.array(frames[4])
-    # 保留第五格兩側裙襬，中央用站姿垂直白褶蓋住抬起的靴口
-    y,x = np.indices(a.shape[:2])
-    t = (np.clip((y-155)/9,0,1)*np.clip((29-abs(x-70))/9,0,1))[:,:,None]
-    center = np.roll(np.array(stand[0]),-4,axis=0)
-    a = np.uint8(np.rint(a*(1-t)+center*t))
-    hem = np.interp(x,[38,51,66,73,83,97,107],[183,186,187,187,186,184,181])
-    a[y>=hem] = 0
-    legs = np.array(stand[0])
-    legs[:193] = legs[193]
-    legs[y<181] = 0
-    stand[0] = Image.alpha_composite(Image.fromarray(legs),Image.fromarray(a))
+    # 整張正面站姿等比放大，保留原有飄帶與裙褶輪廓
+    stand[0] = render(next(iter(cuts('stand',3,1))),198/703)
     check('stand',stand+[left.crop((0,0,144,216)),hero.crop((0,0,144,216))],labels,5)
     idle = []
     for k in stand:
@@ -308,6 +298,10 @@ def rear(z):
             fixed[round(191*z):,edge[1]:edge[2]] = 0
         if i == 14:
             legs[round(193*z):start,edge[2]:edge[3]] = legs[start,edge[2]:edge[3]]
+        if i in (11,13):
+            # 左靴整塊下移，靴筒頂端藏在裙內
+            split = (edge[1]+edge[2])//2
+            legs[:,:split] = np.roll(legs[:,:split],round(3*z),axis=0)
         yield Image.alpha_composite(Image.fromarray(legs),Image.fromarray(fixed))
 
 
@@ -360,7 +354,7 @@ if __name__ == '__main__':
                     boot[:203] = 0
                 widths.append(int(span(boot,201,213)))
             lines.append(f'前靴下段含框寬（透明度過半，y≥201，第6、14格避後靴取203起）{widths}')
-    lines.append('內部版正背各16格放大2.2倍檢視。背面雙手固定，1、7、9、15的遠靴露出較短，靴筒偏直。正面3、11改取下一格承重靴，鞋底露出很少。2、10、14雲紋取單格，外袍折角仍稍軟。站立採第5格，中央抬腳處補站姿白褶與雙靴。')
+    lines.append('內部版正背各16格放大2.2倍檢視。背面雙手固定，1、7、9、15的遠靴露出較短，靴筒偏直。正面3、11改取下一格承重靴，鞋底露出很少。2、10、14雲紋取單格，外袍折角仍稍軟。正面站立採完整站姿等比放大。')
     notes = lines[:3]+lines[lines.index('正面含站立'):]
     print(*notes,sep='\n')
     report.write_text(report.read_text('utf8').split(marker)[0].rstrip()+'\n\n'+'\n'.join(notes)+'\n','utf8')
