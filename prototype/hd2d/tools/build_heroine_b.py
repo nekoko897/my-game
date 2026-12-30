@@ -128,7 +128,7 @@ def stabilize(raw,z):
     for i,im in enumerate(a):
         shift = round(z*[-1,0,0,-1,-2,-2,-2,-1][i%8])
         base = np.roll(a[14],shift,axis=0)
-        moving = halfway(a[i-1],a[(i+1)%16]) if i%2 else im
+        moving = a[i-1] if i in (1,9,13) else halfway(a[i-1],a[(i+1)%16]) if i%2 else im
         sleeve = a[i-1] if i in (5,13) else im
         outer = (fade((v-145)/9)*fade((u-24)/9))[:,:,None]
         moving = sleeve*(1-outer)+moving*outer
@@ -148,19 +148,57 @@ def stabilize(raw,z):
         dark = (zone*fade((.99-alpha)/.19))[:,:,None]
         result[:,:,:3] = np.rint(result[:,:,:3]*(1-dark)+ink*dark)
         result[cloth(result),:3] += 1
+        r,g,b,m = cv.split(result.astype('f'))
+        hair = fade((110-g)/48)*fade((r-g)/9)*fade((155-v)/20)
+        skin = fade((r-g-10)/28)*fade((r-136)/50)
+        boot = fade((v-159)/6)*fade((29-u)/6)*fade((r-b-9)/16)*fade((r-g-5)/11)*fade((r-125)/28)*fade((185-v)/4)
+        if i in (4,5,12,13):
+            boot *= 0
+        rgb = result[:,:,:3]-hair[:,:,None]*[13,9,10]+skin[:,:,None]*[6,10,5]
+        result[:,:,:3] = np.clip(rgb*(1-boot[:,:,None])+boot[:,:,None]*[62,45,55],0,255)
+        if i not in (4,5,12,13):
+            # 去除靴口殘留的單點亮色
+            mid = 79 if i in (0,1,2,3,14,15) else 61
+            weight = fade((v-166)/4)*fade((187-v)/4)*fade((15-abs(x/z-mid))/4)
+            smooth = cv.medianBlur(result[:,:,:3],5 if i in (1,9) else 3)
+            result[:,:,:3] = np.minimum(result[:,:,:3],np.rint(smooth*weight[:,:,None]+result[:,:,:3]*(1-weight[:,:,None])))
         yield Image.fromarray(result)
+
+
+def finish(seq,z):
+    y,x = np.indices(np.array(seq[0]).shape[:2],dtype='f')
+    for i,j,dx,scale in [(0,1,0,1.04),(8,9,-1,1.04),(2,3,2,1.07),(10,11,-4,1.10),(7,7,0,1.06),(11,11,0,1.05),(5,5,0,1.05),(13,13,0,1.05)]:
+        a = np.array(seq[i].convert('RGBa'))
+        center = {0:76,8:62,2:76,10:63,7:60,11:63,5:79,13:60}[i]
+        xx = (x-(center+dx)*z)/scale+center*z
+        yy = (y-213*z)/scale+213*z
+        patch = cv.remap(np.array(seq[j].convert('RGBa')),xx,yy,cv.INTER_CUBIC)
+        t = np.clip((y/z-(185 if i in (2,10,11,5,13) else 180))/5,0,1)[:,:,None]
+        data = np.uint8(np.rint(a*(1-t)+patch*t))
+        seq[i] = Image.frombytes('RGBa',seq[i].size,data.tobytes()).convert('RGBA')
+    # 平滑髮尾、外袍與後靴的半透明外緣
+    for i,im in enumerate(seq):
+        a = np.array(im)
+        alpha = a[:,:,3].astype('f')/255
+        smooth = cv.GaussianBlur(alpha,(0,0),.87*z)
+        zone = ((y/z>131)&(abs(x/z-72)>31))|((y/z>181)&(y/z<207))
+        clean = np.clip((smooth-.34)*2.6,0,1)
+        rim = np.clip((.98-smooth)*3,0,1)*zone
+        a[:,:,:3] = np.rint(a[:,:,:3]*(1-rim[:,:,None])+ink*rim[:,:,None])
+        a[:,:,3][zone] = np.rint(clean[zone]*255)
+        seq[i] = Image.fromarray(a)
+    return seq
 
 
 def build():
     stand = [render(k,196/703) for k in cuts('stand',3,1)]
     labels = ['正面','朝左','背面','朝左走路','雲逸']
-    for im,label in zip(stand,labels):
-        record(im,label)
+
     down = [k for pair in zip(cuts('walk-down-key',4,2),cuts('walk-down-mid',4,2)) for k in pair]
     scales = [.381,.390,.384,.393,.384,.393,.388,.394,.387,.393,.383,.389,.384,.400,.387,.395]
     heights = [195,197,196,198,196,198,197,198,197,197,196,197,196,198,196,198]
     def sequence(z):
-        return list(stabilize([render(k,s,z,h) for k,s,h in zip(down,scales,heights)],z))
+        return finish(list(stabilize([render(k,s,z,h) for k,s,h in zip(down,scales,heights)],z)),z)
     frames,large = sequence(1),sequence(4/3)
     data = np.stack([np.array(im.convert('RGBa'),dtype='f')[:,:,:3] for im in frames])
     for step in (1,2):
@@ -174,6 +212,19 @@ def build():
     export(frames,large,nums,'down',0)
     up = list(rear(1))
     export(up,list(rear(4/3)),nums,'up',648)
+    a = np.array(frames[4])
+    # 保留第五格兩側裙襬，中央用站姿垂直白褶蓋住抬起的靴口
+    y,x = np.indices(a.shape[:2])
+    t = (np.clip((y-155)/9,0,1)*np.clip((29-abs(x-70))/9,0,1))[:,:,None]
+    center = np.roll(np.array(stand[0]),-4,axis=0)
+    a = np.uint8(np.rint(a*(1-t)+center*t))
+    hem = np.interp(x,[38,51,66,73,83,97,107],[183,186,187,187,186,184,181])
+    a[y>=hem] = 0
+    legs = np.array(stand[0])
+    legs[:193] = legs[193]
+    legs[y<181] = 0
+    stand[0] = Image.alpha_composite(Image.fromarray(legs),Image.fromarray(a))
+    check('stand',stand+[left.crop((0,0,144,216)),hero.crop((0,0,144,216))],labels,5)
     idle = []
     for k in stand:
         other = k.copy()
@@ -200,7 +251,7 @@ def build():
         panel.paste(im,(0,0),im)
         seq.append(panel)
     seq = seq[:16]*2+seq[16:]
-    seq[0].save(D/'preview-4dir.webp',save_all=True,append_images=seq[1:],duration=[31]*32+[300,300],loop=0,lossless=True)
+    seq[0].save(D/'preview-4dir.webp',save_all=True,append_images=seq[1:],duration=[31]*32+[300,300],loop=0,quality=90)
 
 
 def strip(seq):
@@ -211,42 +262,31 @@ def strip(seq):
 
 
 def rear(z):
-    base = np.array(render(list(cuts('stand',3,1))[2],196/703,z).convert('RGBa'))
+    base = np.array(render(list(cuts('stand',3,1))[2],196/703,z))
     y,x = np.indices(base.shape[:2],dtype='f')
     v,u = y/z,abs(x/z-75)
-    def fade(t):
-        t = np.clip(t,0,1)
-        return t*t*(3-2*t)
-    # 沿長髮兩側接袖口，髮尖以下換成各格裙襬
-    arm = fade((u-29+7*fade((v-130)/24))/3)*fade((v-124)/5)
-    mask = np.maximum(arm,fade((v-162)/6))[:,:,None]
     for i,k in enumerate(k for pair in zip(cuts('walk-up-key',4,2),cuts('walk-up-mid',4,2)) for k in pair):
-        moving = np.array(render(k,.474,z,197).convert('RGBa'))
-        # 補間雙手過早露出，沿用前一關鍵格的袖手
-        if i in (1,7,9,15):
-            t = fade((v-150)/6)[:,:,None]
-            moving = np.uint8(np.rint(previous*(1-t)+moving*t))
-        previous = moving
-        moving = np.roll(moving,round(2*z),axis=1)
+        legs = np.roll(np.array(render(k,.474,z,197)),round(2*z),axis=1)
         dy = round(z*[-1,0,0,-1,-2,-2,-2,-1][i%8])
         fixed = np.roll(base,dy,axis=0)
-        moving = cv.remap(moving,x,y-dy*fade((173-v)/26),cv.INTER_CUBIC)
-        data = np.uint8(np.rint(fixed*(1-mask)+moving*mask))
-        # 袖肩外側收邊
-        a = data[:,:,3].astype('f')/255
-        zone = fade((v-120)/3)*fade((133-v)/3)*fade((u-33)/4)
-        b = a+zone*(fade((a-.32)/.54)-a)
-        data[:,:,:3] = np.minimum(255,np.rint(data[:,:,:3]*(b/np.maximum(a,.001))[:,:,None]))
-        data[:,:,3] = np.rint(255*b)
-        im = Image.frombytes('RGBa',(data.shape[1],len(data)),data.tobytes()).convert('RGBA')
-        out = np.array(im)
-        for _ in range(5):
-            diff = target-mean(out)
-            if abs(diff).max()<1.5:
-                break
-            m = cloth(out)
-            out[m,:3] = (out[m,:3]+diff.round()).clip(0,255)
-        yield Image.fromarray(out)
+        hem = np.interp(x/z,[40,51,56,65,75,86,94,101,110],[187,189,189,191,192,191,189,189,186])+dy/z
+        fixed[v>=hem] = 0
+        # 沿兩靴輪廓向上接至裙內，保留原靴底金線
+        start = round(197*z)
+        edge = np.where(np.diff(np.r_[False,legs[start,:,3]>100,False]))[0]
+        for l,r in edge.reshape(-1,2):
+            shaft = legs[start,l:r].copy()
+            shaft[:,:3] = np.minimum(shaft[:,:3],[71,52,63])
+            shaft[:round(2*z),:3] = shaft[-round(2*z):,:3] = ink
+            for row in range(round(182*z),start):
+                t = np.clip((row/z-193)/3,0,1)
+                legs[row,l:r,:3] = shaft[:,:3]*(1-t)+legs[row,l:r,:3]*t
+                legs[row,l:r,3] = shaft[:,3]
+        legs[:start,:edge[0]] = 0
+        legs[:start,edge[1]:edge[2]] = 0
+        legs[:start,edge[3]:] = 0
+        legs[v<182] = 0
+        yield Image.alpha_composite(Image.fromarray(legs),Image.fromarray(fixed))
 
 
 def export(frames,large,nums,direction,row):
@@ -267,7 +307,7 @@ def export(frames,large,nums,direction,row):
             pair.paste(male,(0,0),male)
             pair.paste(im,(144*z,0),im)
             seq.append(pair)
-        seq[0].save(D/f'compare-{direction}{suffix}.webp',save_all=True,append_images=seq[1:],duration=31,loop=0,lossless=True)
+        seq[0].save(D/f'compare-{direction}{suffix}.webp',save_all=True,append_images=seq[1:],duration=31,loop=0,quality=90)
 
 
 if __name__ == '__main__':
@@ -275,7 +315,30 @@ if __name__ == '__main__':
     marker = '第三卡內建 image_gen，第八張'
     lines = [marker,'以參考圖為關鍵格 1,3,5,7 / 9,11,13,15，繪製同款背面走路補間精靈圖，透明背景，橫幅兩列各四格，依序 2,4,6,8 / 10,12,14,16，每格姿勢介於相鄰關鍵格正中，16 接 1。完全維持造型、比例、大小、外袍長度、裙襬高度與筆觸，手自然下垂貼近身側不可張開。上排畫面左腳落地右靴露底提起再前伸，下排右腳落地左靴露底提起再前伸，手腳反向。純背面，全身留邊，無文字格線陰影。','格號 頭頂 靴底下界 頭寬 腰帶中線 裙寬 髮寬 衣料平均RGB']
     build()
-    lines.append('背面第 2、8、10、16 格雙手過早露出，袖手取前一關鍵格，腿均保留原畫。')
+
+
+    atlas = np.array(Image.open(D/'heroine25-m.webp'))
+    assert np.array_equal(atlas[216:432,:2304],np.array(left))
+    assert np.array_equal(atlas[432:648,:2304],np.array(left).reshape(216,16,144,4)[:,:,::-1].reshape(216,2304,4))
+    for row in range(4):
+        tops = [int(np.where(atlas[row*216:(row+1)*216,i*144:(i+1)*144,3])[0].min()) for i in range(18)]
+        assert max(abs(a-b) for a in tops[:16] for b in tops[16:])<=3
+    lines.append('本輪未生圖。四向走停頭頂差皆 ≤3，總表左右走路逐像素核對原圖及逐格鏡射通過。')
+    for d in ('down','left'):
+        a = np.array(Image.open(D/f'walk-{d}-game.webp'))
+        r,g,b,m = cv.split(a.astype(float))
+        head = (np.indices(g.shape)[0]<88)&(m>240)
+        for name,mask in [('髮',(g<85)&(r>g+5)&(b>g+5)),('膚',(r>180)&(r>g+15))]:
+            lines.append(f'{d} {name}色抽樣 RGB {a[mask&head,:3].mean(0).round(1)}')
+        if d=='down':
+            widths = []
+            for i in range(16):
+                boot = a[:,144*i:144*i+144].copy()
+                if i in (5,13):
+                    boot[:203] = 0
+                widths.append(int(span(boot,201,213)))
+            lines.append(f'前靴下段含框寬（透明度過半，y≥201，第6、14格避後靴取203起）{widths}')
+    lines.append('內部版正背各16格放大2.2倍檢視。背面雙手固定，1、7、9、15的遠靴露出較短，靴筒偏直。正面3、11改取下一格承重靴，鞋底露出很少。2、10、14雲紋取單格，外袍折角仍稍軟。站立採第5格，中央抬腳處補站姿白褶與雙靴。')
     notes = lines[:3]+lines[lines.index('正面含站立'):]
     print(*notes,sep='\n')
     report.write_text(report.read_text('utf8').split(marker)[0].rstrip()+'\n\n'+'\n'.join(notes)+'\n','utf8')
