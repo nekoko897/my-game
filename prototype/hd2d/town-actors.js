@@ -119,6 +119,7 @@ export function createActors(scene, world, size, drawActor) {
   const root = new T.Matrix4(), part = new T.Matrix4(), tint = new T.Color();
   let cape, shoulder, blade, halo, sparks, moving, ranked;
   const passes = [];
+  const white = new T.Color();
 
   // 光暈、兩道光焰、星芒與滑光共用一批，粒子另用一批。
   function effects(dot) {
@@ -146,22 +147,17 @@ export function createActors(scene, world, size, drawActor) {
         diffuseColor.a *= 1. - smoothstep(.32, .5, length(vEffect.xy - .5));
       ` : `
         vec4 pixel = texture2D(map, vMapUv);
-        // 圖集倒序，最下十格是白色滑光。收窄原本峰值 .46 的三角漸層。
+        // 滑光只取遮罩，顏色由各武器的實例色提供。
         if (vEffect.x < 9.5) {
           float band = min(pixel.a / .46, 1.);
-          float col = floor(vMapUv.x * 10.);
-          if (col == 3.) diffuseColor.rgb *= vec3(.32, .055, 1.);
-          if (col == 4.) diffuseColor.rgb *= vec3(.12, .62, 1.);
-          diffuseColor.a *= (col == 3. ? .16 : col == 4. ? .22 : .35) * band * band;
+          diffuseColor.a *= .20 * band * band;
         } else {
           pixel.rgb /= max(pixel.a, .001);
+          // 在轉入線性空間前略增色差，補償半透明疊色造成的褪色。
+          float peak = max(max(pixel.r, pixel.g), pixel.b);
+          pixel.rgb = clamp(mix(vec3(peak), pixel.rgb, 1.14), 0., 1.);
           diffuseColor *= sRGBTransferEOTF(pixel);
           diffuseColor.a *= vEffect.z;
-          // 青霜的光暈與光焰偏藍，保留獨立星芒的亮度。
-          if (floor(vMapUv.x * 10.) == 4. && vEffect.x > 10.5) {
-            diffuseColor.rgb *= vec3(.16, .58, 1.);
-            diffuseColor.a *= .82;
-          }
         }
         // 線性後製目標上，以暗底疊亮色的亮度曲線近似畫布混色。直接輸出 sRGB 時略過。
         if ((vEffect.x < 9.5 || (vEffect.y > 0. && vEffect.x > 10.5 && vEffect.x < 14.5))
@@ -187,21 +183,21 @@ export function createActors(scene, world, size, drawActor) {
     if (sword) geo.translate(0, 44 / 128, 0);
     const armor = cols === 3 && rows === 2;
     geo.setAttribute('frame', new T.InstancedBufferAttribute(new Float32Array(256), 4));
-    const mat = new T.MeshStandardMaterial({ alphaTest: .45 });
-    mat.color.copy(material.color);
-    if (sword) mat.color.multiplyScalar(1.2);
+    // 武器圖已畫好明暗，避免角色增亮、環境光與鏡面反射再次提亮。
+    const mat = sword ? new T.MeshBasicMaterial({ alphaTest: .45, toneMapped: false })
+      : new T.MeshStandardMaterial({ alphaTest: .45, color: material.color });
     mat.customProgramCacheKey = () => 'gear' + cols;
     // 攻擊圖與投影必須取同一格，深度材質只需套用圖集座標。
     const frameUV = shader => {
       // 格子右緣與下一格左緣共用座標，武器格號由實例直接提供。
       if (sword) {
-        shader.vertexShader = 'flat out vec2 vWeapon;\n' + shader.vertexShader;
-        shader.fragmentShader = 'flat in vec2 vWeapon;\n' + shader.fragmentShader;
+        shader.vertexShader = 'flat out float vWeapon;\n' + shader.vertexShader;
+        shader.fragmentShader = 'flat in float vWeapon;\n' + shader.fragmentShader;
       }
       shader.vertexShader = 'attribute vec4 frame;\n' + shader.vertexShader
         .replace('#include <uv_vertex>', `
           #include <uv_vertex>
-          ${sword ? 'vWeapon = frame.xz;' : ''}
+          ${sword ? 'vWeapon = frame.x;' : ''}
           vec2 marginUV = ${sword ? 'vec2(0.)' : '.5 / vec2(144.,216.)'};
           if (frame.z < 0.) vMapUv.x = 1. - vMapUv.x;
           vMapUv = (frame.xy + clamp(vMapUv, marginUV, 1. - marginUV)) / vec2(${cols}., ${rows}.);
@@ -225,14 +221,12 @@ export function createActors(scene, world, size, drawActor) {
           // 由實際圖高取得新舊格寬，為較粗的取樣層保留半像素。
           vec2 dims = vec2(textureSize(map, 0));
           vec2 px = vMapUv * dims;
-          // 青霜細刃略取較清晰的層級，避免深色外框與亮刃平均。
-          bool frost = vWeapon.x == 4. && vWeapon.y > 1.;
-          float lod = clamp(log2(max(length(dFdx(px)), length(dFdy(px)))) - (frost ? .55 : 0.), 0., 4.);
+          // 所有武器略取較清晰的層級，保留外框與刃面紋路。
+          float lod = clamp(log2(max(length(dFdx(px)), length(dFdy(px)))) - .55, 0., 4.);
           vec2 pad = .5 * exp2(ceil(lod)) / dims;
-          float edge = vWeapon.x / 10.;
+          float edge = vWeapon / 10.;
           vec2 safeUV = clamp(vMapUv, vec2(edge, 0.) + pad, vec2(edge + .1, 1.) - pad);
           vec4 gearPixel = textureLod(map, safeUV, lod);
-          if (frost) diffuseColor.rgb *= vec3(.35, .72, 1.) / 1.2;
         ` : 'vec4 gearPixel = texture2D(map, vMapUv);'}
         gearPixel.rgb /= max(gearPixel.a, .001);
         ${armor ? `
@@ -241,6 +235,14 @@ export function createActors(scene, world, size, drawActor) {
           #endif
         ` : ''}
         diffuseColor *= sRGBTransferEOTF(gearPixel);
+        ${sword ? `
+          // 線性後製仍會經過全畫面色調映射，僅補回暗部，保留純黑外框。
+          if (linearToOutputTexel(vec4(.25)).r < .3) {
+            vec3 c = diffuseColor.rgb;
+            float peak = max(max(c.r, c.g), c.b);
+            diffuseColor.rgb *= 1. + .55 * (1. - smoothstep(.04, .28, peak));
+          }
+        ` : ''}
       `);
     };
     const mesh = new T.InstancedMesh(geo, mat, 64);
@@ -279,6 +281,8 @@ export function createActors(scene, world, size, drawActor) {
     mesh.geometry.attributes.frame.setXYZW(index, col, row, flip, depth);
     part.makeRotationZ(angle).scale(point.set(width, height, 1)).setPosition(dx, dy, 0);
     if (mesh === halo) {
+      // 圖集倒序，最下十列為滑光，其餘實例保留圖集原色。
+      mesh.setColorAt(index, row < 10 ? tint : white);
       const body = mesh.geometry.attributes.body;
       if (bodyScale) body.setXYZW(index, dx / bodyScale, dy / bodyScale,
         part.elements[0] / bodyScale, part.elements[1] / bodyScale);
@@ -323,9 +327,8 @@ export function createActors(scene, world, size, drawActor) {
     if (weapon) {
       blade ||= layer(10, 1, true);
       bind(blade, weapon.image, weapon.size || 128);
-      // 二維特效層在這段時間繪製手鞭，背鞭與附屬特效一起隱藏。
+      // 主城沒有手鞭，揮擊期間背鞭與光暈仍共用背負姿勢。
       const armed = !actor.cast && actor.swing?.armed;
-      if (weapon.cell === 6 && armed && actor.swing.progress >= 60 / 420 && actor.swing.progress < 360 / 420) return;
       const pose = weapon.cell !== 6 && armed
         ? looks.gearPose(kind, dir, reduced?.matches ? 0 : col,
           reduced?.matches ? .5 : actor.swing.progress, weapon.cell) : back;
@@ -333,8 +336,7 @@ export function createActors(scene, world, size, drawActor) {
       const depth = pose.front && !(hair && pose === back) ? 3 : -1;
       const x = pose.x * scale, y = -pose.y * scale, angle = -pose.rot;
       const { cell, glow, aura, star, flow, q } = weapon;
-      // 正值維持原朝向，借用翻轉欄位傳遞品質。
-      place(blade, cell, 0, 1 + (q || 0), depth, x, y, 128 * u, 128 * u, angle);
+      place(blade, cell, 0, 1, depth, x, y, 128 * u, 128 * u, angle);
       if (!glow || !u) return;
       halo ||= effects(false);
       bind(halo, glow.image);
@@ -352,6 +354,7 @@ export function createActors(scene, world, size, drawActor) {
         place(halo, cell, 15 - aura.row, sample.alpha, depth - .5, x, y, size, size, angle - sample.rot, bodyScale);
       }
       if (star) place(halo, cell, 15 - star.row, looks.starAlpha(time), depth - .5, x, y, w, w, angle);
+      tint.set(weapon.accent).lerp(white, .14);
       place(halo, cell, 15 - looks.flowFrame(time), 1, depth + .5, x, y, w, w, angle);
       if (q !== 4) return;
       // 主城清單是陣列，排名介面以字串索引識別遠端玩家。
