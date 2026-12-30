@@ -25,18 +25,25 @@ def head(a):
     if x[-1]-x[0]>95:x=x[x<x[0]+90]
 
     return ((x[0]+x[-1]+1)/2,t+54,len(range(x[0],x[-1]+1)))
-fix=parts('fix')
+def hair_width(a):
+    # 只量頭頂下 60 列，避開背面伸掌。
+    t=a.getbbox()[1]
+    _,labels,stats,_=cv2.connectedComponentsWithStats((np.asarray(a)[t:t+60,:,3]>127).astype(np.uint8))
+    mask=labels==(1+stats[1:,4].argmax())
+    return max(int(np.ptp(np.flatnonzero(r)))+1 for r in mask if r.any())
+
 rows={}
-for j,n,z,dx in [(0,'front',.435,[1,3,0,-3,-2]),(1,'left',.445,[1,5,0,-5,-3]),(3,'back',.486,[1,-1,2,4,3])]:
+for j,n,z,dx in [(0,'front',.435,[1,3,0,-3,-2]),(1,'left',.445,[1,5,0,-3,2]),(3,'back',.486,[1,-1,2,4,3])]:
     base=cell(walk,j,16)
     row=[]
-    for i,b in enumerate(parts(n)):
-        scale=z
-        if i==1 and j!=1:b,scale=fix[j//3],.204
-        if j==1 and i>=3:b,scale=parts("side")[i-3],.201
-        b=b.resize(tuple(round(v*scale) for v in b.size),Image.Resampling.BICUBIC)
+    poses=parts(n)
+    order={0:[1,3,5,4,5],1:[1,2,3,3,3],3:[1,2,3,4,5]}[j]
+    for i,num in enumerate(order):
+        b=poses[num-1]
+        b=b.resize(tuple(round(v*z) for v in b.size),Image.Resampling.BICUBIC)
         a=Image.new('RGBA',(144,216))
         x=round(head(base)[0]+dx[i]-head(b)[0])
+        if j==1 and i>=3:x=row[2].getbbox()[0]+dx[i]
         x=max(1,min(x,143-b.width))
         a.paste(b,(x,213-b.height))
         row.append(a)
@@ -51,7 +58,8 @@ def colors(a):
 def lab(a):
     return cv2.cvtColor(np.float32(a[None]/255),cv2.COLOR_RGB2LAB)[0]
 # 以顏色距離連續混合校色量，同一原圖共用參數，不依空間切區。
-for group in [[(0,i) for i in (0,2,3,4)],[(3,i) for i in (0,2,3,4)],[(1,i) for i in range(3)],[(0,1),(3,1)],[(1,3),(1,4)]]:
+for j in rows:
+    group=[(j,i) for i in range(5)]
     target=np.array([colors(rows[j][5]) for j,i in group])
     raw=np.stack([np.array(rows[j][i]) for j,i in group])
     rgb=raw[:,:,:,:3].astype(float)
@@ -68,7 +76,7 @@ for group in [[(0,i) for i in (0,2,3,4)],[(3,i) for i in (0,2,3,4)],[(1,i) for i
         if err<best:
             best=err
             for (j,i),f in zip(group,frames):rows[j][i]=f
-        shift+=.75*np.average(target-vals,axis=0,weights=[1.25,1] if len(group)==2 else None)
+        shift+=.75*np.mean(target-vals,axis=0)
 rows[2]=[ImageOps.mirror(a) for a in rows[1][:5]]+[cell(walk,2,16)]
 sheet=Image.new('RGBA',(864,864))
 check=Image.new('RGB',(1296,1728),'#818691')
@@ -82,9 +90,9 @@ check.resize((3888,5184),0).save(D/'check-attack.png')
 
 
 palm=[
-[[ (57,142),(60,116),(54,114),(44,105),(45,107),(38,146)],
- [(66,122),(98,136),(26,114),(8,103),(30,89),(92,146)],None,
- [(120,147),(94,124),(126,95),(135,71),(129,85),(110,145)]],
+[[ (57,142),(55,114),(47,107),(44,105),(45,107),(38,146)],
+ [(66,122),(98,136),(24,113),(21,113),(26,113),(92,146)],None,
+ [(120,147),(109,139),(126,95),(135,71),(129,85),(110,145)]],
 [[(56,141),(54,132),(49,115),(43,111),(44,116),(41,153)],
  [(84,140),(109,130),(31,123),(13,114),(19,117),(96,163)],None,
  [(98,153),(108,123),(118,102),(130,85),(126,94),(103,150)]]]
@@ -99,8 +107,20 @@ def moving(j,i,k):
     return a
 for j,d in enumerate('下左右上'):
     assert cell(out,j,5).tobytes()==cell(walk,j,16).tobytes()
+    widths=[head(a)[2] for a in rows[j][:5]]
+    hair=[hair_width(a) for a in rows[j][:5]]
+    report.append(f'{d} 前五格頭寬差{np.ptp(widths)}，頭髮最寬處（頂下60列含髮飾）{hair}，差{np.ptp(hair)}。')
+    print(hair)
+    assert np.ptp(widths)<=2 and np.ptp(hair)<=4
+    if j==1:
+        assert np.ptp([head(a)[0] for a in rows[j][2:5]])<=5
+        for i,dx in [(3,-3),(4,2)]:
+            shifted=Image.new('RGBA',(144,216))
+            shifted.paste(cell(out,j,2),(dx,0))
+            assert shifted.tobytes()==cell(out,j,i).tobytes()
     for p in palm:p[2]=[(143-x,y) for x,y in p[1]]
     for i,a in enumerate(rows[j]):
+        if j==2:assert cell(out,j,i).tobytes()==ImageOps.mirror(cell(out,1,i)).tobytes()
         l,t,r,b=a.getbbox()
         assert l>0 and t>0 and r<144 and b==213
         x,y,w=head(a)
@@ -110,6 +130,7 @@ for j,d in enumerate('下左右上'):
         for u,f in enumerate([a,cell(male,j,i)]):
             if u:x,y,w=mh[j][i],my[j][i],head(f)[2]
             de=np.linalg.norm(lab(colors(f))-lab(colors(cell(male,j,5) if u else rows[j][5])),axis=1)
+            if not u:assert de.max()<=3
             report.append(f'{"女男"[u]} 掌{palm[u][j][i]} 頭({x:g},{y}) 寬{w} 底{f.getbbox()[3]-1} 色差{de.round(1)}')
         for k in range(16):
             m=np.array(moving(j,i,k))
@@ -120,7 +141,7 @@ for j,d in enumerate('下左右上'):
 report.append('四向各6×16組，列出各向攻擊前五格最差三組（167至168列單側輪廓落差）。')
 for j,d in enumerate('下左右上'):
     report.extend([f'{d}攻{i+1}走{k+1} 差{s}px' for s,q,i,k in sorted(worst,reverse=True) if q==j and i<5][:3])
-report.append('側向第4格頭偏後、4與5頭較小，第5格掌高。背面第4格掌高。換腿有裙襬截斷與褶線不連續，建議接入前調整。')
+report.append('正面用原稿姿勢1、3、5、4、5，背面依序使用。側向第4格試拉會扭曲手指與袖口，改用第3格整體左移3px，第5格相對第3格右移2px。側向伸掌幅度小，背面第2格掌較低、第4格偏高。男女掌距僅供武器定位參考。換腿仍會截斷裙襬與褶線。')
 (D/'attack-measure.txt').write_text('\n'.join(report),encoding='utf8')
 frames=[]
 for k,i in enumerate([5,5,0,1,1,2,3,3,4,5,5,0,1,2,3,4]):
