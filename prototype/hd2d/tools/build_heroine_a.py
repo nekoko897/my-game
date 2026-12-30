@@ -192,12 +192,15 @@ for i,a in enumerate(frames):
             break
         delta+=error*1.2
     if i==9:
-        # 只替換裙底以下的後靴，排除第十一格前腳
-        boot=(X>163)&(X<237)&(Y>370)&(Y>382-(X-163)*.45)
+        # 沿原裙褶下緣在靴筒暗處羽化，保留白裙與淡紫內裡
         patch=np.array(im)
-        donor=frames[10].copy()
-        donor[X<182]=0
-        patch[boot[top:bottom]]=donor[top:bottom][boot[top:bottom]]
+        x,y=X[top:bottom],Y[top:bottom]
+        hem=np.interp(x,[164,190,196,204,212,218,223,229,235],
+                        [382,381,380,378,376,376,380,381,381])
+        mix=(np.clip((y-hem)/2,0,1)*(x>163)*(x<237))[...,None]
+        donor=frames[10][top:bottom].copy()
+        donor[x<182]=0
+        patch=np.rint(patch*(1-mix)+donor*mix).astype('uint8')
         im=Image.fromarray(patch)
     if i in (9,10):
         # 從第五格取圓玉，保留袖口遮擋
