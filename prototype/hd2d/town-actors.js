@@ -149,7 +149,7 @@ export function createActors(scene, world, size, drawActor) {
         vec4 pixel = texture2D(map, vMapUv);
         // 滑光只取遮罩，顏色由各武器的實例色提供。
         if (vEffect.x < 9.5) {
-          float band = min(pixel.a / .46, 1.);
+          float band = min(pixel.a / vEffect.z, 1.);
           diffuseColor.a *= .20 * band * band;
         } else {
           pixel.rgb /= max(pixel.a, .001);
@@ -355,7 +355,9 @@ export function createActors(scene, world, size, drawActor) {
       }
       if (star) place(halo, cell, 15 - star.row, looks.starAlpha(time), depth - .5, x, y, w, w, angle);
       tint.set(weapon.accent).lerp(white, .14);
-      place(halo, cell, 15 - looks.flowFrame(time), 1, depth + .5, x, y, w, w, angle);
+      // 滑光借用透明度欄位傳入 skillfx.js 烘製遮罩時的峰值。
+      const flowPeak = cell === 2 || cell === 7 || cell === 9 ? .21 : .46;
+      place(halo, cell, 15 - looks.flowFrame(time), flowPeak, depth + .5, x, y, w, w, angle);
       if (q !== 4) return;
       // 主城清單是陣列，排名介面以字串索引識別遠端玩家。
       if (!ranked) {
