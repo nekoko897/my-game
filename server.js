@@ -1169,14 +1169,14 @@ function worldSpots({ rows, portals, spawn: [sx, sy] }) {
   return { spots: out, spawn, originalSpawn: { x: sx, y: sy } }
 }
 const codexMon = Object.create(null)
-function loadGameData() {   // 【野外世界】原本的 10 張秘境保留名稱、妖獸與掉落，併入各圈；其餘 46 張用 world.json 的新妖獸
+function loadGameData() {   // 【野外世界】原本的 10 張秘境保留名稱、妖獸與掉落，併入各圈；其餘 214 張用 world.json 的新妖獸
   LOCS = R.LOCATIONS
   const old = Object.fromEntries(LOCS.map((l) => [l.id, l]))
   for (const w of WORLD.maps) {
     const loc = old[w.id] ? Object.assign({}, old[w.id], { reqRealm: w.realm }) : { id: w.id, name: w.name, icon: '🗺️', reqRealm: w.realm, desc: '', monsters: w.monsters }
     const scale = R.ringAtkScale ? R.ringAtkScale(w.ring) : 1
     // 複製妖獸再套用倍率，避免修改共用資料或重載時重複縮放。
-    loc.monsters = loc.monsters.map((m) => ({
+    loc.monsters = R.withXpPills(loc.monsters, w.realm).map((m) => ({
       ...m,
       atkMin: Math.max(1, Math.round(m.atkMin * scale)),
       atkMax: Math.max(1, Math.round(m.atkMax * scale)),
