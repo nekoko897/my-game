@@ -72,6 +72,9 @@ window.I18N = (() => {
     chars = new Map(Object.entries(data?.chars || {}))
     phrases = new Map()
     for (const [key, value] of Object.entries(data?.phrases || {})) (key.length < 2 ? chars : phrases).set(key, value)
+    phrases.set('選擇你的樣貌', '选择你的样貌')
+    phrases.set('選定後目前不能更改', '选定后目前不能更改')
+    phrases.set('處理中…', '处理中…')
     phraseIndex = buildIndex(phrases.keys())
   }
   const hansChars = (text) => {

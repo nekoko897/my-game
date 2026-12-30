@@ -31,11 +31,82 @@
     addLog(r.created ? `道友「${net.name}」初入修仙界，願你早登大道。` : `歡迎回來，${net.name}。`, 'gold')
     if (Array.isArray(r.logs)) for (const [text, tone] of r.logs) addLog(text, tone)
     if (ORPG) { state.nav = 'town'; state.townPanel = null; town.big = true }   // 【ORPG 介面】登入後直接進主城全螢幕
+    if (r.needLook === true) openLookPicker()
     renderNav(); renderInfo(); render(); setNet(false)
     connectStream()
     applyMail(r.mail)
     if (R.skillV2()) setTimeout(skillIntro, 1100)
-    if (!net.hero25Only && !state.look) setTimeout(() => lookOpen(!!r.created), 400)   // 【人物造型】新帳號、還沒創建造型的舊帳號
+    if (!r.needLook && !net.hero25Only && !state.look) setTimeout(() => lookOpen(!!r.created), 400)
+  }
+
+  function openLookPicker() {
+    if ($('lookPicker')) return
+    const win = document.createElement('dialog')
+    win.id = 'lookPicker'
+    win.className = 'wood panel'
+    win.setAttribute('aria-labelledby', 'pickTitle')
+    win.innerHTML = `<h2 id="pickTitle">選擇你的樣貌</h2>
+      <div>選定後目前不能更改</div>
+      <div role="radiogroup" aria-labelledby="pickTitle">
+        ${['m','f'].map(sex => `<label>
+          <input type="radio" name="pick25" value="${sex}00000">
+          <canvas width="144" height="216" aria-hidden="true"></canvas>
+          <b>${sex === 'm' ? '男修' : '女修'}</b></label>`).join('')}
+      </div>
+      <div role="alert"></div>
+      <button class="small-btn">登出</button>
+      <button class="btn btn-gold" disabled>確定</button>`
+    const radios = [...win.querySelectorAll('input')]
+    const [logout, confirm] = win.querySelectorAll('button')
+    const error = win.querySelector('[role=alert]')
+    function paint() {
+      for (const radio of radios) {
+        const ctx = radio.nextElementSibling.getContext('2d')
+        const hd = Looks.hd25(radio.value + '1', 1)
+        ctx.clearRect(0, 0, 144, 216)
+        if (hd) ctx.drawImage(hd.image, 16 * hd.cw, 0, hd.cw, hd.ch, 0, 0, 144, 216)
+        else Looks.silhouette(ctx, 72, 216, 144, 216)
+      }
+    }
+    logout.onclick = () => location.reload()
+    win.oncancel = e => e.preventDefault()
+    win.onkeydown = e => e.stopPropagation()
+    win.onchange = () => { confirm.disabled = false; error.textContent = '' }
+    confirm.onclick = async () => {
+      const selected = radios.find(r => r.checked)
+      if (!selected || confirm.disabled) return
+      confirm.disabled = true
+      radios.forEach(r => r.disabled = true)
+      confirm.textContent = '處理中…'
+      error.textContent = ''
+      try {
+        const result = await act('setLook', { look: selected.value, pick25: true })
+        if (result?.ok || result?.needLook === false) return closeLookPicker()
+        error.textContent = result?.error || '請求失敗'
+      } catch {
+        error.textContent = '請求失敗'
+      } finally {
+        if (win.open) {
+          radios.forEach(r => r.disabled = false)
+          confirm.disabled = false
+          confirm.textContent = '確定'
+          confirm.focus()
+        }
+      }
+    }
+    win.onclose = () => document.removeEventListener('lookLoaded', paint)
+    document.body.append(win)
+    win.showModal()
+    document.addEventListener('lookLoaded', paint)
+    paint()
+  }
+  function closeLookPicker() {
+    const win = $('lookPicker')
+    if (!win) return
+    win.close()
+    win.remove()
+    document.dispatchEvent(new Event('lookLoaded'))
+    if (mailPopup.messages.length) mailPaint()
   }
 
   /* =========================================================

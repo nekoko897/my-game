@@ -16,7 +16,7 @@
   // 【組隊】目前的隊伍：null 或 { leader, members: [{ name, realm, layer, hp, maxHp, map, mapName, x, y, online }] }。
   // 操作部會讀取這個變數（小地圖、頭頂名字顏色），名稱與格式不可更動。
   window.partyState = null
-  const pname = () => net.name || '雲逸'
+  const pname = () => net.name || (net.hero25Only ? '道友' : '雲逸')
   const serverNow = () => Date.now() + net.offset
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
@@ -85,7 +85,12 @@
     if (town.casting || town.pending) roReset()
     if (!net.token) return
     if (!dc.since) dc.since = Date.now()
-    if (fatal) { dc.fatal = true; hdDispose() }
+    if (fatal) {
+      dc.fatal = true
+      // 原生選角對話框會遮住必須重新登入的斷線提示。
+      if ($('lookPicker')) closeLookPicker()
+      hdDispose()
+    }
     const open = () => { dc.timer = 0; closeInventoryWindows(); dcPaint(); dcBuild().style.display = 'flex'; if (!dc.tm) dc.tm = setInterval(dcPaint, 1000) }
     if (dc.fatal) { if (dc.timer) { clearTimeout(dc.timer); dc.timer = 0 } open(); return }
     if (!dc.timer && dc.el?.style.display !== 'flex') dc.timer = setTimeout(open, DC_GRACE)

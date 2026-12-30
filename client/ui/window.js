@@ -152,6 +152,11 @@ const gameWindows = (() => {
   window.addEventListener('keyup', e => { if (e.key === 'Escape') held = false }, true)
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.isComposing) return
+    if ($('lookPicker')?.open) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      return
+    }
     if (document.querySelector('[aria-labelledby="dcTitle"]')?.offsetWidth) {
       held = true
       e.preventDefault()

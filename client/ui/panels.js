@@ -83,7 +83,7 @@
 
   function renderCharacterLook() {
     const lk = state.look || '', o = Looks.parse(lk), skins = lk && Looks.SKINS
-    const trial = skins && net.hero25 && lk.startsWith('m')
+    const trial = skins && net.hero25 && !net.hero25Only && lk.startsWith('m')
     const wearing25 = !!(trial && o.n === 1 && state.look25)
     const choices = trial ? skins.flatMap(s => s.n === 1
       ? [s, { n: 1, name: '雲逸 2.5D', v25: true }] : [s]) : skins

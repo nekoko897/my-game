@@ -309,7 +309,10 @@
         const first = pixels.findIndex((a, i) => i % 4 === 3 && a > 32)
         if (first >= 0) top = Math.floor(first / 384)
       } catch { /* 跨來源圖像保留完整上緣 */ }
-      face.style.marginTop = (7 - top * 180 / 96) + '%'
+      const wide = hd?.sex === 'f'
+      face.style.width = face.style.height = wide ? '132%' : ''
+      face.style.marginLeft = wide ? '-16%' : ''
+      face.style.marginTop = ((wide ? 14 : 7) - top * (wide ? 132 : 180) / 96) + '%'
       face.sourceSheet = sheet
       face.gearView = gv
       face.look = state.look
