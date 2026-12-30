@@ -2,7 +2,7 @@
 from pathlib import Path
 import json
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 folder = Path(__file__).resolve().parents[1] / "art/concept/hero-25d/diag"
 raw = np.asarray(Image.open(folder/"raw.png").convert("RGB"), dtype=float)
@@ -22,7 +22,7 @@ frames, records = [], []
 y,x = np.indices((512,384))
 for i,(pair,goal) in enumerate(zip(marks,targets)):
     rgb = raw[i//4*512:][:512,i%4*384:][:,:384].copy()
-    rgb[:205] = raw[:205,:384]
+    rgb[:214] = raw[:214,:384]
     r,g,b = rgb.transpose(2,0,1)
     key = np.clip((np.minimum(r,b)-g-23)/178,0,1)
     key[key>.83] = 1
@@ -30,7 +30,12 @@ for i,(pair,goal) in enumerate(zip(marks,targets)):
     # 去除洋紅混色後再縮圖
     alpha = 1-key
     color = np.minimum(color,alpha[:,:,None]*255)
-    color[key>.08] = alpha[key>.08,None]*[25,18,29]
+    # ?????????????????????
+    purple = np.clip((np.minimum(r,b)-g-2)/10,0,1)*np.clip((165-g)/40,0,1)
+    tone = g + np.where(y>400, -3, 8)
+    neutral = (tone[:,:,None]+[8,0,7])*alpha[:,:,None]
+    color += purple[:,:,None]*(neutral-color)
+    color[key>.08] = alpha[key>.08,None]*[31,24,30]
     src = np.dstack((color,alpha*255))
     bob = [1,0,-1,0][i%4]
     offset = np.array([-5,13+bob])
@@ -42,11 +47,30 @@ for i,(pair,goal) in enumerate(zip(marks,targets)):
     weight = np.clip((y-280)/100,0,1)
     u = np.array([np.interp(row,row+d,row) for row,d in zip(x,weight*dx)])
     v = np.array([np.interp(col,col+d,col) for col,d in zip(y.T,(weight*dy).T)]).T
-    yy = np.rint(v).astype(int)
-    xx = np.rint(u[yy,x]).astype(int)
-    tile = Image.fromarray(src[yy,xx].astype('uint8'),'RGBa').resize((154,205),Image.Resampling.LANCZOS).convert('RGBA')
+    # ????????????? (192,205) ???????????????
+    scale = 1.14
+    row = np.arange(512)
+    t = np.clip((row-205)/95,0,1)
+    shared = 1-t*t*(3-2*t)
+    dest = row + shared*(4+(row-205)*(scale-1))
+    # ?????????????? 32 ??
+    rows = np.arange(-32,512)
+    vy = np.interp(rows,dest,row)
+    sx = 1 + np.interp(vy,row,shared)*(scale-1)
+    xx = np.rint(192+(x[0]-192)/sx[:,None]).astype(int)
+    # ????????????????????????????
+    brim = np.clip((42-vy)/18,0,1)
+    xx = np.rint(197+(xx-197)/(1+.19*brim[:,None])).astype(int)
+    yy = np.rint(vy).astype(int)[:,None]
+    sy = np.rint(v[yy,xx]).astype(int)
+    sx = np.rint(u[sy,xx]).astype(int)
+    tile = Image.fromarray(src[sy,sx].astype('uint8'),'RGBa').resize((154,218),Image.Resampling.LANCZOS).convert('RGBA')
     frame = Image.new('RGBA',(144,216))
-    frame.paste(tile,tuple(offset))
+    frame.paste(tile,tuple(offset-[0,13]))
+    # ????????????????????????
+    border = Image.new('RGBA',frame.size,(30,23,30))
+    border.putalpha(frame.getchannel('A').filter(ImageFilter.MaxFilter(3)).point(lambda a:a*.32))
+    frame = Image.alpha_composite(border,frame)
     frames.append(np.array(frame))
     feet = {}
     for k,side in enumerate('RL'):
@@ -61,7 +85,7 @@ faces = []
 for f,rec in zip(sheet,records):
     h = np.where(f[:,:,3]>127)[0].min()
     rec['head'] = [int(np.where(f[h,:,3]>127)[0].mean()),int(h+56)]
-    faces.append(f[h+40:h+72,52:96])
+    faces.append(f[h+48:h+89,52:103])
 def drift(start,side):
     delta = 2.35*.062*72/np.sqrt(2)*np.array([1,.6029])
     pts = np.array([r['feet'][side] for r in records[start:start+4]])+np.arange(4)[:,None]*delta
@@ -79,3 +103,12 @@ data = dict(cell=[144,216],ms=62,frames=records,metrics=stats,
             method='頭部以冠頂中心下移56像素定位。鞋底橫座標由人工標點平移，縱座標取透明度過半末列，第6格右腳遮擋處用標點。',
             generation=[dict(tool='image_gen',attempt=1,purpose='依底稿與定稿繪製八格',prompt="Use case: stylized-concept. Redraw image 1 exactly as 4 columns 2 rows of eight full body walk cycle sprites, 1536x1152, using image 2's exquisite outlined painted chibi boy, exact clothing hair face and proportions. Flat solid hot magenta background, no shadows grid or text. All facing diagonally toward viewer and right, BOTH eyes visible, hairpin tassel stays on screen RIGHT, jade pendant right, same lapel as image 2. Match EACH skeleton's gesture individually, red is near arm and leg, blue far, replace colors with costume. Top row near arm swings from stretched behind to forward across belly while near boot starts foremost then moves back under body and behind. Bottom row near arm starts forward across belly then swings back, far boot starts forward and near boot behind then passes to front. Keep alternating feet, close together at passing poses columns 2-3. Identical head and scale, complete crown and boots within each cell with margins.")])
 (folder/'diag.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8')
+
+ref = Image.open(folder.parents[2]/'hero25-m.webp').convert('RGBA')
+check = Image.new('RGB',(1152,432),(138,154,106))
+for i,f in enumerate(frames):
+    old = ref.crop((288*i,216,288*i+144,432))
+    check.paste(old,(144*i,216),old)
+    new = Image.fromarray(f)
+    check.paste(new,(144*i,0),new)
+check.save(folder/'check.png')
