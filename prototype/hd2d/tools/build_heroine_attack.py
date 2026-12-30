@@ -32,6 +32,19 @@ def hair_width(a):
     mask=labels==(1+stats[1:,4].argmax())
     return max(int(np.ptp(np.flatnonzero(r)))+1 for r in mask if r.any())
 
+# 原稿尺度沿袖緣補布，斜褶與髮下陰影接續原袖。
+def sleeve(b):
+    a=np.array(b)
+    patch=a[160:220,140:210,:3]
+    y,x=np.indices(patch.shape[:2])
+    m=np.zeros(x.shape,np.uint8)
+    cv2.fillPoly(m,[np.array([(24,33),(28,28),(33,31),(36,25),(40,23),(44,23),(52,26),(59,31),(64,37),(60,49),(56,55),(49,52),(43,45),(41,39),(31,44),(23,51)])],255)
+    w=cv2.GaussianBlur(m,(5,5),.85)[...,None]/255
+    light=24*np.exp(-((y-34)/7)**2)-.11*(x-46)**2-39*np.exp(-((y+.63*x-56)/2.1)**2)
+    cloth=np.clip(light[...,None]+[152,164,158],38,219)
+    patch[:]=patch*(1-w)+cloth*w
+    return Image.fromarray(a)
+
 rows={}
 for j,n,z,dx in [(0,'front',.435,[1,3,0,-3,-2]),(1,'left',.445,[1,5,0,-3,2]),(3,'back',.486,[1,-1,2,4,3])]:
     base=cell(walk,j,16)
@@ -40,6 +53,7 @@ for j,n,z,dx in [(0,'front',.435,[1,3,0,-3,-2]),(1,'left',.445,[1,5,0,-3,2]),(3,
     order={0:[1,3,5,4,5],1:[1,2,3,3,3],3:[1,2,3,4,5]}[j]
     for i,num in enumerate(order):
         b=poses[num-1]
+        if j==3 and i==1:b=sleeve(b)
         b=b.resize(tuple(round(v*z) for v in b.size),Image.Resampling.BICUBIC)
         a=Image.new('RGBA',(144,216))
         x=round(head(base)[0]+dx[i]-head(b)[0])
@@ -54,6 +68,8 @@ def colors(a):
     r,g,b,t=p.transpose(2,0,1)
     y=np.indices(r.shape)[0]
     masks=[(g>r+4)&(g>b)&(g>80)&(y>90),(b>g+5)&(r>g)&(g<105)&(y<100),(r>180)&(r>g+14)&(g>b+5)]
+    masks.extend([(y>165)&(r>175)&(abs(r-g)<14)&(abs(g-b)<12),
+                  (y>110)&(r>190)&(r>g+5)&(r<g+26)&(g>b+6)&(g<b+26)])
     return np.array([p[m&(t>220),:3].mean(0) for m in masks])
 def lab(a):
     return cv2.cvtColor(np.float32(a[None]/255),cv2.COLOR_RGB2LAB)[0]
@@ -63,11 +79,11 @@ for j in rows:
     target=np.array([colors(rows[j][5]) for j,i in group])
     raw=np.stack([np.array(rows[j][i]) for j,i in group])
     rgb=raw[:,:,:,:3].astype(float)
-    weights=np.exp(-np.sum(((rgb[:,:,:,None,:]-[[150,165,155],[66,49,66],[236,190,163]])/65)**2,axis=-1))
+    weights=np.exp(-np.sum(((rgb[:,:,:,None,:]-[[150,165,155],[66,49,66],[236,183,151],[224,221,223],[238,222,205]])/np.array([65,65,38,26,26])[:,None])**2,axis=-1))
     weights/=weights.sum(-1,keepdims=True)+.12
-    shift=np.zeros((3,3))
+    shift=np.zeros((5,3))
     best=1e6
-    for step in range(10):
+    for step in range(30):
         arr=raw.copy()
         arr[:,:,:,:3]=np.clip(np.round(rgb+weights@shift),0,255)
         frames=[Image.fromarray(p) for p in arr]
@@ -77,6 +93,16 @@ for j in rows:
             best=err
             for (j,i),f in zip(group,frames):rows[j][i]=f
         shift+=.75*np.mean(target-vals,axis=0)
+# 依玉簪下緣平移站姿綠帶，沿左側深色縫線取樣。
+ribbon=rows[3][5].crop((103,34,115,49))
+mask=np.array(ribbon.getchannel('A'))
+mask[:,0]=0
+mask[:,1]//=2
+mask[-1,:5]=0
+mask[-2,:4]//=2
+ribbon.putalpha(Image.fromarray(mask))
+for i,dx in enumerate([1,-1,2,0,4]):
+    rows[3][i].alpha_composite(ribbon,(100+dx,38))
 rows[2]=[ImageOps.mirror(a) for a in rows[1][:5]]+[cell(walk,2,16)]
 sheet=Image.new('RGBA',(864,864))
 check=Image.new('RGB',(1296,1728),'#818691')
@@ -98,7 +124,7 @@ palm=[
  [(98,153),(108,123),(118,102),(130,85),(126,94),(103,150)]]]
 mh=[[73,75,72,69,70,72],[74,77,72,67,69,72],[70,67,72,77,75,72],[72.5,70.5,73.5,75.5,74.5,71.5]]
 my=[[72,75,73,72,72,67]]*3+[[72,74,70,67,69,67]]
-report=['座標從零起算。掌心由放大圖判讀，側掌、握拳、遮擋與站姿均估算。男頭心沿用量測.txt，女頭心取頂下40列外框中點與頂下54。頭寬同列排除遠端伸掌。','色差為與同性同向站立比較，衣綠、髮紫、膚色取樣平均 RGB 轉 Lab 的 ΔE76。各格列衣髮膚，距離為歐氏。','對照圖每組為女站、女攻、男攻。預覽上排原地，下排移動。']
+report=['座標從零起算。掌心由放大圖判讀，側掌、握拳、遮擋與站姿均估算。男頭心沿用量測.txt，女頭心取頂下40列外框中點與頂下54。頭寬同列排除遠端伸掌。','色差為與同性同向站立比較，衣綠、髮紫、膚色、白裙、米邊取樣平均 RGB 轉 Lab 的 ΔE76。各格列衣髮膚裙邊，距離為歐氏。','對照圖每組為女站、女攻、男攻。預覽上排原地，下排移動。']
 out=Image.open(D/'heroine25-m-attack.webp').convert('RGBA')
 worst=[]
 def moving(j,i,k):
