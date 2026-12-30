@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import cv2 as cv
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -6,25 +6,6 @@ from PIL import Image, ImageDraw, ImageFont
 D = Path(__file__).resolve().parents[1]/'art/concept/heroine-25d'
 left = Image.open(D/'walk-left-game.webp').convert('RGBA')
 hero = Image.open(D.parents[1]/'hero25-m.webp').convert('RGBA')
-prompts = """內建 image_gen 共三次，含一次重畫，均使用透明背景。
-站立（朝左前三格、縮圖 style-a）
-stylized-concept。橫幅一列三格同一位仙俠女角完整自然站立三視圖。第一參考圖為核准的走路，嚴格沿用其Q版大頭短身比例、深色粗輪廓、色彩與精細手繪賽璐璐光影。第二參考只看服裝細節，身材要像第一張。由畫面左到右依序為完全正面、朝畫面左的四分之三側面（與第一圖完全相同角度）、完全背面。三人等高等頭大，髮頂和靴底精準對齊，每人居中獨立留空。手指五指清晰，雙手放鬆自然垂在兩側，雙黑靴略分開踩平。雙環髻、玉簪、綠髮帶，珠穗只有一條，正面和側面在畫面右，背面在畫面左。長髮、青綠雲紋外衫、波浪白褶裙，腰間一塊圓玉和一條流蘇。背面只見披散長髮與衣背，無臉無玉墜無衣襟。透明背景，無文字無地面無投影無分格線。
-正面初稿（參考 stand-src）
-stylized-concept。只取參考圖第一位正面女角，畫她正對鏡頭向觀眾走來的遊戲動畫原畫表。橫幅比例 5:4，嚴格兩排四欄共八個完整人物，各格居中不接觸，透明底無字無地面無陰影無框線。所有人完全正面直立，不扭腰不前傾。保持原圖Q版大頭比例與深粗線、髮寬、頭大小、腰帶高度、裙寬、髮頂到最低靴底距離逐格一致。雙環髻玉簪綠髮帶，唯一珠穗永遠在畫面右，腰間一塊圓玉一條流蘇也固定畫面右，青綠雲紋柔軟寬袖、白褶裙柔和波浪裙襬、黑靴。手指分明自然伸展。跨步有縱深，前靴低且大露出鞋底，後靴高且小被裙襬遮去一半。手腳交叉擺動。以下左右全指觀眾所見畫面位置。
-上排從畫面左到右：
-1 畫面右靴大步前踏，畫面左手前擺；
-3 畫面右靴落地承重，畫面左手稍前；
-5 畫面右靴支撐，畫面左靴提起經過，雙手垂在身側；
-7 畫面左靴向前伸，畫面右手開始前擺。
-下排必須換腳換手，從畫面左到右：
-9 畫面左靴大步前踏，畫面右手前擺；
-11 畫面左靴落地承重，畫面右手稍前；
-13 畫面左靴支撐，畫面右靴提起經過，雙手垂在身側；
-15 畫面右靴向前伸，畫面左手開始前擺。
-正面定稿（參考 walk-down-key-attempt1）
-precise-object-edit。修正此兩排四欄正面走路表的第二欄。保持全部八人原位、原大小、透明背景，無字。只改上排第二人和下排第二人的膝蓋以下。兩人靴子位置各自交換，手臂、臉、珠穗、腰玉完全不改。上排第二人必須畫面右靴較低、較大、平踩承重到底線，畫面左靴小而靠後，與上排第一人同腳在前。下排第二人必須畫面左靴較低較大平踩到底線，畫面右靴小而靠後，與下排第一人同腳在前。兩排第三人的承重靴稍微向下延長到底線。每排所有人的最低靴底精確對齊同一水平。保留第一三四欄原有手腳方向。"""
-
-
 def cloth(a):
     r,g,b,m = cv.split(a.astype('f'))
     y = np.indices(g.shape)[0]/len(g)
@@ -38,18 +19,39 @@ def mean(a):
 target = mean(np.array(left))
 
 
-def render(src, x, y, scale):
-    # 以預乘透明度等比取樣，外緣用連續覆蓋率加深
-    a = np.array(src.crop((x-250,y-5,x+250,y+710)).convert('RGBa'))
-    a = cv.GaussianBlur(a,(5,5),.45/scale)
-    a = cv.warpAffine(a,np.float32([[scale,0,72-250*scale],[0,scale,5-5*scale]]),(144,216))
-    alpha = a[:,:,3:]/255.
-    rgb = a[:,:,:3]/np.maximum(alpha,.001)
-    edge = cv.dilate(alpha[:,:,0],np.ones((3,3),np.uint8))[:,:,None]
-    ink = np.array([32,29,34])
-    rgb = ink+(rgb-ink)*alpha**2
-    out = np.dstack((rgb,255*edge)).clip(0,255).round().astype('uint8')
-    out = np.roll(out,213-Image.fromarray(out).getbbox()[3],axis=0)
+def resize(im,size):
+    return im.convert('RGBa').resize(size,Image.Resampling.LANCZOS).convert('RGBA')
+
+ink = np.float32([32,29,34])
+
+
+def render(im,scale,z=1,height=197):
+    # 僅將裙下靴子沿垂直方向平滑縮短
+    h,w = im.height,im.width
+    end = round(height/scale)
+    if scale > .3 and h != end:
+        y,x = np.indices((end,w),dtype='f')
+        start = h*.835
+        t = np.clip((y-start)/(end-start),0,1)
+        y += (h-end)*t*t*(3-2*t)
+        data = cv.remap(np.array(im.convert('RGBa')),x,y,cv.INTER_CUBIC)
+        im = Image.frombytes('RGBa',(w,end),data.tobytes()).convert('RGBA')
+    body = resize(im,(round(w*scale*z),round(im.height*scale*z)))
+    n = round(72*z)
+    out = Image.new('RGBA',(2*n,3*n))
+    out.paste(body,(n-round(np.where(np.array(body)[round(40*z),:,3]>127)[0][[0,-1]].mean()+.5),round(7*z)))
+    a=np.array(out)
+    alpha=a[:,:,3]/255.
+    mask=np.uint8(alpha>=.45)
+    dist=cv.distanceTransform(1-mask,cv.DIST_L2,cv.DIST_MASK_PRECISE)
+    edge=cv.GaussianBlur(dist,(3,3),.65)
+    a[:,:,:3]=np.round(ink+(a[:,:,:3]-np.float32(ink))*np.clip((alpha-.45)*2,0,1)[:,:,None])
+    a[:,:,3]=np.round(255*np.clip(1.32*z+1-edge,0,1))
+    out = np.roll(a,round(213*z)-Image.fromarray(a).getbbox()[3],axis=0)
+    r,g,b,m = cv.split(out.astype('f'))
+    trim = np.clip((r-g-3)/12,0,1)*np.clip((g-140)/45,0,1)*np.clip((b-g+24)/20,0,1)
+    trim[:round(80*z)] = 0
+    out[:,:,:3] = (out[:,:,:3]+trim[:,:,None]*[0,6,-4]).clip(0,255)
     # 色相與亮度平滑加權，不清除任何像素
     r,g,b,m = cv.split(out.astype('f'))
     weight = (np.clip((g-r+2)/10,0,1)*np.clip((g-b+10)/12,0,1)
@@ -70,31 +72,29 @@ def span(a, start, end):
     return cols[-1]-cols[0]+1
 
 
-def build(walk):
-    name = 'walk-down-key' if walk else 'stand'
+def cuts(name,cols,rows):
     src = Image.open(D/(name+'-src.png')).convert('RGBA')
-    scale = 196/532 if walk else 196/703
-    centers = [187,530,872,1215]*2 if walk else [515,1076,1660]
-    labels = list(map(str,range(1,16,2))) if walk else ['正面','朝左','背面','朝左走路','雲逸']
-    frames = []
-    for i,x in enumerate(centers):
-        y = 11+562*(i//4) if walk else 10
-        # 限定本格，保留原始透明背景
-        box = (350*(i%4),y-11,350*(i%4+1),y+550) if walk else (0,0,*src.size)
-        im = render(src.crop(box),x-box[0],y-box[1],scale)
-        frames.append(im)
-        a = np.array(im)
-        _,top,_,bottom = im.getbbox()
-        assert bottom == 213
-        # 腰帶以中央深青色區上下界中點量測
-        r,g,b,_ = cv.split(a.astype(float))
-        belt = np.where(((g-r>4)&(g<150))[94:126,67:77].sum(1)>=4)[0]
-        mid = 94+(belt[0]+belt[-1])/2 if len(belt) else '遮住'
-        lines.append(f'{labels[i]} {top} {bottom} {span(a,60,68)} {mid} {span(a,149,174)} {span(a,93,134)} {mean(a).round(1)}')
-    if not walk:
-        frames.extend([left.crop((0,0,144,216)),hero.crop((2304,216,2448,432))])
-    cols = 4 if walk else 5
-    panel = Image.new('RGB',(432*cols,690*(2 if walk else 1)),'#5c7464')
+    for i in range(cols*rows):
+        x,y = i%cols,i//cols
+        w,h = src.width/cols,src.height/rows
+        part = src.crop((x*w,y*h,(x+1)*w,(y+1)*h))
+        yield part.crop(part.getchannel('A').point(lambda v: 255 if v>110 else 0).getbbox())
+
+
+def record(im,label):
+    a = np.array(im)
+    _,top,_,bottom = im.getbbox()
+    assert bottom == 213
+    # 腰帶以中央深青色區上下界中點量測
+    r,g,b,_ = cv.split(a.astype(float))
+    belt = np.where(((g-r>4)&(g<150))[94:126,67:77].sum(1)>=4)[0]
+    mid = 94+(belt[0]+belt[-1])/2 if len(belt) else '遮住'
+    lines.append(f'{label} {top} {bottom} {span(a,60,68)} {mid} {span(a,149,174)} {span(a,93,134)} {mean(a).round(1)}')
+
+
+def check(name,frames,labels,cols):
+    rows = len(frames)//cols
+    panel = Image.new('RGB',(432*cols,690*rows),'#5c7464')
     draw = ImageDraw.Draw(panel)
     font = ImageFont.truetype('msjh.ttc',30)
     for i,im in enumerate(frames):
@@ -102,12 +102,57 @@ def build(walk):
         big = im.resize((432,648),Image.Resampling.NEAREST)
         panel.paste(big,(x,y),big)
         draw.text((x+216,y+665),labels[i],font=font,anchor='mm',fill='white')
-    panel.save(D/('check-down-keys.png' if walk else 'check-stand.png'))
+    panel.save(D/f'check-{name}.png')
+
+
+def build():
+    stand = [render(k,196/703) for k in cuts('stand',3,1)]
+    labels = ['正面','朝左','背面','朝左走路','雲逸']
+    for im,label in zip(stand,labels):
+        record(im,label)
+    check('stand',stand+[left.crop((0,0,144,216)),hero.crop((2304,216,2448,432))],labels,5)
+    down = [k for pair in zip(cuts('walk-down-key',4,2),cuts('walk-down-mid',4,2)) for k in pair]
+    scales = [.381,.390,.384,.393,.384,.393,.388,.394,.387,.393,.383,.389,.384,.400,.387,.395]
+    heights = [195,197,196,198,196,198,197,198,197,197,196,197,196,198,196,198]
+    frames = [render(k,s,1,h) for k,s,h in zip(down,scales,heights)]
+    nums = list(map(str,range(1,17)))
+    lines.append('正面')
+    for im,label in zip(frames,nums):
+        record(im,label)
+    check('down',frames,nums,4)
+    check('down-keys',frames[::2],nums[::2],4)
+    for w,seq,name in [(144,frames,'walk-down-game.webp'),(192,[render(k,s,4/3,h) for k,s,h in zip(down,scales,heights)],'walk-down.png')]:
+        sheet = Image.new('RGBA',(16*w,w*3//2))
+        for i,im in enumerate(seq):
+            sheet.paste(im,(i*w,0))
+        sheet.save(D/name,lossless=True)
+    for z,suffix in [(1,''),(3,'-3x')]:
+        seq = []
+        for i,im in enumerate(frames):
+            pair = Image.new('RGB',(288,216),'#5c7464')
+            male = hero.crop((144*i,0,144*i+144,216))
+            pair.paste(male,(0,0),male)
+            pair.paste(im,(144,0),im)
+            seq.append(pair.resize((288*z,216*z),Image.Resampling.NEAREST))
+        seq[0].save(D/f'compare-down{suffix}.webp',save_all=True,append_images=seq[1:],duration=31,loop=0,lossless=True)
+    lines.append('背面')
+    up = [render(k,.453) for k in cuts('walk-up-key',4,2)]
+    for im,label in zip(up,nums[::2]):
+        record(im,label)
+    check('up-keys',up[:4]+[stand[2]]+up[4:]+[stand[2]],nums[:8:2]+['背面']+nums[8::2]+['背面'],5)
 
 
 if __name__ == '__main__':
-    lines = [prompts, f'朝左衣料平均 {target.round(1)}','頭寬取眼側輪廓，裙寬含外袍，髮寬取腰際外輪廓。單位為遊戲像素。','格號 頭頂 靴底下界 頭寬 腰帶中線 裙寬 髮寬 衣料平均RGB']
-    build(False)
-    build(True)
-    (D/'fb-prompts.txt').write_text('\n'.join(lines)+'\n',encoding='utf-8')
-    print('\n'.join(lines[1:]))
+    report = D/'fb-prompts.txt'
+    marker = '第二卡內建 image_gen'
+    lines = [marker, """precise-object-edit。參考圖是正面走路奇數格，請手繪下一瞬間偶數格。完全保留兩排四欄八人原位置、全身比例、精細清晰線條、睜眼臉、珠穗與腰玉固定畫面右、髮寬裙寬、透明底無字無投影。每個人只讓四肢移向下一人姿勢約一半。以下左右都指畫面。上排第一人右靴前踏鞋底略收，左手前。第二人右靴在前平踩地面完全看不見鞋底，左靴小而靠後，左手稍前。第三人右靴支撐左靴提起往前帶，右手稍前。第四人左靴大步前踏鞋底可見即將落地，右手前。下排換腳換手，第一人左靴前踏鞋底略收右手前，第二人左靴在前平踩地面完全看不見鞋底，右靴小而靠後，右手稍前。第三人左靴支撐右靴提起往前帶，左手稍前。第四人右靴大步前踏鞋底可見即將落地，左手前。所有人最低靴底同高。
+stylized-concept。只畫參考圖最右一位的完全背面，朝遠方走的八格遊戲動畫，兩排各四個全身等高等大人物，透明背景無字無地面無影。忠實保持Q版大頭比例、雙髻髮簪珠穗只在畫面左，長波浪紫髮輕擺但寬度一致、青綠雲紋衣背米色滾邊白褶裙、短黑靴。絕對無臉無玉墜無衣襟。左右全部指觀眾看到的位置。上排第一人畫面右靴在近處低且大露鞋底，左靴在遠處高且小，左手往鏡頭擺右手藏身前；第二人仍是右靴露底但抬高一點，左靴踩地承重，左手稍近；第三人左靴踩地，右靴抬高露底經過，雙手垂下；第四人右靴向遠處踏出較高較小，左靴在近處低且大露鞋跟，右手向鏡頭擺。下排一定交換左右：第一人左靴在近處低且大露鞋底，右靴在遠處高且小，右手往鏡頭擺左手藏身前；第二人左靴露底抬高一點，右靴承重，右手稍近；第三人右靴踩地，左靴抬高露底經過，雙手垂下；第四人左靴向遠處踏出較高較小，右靴在近處低且大露鞋跟，左手向鏡頭擺。
+正面重畫，採用此版
+precise-object-edit。原圖兩排四欄透明精細遊戲人物表。絕對維持原有每一人每一隻手腳的左右位置與前後關係！只輕微調整成下一瞬間，手臂稍微收回，第三欄雙手略微開始擺動。第二欄的前靴改成完全踩平不見鞋底（上排第二人畫面右腳平踩較低，下排第二人畫面左腳平踩較低）。第三欄抬起的腳稍微伸向觀眾。第一與第四欄靴子角度略收。頭髮臉睜眼五官衣裙寬度身高畫風位置原封不動。無字無陰影。""",'格號 頭頂 靴底下界 頭寬 腰帶中線 裙寬 髮寬 衣料平均RGB']
+    build()
+    lines.extend([
+        '正面含首尾相鄰差最大：頭寬 1、腰帶 1、裙寬 4、髮寬 3。髮寬沿用腰際外輪廓，背面含擺動袖口，腰帶被遮住。',
+        '人工複核：正面偶數格裙襬較窄，4、12 靴頭偏扁，6 雙手同時向前，16 接 1 頭頂由 11 到 14。背面 1、7、9、15 手掌較張，3 到 5 裙寬差 7，13 到 15 腰際外輪廓差 7。'
+    ])
+    print(*lines[2:],sep='\n')
+    report.write_text(report.read_text('utf8').split(marker)[0]+'\n'.join(lines)+'\n','utf8')
