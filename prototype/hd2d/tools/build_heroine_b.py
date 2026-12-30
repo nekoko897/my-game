@@ -136,12 +136,17 @@ def stabilize(raw,z):
         if i in (3,11):
             # 使用下一格承重靴，依腳步位置平移
             side = 1 if i==3 else -1
-            toe = (fade((v-179)/7)*fade(((x/z-72)*side+6+14*fade((v-191)/8))/5))[:,:,None]
+            toe = (fade((v-187)/2)*fade(((x/z-72)*side+6+14*fade((v-191)/8))/5))[:,:,None]
             im = im*(1-toe)+sample(a[i+1],x+side*z*2,y)*toe
         foot = fade((v-164)/9)[:,:,None]
         data = (base*(1-mask)+moving*mask)*(1-foot)+im*foot
         data = data.clip(0,255).round().astype('uint8')
         result = np.array(Image.frombytes('RGBa',raw[0].size,data.tobytes()).convert('RGBA'))
+        alpha = result[:,:,3]/255.
+        zone = fade((v-129)/5)*fade((160-v)/5)*fade((u-30)/6)
+        result[:,:,3] = np.rint(255*(alpha+zone*(fade((alpha-.38)/.50)-alpha)))
+        dark = (zone*fade((.99-alpha)/.19))[:,:,None]
+        result[:,:,:3] = np.rint(result[:,:,:3]*(1-dark)+ink*dark)
         result[cloth(result),:3] += 1
         yield Image.fromarray(result)
 
@@ -166,9 +171,88 @@ def build():
     lines.append('正面')
     for im,label in zip(frames,nums):
         record(im,label)
-    check('down',large,nums,4)
+    export(frames,large,nums,'down',0)
+    up = list(rear(1))
+    export(up,list(rear(4/3)),nums,'up',648)
+    idle = []
+    for k in stand:
+        other = k.copy()
+        other.paste(k.crop((0,0,144,169)),(0,1))
+        idle.extend([k,other])
+    strip(idle).save(D/'stand-game.webp',lossless=True)
+    west = [left.crop((144*i,0,144*i+144,216)) for i in range(16)]+idle[2:4]
+    rows = [frames+idle[:2],west,[k.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for k in west],up+idle[4:]]
+    atlas = Image.new('RGBA',hero.size)
+    for j,row in enumerate(rows):
+        atlas.paste(strip(row),(0,j*216))
+        lines.append('正左右背'[j]+'面含站立')
+        for i,k in enumerate(row):
+            record(k,i+1)
+        data = np.stack([np.array(k.convert('RGBa'),dtype='f')[:,:,:3] for k in row[:16]])
+        for step in (1,2):
+            diff = abs(data-np.roll(data,-step,axis=0)).mean((1,2,3))
+            lines.append(f'跨 {step} 格含循環 {diff.mean():.3f}，逐格 {diff.astype(float).round(2).tolist()}')
+    atlas.save(D/'heroine25-m.webp',lossless=True,exact=True)
+    seq = []
+    for group in zip(*rows):
+        panel = Image.new('RGB',(1152,432),'#5c7464')
+        im = resize(strip(group),panel.size)
+        panel.paste(im,(0,0),im)
+        seq.append(panel)
+    seq = seq[:16]*2+seq[16:]
+    seq[0].save(D/'preview-4dir.webp',save_all=True,append_images=seq[1:],duration=[31]*32+[300,300],loop=0,lossless=True)
 
-    for w,seq,name in [(144,frames,'walk-down-game.webp'),(192,large,'walk-down.png')]:
+
+def strip(seq):
+    out = Image.new('RGBA',(144*len(seq),216))
+    for i,k in enumerate(seq):
+        out.paste(k,(144*i,0))
+    return out
+
+
+def rear(z):
+    base = np.array(render(list(cuts('stand',3,1))[2],196/703,z).convert('RGBa'))
+    y,x = np.indices(base.shape[:2],dtype='f')
+    v,u = y/z,abs(x/z-75)
+    def fade(t):
+        t = np.clip(t,0,1)
+        return t*t*(3-2*t)
+    # 沿長髮兩側接袖口，髮尖以下換成各格裙襬
+    arm = fade((u-29+7*fade((v-130)/24))/3)*fade((v-124)/5)
+    mask = np.maximum(arm,fade((v-162)/6))[:,:,None]
+    for i,k in enumerate(k for pair in zip(cuts('walk-up-key',4,2),cuts('walk-up-mid',4,2)) for k in pair):
+        moving = np.array(render(k,.474,z,197).convert('RGBa'))
+        # 補間雙手過早露出，沿用前一關鍵格的袖手
+        if i in (1,7,9,15):
+            t = fade((v-150)/6)[:,:,None]
+            moving = np.uint8(np.rint(previous*(1-t)+moving*t))
+        previous = moving
+        moving = np.roll(moving,round(2*z),axis=1)
+        dy = round(z*[-1,0,0,-1,-2,-2,-2,-1][i%8])
+        fixed = np.roll(base,dy,axis=0)
+        moving = cv.remap(moving,x,y-dy*fade((173-v)/26),cv.INTER_CUBIC)
+        data = np.uint8(np.rint(fixed*(1-mask)+moving*mask))
+        # 袖肩外側收邊
+        a = data[:,:,3].astype('f')/255
+        zone = fade((v-120)/3)*fade((133-v)/3)*fade((u-33)/4)
+        b = a+zone*(fade((a-.32)/.54)-a)
+        data[:,:,:3] = np.minimum(255,np.rint(data[:,:,:3]*(b/np.maximum(a,.001))[:,:,None]))
+        data[:,:,3] = np.rint(255*b)
+        im = Image.frombytes('RGBa',(data.shape[1],len(data)),data.tobytes()).convert('RGBA')
+        out = np.array(im)
+        for _ in range(5):
+            diff = target-mean(out)
+            if abs(diff).max()<1.5:
+                break
+            m = cloth(out)
+            out[m,:3] = (out[m,:3]+diff.round()).clip(0,255)
+        yield Image.fromarray(out)
+
+
+def export(frames,large,nums,direction,row):
+    check(direction,large,nums,4)
+
+    for w,seq,name in [(144,frames,f'walk-{direction}-game.webp'),(192,large,f'walk-{direction}.png')]:
         sheet = Image.new('RGBA',(16*w,w*3//2))
         for i,im in enumerate(seq):
             sheet.paste(im,(i*w,0))
@@ -177,30 +261,21 @@ def build():
         seq = []
         for i,im in enumerate(frames if z==1 else large):
             pair = Image.new('RGB',(288*z,216*z),'#5c7464')
-            male = hero.crop((144*i,0,144*i+144,216))
+            male = hero.crop((144*i,row,144*i+144,row+216))
             male = resize(male,(144*z,216*z))
             im = resize(im,(144*z,216*z))
             pair.paste(male,(0,0),male)
             pair.paste(im,(144*z,0),im)
             seq.append(pair)
-        seq[0].save(D/f'compare-down{suffix}.webp',save_all=True,append_images=seq[1:],duration=31,loop=0,lossless=True)
-    lines.append('背面')
-    up = [render(k,197/k.height) for k in cuts('walk-up-key',4,2)]
-    for im,label in zip(up,nums[::2]):
-        record(im,label)
-    up = [render(k,197/k.height,2) for k in cuts('walk-up-key',4,2)]
-    stand = [render(k,196/703,2) for k in cuts('stand',3,1)]
-    check('up-keys',up[:4]+[stand[2]]+up[4:]+[stand[2]],nums[:8:2]+['背面']+nums[8::2]+['背面'],5)
+        seq[0].save(D/f'compare-{direction}{suffix}.webp',save_all=True,append_images=seq[1:],duration=31,loop=0,lossless=True)
 
 
 if __name__ == '__main__':
     report = D/'fb-prompts.txt'
-    marker = '第二卡內建 image_gen'
-    lines = [marker, """precise-object-edit。參考圖是正面走路奇數格，請手繪下一瞬間偶數格。完全保留兩排四欄八人原位置、全身比例、精細清晰線條、睜眼臉、珠穗與腰玉固定畫面右、髮寬裙寬、透明底無字無投影。每個人只讓四肢移向下一人姿勢約一半。以下左右都指畫面。上排第一人右靴前踏鞋底略收，左手前。第二人右靴在前平踩地面完全看不見鞋底，左靴小而靠後，左手稍前。第三人右靴支撐左靴提起往前帶，右手稍前。第四人左靴大步前踏鞋底可見即將落地，右手前。下排換腳換手，第一人左靴前踏鞋底略收右手前，第二人左靴在前平踩地面完全看不見鞋底，右靴小而靠後，右手稍前。第三人左靴支撐右靴提起往前帶，左手稍前。第四人右靴大步前踏鞋底可見即將落地，左手前。所有人最低靴底同高。
-stylized-concept。只畫參考圖最右一位的完全背面，朝遠方走的八格遊戲動畫，兩排各四個全身等高等大人物，透明背景無字無地面無影。忠實保持Q版大頭比例、雙髻髮簪珠穗只在畫面左，長波浪紫髮輕擺但寬度一致、青綠雲紋衣背米色滾邊白褶裙、短黑靴。絕對無臉無玉墜無衣襟。左右全部指觀眾看到的位置。上排第一人畫面右靴在近處低且大露鞋底，左靴在遠處高且小，左手往鏡頭擺右手藏身前；第二人仍是右靴露底但抬高一點，左靴踩地承重，左手稍近；第三人左靴踩地，右靴抬高露底經過，雙手垂下；第四人右靴向遠處踏出較高較小，左靴在近處低且大露鞋跟，右手向鏡頭擺。下排一定交換左右：第一人左靴在近處低且大露鞋底，右靴在遠處高且小，右手往鏡頭擺左手藏身前；第二人左靴露底抬高一點，右靴承重，右手稍近；第三人右靴踩地，左靴抬高露底經過，雙手垂下；第四人左靴向遠處踏出較高較小，右靴在近處低且大露鞋跟，左手向鏡頭擺。
-正面重畫，採用此版
-precise-object-edit。原圖兩排四欄透明精細遊戲人物表。絕對維持原有每一人每一隻手腳的左右位置與前後關係！只輕微調整成下一瞬間，手臂稍微收回，第三欄雙手略微開始擺動。第二欄的前靴改成完全踩平不見鞋底（上排第二人畫面右腳平踩較低，下排第二人畫面左腳平踩較低）。第三欄抬起的腳稍微伸向觀眾。第一與第四欄靴子角度略收。頭髮臉睜眼五官衣裙寬度身高畫風位置原封不動。無字無陰影。""",'格號 頭頂 靴底下界 頭寬 腰帶中線 裙寬 髮寬 衣料平均RGB']
+    marker = '第三卡內建 image_gen，第八張'
+    lines = [marker,'以參考圖為關鍵格 1,3,5,7 / 9,11,13,15，繪製同款背面走路補間精靈圖，透明背景，橫幅兩列各四格，依序 2,4,6,8 / 10,12,14,16，每格姿勢介於相鄰關鍵格正中，16 接 1。完全維持造型、比例、大小、外袍長度、裙襬高度與筆觸，手自然下垂貼近身側不可張開。上排畫面左腳落地右靴露底提起再前伸，下排右腳落地左靴露底提起再前伸，手腳反向。純背面，全身留邊，無文字格線陰影。','格號 頭頂 靴底下界 頭寬 腰帶中線 裙寬 髮寬 衣料平均RGB']
     build()
-    lines.append("背面重畫，內建 image_gen，第七張。stylized-concept。透明背景精細遊戲動作圖集，兩排四欄共八人，無文字無陰影。只複製參考圖最右背面人物八次，完全正背面朝遠方小步走。嚴格照抄站姿尺寸比例與細節，雙髻珠穗只在畫面左，無臉無玉墜無衣襟。長紫髮尖到雲紋，外袍加長蓋到靴筒中段，白裙下緣在身高90%，只露極短黑靴，絕無長腿。手臂緊貼身側前後微擺，手背自然垂直指尖併攏朝地，禁止手掌朝外或側舉，前擺手藏身前。以下左右均為畫面。上排第一左靴遠高小右靴近低露底，左手後擺可見右手隱藏。第二左靴承重右靴離地左手稍後。第三左靴支撐右靴提起經過雙手身側。第四右靴向遠方前伸左靴近右手後擺。下排第一右靴遠高小左靴近低露底，右手後擺左手藏。第二右靴承重左靴離地右手稍後。第三右靴支撐左靴提起經過雙手身側。第四左靴向遠方前伸右靴近左手後擺。")
-    print(*lines[2:],sep='\n')
-    report.write_text(report.read_text('utf8').split(marker)[0]+'\n'.join(lines)+'\n','utf8')
+    lines.append('背面第 2、8、10、16 格雙手過早露出，袖手取前一關鍵格，腿均保留原畫。')
+    notes = lines[:3]+lines[lines.index('正面含站立'):]
+    print(*notes,sep='\n')
+    report.write_text(report.read_text('utf8').split(marker)[0].rstrip()+'\n\n'+'\n'.join(notes)+'\n','utf8')
