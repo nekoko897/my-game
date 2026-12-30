@@ -1744,9 +1744,12 @@ function gearView(s) {
   gearCache.set(s, { weapon, armor, gv })
   return gv
 }
+function needsLook(pl) {
+  return hero25Only && pl.lookPending === true && !pl.save?.look
+}
 function clientLook(s) {
   const look = s?.look || null
-  if (hero25Only && (look === null || look.startsWith('m'))) {
+  if (hero25Only && (look === null || look.startsWith('m') || look.startsWith('f'))) {
     return { look: look === null ? 'm000001' : look.slice(0, 6) + '1', look25: 1 }
   }
   return { look, look25: hero25 ? (s?.look25 || null) : null }
@@ -3462,6 +3465,7 @@ async function handle(req, res) {
         pl = db.players[key] = { name, salt, hash: hashPw(pw, salt), save: null, mail: [], created: now() }; created = true; dirty = true
         if (net) db.ipAccounts[net] = [...made, { key, at: now() }]
       } else if (hashPw(pw, pl.salt) !== pl.hash) return failLogin()
+      if (created && hero25Only) pl.lookPending = true
       loginFails.delete(failKey)
       const token = issueToken(key)
       // 不在線時：不補算離線時間，戰鬥、門票、閉關狀態重設（與舊版重新整理頁面時的行為相同）；已在線（同帳號雙開）時不重設這些狀態
@@ -3471,7 +3475,7 @@ async function handle(req, res) {
       R.advance(sv, now(), logs)   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定，並結算洞府
       checkArts(key, sv, logs, true)
       sv.v = (sv.v || 0) + 1; dirty = true
-      return json(res, 200, { token, skillV2, hero25, hero25Only, gearLook, name: pl.name, created, gm: isGMKey(key), save: clientSave(sv), mail: pl.mail || [], logs })
+      return json(res, 200, { token, skillV2, hero25, hero25Only, gearLook, name: pl.name, created, ...(hero25Only && { needLook: needsLook(pl) }), gm: isGMKey(key), save: clientSave(sv), mail: pl.mail || [], logs })
     }
     const key = sessionKey(b.token)
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
@@ -3486,7 +3490,14 @@ async function handle(req, res) {
       })
     }
 
-    if (hero25Only && p === '/api/act') {
+    const pick25 = hero25Only && p === '/api/act' && String(b.type) === 'setLook' && b.p?.pick25 === true
+    if (pick25) {
+      // 重複選角先回傳最新造型，合法選角沿用下方一般操作的限流。
+      const needLook = needsLook(pl)
+      if (!needLook || (b.p.look !== 'm00000' && b.p.look !== 'f00000')) {
+        return json(res, 200, { ok: false, error: needLook ? '造型資料不正確' : '此帳號無法再次選擇造型。', needLook, state: clientSave(pl.save) })
+      }
+    } else if (hero25Only && p === '/api/act') {
       const type = String(b.type)
       if ((type === 'setLook' || type === 'setHeroLook') && limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
       // 讓舊分頁能關閉創角窗，存檔仍保留未選擇狀態。
@@ -3637,6 +3648,7 @@ async function handle(req, res) {
         fxAt = castVisual(key,at,k,at,field && fx.zone,power)
         finishSkill(s,k,effective,params.ctx.inCombat || inCombat(key),logs,f)
       }
+      if (pick25 && !error) delete pl.lookPending
       if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
       if (sales && error === null) {
         sales.set(params.requestId, now() + 10 * 60 * 1000)
@@ -3662,7 +3674,8 @@ async function handle(req, res) {
         sendTo(key, 'caveMap', ev)
       }
       sectHomeCheck(key)   // 【宗門駐地】退宗或改投他宗：立即送回主城
-      return json(res, 200, { ok: !error, error, logs, map:changedMap, ...(support && { hits }), ...(fxAt && { fxAt }), ...(type === 'sync' && { skillV2, hero25, hero25Only, gearLook }), state: clientSave(s) })
+      return json(res, 200, { ok: !error, error, logs, map:changedMap, ...(support && { hits }), ...(fxAt && { fxAt }), ...(type === 'sync' && { skillV2, hero25, hero25Only, gearLook }),
+        ...(hero25Only && (type === 'sync' || pick25) && { needLook: needsLook(pl) }), state: clientSave(s) })
     }
     if (p === '/api/mail/ack') {
       // 傳書在送出時已入帳，這裡只是清掉已讀的通知
