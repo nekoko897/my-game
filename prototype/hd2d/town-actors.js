@@ -125,25 +125,44 @@ export function createActors(scene, world, size, drawActor) {
     const n = dot ? 30 : 320;
     const geo = new T.PlaneGeometry(1, 1);
     if (!dot) geo.translate(0, 44 / 160, 0);
+    if (!dot) geo.setAttribute('body', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     geo.setAttribute('frame', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     const mat = new T.MeshBasicMaterial({ transparent: true, depthWrite: false });
     mat.customProgramCacheKey = () => dot ? 'spark' : 'halo';
     mat.onBeforeCompile = shader => {
-      const vars = 'varying vec3 vEffect;\n';
-      shader.vertexShader = vars + 'attribute vec4 frame;\n' + shader.vertexShader
+      const vars = 'varying vec3 vEffect;\n' + (dot ? '' : 'varying vec2 vBody;\n');
+      shader.vertexShader = vars + (dot ? '' : 'attribute vec4 body;\n') + 'attribute vec4 frame;\n' + shader.vertexShader
         .replace('#include <project_vertex>', `
           #include <project_vertex>
           gl_Position.z -= frame.w * .000001 * gl_Position.w;
           vEffect = vec3(uv, frame.z);
-          ${dot ? '' : 'vMapUv = (frame.xy + clamp(uv, .003125, .996875)) / vec2(10., 16.);'}
+          ${dot ? '' : `
+            vMapUv = (frame.xy + clamp(uv, .003125, .996875)) / vec2(10., 16.);
+            vBody = body.xy + mat2(body.z, body.w, -body.w, body.z) * position.xy;
+            vEffect.xy = frame.yw;
+          `}
         `);
       shader.fragmentShader = vars + shader.fragmentShader.replace('#include <map_fragment>', dot ? `
         diffuseColor.a *= 1. - smoothstep(.32, .5, length(vEffect.xy - .5));
       ` : `
         vec4 pixel = texture2D(map, vMapUv);
-        pixel.rgb /= max(pixel.a, .001);
-        diffuseColor *= sRGBTransferEOTF(pixel);
-        diffuseColor.a *= vEffect.z;
+        // 圖集倒序，最下十格是白色滑光。收窄原本峰值 .46 的三角漸層。
+        if (vEffect.x < 9.5) {
+          float band = min(pixel.a / .46, 1.);
+          diffuseColor.a *= .35 * band * band;
+        } else {
+          pixel.rgb /= max(pixel.a, .001);
+          diffuseColor *= sRGBTransferEOTF(pixel);
+          diffuseColor.a *= vEffect.z;
+        }
+        // 線性後製目標上，以暗底疊亮色的亮度曲線近似畫布混色。直接輸出 sRGB 時略過。
+        if ((vEffect.x < 9.5 || (vEffect.y > 0. && vEffect.x > 10.5 && vEffect.x < 14.5))
+            && linearToOutputTexel(vec4(.25)).r < .3) {
+          diffuseColor.a *= .4 + .6 * diffuseColor.a;
+        }
+        // 以角色局部座標近似肩臂與衣襬，邊緣柔化。
+        vec2 d = (vBody - vec2(0., 33.)) / vec2(17., 29.);
+        diffuseColor.a *= mix(.55, 1., smoothstep(.72, 1.15, dot(d, d)));
       `);
     };
     const mesh = new T.InstancedMesh(geo, mat, n);
@@ -244,10 +263,16 @@ export function createActors(scene, world, size, drawActor) {
     if (mesh.customDepthMaterial) mesh.customDepthMaterial.map = map;
   }
 
-  function place(mesh, col, row, flip, depth, dx, dy, width, height, angle = 0) {
+  function place(mesh, col, row, flip, depth, dx, dy, width, height, angle = 0, bodyScale = 0) {
     const index = mesh.count++;
     mesh.geometry.attributes.frame.setXYZW(index, col, row, flip, depth);
     part.makeRotationZ(angle).scale(point.set(width, height, 1)).setPosition(dx, dy, 0);
+    if (mesh === halo) {
+      const body = mesh.geometry.attributes.body;
+      if (bodyScale) body.setXYZW(index, dx / bodyScale, dy / bodyScale,
+        part.elements[0] / bodyScale, part.elements[1] / bodyScale);
+      else body.setXYZW(index, 0, -72, 0, 0);
+    }
     mesh.setMatrixAt(index, part.premultiply(root));
   }
 
@@ -303,13 +328,14 @@ export function createActors(scene, world, size, drawActor) {
       const animated = flow && (moving ??= looks.gearMotion());
       const w = 160 * u;
       const row = animated ? (aura ? 1 : 2) : glow.row;
-      place(halo, cell, 15 - row, 1, depth - .5, x, y, w, w, angle);
+      const bodyScale = depth > 0 && row > 0 ? scale : 0;
+      place(halo, cell, 15 - row, 1, depth - .5, x, y, w, w, angle, bodyScale);
       if (!animated) return;
       if (aura) for (let pass = 0; pass < 2; pass++) {
         const key = q * 2 + pass;
         const sample = passes[key] ||= looks.auraSample(q, time, pass);
         const size = w * sample.scale;
-        place(halo, cell, 15 - aura.row, sample.alpha, depth - .5, x, y, size, size, angle - sample.rot);
+        place(halo, cell, 15 - aura.row, sample.alpha, depth - .5, x, y, size, size, angle - sample.rot, bodyScale);
       }
       if (star) place(halo, cell, 15 - star.row, looks.starAlpha(time), depth - .5, x, y, w, w, angle);
       place(halo, cell, 15 - looks.flowFrame(time), 1, depth + .5, x, y, w, w, angle);
@@ -485,6 +511,7 @@ export function createActors(scene, world, size, drawActor) {
       mesh.instanceMatrix.needsUpdate = true;
       const attributes = mesh.geometry.attributes;
       (attributes.frame ?? attributes.cell).needsUpdate = true;
+      if (attributes.body) attributes.body.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     if (dirty) texture.needsUpdate = true;
