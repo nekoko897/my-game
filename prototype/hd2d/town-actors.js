@@ -117,7 +117,43 @@ export function createActors(scene, world, size, drawActor) {
   const layers = [];
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const root = new T.Matrix4(), part = new T.Matrix4(), tint = new T.Color();
-  let cape, shoulder, blade;
+  let cape, shoulder, blade, halo, sparks, moving, ranked;
+  const passes = [];
+
+  // 光暈、兩道光焰、星芒與滑光共用一批，粒子另用一批。
+  function effects(dot) {
+    const n = dot ? 30 : 320;
+    const geo = new T.PlaneGeometry(1, 1);
+    if (!dot) geo.translate(0, 44 / 160, 0);
+    geo.setAttribute('frame', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+    const mat = new T.MeshBasicMaterial({ transparent: true, depthWrite: false });
+    mat.customProgramCacheKey = () => dot ? 'spark' : 'halo';
+    mat.onBeforeCompile = shader => {
+      const vars = 'varying vec3 vEffect;\n';
+      shader.vertexShader = vars + 'attribute vec4 frame;\n' + shader.vertexShader
+        .replace('#include <project_vertex>', `
+          #include <project_vertex>
+          gl_Position.z -= frame.w * .000001 * gl_Position.w;
+          vEffect = vec3(uv, frame.z);
+          ${dot ? '' : 'vMapUv = (frame.xy + clamp(uv, .003125, .996875)) / vec2(10., 16.);'}
+        `);
+      shader.fragmentShader = vars + shader.fragmentShader.replace('#include <map_fragment>', dot ? `
+        diffuseColor.a *= 1. - smoothstep(.32, .5, length(vEffect.xy - .5));
+      ` : `
+        vec4 pixel = texture2D(map, vMapUv);
+        pixel.rgb /= max(pixel.a, .001);
+        diffuseColor *= sRGBTransferEOTF(pixel);
+        diffuseColor.a *= vEffect.z;
+      `);
+    };
+    const mesh = new T.InstancedMesh(geo, mat, n);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = dot ? 3 : 2;
+    mesh.count = 0;
+    layers.push(mesh);
+    scene.add(mesh);
+    return mesh;
+  }
 
   function layer(cols, rows, sword = false) {
     const geo = new T.PlaneGeometry(1, 1);
@@ -133,7 +169,7 @@ export function createActors(scene, world, size, drawActor) {
       shader.vertexShader = 'attribute vec4 frame;\n' + shader.vertexShader
         .replace('#include <uv_vertex>', `
           #include <uv_vertex>
-          vec2 marginUV = .5 / vec2(${sword ? '128.,128.' : '144.,216.'});
+          vec2 marginUV = .5 / vec2(${sword ? '0.,0.' : '144.,216.'});
           if (frame.z < 0.) vMapUv.x = 1. - vMapUv.x;
           vMapUv = (frame.xy + clamp(vMapUv, marginUV, 1. - marginUV)) / vec2(${cols}., ${rows}.);
         `);
@@ -152,7 +188,16 @@ export function createActors(scene, world, size, drawActor) {
       if (armor) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '');
       // 預乘後取樣，再還原顏色以免透明邊緣發黑。
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-        vec4 gearPixel = texture2D(map, vMapUv);
+        ${sword ? `
+          // 由實際圖高取得新舊格寬，為較粗的取樣層保留半像素。
+          vec2 dims = vec2(textureSize(map, 0));
+          vec2 px = vMapUv * dims;
+          float lod = clamp(log2(max(length(dFdx(px)), length(dFdy(px)))), 0., 4.);
+          vec2 pad = .5 * exp2(ceil(lod)) / dims;
+          float edge = floor(vMapUv.x * 10.) * .1;
+          vec2 safeUV = clamp(vMapUv, vec2(edge, 0.) + pad, vec2(edge + .1, 1.) - pad);
+          vec4 gearPixel = textureLod(map, safeUV, lod);
+        ` : 'vec4 gearPixel = texture2D(map, vMapUv);'}
         gearPixel.rgb /= max(gearPixel.a, .001);
         ${armor ? `
           #ifdef USE_COLOR
@@ -164,6 +209,8 @@ export function createActors(scene, world, size, drawActor) {
     };
     const mesh = new T.InstancedMesh(geo, mat, 64);
     if (cols === 6 && rows === 4) {
+      // 陰影通道會依可見材質重設深度材質的面向。
+      mat.shadowSide = T.DoubleSide;
       mesh.castShadow = true;
       mesh.customDepthMaterial = new T.MeshDepthMaterial({
         alphaTest: mat.alphaTest, side: T.DoubleSide, depthPacking: T.RGBADepthPacking
@@ -177,13 +224,14 @@ export function createActors(scene, world, size, drawActor) {
     return mesh;
   }
 
-  function bind(mesh, image) {
+  function bind(mesh, image, size) {
     const old = mesh.material.map;
     if (old?.image === image) return;
     old?.dispose();
     const map = new T.Texture(image);
     map.minFilter = map.magFilter = T.LinearFilter;
-    map.generateMipmaps = false;
+    map.generateMipmaps = !!size;
+    if (size) map.minFilter = T.LinearMipmapLinearFilter;
     map.premultiplyAlpha = true;
     map.needsUpdate = true;
     mesh.material.map = map;
@@ -205,7 +253,7 @@ export function createActors(scene, world, size, drawActor) {
     return { width, offset };
   }
 
-  function dress(actor, looks, dir, col) {
+  function dress(actor, looks, dir, col, state) {
     if (!looks?.gearParts || !looks.gearPose) return;
     const { kind, armor, weapon } = looks.gearParts(actor.lk, !!actor.hd25, actor.gv);
     if (!armor && !weapon) return;
@@ -232,13 +280,47 @@ export function createActors(scene, world, size, drawActor) {
     }
     if (weapon) {
       blade ||= layer(10, 1, true);
-      bind(blade, weapon.image);
+      bind(blade, weapon.image, weapon.size || 128);
       // 主城的馭獸鞭只顯示背上的捲圈。減少動態時固定在出招中段。
       const pose = weapon.cell !== 6 && !actor.cast && actor.swing?.armed
         ? looks.gearPose(kind, dir, reduced?.matches ? 0 : col,
           reduced?.matches ? .5 : actor.swing.progress, weapon.cell) : back;
-      const size = 128 * scale * pose.scale;
-      place(blade, weapon.cell, 0, 1, pose.front && !(hair && pose === back) ? 3 : -1, pose.x * scale, -pose.y * scale, size, size, -pose.rot);
+      const u = scale * pose.scale;
+      const depth = pose.front && !(hair && pose === back) ? 3 : -1;
+      const x = pose.x * scale, y = -pose.y * scale, angle = -pose.rot;
+      const { cell, glow, aura, star, flow, q } = weapon;
+      place(blade, cell, 0, 1, depth, x, y, 128 * u, 128 * u, angle);
+      if (!glow || !u) return;
+      halo ||= effects(false);
+      bind(halo, glow.image);
+      const { time, me, players } = state;
+      const animated = flow && (moving ??= looks.gearMotion());
+      const w = 160 * u;
+      const row = animated ? (aura ? 1 : 2) : glow.row;
+      place(halo, cell, 15 - row, 1, depth - .5, x, y, w, w, angle);
+      if (!animated) return;
+      if (aura) for (let pass = 0; pass < 2; pass++) {
+        const key = q * 2 + pass;
+        const sample = passes[key] ||= looks.auraSample(q, time, pass);
+        const size = w * sample.scale;
+        place(halo, cell, 15 - aura.row, sample.alpha, depth - .5, x, y, size, size, angle - sample.rot);
+      }
+      if (star) place(halo, cell, 15 - star.row, looks.starAlpha(time), depth - .5, x, y, w, w, angle);
+      place(halo, cell, 15 - looks.flowFrame(time), 1, depth + .5, x, y, w, w, angle);
+      if (q !== 4) return;
+      // 主城清單是陣列，排名介面以字串索引識別遠端玩家。
+      if (!ranked) {
+        looks.rankGear(players, 'self', me.x, me.y);
+        ranked = true;
+      }
+      const name = actor === me ? 'self' : String(players.indexOf(actor));
+      const c = Math.cos(angle) * u, s = Math.sin(angle) * u;
+      looks.gearParticles(name, 'self', time, p => {
+        sparks ||= effects(true);
+        const d = 2 * p.r * u;
+        sparks.setColorAt(sparks.count, tint.set(weapon.accent));
+        place(sparks, 0, 0, 1, depth + .5, x + c*p.x + s*p.y, y + s*p.x - c*p.y, d, d);
+      });
     }
   }
 
@@ -252,6 +334,9 @@ export function createActors(scene, world, size, drawActor) {
 
   function update(dt, state, camera) {
     const { me, players, time } = state;
+    moving = undefined;
+    ranked = false;
+    passes.fill(null);
     nearest[0] = me;
     let count = 1;
     // 固定長度插入排序，保留自己的位置，不更動前端清單。
@@ -380,7 +465,7 @@ export function createActors(scene, world, size, drawActor) {
         root.elements[4] = slot.lean;
         root.elements[13] = slot.lift;
       }
-      if (actor.gv) dress(actor, looks, dir, slot.col);
+      if (actor.gv) dress(actor, looks, dir, slot.col, state);
       slot.x = x;
       slot.z = z;
       cells.setXY(n, j % 8, 7 - Math.floor(j / 8));
