@@ -1102,7 +1102,7 @@ const SkillFX = (() => {
     const k = smooth(seg(ms,60,220))*(1-smooth(seg(ms,225,360)))
     const hd = weapon.size === 256, base = hd ? 14 : 6
     const q = weapon.q, moving = q && Looks.gearMotion()
-    const n = 16, dx = (75-base)*k/n
+    const n = lite ? 8 : 16, dx = (75-base)*k/n
     ctx.lineCap = ctx.lineJoin = 'round'
     for (let i=0;i<=n;i++) {
       const u = i/n
@@ -1140,7 +1140,7 @@ const SkillFX = (() => {
       ctx.save()
       ctx.translate(base+(tip ? i : i-.5)*dx,whipY[i]-(tip ? 0 : dy*.5))
       ctx.rotate(Math.atan2(dy,dx))
-      ctx.scale(k,Math.min(1,k*3)*(1.12-.46*i/n))
+      ctx.scale(tip ? k : k*16/n,Math.min(1,k*3)*(1.12-.46*i/n))
       ctx.beginPath()
       if (tip) {
         ctx.moveTo(-1,-2.7)
@@ -1200,14 +1200,15 @@ const SkillFX = (() => {
     const knife = weapon.cell === 5, basic = !weapon.q
     const color = basic && weapon.cell === 3 ? '#683d91' : weapon.light
     const strong = weapon.q === 4 && Looks.gearMotion()
+    const width = strong ? (knife ? 20 : 15.5) : knife ? 17 : 10
     const end = Math.min(235,ms), start = Math.max(95,end-105)
     const n = lite ? 10 : 20, points = []
     for (let i=0;i<=n;i++) {
       const u = i/n, pose = Looks.gearPose(kind,dir,col,lerp(start,end,u)/420)
       const dx = Math.sin(pose.rot), dy = -Math.cos(pose.rot), r = 104*pose.scale+3
-      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(strong ? 15.5 : basic && knife ? 17 : 10)*Math.sin(Math.PI*u)})
+      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:width*Math.sin(Math.PI*u)})
     }
-    for (const [depth,shade] of [[1,color+(basic ? '56' : strong ? '58' : '42')],[.72,color+(basic ? '99' : strong ? 'aa' : '88')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? (basic ? '#ff6060' : '#ffe1bb') : weapon.accent]]) {
+    for (const [depth,shade] of [[1,color+(strong ? '66' : '56')],[.72,color+(strong ? 'b0' : '99')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? (basic ? '#ff6060' : '#ffe1bb') : weapon.accent]]) {
       ctx.fillStyle = shade
       ctx.beginPath()
       for (const p of points) ctx.lineTo(p.x,p.y)
