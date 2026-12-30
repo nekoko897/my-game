@@ -70,7 +70,9 @@
       }
     }
     if (r && !r.state && (type === 'sync' || r.error === '操作太快')) return r   // 點太快被伺服器擋下：安靜略過，不洗版
-    return showResult(r, opt)
+    const result = showResult(r, opt)
+    if (type === 'sync' && (r.needLook === false || (r.needLook == null && r.hero25Only === false))) closeLookPicker()
+    return result
   }
   const mailPopup = { el: null, ids: [], messages: [] }
   function mailBuild() {
@@ -87,6 +89,7 @@
     return el
   }
   function mailPaint() {
+    if ($('lookPicker')) return
     const el = mailBuild()
     el.querySelector('#mailMessages').innerHTML = mailPopup.messages.map((m) => {
       let text = esc(m.text || '收到一封傳書。')
