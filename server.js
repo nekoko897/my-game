@@ -492,6 +492,7 @@ const NPC_MAX_LISTINGS = 6                                                      
 let NPC_POOL = []
 function loadNpcPool() {
   NPC_POOL = Object.entries(R.ITEMS)
+    .filter(([, d]) => ![].concat(d.effect).some(effect => effect?.type === 'addXpPercent'))
     .filter(([id, d]) => !d.quality && !R.SHOP_ITEMS.includes(id) && NPC_RARITY_WEIGHT[d.rarity] && d.sell > 0)
     .map(([id, d]) => ({ id, name: d.name || id, icon: d.icon || '', rarity: d.rarity, sell: d.sell, w: NPC_RARITY_WEIGHT[d.rarity] }))
   // 以「稀有度」為單位分配機率（普通約 60%、史詩約 3%…），同稀有度內平均分配，不受該稀有度道具種類多寡影響
@@ -3588,6 +3589,14 @@ async function handle(req, res) {
         if (sales.has(id)) return json(res, 200, { ok: true, duplicate: true, state: clientSave(getSave(key)) })
       }
       if (type === 'sync' ? limited(key, 'sync', 900) : limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
+      // 舊版快取仍可送出已移除的操作。在 runAction 推進時間、結算排程前回傳原存檔。
+      const retiredCraft = type === 'caveCraft' && String(params.fac) === 'dan' &&
+        R.RETIRED_RECIPES.dan.some(recipe => recipe.id === String(params.r))
+      const removedPurchase = type === 'buy' && R.XP_PILLS.includes(String(params.id))
+      if (retiredCraft || removedPurchase) {
+        const error = retiredCraft ? '此丹已不能煉製，可從妖獸身上取得' : '商店沒有販售這個道具。'
+        return json(res, 200, { ok: false, error, logs: [], state: clientSave(player.save) })
+      }
       if (inCombat(key) || recentHit(petCombat.get(player))) {
         const save = player.save
         if (type === 'petActive' ||
