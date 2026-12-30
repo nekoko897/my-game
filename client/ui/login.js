@@ -70,7 +70,9 @@
     }
     logout.onclick = () => location.reload()
     win.oncancel = e => e.preventDefault()
-    win.onkeydown = e => e.stopPropagation()
+    function blockGameKeys(e) {
+      if (win.open) e.stopImmediatePropagation()
+    }
     win.onchange = () => { confirm.disabled = false; error.textContent = '' }
     confirm.onclick = async () => {
       const selected = radios.find(r => r.checked)
@@ -94,7 +96,20 @@
         }
       }
     }
-    win.onclose = () => document.removeEventListener('lookLoaded', paint)
+    let done = false
+    win.onclose = () => {
+      if (!done && !win.open) win.showModal()
+    }
+    win.finish = () => {
+      done = true
+      window.removeEventListener('keydown', blockGameKeys, true)
+      document.removeEventListener('lookLoaded', paint)
+      win.close()
+      win.remove()
+    }
+    town.keys = {}
+    town.path = null
+    window.addEventListener('keydown', blockGameKeys, true)
     document.body.append(win)
     win.showModal()
     document.addEventListener('lookLoaded', paint)
@@ -103,8 +118,7 @@
   function closeLookPicker() {
     const win = $('lookPicker')
     if (!win) return
-    win.close()
-    win.remove()
+    win.finish()
     document.dispatchEvent(new Event('lookLoaded'))
     if (mailPopup.messages.length) mailPaint()
   }
