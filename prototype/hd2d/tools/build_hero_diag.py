@@ -68,10 +68,18 @@ for i,(pair,goal) in enumerate(zip(marks,targets)):
     frame = Image.new('RGBA',(144,216))
     frame.paste(tile,tuple(offset-[0,13]))
     # ????????????????????????
-    border = Image.new('RGBA',frame.size,(30,23,30))
+    outline = (30,23,30)
+    border = Image.new('RGBA',frame.size,outline)
     border.putalpha(frame.getchannel('A').filter(ImageFilter.MaxFilter(3)).point(lambda a:a*.32))
     frame = Image.alpha_composite(border,frame)
-    frames.append(np.array(frame))
+    # 只清除腳部距半透明外緣兩像素內的亮綠殘色，保留裙布與透明度。
+    pixels = np.array(frame)
+    edge = np.asarray(frame.getchannel('A').filter(ImageFilter.MinFilter(5))) < 128
+    red,green,blue,opacity = pixels.astype(int).transpose(2,0,1)
+    fringe = edge & (opacity > 0) & (green >= np.maximum(red,blue)+25)
+    fringe[:171] = False
+    pixels[fringe,:3] = outline
+    frames.append(pixels)
     feet = {}
     for k,side in enumerate('RL'):
         px,py = np.rint(np.array(pair[k])*.4+offset+shift[k]*.4).astype(int)
@@ -107,7 +115,7 @@ data = dict(cell=[144,216],ms=62,frames=records,metrics=stats,
 ref = Image.open(folder.parents[2]/'hero25-m.webp').convert('RGBA')
 check = Image.new('RGB',(1152,432),(138,154,106))
 for i,f in enumerate(frames):
-    old = ref.crop((288*i,216,288*i+144,432))
+    old = ref.crop((288*i,432,288*i+144,648))
     check.paste(old,(144*i,216),old)
     new = Image.fromarray(f)
     check.paste(new,(144*i,0),new)
