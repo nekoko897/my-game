@@ -136,7 +136,17 @@ const Looks = (() => {
     '#ffea57','#981634','#899747','#209be3','#f6ffff','#ff9625']
   const lights = ['#bfc6cf','#ff421c','#ad50ff','#261c28','#44dfff','#bd0022',
     '#acffca','#12eb92','#dffaff','#ff9617']
-  let blade, mantle, bladeCells, glowAtlas, flowAtlas
+  let blade, mantle, bladeCells, glowAtlas, auraCells = []
+  // All FX cells are 160 square, grip (80,124). Rows 0..3 are complete
+  // static backs, 4 flame, 5 sparkle, 6..15 blade highlights.
+  function loadAura() {
+    return new Promise(resolve => {
+      const im = new Image()
+      im.onerror = () => resolve(null)
+      im.onload = () => resolve(im.naturalWidth === 3200 && im.naturalHeight === 320 ? im : null)
+      im.src = 'img/characters/gear-aura-v2.webp'
+    })
+  }
   function surface(w,h) {
     const c = document.createElement('canvas')
     c.width = w
@@ -152,21 +162,22 @@ const Looks = (() => {
       if (pixels[i]) cells[Math.floor(i/(size*4))%10] = true
     return cells
   }
-  function loadWeapons(size) {
+  function loadWeapons(size,aura) {
     const im = new Image()
     im.onerror = () => {
-      if (size === 256) loadWeapons(128)
-      else setTimeout(() => loadWeapons(128),30000)
+      if (size === 256) loadWeapons(128,aura)
+      else setTimeout(() => loadWeapons(128,aura),30000)
     }
-    im.onload = () => {
+    im.onload = async () => {
       if (im.naturalWidth !== size*10 || im.naturalHeight !== size) return im.onerror()
+      const art = await aura
       const cells = filledCells(im,size)
-      const glow = surface(1600,640), flow = surface(1280,1024)
+      const glow = surface(1600,2560)
+      if (art && size === 256) auraCells = filledCells(art,320)
       cells.forEach((ok,i) => {
-        if (ok) bakeWeapon(im,size,i,glow,flow)
+        if (ok) bakeWeapon(im,size,i,glow,auraCells[i] && art)
       })
       glowAtlas = glow.canvas
-      flowAtlas = flow.canvas
       bladeCells = cells
       blade = im
       document.dispatchEvent(new Event('lookLoaded'))
@@ -176,87 +187,106 @@ const Looks = (() => {
   }
   const hue = i => i === 3 ? '#9944ff' : lights[i]
   const accent = i => i === 3 ? '#ffda68' : i === 4 ? '#dfffff' : '#fffbe7'
-  function bakeWeapon(im,size,i,glow,flow) {
-    const mask = surface(160,160), g = surface(160,160)
-    mask.imageSmoothingQuality = 'high'
+  function bakeWeapon(im,size,i,g,art) {
+    const mask = surface(160,160), x = i*160
     mask.drawImage(im,i*size,0,size,size,16,16,128,128)
-    function rim(radius,color) {
-      mask.globalCompositeOperation = 'source-in'
-      mask.fillStyle = color
-      mask.fillRect(0,0,160,160)
-      for (let j=0;j<16;j++) {
-        const a = j*Math.PI/8
-        g.drawImage(mask.canvas,Math.cos(a)*radius,Math.sin(a)*radius)
+    const a = mask.getImageData(0,0,160,160).data
+    const N = 25600, outside = new Uint8Array(N), queue = new Uint16Array(N)
+    let head = 0, tail = 0
+    function visit(j) {
+      if (!outside[j] && a[j*4+3] < 96) {
+        outside[j] = 1
+        queue[tail++] = j
       }
     }
-    // Normal alpha preserves the dark contour on sunlit floors.
+    visit(0)
+    while (head < tail) {
+      const j = queue[head++]
+      if (j%160) visit(j-1)
+      if (j%160 !== 159) visit(j+1)
+      if (j >= 160) visit(j-160)
+      if (j < N-160) visit(j+160)
+    }
+    // Two-pass chamfer distance to solid pixels. Enclosed gaps stay clear.
+    const d = new Uint8Array(N)
+    for (let j=0;j<N;j++) d[j] = outside[j] ? 90 : 0
+    for (let j=161;j<N-161;j++)
+      d[j] = Math.min(d[j],d[j-1]+3,d[j-160]+3,d[j-161]+4,d[j-159]+4)
+    for (let j=N-162;j>=161;j--)
+      d[j] = Math.min(d[j],d[j+1]+3,d[j+160]+3,d[j+161]+4,d[j+159]+4)
+    const rgb = c => parseInt(c.slice(1),16)
+    const bright = rgb(accent(i)), color = rgb(hue(i))
+    const rim = g.createImageData(160,160), b = rim.data
     for (let row=0;row<4;row++) {
-      g.clearRect(0,0,160,160)
-      if (row) {
-        g.shadowBlur = 10
-        g.shadowColor = hue(i)
-        for (let n=0;n<5;n++) g.drawImage(mask.canvas,0,0)
-        g.shadowBlur = 0
+      const boost = art ? 0 : Math.max(0,row-1)
+      const width = 5+boost*1.4
+      for (let j=0;j<N;j++) {
+        if (!d[j] || d[j]>45) continue
+        const r = d[j]/3, k = j*4
+        const c = r<1.5 ? bright : row ? color : 0x261934
+        b[k] = c>>16
+        b[k+1] = (c>>8)&255
+        b[k+2] = c&255
+        b[k+3] = r<1.5 ? (r===1 ? 225 : 155) :
+          row ? (151+boost*32)*Math.exp(-((r-1)**2)/(width*width)) : r<=2.3 ? 58 : 0
       }
-      if (row === 3) {
-        rim(7,hue(i))
-        rim(5.5,accent(i))
+      g.putImageData(rim,x,row*160)
+    }
+    if (art) {
+      // Clear a margin around holes to allow for the small animated sway.
+      const flame = surface(160,160)
+      flame.drawImage(art,i*320,0,320,320,0,0,160,160)
+      for (let j=0;j<N;j++) if (!outside[j] && a[j*4+3]<96)
+        flame.clearRect(j%160-3,Math.floor(j/160)-3,7,7)
+      g.drawImage(flame.canvas,x,640)
+      g.globalAlpha = .55
+      g.drawImage(flame.canvas,x,320)
+      g.globalAlpha = 1
+      g.drawImage(flame.canvas,x,480)
+    }
+    for (const y of [500,820]) {
+      g.beginPath()
+      for (let j=0;j<8;j++) {
+        const r = j%2 ? 1.6 : 8
+        g.lineTo(x+80+r*Math.cos(j*Math.PI/4),y+r*Math.sin(j*Math.PI/4))
       }
-      rim(row ? 3.5 : 2.5,'#231b40')
-      rim(row ? 2.5 : 1.5,hue(i))
-      rim(1,accent(i))
-      g.globalCompositeOperation = 'destination-out'
-      g.drawImage(mask.canvas,0,0)
+      g.strokeStyle = hue(i)
+      g.lineWidth = 1
+      g.stroke()
+      g.fillStyle = '#fff'
+      g.fill()
+    }
+    const end = i===3 ? 88 : 94
+    for (let f=0;f<10;f++) {
+      const y = (6+f)*160, center = end+13-f*(end+10)/9
+      const grad = g.createLinearGradient(0,y+center-24,0,y+center+24)
+      for (const t of [0,.25,.5,.75,1])
+        grad.addColorStop(t,'rgba(255,255,255,'+(.46*Math.sin(Math.PI*t)**2)+')')
+      g.fillStyle = grad
+      g.fillRect(x,y,160,end)
+      g.globalCompositeOperation = 'destination-in'
+      g.save()
+      g.beginPath()
+      g.rect(x,y,160,160)
+      g.clip()
+      g.drawImage(mask.canvas,x,y)
+      g.restore()
       g.globalCompositeOperation = 'source-over'
-      if (row >= 2) {
-        if (row === 3) g.drawImage(flow.canvas,i*128,0,128,128,16,16,128,128)
-        else {
-          const stripe = surface(128,128)
-          for (let f=0;f<8;f++) {
-            stripe.clearRect(0,0,128,128)
-            stripe.beginPath()
-            for (let y=0;y<96;y+=20) {
-              const v = y-f*2.5
-              stripe.moveTo(28,v+20)
-              stripe.lineTo(64,v)
-              stripe.lineTo(100,v+20)
-            }
-            stripe.lineWidth = 9
-            stripe.strokeStyle = i === 4 ? '#1265ca' : hue(i)
-            stripe.stroke()
-            stripe.lineWidth = 4
-            stripe.strokeStyle = accent(i)
-            stripe.stroke()
-            stripe.globalCompositeOperation = 'destination-in'
-            stripe.drawImage(mask.canvas,-16,-16)
-            stripe.globalCompositeOperation = 'source-over'
-            stripe.clearRect(0,76,128,52)
-            if (!f) g.drawImage(stripe.canvas,16,16)
-            flow.drawImage(stripe.canvas,i*128,f*128)
-          }
-        }
-      }
-      if (row === 3) {
-        g.beginPath()
-        for (let j=0;j<8;j++) {
-          const r = j%2 ? 4 : 15
-          g.lineTo(80+r*Math.cos(j*Math.PI/4),20+r*Math.sin(j*Math.PI/4))
-        }
-        g.strokeStyle = hue(i)
-        g.lineWidth = 3
-        g.stroke()
-        g.fillStyle = accent(i)
-        g.fill()
-      }
-      glow.drawImage(g.canvas,i*160,row*160)
     }
   }
+  // Sample twice, pass=0,1. Scale and rotate about the grip.
+  function auraSample(q,ms,pass) {
+    const t = ms*.004+pass*Math.PI
+    return {scale:1+.009*Math.sin(t),rot:.014*Math.cos(t),
+      alpha:(q===3 ? .55 : 1)*(.55+.33*Math.sin(t+.7))}
+  }
+  const starAlpha = ms => .4+.6*Math.sin(ms*.008)**2
   let loadingWeapons = false
   const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
   function gearMotion() {
     return !reducedMotion?.matches && gameSetting('gfx.quality') !== 'low' && gameSetting('gfx.skillFx') !== 'lite'
   }
-  const flowFrame = ms => Math.floor(ms/90)%8
+  const flowFrame = ms => 6+Math.floor(ms%1600/160)
   const nearest = Array(8), distances = new Float64Array(8)
   const sparks = Array.from({length:30},() => ({}))
   function rankGear(players,self,x,y) {
@@ -290,7 +320,7 @@ const Looks = (() => {
       const id = start+j, p = sparks[id], t = (ms/1300+id*.38197)%1
       p.x = (id%2 ? 1 : -1)*(12+13*t+4*Math.sin(id+t*7))
       p.y = -22-90*t
-      p.r = 3*Math.sin(Math.PI*t)
+      p.r = 1.65*Math.sin(Math.PI*t)
       emit(p,id)
     }
   }
@@ -307,7 +337,7 @@ const Looks = (() => {
       if (w) {
         if (!loadingWeapons) {
           loadingWeapons = true
-          loadWeapons(256)
+          loadWeapons(256,loadAura())
         }
         const cell = +w[1]-1
         if (bladeCells?.[cell]) {
@@ -316,7 +346,9 @@ const Looks = (() => {
           weapon = partsCache['w'+cell+':'+size+':'+q] ||= {
             image:blade,cell,size,q,light:q ? hue(cell) : lights[cell],accent:accent(cell),
             glow:q ? {image:glowAtlas,col:cell,row:q-1} : null,
-            flow:q >= 3 ? {image:flowAtlas,col:cell} : null
+            aura:q >= 3 && auraCells[cell] ? {image:glowAtlas,col:cell,row:4} : null,
+            star:q === 4 ? {image:glowAtlas,col:cell,row:5} : null,
+            flow:q >= 3 ? {image:glowAtlas,col:cell} : null
           }
         }
       }
@@ -462,16 +494,35 @@ const Looks = (() => {
         ctx.scale(pose.scale,pose.scale)
         const {size,cell,glow,flow} = weapon
         ctx.imageSmoothingQuality = 'high'
+        const moving = flow && time != null && gearMotion()
+        if (glow) {
+          const draw = row => ctx.drawImage(glow.image,cell*160,row*160,160,160,-80,-124,160,160)
+          draw(moving ? (weapon.aura ? 1 : 2) : glow.row)
+          if (moving && weapon.aura) for (let pass=0;pass<2;pass++) {
+            const s = auraSample(weapon.q,time,pass)
+            ctx.save()
+            ctx.globalAlpha *= s.alpha
+            ctx.rotate(s.rot)
+            ctx.scale(s.scale,s.scale)
+            draw(weapon.aura.row)
+            ctx.restore()
+          }
+          if (moving && weapon.star) {
+            ctx.save()
+            ctx.globalAlpha *= starAlpha(time)
+            draw(weapon.star.row)
+            ctx.restore()
+          }
+        }
         ctx.drawImage(weapon.image,cell*size,0,size,size,-64,-108,128,128)
-        if (glow) ctx.drawImage(glow.image,cell*160,glow.row*160,160,160,-80,-124,160,160)
-        if (flow && time != null && gearMotion()) {
-          ctx.drawImage(flow.image,cell*128,flowFrame(time)*128,128,128,-64,-108,128,128)
+        if (moving) {
+          ctx.drawImage(flow.image,cell*160,flowFrame(time)*160,160,160,-80,-124,160,160)
           if (weapon.q === 4) gearParticles(name,net.name,time,p => {
             const {x,y,r} = p
-            ctx.fillStyle = weapon.light
-            ctx.fillRect(x-r,y-r,2*r,2*r)
             ctx.fillStyle = weapon.accent
-            ctx.fillRect(x-r/2,y-r, r,2*r)
+            ctx.beginPath()
+            ctx.arc(x,y,r,0,Math.PI*2)
+            ctx.fill()
           })
         }
       }
@@ -511,7 +562,7 @@ const Looks = (() => {
       base('f')
       SkillFX.preloadBase()
     },
-    gearMotion, rankGear, gearParticles, flowFrame, gear, gearParts, gearPose, drawGear, attackSheet, gearFit, swingFrame,
+    gearMotion, rankGear, gearParticles, auraSample, starAlpha, flowFrame, gear, gearParts, gearPose, drawGear, attackSheet, gearFit, swingFrame,
     attackReady: lk => !!attacks[lk?.[0] || 'm'],
     GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, hd25, wants25, silhouette, heroName,
     get SKINS() {
@@ -1001,45 +1052,31 @@ const SkillFX = (() => {
     const k = smooth(seg(ms,60,220))*(1-smooth(seg(ms,225,360)))
     const n = lite ? 8 : 16, length = 75*k
     ctx.lineCap = 'round'
-    for (const edge of [true,false]) {
-      ctx.strokeStyle = edge ? '#311e19' : '#bd7943'
-      let x = -4, y = 0
-      for (let i=0;i<=n;i++) {
+    for (const layer of (weapon.q ? [2,1,0] : [1,0])) {
+      ctx.strokeStyle = [ '#854525','#351910',weapon.light ][layer]
+      let x = 6, y = 0
+      for (let i=1;i<=n;i++) {
         const u = i/n
         ctx.beginPath()
         ctx.moveTo(x,y)
-        x = 7+length*u
+        x = 6+length*u
         y = Math.sin(Math.PI*u)*Math.sin(6*u-ms*.032)*(17-10*k)*k
         ctx.lineTo(x,y)
-        ctx.lineWidth = (edge ? 1.4 : 0)+(i ? 3-2.5*u : 4)
+        ctx.lineWidth = 2.4-2*u+layer*1.15
         ctx.stroke()
       }
     }
-    // During extension the sprite is hidden. Keep quality on the rigid grip only.
-    if (weapon.q) {
-      ctx.save()
-      ctx.strokeStyle = weapon.light
-      ctx.lineWidth = weapon.q === 4 ? 3 : 1.5
-      if (weapon.q >= 2) {
-        ctx.shadowColor = weapon.light
-        ctx.shadowBlur = 5
-      }
-      ctx.strokeRect(-5,-2.5,12,5)
+    const z = weapon.size/128
+    ctx.save()
+    ctx.rotate(Math.PI/2)
+    ctx.scale(.42,.42)
+    ctx.drawImage(weapon.image,(weapon.cell*128+54)*z,92*z,20*z,34*z,-10,-16,20,34)
+    ctx.restore()
+    if (weapon.q && k>0) {
       ctx.fillStyle = weapon.accent
-      if (weapon.q >= 3) for (let x=-4;x<7;x+=4) ctx.fillRect(x,-2,2,4)
-      if (weapon.q === 4) ctx.fillRect(5,-5,2,10)
-      ctx.restore()
-    }
-    if (k > .96) {
-      ctx.fillStyle = '#78ffae'
       ctx.beginPath()
-      for (let i=0;i<12;i++) {
-        const r = i%2 ? 2 : 7
-        ctx.lineTo(7+length+r*Math.cos(i*Math.PI/6),r*Math.sin(i*Math.PI/6))
-      }
+      ctx.arc(6+length,0,k*(1+weapon.q*.35),0,Math.PI*2)
       ctx.fill()
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(5+length,-2,4,4)
     }
   }
   function swordTrail(ctx,kind,dir,col,ms,lite,weapon) {
@@ -1050,9 +1087,9 @@ const SkillFX = (() => {
     for (let i=0;i<=n;i++) {
       const u = i/n, pose = Looks.gearPose(kind,dir,col,lerp(start,end,u)/420)
       const dx = Math.sin(pose.rot), dy = -Math.cos(pose.rot), r = 104*pose.scale+3
-      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(strong ? 1.55 : 1)*(knife ? 17 : 10)*Math.sin(Math.PI*u)})
+      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(strong ? 1.55 : 1)*10*Math.sin(Math.PI*u)})
     }
-    for (const [depth,shade] of [[1,color+(strong ? '90' : '56')],[.72,color+(strong ? 'cd' : '99')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? '#ff6060' : '#f5ffff']]) {
+    for (const [depth,shade] of [[1,color+(strong ? '58' : '42')],[.72,color+(strong ? 'aa' : '88')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? '#ffe1bb' : '#f5ffff']]) {
       ctx.fillStyle = shade
       ctx.beginPath()
       for (const p of points) ctx.lineTo(p.x,p.y)
