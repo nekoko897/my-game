@@ -152,8 +152,24 @@ def balance(a,i):
     rgb+=((clean*.72+[71.4,70.56,70])-rgb)*strength[:,:,None]
     delta=np.array([137,150,142])-rgb[cloth(a)].mean(0)
     return rgb,robe[:,:,None],delta
+src=Image.open(D/'walk-left-fix-src.png')
+for i,l,r in [(5,0,800),(11,800,1400),(12,1400,src.width)]:
+    k=src.crop((l,0,r,src.height))
+    k.putalpha(k.getchannel('A').point(lambda x:x if x>=24 else 0))
+    frames[i]=register(fit(k.crop(k.getbbox()),420))
+    # 依相鄰格調整擺臂、髮尾及鞋底高度
+    arm=np.clip((Y-175)/60,0,1)*np.clip((340-Y)/60,0,1)
+    spread=np.clip((Y-160)/100,0,1)*np.clip((406-Y)/50,0,1)
+    dx=spread*np.clip((X-210)*.2,-14,24)
+    dx+=arm*np.clip((274-X)/65,0,1)*np.clip((X-65)/55,0,1)*(34 if i!=12 else -10)
+    dy=-np.clip(1-abs(Y-363)/70,0,1)*(11 if i==5 else 10 if i==11 else 4)
+    if i in (5,12):
+        dy-=np.clip(1-abs(Y-355)/55,0,1)*np.interp(X,[123,165,235,265],[10,0,0,13 if i==5 else 0])
+    if i==12:
+        dy+=np.clip((Y-372)/42,0,1)*np.interp(X,[192,197],[-8,23])
+    frames[i]=warp(frames[i],grid-np.dstack((dx,dy)))
 for i,a in enumerate(frames):
-    shift=[-2,1,-1,-1,4,4,-6,-5,-6,7,1,5,9,-3,-1,1][i]
+    shift=[-2,1,-1,-1,4,0,-6,-5,-6,7,1,0,0,-3,-1,1][i]
     if shift:
         a=warp(a,grid-np.dstack((X*0,shift*2.12*(np.clip((X-170)/32,0,1) if i==12 else 1)*np.clip(1-abs(Y-367)/54,0,1))))
     rgb,area,delta=balance(a,i)
@@ -175,6 +191,31 @@ for i,a in enumerate(frames):
         if best<.35:
             break
         delta+=error*1.2
+    if i==9:
+        # 只替換裙底以下的後靴，排除第十一格前腳
+        boot=(X>163)&(X<237)&(Y>370)&(Y>382-(X-163)*.45)
+        patch=np.array(im)
+        donor=frames[10].copy()
+        donor[X<182]=0
+        patch[boot[top:bottom]]=donor[top:bottom][boot[top:bottom]]
+        im=Image.fromarray(patch)
+    if i in (9,10):
+        # 從第五格取圓玉，保留袖口遮擋
+        u,v=X-(187 if i==9 else 184),Y-(284 if i==9 else 283)
+        jade=(u*u+v*v<=144)&(v>-.47*u-7)
+
+        # 裁切後的座標還原
+        patch=np.array(im)
+        patch[jade[top:bottom],:3]=frames[4][v[jade]+265,u[jade]+189,:3]
+        im=Image.fromarray(patch)
+    if i in (1,12):
+        patch=np.array(im)
+        r,g,b,m=cv.split(patch.astype('f'))
+        x,y=X[top:bottom],Y[top:bottom]
+        zone=((y>213)&(y<249)&(x>153)&(x<216))|((y>=249)&(y<334)&(abs(x-192-(y-249)*.37)<21))
+        mask=zone&(g>r+3)&(b>g-12)&(g<115)&(m>220)
+        patch[mask,:3]=np.clip(patch[mask,:3]+[7,10,10],0,255)
+        im=Image.fromarray(patch)
     internal=render(im,4/3,h)
     g=render(im,1,h)
     big=render(im,3,h)
@@ -193,7 +234,15 @@ for j,p in enumerate([Image.open(D/'style-a.png'),hero.crop((0,216,144,432))]):
     p=fit(p.crop(p.getbbox()),590)
     check.paste(p,(3672-p.width//2,648*j+29),p)
 strip.save(D/'walk-left.png')
-game.save(D/'walk-left-game.webp',lossless=True)
+# 保留舊圖集全透明處的隱藏色，避免編碼器跨格改色
+target=D/'walk-left-game.webp'
+if target.exists():
+    old=np.array(Image.open(target))
+    pixels=np.array(game)
+    clear=(old[:,:,3]==0)&(pixels[:,:,3]==0)
+    pixels[clear]=old[clear]
+    game=Image.fromarray(pixels)
+game.save(target,lossless=True,exact=True)
 check.save(D/'check.png')
 for panels,suffix in [(small,''),(large,'-3x')]:
     panels[0].save(D/f'compare-walk{suffix}.webp',save_all=True,append_images=panels[1:],duration=31,loop=0,lossless=True)
@@ -218,12 +267,32 @@ for i,(l,t,h,color) in enumerate(rows):
     lines.append(f'{i+1:02} {l:.1f} {nxt[0]-l:+.1f} {t} {h} '+
                  ' '.join(f'{v:.2f}' for v in color)+'  '+
                  ' '.join(f'{v:+.2f}' for v in nxt[3]-color))
-lines.extend(['最弱為第 10 格前靴從跨步轉踩平仍偏快，第 11 格遠手指線較擠。逐格看圖，未實時播放。',
-              '本次生圖 0 次。保留舊光流定位，白裙連通區羽化清斑，青綠布料保邊平滑並依遊戲尺寸調色，第 15 格局部修復滾邊。',
-              '下襬檢查圖由左至右、由上至下為第 1 至 16 格，最後一列為定稿。'])
 report.write_text(header+'\n'.join(lines)+'\n',encoding='utf-8')
 sheet=Image.new('RGB',(3500,2875),bg)
 for i,panel in enumerate(large+[check.crop((3024,0,3888,648))]):
     crop=panel.crop((482,370,832,600))
     sheet.paste(crop.resize((875,575)),(875*(i%4),575*(i//4)))
 sheet.save(D/'check-hem.png')
+order=Image.new('RGB',(432*6,1296),bg)
+for row,seq in enumerate([range(3,8),range(9,15)]):
+    for col,i in enumerate(seq):
+        order.paste(large[i].crop((432,0,864,648)),(432*col,648*row))
+order.save(D/'check-order.png')
+
+# 左右各取下襬外側四分之一，避免將靴底列入量測
+edges=[]
+for i in range(16):
+    a=np.array(game)[:,144*i:144*i+144]
+    y,x=np.where(a[146:180,:,3]>200)
+    l,r=x.min(),x.max()
+    q=(r-l)//4
+    fabric=cv.morphologyEx(np.uint8((a[:,:,3]>200)&(a[:,:,1]>112)),cv.MORPH_OPEN,np.ones((4,4),np.uint8))
+    edges.append([np.where(fabric[146:194,u:v])[0].max()+146 for u,v in [(l,l+q),(r-q,r+1)]])
+    edges[-1].insert(1,rows[i][2])
+lines=['','內建 imagegen 第一次','橫圖透明背景，僅一列三個等高完整人物分開不接觸，無字無陰影。圖一女角是唯一造型與畫風標準，逐筆忠實維持雙髻珠穗、臉、比例、髮尾、雲紋、灰綠袍深綠內襟、圓玉下一條流蘇、白裙高度及粗深色外框。圖二僅參考三組靴子位置，禁止玉冠男性臉握拳。左向走路補間，三個都是小步，五指分明。第一人介於圖一第一二人之間，畫面右袖斜向左，手在圓玉正前方，遠手往後隱在軀幹後面，左靴踩地右靴低低抬起往前帶。第二人從圖一第三人收手，右袖斜向左手指在圓玉略左，遠手在背後幾乎遮住，左靴支撐右靴往前帶。第三人雙臂自然垂在身側如圖一第一人，雙腳交錯右靴支撐左靴剛離地。三人白裙乾淨波浪平順垂下到靴子一半、左右衣角不翻起，頭髮不要外甩。','第二次追加','重畫三個姿勢，最重要：絕對不能踢腿不能看見鞋底。第一二人腳完全照圖一最左人物的小步站姿，兩靴靠近，左邊鞋底水平貼地。第三人反過來，畫面右靴平踩地面，畫面左靴在空中，像圖二第三個。前兩人的手只略向前移到肚臍，手指斜向下。',
+       '採第二張，調整擺臂、裙邊及支撐腳。第 6、12 格遠手被遮住，第 13 格右靴角度仍偏斜。最弱第 6 格轉第 7 格步幅仍快。',
+       '格號 左外緣 白裙 右外緣 與前格差（左右取外側四分之一亮布最低點，含衣角）']
+for i,e in enumerate(edges):
+    lines.append(f'{i+1:02} '+' '.join(map(str,e))+'  '+' '.join(f'{v:+}' for v in np.subtract(e,edges[i-1])))
+with report.open('a',encoding='utf8') as out:
+    out.write('\n'.join(lines)+'\n')
