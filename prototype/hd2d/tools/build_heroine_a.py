@@ -30,9 +30,9 @@ def tone(im,ref=None):
             rgb[:,:,j]=np.interp(rgb[:,:,j],np.percentile(rgb[:,:,j][a[:,:,3]>180],q),np.percentile(b[:,:,j][b[:,:,3]>180],q))
     # 僅在淺色裙料內消除斑點，保留深色摺線
     r,g,b=cv.split(rgb)
-    m=(np.indices(r.shape)[0]>im.height*.645)&(b>g-4)&(r>g-3)
+    m=(np.indices(r.shape)[0]>im.height*.645)&(b>g-10)&(r>g-10)
     w=(m*np.clip((g-120)/55,0,1))[:,:,None]
-    smooth=cv.bilateralFilter(rgb,15,38,5)
+    smooth=cv.bilateralFilter(cv.medianBlur(rgb,5),15,43,5)
     a[:,:,:3]=np.clip(rgb*(1-w)+(smooth*.72+np.array([255,252,250])*.28)*w,0,255)
     return Image.fromarray(a)
 
@@ -41,69 +41,127 @@ def fit(im,h):
 
 keys=[cut('attempt1' if i==6 else 'src',i) for i in range(8)]
 keys=[fit(tone(k,keys[2] if i==6 else None),420) for i,k in enumerate(keys)]
-sheet=Image.new('RGBA',(1440,896))
-for i,k in enumerate(keys):
-    print(k.size,k.crop((0,0,k.width,110)).getbbox())
-    sheet.paste(k,(360*(i%4)+180-k.width//2,448*(i//4)+14))
-sheet.save(D/'walk-left-keys.png')
+from build_hero_a import flow,warp
 
+Y,X=np.indices((450,400))
+grid=np.dstack((X,Y))
 def align(k):
-    a=np.zeros((430,400,4),np.uint8)
-    a[5:425,60:60+k.width]=np.asarray(k)
+    a=np.zeros((450,400,4),np.uint8)
+    a[12:432,60:60+k.width]=np.asarray(k)
     return a
 
 base=align(keys[0])
+def register(k):
+    a=align(k)
+    match=cv.matchTemplate(a[:180,:,:3],base[27:152,120:235,:3],cv.TM_CCOEFF_NORMED)
+    x,y=cv.minMaxLoc(match)[3]
+    return warp(a,grid+[x-120,y-27])
+
+def halfway(a,b):
+    f=flow(a,b)
+    return warp(a,grid-.5*warp(f,grid-.5*f))
+
+poses=list(map(register,keys))
+frames=[]
+for i,a in enumerate(poses):
+    frames.append(a)
+    if i==3:
+        mid=halfway(a,poses[4])
+    elif i==4:
+        # 靴尖隨步幅向前，保持靴跟原形
+        f=flow(poses[5],a)
+        d=.5*warp(f,grid-.5*f)
+        t=np.clip((Y-320)/65,0,1)[:,:,None]
+        boot=np.dstack((-20+24*np.clip((X-166)/40,0,1),np.clip((146-X)*.25,0,10)))
+        mid=warp(poses[5],grid-d*(1-t)-boot*t)
+    else:
+        mid=register(fit(tone(cut('mid-src',i),keys[2]),420))
+    frames.append(mid)
+
 hero=Image.open(D.parents[1]/'hero25-m.webp').convert('RGBA')
 bg='#5c7464'
-check=Image.new('RGB',(4*800,2*460),bg)
-style=Image.open(D/'style-a.png')
+check=Image.new('RGB',(9*432,2*648),bg)
 small=[]
 large=[]
-strip=Image.new('RGBA',(192*8,288))
-game=Image.new('RGBA',(144*8,216))
-for i,k in enumerate(keys):
-    a=align(k)
-    match=cv.matchTemplate(a[:170,:,:3],base[20:145,120:235,:3],cv.TM_CCOEFF_NORMED)
-    x,y=cv.minMaxLoc(match)[3]
-    dx,dy=x-120,y-20
-    print(i+1,dx,dy)
-    # 耳背內收，讓披髮沿原本的輪廓垂下
-    Y,X=np.indices(a.shape[:2])
-    line=np.interp(X-dx,[0,127,150,196,227,240,255,400],[129,129,155,157,145,110,119,119])
-    w=np.clip((line+5+dy-Y+6)/12,0,1)[:,:,None]
-    head=cv.warpAffine(base,np.float32([[1,0,dx],[0,1,dy]]),(400,430))
-    a=np.round(head*w+a*(1-w)).astype('uint8')
-    # 僅在透明側補墨
+strip=Image.new('RGBA',(192*16,288))
+game=Image.new('RGBA',(144*16,216))
+line=np.interp(X,[0,127,150,196,227,240,255,400],[141,141,167,169,157,122,131,131])
+w=np.clip((line-Y+5)/10,0,1)[:,:,None]
+ink=[32,29,34]
+
+def render(im,z,h):
+    # 依最終像素密度重建輪廓，僅保留一像素的覆蓋率過渡
+    n=round(72*z)
+    body=fit(im,round(h*z))
+    out=Image.new('RGBA',(2*n,3*n))
+    out.paste(body,(n-round(203*body.width/400),round(7*z)))
+    a=np.array(out)
+    alpha=a[:,:,3]/255.
+    mask=np.uint8(alpha>=.45)
+    dist=cv.distanceTransform(1-mask,cv.DIST_L2,cv.DIST_MASK_PRECISE)
+    edge=cv.GaussianBlur(dist,(3,3),.65)
+    a[:,:,:3]=np.round(ink+(a[:,:,:3]-np.float32(ink))*np.clip((alpha-.45)*2,0,1)[:,:,None])
+    a[:,:,3]=np.round(255*np.clip(1.32*z+1-edge,0,1))
+    return Image.fromarray(np.roll(a,round(213*z)-Image.fromarray(a).getbbox()[3],axis=0))
+
+def cloth(a):
+    r,g,b,m=cv.split(a.astype('f'))
+    y=np.indices(g.shape)[0]/len(g)
+    return (m>230)&(y>.42)&(y<.76)&(g>r+2)&(g>b-4)&(g>65)&(g<220)
+
+def balance(a,i):
+    rgb=a[:,:,:3].astype('f')
+    r,g,b=cv.split(rgb)
+    mask=cloth(a)
+    delta=np.array([137,150,142])-rgb[mask].mean(0)+[3,-2,1,-2,-1,5,0,0,-1,-3,-3,0,-17,-1,2,0][i]
+    weight=np.clip((g-r+3)/7,0,1)*np.clip((g-b+9)/8,0,1)*np.clip((g-40)/30,0,1)
+    weight*=np.clip((Y-148)/20,0,1)*np.clip((380-Y)/30,0,1)
+    a[:,:,:3]=np.clip(rgb+weight[:,:,None]*delta,0,255)
+    return a
+
+for i,a in enumerate(frames):
+    shift=[-2,1,-1,-1,4,4,-6,-5,-6,7,1,5,9,-3,-1,1][i]
+    if shift:
+        a=warp(a,grid-np.dstack((X*0,shift*2.12*(np.clip((X-170)/32,0,1) if i==12 else 1)*np.clip(1-abs(Y-367)/54,0,1))))
+    a=balance(a.copy(),i)
+    a=np.round(base*w+a*(1-w)).astype('uint8')
     im=Image.fromarray(a)
-    ink=Image.new('RGBA',im.size,'#291e30')
-    ink.putalpha(Image.fromarray(cv.dilate(a[:,:,3],cv.getStructuringElement(cv.MORPH_ELLIPSE,(7,7)))))
-    ink.alpha_composite(im)
-    im=ink.crop((0,ink.getbbox()[1],400,ink.getbbox()[3]))
-    def frame(n,bottom):
-        out=Image.new('RGBA',(n*2,n*3))
-        body=fit(im,round((196+[0,1,2,1,0,1,2,1][i])*n/72))
-        out.paste(body,(n-round((203+dx)*body.width/400),0))
-        return Image.fromarray(np.roll(np.array(out),bottom-out.getbbox()[3],axis=0))
-    internal=frame(96,282)
-    g=resize(internal,(144,216))
-    g=Image.fromarray(np.roll(np.array(g),213-g.getbbox()[3],axis=0))
-    print(g.getbbox())
+    _,top,_,bottom=im.getchannel('A').point(lambda t:255 if t>=115 else 0).getbbox()
+    im=im.crop((0,top,400,bottom))
+    h=196+[0,0,1,1,2,2,1,1][i%8]
+    internal=render(im,4/3,h)
+    g=render(im,1,h)
+    big=render(im,3,h)
+    print(i+1,g.getbbox())
     strip.paste(internal,(192*i,0))
     game.paste(g,(144*i,0))
-    male=hero.crop((288*i,216,288*i+144,432))
-    for f,lst,z in [(g,small,1),(frame(216,639),large,3)]:
+    male=hero.crop((144*i,216,144*i+144,432))
+    for f,lst,z in [(g,small,1),(big,large,3)]:
         panel=Image.new('RGB',(288*z,216*z),bg)
         m=resize(male,f.size)
         panel.paste(m,(0,0),m)
         panel.paste(f,(144*z,0),f)
         lst.append(panel)
-    for j,pic in enumerate([style,male,im]):
-        p=fit(pic.crop(pic.getbbox()),420)
-        check.paste(p,(800*(i%4)+[100,322,634][j]-p.width//2,460*(i//4)+20),p)
+    check.paste(large[-1].crop((432,0,864,648)),(432*(i%8),648*(i//8)))
+for j,p in enumerate([Image.open(D/'style-a.png'),hero.crop((0,216,144,432))]):
+    p=fit(p.crop(p.getbbox()),590)
+    check.paste(p,(3672-p.width//2,648*j+29),p)
 strip.save(D/'walk-left.png')
 game.save(D/'walk-left-game.webp',lossless=True)
 check.save(D/'check.png')
-for frames,suffix in [(small,''),(large,'-3x')]:
-    frames[0].save(D/f'compare-walk{suffix}.webp',save_all=True,append_images=frames[1:],duration=62,loop=0,lossless=True)
+for panels,suffix in [(small,''),(large,'-3x')]:
+    panels[0].save(D/f'compare-walk{suffix}.webp',save_all=True,append_images=panels[1:],duration=31,loop=0,lossless=True)
 
-
+rows=[]
+for i in range(16):
+    g=game.crop((144*i,0,144*i+144,216))
+    a=np.asarray(g)
+    r,v,b,m=cv.split(a.astype('f'))
+    white=(r>155)&(b>165)&(abs(r-v)<17)&(m>235)
+    skirt=cv.morphologyEx(np.uint8(white),cv.MORPH_OPEN,np.ones((4,4),np.uint8))
+    hem=np.where(skirt[145:198,44:102])[0].max()+144
+    light=cv.cvtColor(a,cv.COLOR_RGBA2GRAY)[cloth(a)].mean()
+    assert g.getbbox()[3]==213
+    rows.append((light,g.getbbox()[1],hem))
+for i,(l,t,h) in enumerate(rows):
+    print(f'{i+1:02} {l:.1f} {rows[(i+1)%16][0]-l:+.1f} {t} {h}')
