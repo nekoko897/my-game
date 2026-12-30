@@ -219,7 +219,8 @@ const Looks = (() => {
     const back = {x:-sign*(lateral ? side : shoulder),y:baseY+dy,
       rot:Math.PI-sign*(lateral ? .055 : custom ? .76 : .64),
       front:dir === 'u' && kind !== 'hd25f',scale:custom ? .50 : .56}
-    if (progress == null || progress < 0 || (progress === 0 && kind !== 'hd25f') || progress >= 1) return back
+    const usePalms = kind === 'hd25f' && attacks.f
+    if (progress == null || progress < 0 || (progress === 0 && !usePalms) || progress >= 1) return back
     const ms = progress*420
     const phase = (a,b) => {
       const u = Math.max(0,Math.min(1,(ms-a)/(b-a)))
@@ -245,7 +246,7 @@ const Looks = (() => {
       rot = lateral ? sign*(.27+2.05*cut-.8*recover) :
         dir === 'd' ? 1.18+2.06*cut : -1.12+1.94*cut
     }
-    if (kind === 'hd25f') {
+    if (usePalms) {
       const [px,py] = palms[lateral ? 'l' : dir][swingFrame(ms)]
       x = (dir === 'r' ? 143-px : px)/3-24
       y = py/3-72+3/3
