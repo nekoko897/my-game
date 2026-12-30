@@ -136,19 +136,163 @@ const Looks = (() => {
     '#ffea57','#981634','#899747','#209be3','#f6ffff','#ff9625']
   const lights = ['#bfc6cf','#ff421c','#ad50ff','#261c28','#44dfff','#bd0022',
     '#acffca','#12eb92','#dffaff','#ff9617']
-  let blade, mantle, bladeCells
-  // 圖集可能只填了部分格，載入後一次檢查透明度。
-  function filledCells(image) {
-    const cv = document.createElement('canvas')
-    cv.width = 1280
-    cv.height = 128
-    const g = cv.getContext('2d')
+  let blade, mantle, bladeCells, glowAtlas, flowAtlas
+  function surface(w,h) {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    return c.getContext('2d')
+  }
+  function filledCells(image,size) {
+    const g = surface(size*10,size)
     g.drawImage(image,0,0)
-    const pixels = g.getImageData(0,0,1280,128).data
+    const pixels = g.getImageData(0,0,size*10,size).data
     const cells = Array(10).fill(false)
     for (let i=3;i<pixels.length;i+=4)
-      if (pixels[i]) cells[Math.floor(i/512)%10] = true
+      if (pixels[i]) cells[Math.floor(i/(size*4))%10] = true
     return cells
+  }
+  function loadWeapons(size) {
+    const im = new Image()
+    im.onerror = () => {
+      if (size === 256) loadWeapons(128)
+      else setTimeout(() => loadWeapons(128),30000)
+    }
+    im.onload = () => {
+      if (im.naturalWidth !== size*10 || im.naturalHeight !== size) return im.onerror()
+      const cells = filledCells(im,size)
+      const glow = surface(1600,640), flow = surface(1280,1024)
+      cells.forEach((ok,i) => {
+        if (ok) bakeWeapon(im,size,i,glow,flow)
+      })
+      glowAtlas = glow.canvas
+      flowAtlas = flow.canvas
+      bladeCells = cells
+      blade = im
+      document.dispatchEvent(new Event('lookLoaded'))
+    }
+    im.src = 'img/characters/gear-weapon'+(size === 256 ? '-v2' : '')+'.webp'
+    return im
+  }
+  const hue = i => i === 3 ? '#9944ff' : lights[i]
+  const accent = i => i === 3 ? '#ffda68' : i === 4 ? '#dfffff' : '#fffbe7'
+  function bakeWeapon(im,size,i,glow,flow) {
+    const mask = surface(160,160), g = surface(160,160)
+    mask.imageSmoothingQuality = 'high'
+    mask.drawImage(im,i*size,0,size,size,16,16,128,128)
+    function rim(radius,color) {
+      mask.globalCompositeOperation = 'source-in'
+      mask.fillStyle = color
+      mask.fillRect(0,0,160,160)
+      for (let j=0;j<16;j++) {
+        const a = j*Math.PI/8
+        g.drawImage(mask.canvas,Math.cos(a)*radius,Math.sin(a)*radius)
+      }
+    }
+    // Normal alpha preserves the dark contour on sunlit floors.
+    for (let row=0;row<4;row++) {
+      g.clearRect(0,0,160,160)
+      if (row) {
+        g.shadowBlur = 10
+        g.shadowColor = hue(i)
+        for (let n=0;n<5;n++) g.drawImage(mask.canvas,0,0)
+        g.shadowBlur = 0
+      }
+      if (row === 3) {
+        rim(7,hue(i))
+        rim(5.5,accent(i))
+      }
+      rim(row ? 3.5 : 2.5,'#231b40')
+      rim(row ? 2.5 : 1.5,hue(i))
+      rim(1,accent(i))
+      g.globalCompositeOperation = 'destination-out'
+      g.drawImage(mask.canvas,0,0)
+      g.globalCompositeOperation = 'source-over'
+      if (row >= 2) {
+        if (row === 3) g.drawImage(flow.canvas,i*128,0,128,128,16,16,128,128)
+        else {
+          const stripe = surface(128,128)
+          for (let f=0;f<8;f++) {
+            stripe.clearRect(0,0,128,128)
+            stripe.beginPath()
+            for (let y=0;y<96;y+=20) {
+              const v = y-f*2.5
+              stripe.moveTo(28,v+20)
+              stripe.lineTo(64,v)
+              stripe.lineTo(100,v+20)
+            }
+            stripe.lineWidth = 9
+            stripe.strokeStyle = i === 4 ? '#1265ca' : hue(i)
+            stripe.stroke()
+            stripe.lineWidth = 4
+            stripe.strokeStyle = accent(i)
+            stripe.stroke()
+            stripe.globalCompositeOperation = 'destination-in'
+            stripe.drawImage(mask.canvas,-16,-16)
+            stripe.globalCompositeOperation = 'source-over'
+            stripe.clearRect(0,76,128,52)
+            if (!f) g.drawImage(stripe.canvas,16,16)
+            flow.drawImage(stripe.canvas,i*128,f*128)
+          }
+        }
+      }
+      if (row === 3) {
+        g.beginPath()
+        for (let j=0;j<8;j++) {
+          const r = j%2 ? 4 : 15
+          g.lineTo(80+r*Math.cos(j*Math.PI/4),20+r*Math.sin(j*Math.PI/4))
+        }
+        g.strokeStyle = hue(i)
+        g.lineWidth = 3
+        g.stroke()
+        g.fillStyle = accent(i)
+        g.fill()
+      }
+      glow.drawImage(g.canvas,i*160,row*160)
+    }
+  }
+  let loadingWeapons = false
+  const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
+  function gearMotion() {
+    return !reducedMotion?.matches && gameSetting('gfx.quality') !== 'low' && gameSetting('gfx.skillFx') !== 'lite'
+  }
+  const flowFrame = ms => Math.floor(ms/90)%8
+  const nearest = Array(8), distances = new Float64Array(8)
+  const sparks = Array.from({length:30},() => ({}))
+  function rankGear(players,self,x,y) {
+    nearest.fill(null)
+    distances.fill(Infinity)
+    if (!gearMotion()) return
+    for (const name in players) {
+      const p = players[name]
+      if (name === self || p.ghost || !p.gv?.endsWith('.q4')) continue
+      const d = (p.x-x)**2+(p.y-y)**2
+      let j = 8
+      while (j && d < distances[j-1]) {
+        if (j < 8) {
+          distances[j] = distances[j-1]
+          nearest[j] = nearest[j-1]
+        }
+        j--
+      }
+      if (j < 8) {
+        distances[j] = d
+        nearest[j] = name
+      }
+    }
+  }
+  // Local coordinates relative to the grip. Consume immediately, slots are reused.
+  function gearParticles(name,self,ms,emit) {
+    const rank = name === self ? -1 : nearest.indexOf(name)
+    if (rank < 0 && name !== self) return
+    const start = rank < 0 ? 0 : 6+rank*3
+    for (let j=0;j<(rank < 0 ? 6 : 3);j++) {
+      const id = start+j, p = sparks[id], t = (ms/1300+id*.38197)%1
+      p.x = (id%2 ? 1 : -1)*(12+13*t+4*Math.sin(id+t*7))
+      p.y = -22-90*t
+      p.r = 3*Math.sin(Math.PI*t)
+      emit(p,id)
+    }
   }
   const isFixed = lk => lk?.length === 7 && RX.test(lk)
   function gearParts(lk,l25,gv) {
@@ -161,11 +305,20 @@ const Looks = (() => {
       const w = /(?:^|\.)w([1-9]|10)(?:\.|$)/.exec(gv)
       const a = /(?:^|\.)a([1-9]|1[0-2])(?:\.|$)/.exec(gv)
       if (w) {
-        blade ||= loadSheet('img/characters/gear-weapon.webp', true)
+        if (!loadingWeapons) {
+          loadingWeapons = true
+          loadWeapons(256)
+        }
         const cell = +w[1]-1
-        if (blade.complete && blade.naturalWidth === 1280 && blade.naturalHeight === 128 &&
-            (bladeCells ||= filledCells(blade))[cell])
-          weapon = partsCache['w'+cell] ||= {image:blade,cell,light:lights[cell]}
+        if (bladeCells?.[cell]) {
+          const size = blade.naturalHeight
+          const q = +(gv.match(/\.q([1-4])$/)?.[1] || 0)
+          weapon = partsCache['w'+cell+':'+size+':'+q] ||= {
+            image:blade,cell,size,q,light:q ? hue(cell) : lights[cell],accent:accent(cell),
+            glow:q ? {image:glowAtlas,col:cell,row:q-1} : null,
+            flow:q >= 3 ? {image:flowAtlas,col:cell} : null
+          }
+        }
       }
       if (a) {
         mantle ||= loadSheet('img/characters/gear-armor.webp', true)
@@ -282,7 +435,7 @@ const Looks = (() => {
     g.putImageData(pixels,0,0)
     return tinted[tint] = cv
   }
-  function drawGear(ctx,{lk,l25,gv,dir,col,x,y,w,h,layer,progress}) {
+  function drawGear(ctx,{lk,l25,gv,dir,col,x,y,w,h,layer,progress,name,time}) {
     if (!net.gearLook || !gv) return
     const {kind,weapon,armor} = gearParts(lk,l25,gv)
     const baseKind = kind.split(':',1)[0]
@@ -307,7 +460,20 @@ const Looks = (() => {
         ctx.translate(pose.x,pose.y)
         ctx.rotate(pose.rot)
         ctx.scale(pose.scale,pose.scale)
-        ctx.drawImage(weapon.image,weapon.cell*128,0,128,128,-64,-108,128,128)
+        const {size,cell,glow,flow} = weapon
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(weapon.image,cell*size,0,size,size,-64,-108,128,128)
+        if (glow) ctx.drawImage(glow.image,cell*160,glow.row*160,160,160,-80,-124,160,160)
+        if (flow && time != null && gearMotion()) {
+          ctx.drawImage(flow.image,cell*128,flowFrame(time)*128,128,128,-64,-108,128,128)
+          if (weapon.q === 4) gearParticles(name,net.name,time,p => {
+            const {x,y,r} = p
+            ctx.fillStyle = weapon.light
+            ctx.fillRect(x-r,y-r,2*r,2*r)
+            ctx.fillStyle = weapon.accent
+            ctx.fillRect(x-r/2,y-r, r,2*r)
+          })
+        }
       }
     }
     ctx.restore()
@@ -345,7 +511,7 @@ const Looks = (() => {
       base('f')
       SkillFX.preloadBase()
     },
-    gear, gearParts, gearPose, drawGear, attackSheet, gearFit, swingFrame,
+    gearMotion, rankGear, gearParticles, flowFrame, gear, gearParts, gearPose, drawGear, attackSheet, gearFit, swingFrame,
     attackReady: lk => !!attacks[lk?.[0] || 'm'],
     GENDER, STYLE, OUTFIT, HAIR, SKIN, ROBE, DEFAULT, parse, str, sheet, cell, hd25, wants25, silhouette, heroName,
     get SKINS() {
@@ -828,7 +994,7 @@ const SkillFX = (() => {
   /* ---------- 攻擊招式：from 施法者、to 目標 ---------- */
   // 回傳命中時間（毫秒），讓傷害數字在動畫打到時才跳出來
   // 劍尖距握把 104 像素，外緣再延伸三個角色單位。
-  function whipTrail(ctx,kind,dir,col,ms,lite) {
+  function whipTrail(ctx,kind,dir,col,ms,lite,weapon) {
     const p = Looks.gearPose(kind,dir,col,ms/420)
     ctx.translate(p.x,p.y)
     ctx.rotate(p.rot-Math.PI/2)
@@ -843,11 +1009,26 @@ const SkillFX = (() => {
         ctx.beginPath()
         ctx.moveTo(x,y)
         x = 7+length*u
-        y = Math.sin(Math.PI*u)*Math.sin(6*u-ms*.032)*(17-10*k)
+        y = Math.sin(Math.PI*u)*Math.sin(6*u-ms*.032)*(17-10*k)*k
         ctx.lineTo(x,y)
         ctx.lineWidth = (edge ? 1.4 : 0)+(i ? 3-2.5*u : 4)
         ctx.stroke()
       }
+    }
+    // During extension the sprite is hidden. Keep quality on the rigid grip only.
+    if (weapon.q) {
+      ctx.save()
+      ctx.strokeStyle = weapon.light
+      ctx.lineWidth = weapon.q === 4 ? 3 : 1.5
+      if (weapon.q >= 2) {
+        ctx.shadowColor = weapon.light
+        ctx.shadowBlur = 5
+      }
+      ctx.strokeRect(-5,-2.5,12,5)
+      ctx.fillStyle = weapon.accent
+      if (weapon.q >= 3) for (let x=-4;x<7;x+=4) ctx.fillRect(x,-2,2,4)
+      if (weapon.q === 4) ctx.fillRect(5,-5,2,10)
+      ctx.restore()
     }
     if (k > .96) {
       ctx.fillStyle = '#78ffae'
@@ -863,14 +1044,15 @@ const SkillFX = (() => {
   }
   function swordTrail(ctx,kind,dir,col,ms,lite,weapon) {
     const knife = weapon.cell === 5, color = weapon.light
+    const strong = weapon.q === 4 && Looks.gearMotion()
     const end = Math.min(235,ms), start = Math.max(95,end-105)
     const n = lite ? 10 : 20, points = []
     for (let i=0;i<=n;i++) {
       const u = i/n, pose = Looks.gearPose(kind,dir,col,lerp(start,end,u)/420)
       const dx = Math.sin(pose.rot), dy = -Math.cos(pose.rot), r = 104*pose.scale+3
-      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(knife ? 17 : 10)*Math.sin(Math.PI*u)})
+      points.push({x:pose.x+r*dx,y:pose.y+r*dy,dx,dy,width:(strong ? 1.55 : 1)*(knife ? 17 : 10)*Math.sin(Math.PI*u)})
     }
-    for (const [depth,shade] of [[1,color+'56'],[.72,color+'99'],[.44,color+'ee'],[.19,weapon.cell === 3 ? '#ffc344' : knife ? '#ff6060' : '#f5ffff']]) {
+    for (const [depth,shade] of [[1,color+(strong ? '90' : '56')],[.72,color+(strong ? 'cd' : '99')],[.44,color+'ee'],[strong ? .32 : .19,weapon.cell === 3 ? '#ffc344' : knife ? '#ff6060' : '#f5ffff']]) {
       ctx.fillStyle = shade
       ctx.beginPath()
       for (const p of points) ctx.lineTo(p.x,p.y)
@@ -925,7 +1107,7 @@ const SkillFX = (() => {
           ctx.scale(scale,scale)
           const dir = action.drawDir || action.dir || who.f, col = action.col || 0
           const time = reduce ? 220 : elapsed
-          if (weapon.cell === 6) whipTrail(ctx,kind,dir,col,time,lite)
+          if (weapon.cell === 6) whipTrail(ctx,kind,dir,col,time,lite,weapon)
           else if (time >= 95 && time < 325) {
             ctx.globalAlpha *= 1-seg(time,235,325)
             swordTrail(ctx,kind,dir,col,time,lite,weapon)
@@ -1420,7 +1602,7 @@ const SkillFX = (() => {
     const frame = hd && (moving ? Math.floor(t / hd.walkMs) % hd.walk : hd.walk + Math.floor(t / hd.idleMs) % hd.idle)
     const overlay = !actor && gv && (hd || lk?.length !== 7 || w === 48) && {
       lk,l25:!!hd,gv,dir,col:hd ? frame : col,x:hd ? px : Math.round(px),y:hd ? py+9 : Math.round(py+9),w,h,
-      layer:'back',progress:active && action.armed && !cast ? (reduce ? 220 : ms)/420 : null
+      name,time:t,layer:'back',progress:active && action.armed && !cast ? (reduce ? 220 : ms)/420 : null
     }
     if (overlay && overlay.progress != null) { action.col = overlay.col; action.drawDir = dir }
     if (split) {

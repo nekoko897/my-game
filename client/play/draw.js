@@ -372,6 +372,7 @@
       if (n.ready > npcTime || n.x < x0 - 1 || n.x > x1 + 2 || n.y < y0 || n.y > y1 + 3) continue
       acts.push({ y: n.corpse ? -1 : n.y, f: () => gatherDraw(ctx, n, npcTime) })
     }
+    if (net.gearLook) Looks.rankGear(town.players,net.name,me.x,me.y)
     for (const [n, o] of Object.entries(town.players)) {
       const self = n === net.name
       const px = self ? me.x : o.x, py = self ? me.y : o.y
