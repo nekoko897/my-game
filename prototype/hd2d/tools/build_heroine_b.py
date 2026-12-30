@@ -152,6 +152,9 @@ def stabilize(raw,z):
         hair = fade((110-g)/48)*fade((r-g)/9)*fade((155-v)/20)
         skin = fade((r-g-10)/28)*fade((r-136)/50)
         boot = fade((v-159)/6)*fade((29-u)/6)*fade((r-b-9)/16)*fade((r-g-5)/11)*fade((r-125)/28)*fade((185-v)/4)
+        # 裙口右界止於靴筒外緣，避開外袍米色滾邊
+        if i != 0:
+            boot *= np.maximum(fade((90-x/z)/2),fade((v-172)/2))
         if i in (4,5,12,13):
             boot *= 0
         rgb = result[:,:,:3]-hair[:,:,None]*[13,9,10]+skin[:,:,None]*[6,10,5]
@@ -286,6 +289,25 @@ def rear(z):
         legs[:start,edge[1]:edge[2]] = 0
         legs[:start,edge[3]:] = 0
         legs[v<182] = 0
+        # 以同側第一步的鞋邊與底紋配合抬腳高度，保留原外框
+        l,r = edge[2:] if i < 8 else edge[:2]
+        pad = round(1.5*z)
+        if i%8 == 0:
+            sole = legs[round(196*z):round(207*z),l+pad:r-pad,:3].copy()
+        elif i%8 <= 5:
+            top = round((194 if i%8 == 1 else 193)*z)
+            bottom = np.where(legs[:,(l+r)//2,3]>128)[0][-1]-pad
+            patch = cv.resize(
+                sole,(r-l-2*pad,bottom-top),interpolation=cv.INTER_AREA)
+            region = legs[top:bottom,l+pad:r-pad,:3]
+            blend = np.clip((bottom-y[top:bottom,l+pad:r-pad])/(4*z),0,1)[:,:,None]
+            region[:] = np.rint(region*(1-blend)+patch*blend)
+        if i in (2,10):
+            # 清除裙底兩靴間的殘點
+            legs[start,edge[1]:edge[2]] = 0
+            fixed[round(191*z):,edge[1]:edge[2]] = 0
+        if i == 14:
+            legs[round(193*z):start,edge[2]:edge[3]] = legs[start,edge[2]:edge[3]]
         yield Image.alpha_composite(Image.fromarray(legs),Image.fromarray(fixed))
 
 
