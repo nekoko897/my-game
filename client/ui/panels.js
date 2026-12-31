@@ -10,7 +10,16 @@
   let switchingLook = false
   function drawLookPreview() {
     const menu = $('lookChoices')
-    if (!menu || !state.look) return
+    if (!menu) return
+    if (net.hero25Only && R.OUTFITS) {
+      for (const card of menu.querySelectorAll('[data-outfit]')) {
+        const look = card.dataset.base + (state.look?.slice(1, 6) || '00000') + '1'
+        Looks.attackSheet(look)
+        drawLookFrame(card.querySelector('canvas'), look, true)
+      }
+      return
+    }
+    if (!state.look) return
     const base = state.look.slice(0, 6)
     for (const card of menu.querySelectorAll('[data-look-skin], [data-look25]')) {
       const v25 = card.hasAttribute('data-look25')
@@ -82,6 +91,15 @@
   document.addEventListener('lookLoaded', drawLookPreview)
 
   function renderCharacterLook() {
+    if (net.hero25Only && R.OUTFITS) {
+      const current = R.outfitOf(state)
+      return `<div id="lookChoices" class="outfits">${R.OUTFITS.map(({id, name, look}) => {
+        const worn = current === id
+        return `<button type="button" data-outfit="${id}" data-base="${look}"
+          ${worn ? 'aria-current="true" disabled' : switchingLook ? 'disabled' : ''}>
+          <canvas aria-hidden="true"></canvas>${name}<span>${worn ? '穿著中' : '更換造型'}</span></button>`
+      }).join('')}</div><div role="alert" id="outfitError"></div>`
+    }
     const lk = state.look || '', o = Looks.parse(lk), skins = lk && Looks.SKINS
     const trial = skins && net.hero25 && !net.hero25Only && lk.startsWith('m')
     const wearing25 = !!(trial && o.n === 1 && state.look25)

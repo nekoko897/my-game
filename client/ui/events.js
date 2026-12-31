@@ -44,6 +44,11 @@ window.addEventListener('keydown', e => {
     return `
       ${h3('遊戲簡介')}
       ${p('這是一款修仙 ORPG：在主城與其他修士同圖，進入秘境野外擊殺妖獸、挑戰試煉塔與魔蛟累積修為，突破境界變得更強；也可以拜入宗門、與其他修士交易。')}
+      ${h3('裝備與背包')}
+      ${p(gearHelp)}
+      ${outfitHelp() ? p(outfitHelp()) : ''}
+      ${p(bagHelp)}
+      ${p(`${ITEMS.thunderSpear.name}、${ITEMS.cloudFan.name}由煉器取得，可在宗門工坊或洞府煉器台製作，穿戴需達${REALMS[ITEMS.thunderSpear.equip.req]}境界。`)}
       ${h3('宗門駐地')}
       ${p('駐地是僅限本宗弟子進入的安全區。查看「宗門」的「本宗」分頁，步行至野外入口，或在寶庫花 20 貢獻兌換宗門回程符直達。步行進入可原路返回，用符進入則回到主城。點選駐地建築可查看等級並捐獻靈石或材料。')}
       ${h3('境界與修為')}
@@ -53,7 +58,7 @@ window.addEventListener('keydown', e => {
       ${p('擊殺秘境妖獸、服用增加修為的丹藥、擊敗試煉塔 BOSS 與魔蛟都能獲得修為。悟性、悟道茶與部分佩飾會提高打怪獲得的修為。')}
       ${(R.XP_PILLS || []).length ? p(`${(R.XP_PILLS || []).map(id => ITEMS[id].name).join('、')}可由野外妖獸掉落，物品詳情會列出掉落圈數。丹房無法煉製這三種丹藥，商店也沒有販售。`) : ''}
       ${h3('個人洞府')}
-      ${p(`在主城西南涼亭找「洞府管事」，花 ${CAVE_BUY.toLocaleString()} 靈石購置洞府，之後按 ${keyText('f')} 打開「洞府」即可隨時傳送回去（只有你自己看得到自己）。洞府裡可以：`)}
+      ${p(`${caveHelp}${dummyHelp}按 ${keyText('f')} 打開「洞府」即可隨時傳送回去（只有你自己看得到自己）。洞府裡可以：`)}
       <ul style="margin:0 0 4px 18px">${[
         `閉關：消耗靈石換修為，下線也會繼續（一次最長 ${CAVE_SEC_MAX_H} 小時）；本層修為滿了會先蘊藏起來，突破後自動灌注。走出洞府就會出關。`,
         '靈田：向洞府管事買種子，播種後照真實時間生長，熟了就能收成。',
@@ -196,7 +201,8 @@ window.addEventListener('keydown', e => {
 
   // 回傳是否換裝成功，由角色視窗決定要不要切回裝備頁。
   async function chooseCharacterLook(btn) {
-    if (net.hero25Only || switchingLook || btn.disabled) return
+    const id = btn.dataset.outfit
+    if (switchingLook || btn.disabled || (net.hero25Only && (!id || !R.OUTFITS))) return
     const menu = $('lookChoices')
     function setBusy(busy) {
       switchingLook = busy
@@ -205,6 +211,22 @@ window.addEventListener('keydown', e => {
     }
     setBusy(true)
     try {
+      if (id) {
+        const error = $('outfitError')
+        error.textContent = ''
+        try {
+          const r = await act('setOutfit', {id})
+          if (!r?.ok) {
+            error.textContent = r?.error || '連線失敗，請重試。'
+            return false
+          }
+        } catch (e) {
+          error.textContent = e.message || '連線失敗，請重試。'
+          return false
+        }
+        document.dispatchEvent(new Event('lookLoaded'))
+        return true
+      }
       const payload = btn.hasAttribute('data-look25') ? { skin: 1, v25: true }
         : menu ? { skin: Number(btn.dataset.lookSkin) } : { on: !Looks.parse(state.look).n }
       const r = await act('setHeroLook', payload)

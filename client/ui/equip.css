@@ -16,6 +16,13 @@
   & .characterScroll .card { background:#f4d39566; padding:8px }
   & .lookPage { display:flex; flex-direction:column; min-height:0; margin-top:6px }
   & #changeLook { grid-area:4/2 }
+  & #changeLook, & .lookPage button { min-height:44px }
+  & #lookChoices.outfits { grid-template-columns:repeat(2,minmax(0,1fr)); margin:0 }
+  & .outfits canvas { width:72px !important; height:108px !important; margin:27px 0 }
+  & .outfits canvas.gearPreview { width:108px !important; height:162px !important; margin:0; transform:none }
+  & .outfits button { overflow:hidden }
+  & .outfits button:focus-visible { outline:3px solid #186959 }
+  & #outfitError { color:#972313; text-align:center }
   & .equipBody, & .equipInfo { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; gap:5px }
   & .equipBody { margin-top:5px; overflow:auto; scrollbar-width:thin; scrollbar-color:#975326 #f3d49d }
   & .equipStage {
