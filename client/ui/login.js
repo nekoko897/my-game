@@ -46,7 +46,7 @@
     win.className = 'wood panel'
     win.setAttribute('aria-labelledby', 'pickTitle')
     win.innerHTML = `<h2 id="pickTitle">選擇你的樣貌</h2>
-      <div>選定後目前不能更改</div>
+      <div>之後可在角色視窗免費更換</div>
       <div role="radiogroup" aria-labelledby="pickTitle">
         ${['m','f'].map(sex => `<label>
           <input type="radio" name="pick25" value="${sex}00000">

@@ -61,15 +61,16 @@ window.addEventListener('pointerdown', e => {
   let page, npc = null
   const attrs = find('.characterScroll')
   const wardrobe = find('.lookPage')
+  const wardrobeKey = () => net.hero25Only && R.OUTFITS ? R.outfitOf(state) : net.hero25
   function switchPage(next) {
-    page = net.hero25Only && next === 'look' ? 'equip' : next
+    page = net.hero25Only && !R.OUTFITS && next === 'look' ? 'equip' : next
     hover = null
     find('.equipBody').hidden = page !== 'equip'
     attrs.hidden = page !== 'attr'
     wardrobe.hidden = page !== 'look'
     find('.equipTabs').hidden = page === 'look'
     for (const b of win.querySelectorAll('.equipTabs button')) b.setAttribute('aria-pressed', b.dataset.page === page)
-    wardrobeHero = net.hero25
+    wardrobeHero = wardrobeKey()
     find('.lookList').innerHTML = page === 'look' ? renderCharacterLook() : ''
     if (page === 'look') {
       wardrobeGear = Looks.gear(state.equipped)
@@ -136,12 +137,12 @@ window.addEventListener('pointerdown', e => {
   function draw() {
     frame = 0
     if (!open()) return
-    find('#changeLook').hidden = !!net.hero25Only
-    if (net.hero25Only && page === 'look') switchPage('equip')
+    find('#changeLook').hidden = net.hero25Only && !R.OUTFITS
+    if (find('#changeLook').hidden && page === 'look') switchPage('equip')
     if (page === 'attr') return drawAttributes()
     const gv = Looks.gear(state.equipped)
     if (page === 'look') {
-      if (wardrobeHero !== net.hero25) switchPage('look')
+      if (wardrobeHero !== wardrobeKey()) switchPage('look')
       else if (wardrobeGear !== gv) {
         wardrobeGear = gv
         drawLookPreview()
@@ -237,14 +238,23 @@ window.addEventListener('pointerdown', e => {
     if (b.id === 'casualToggle') return casualToggle()
     if (b.hasAttribute('data-pw-change')) return changePw()
     if (b.id === 'changeLook') {
-      if (net.hero25Only || switchingLook) return
+      if (switchingLook) return
+      if (net.hero25Only) {
+        switchPage('look')
+        wardrobe.querySelector('[data-outfit]:enabled')?.focus()
+        return
+      }
       if (!state.look) return lookOpen(false)
       if (Looks.SKINS) return switchPage('look')
       return chooseCharacterLook(b)
     }
-    if (b.matches('[data-look-skin],[data-look25]')) {
+    if (b.matches('[data-look-skin],[data-look25],[data-outfit]')) {
       return chooseCharacterLook(b).then(ok => {
-        if (ok && open() && wardrobe.contains(b)) switchPage('equip')
+        if (!ok && b.dataset.outfit && document.activeElement === document.body) b.focus()
+        if (ok && open() && wardrobe.contains(b)) {
+          switchPage('equip')
+          find('#changeLook').focus()
+        }
       })
     }
     if (!slot) return
