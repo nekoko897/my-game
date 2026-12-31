@@ -119,27 +119,33 @@ export function createActors(scene, world, size, drawActor) {
   const root = new T.Matrix4(), part = new T.Matrix4(), tint = new T.Color();
   let cape, shoulder, blade, halo, sparks, moving, ranked;
   const passes = [];
+  // 本體與光效共用欄數，換圖時同步更新，保留原有實例緩衝區。
+  const weaponCols = { value: 10 };
   const white = new T.Color();
 
   // 光暈、兩道光焰、星芒與滑光共用一批，粒子另用一批。
   function effects(dot) {
     const n = dot ? 30 : 320;
     const geo = new T.PlaneGeometry(1, 1);
-    if (!dot) geo.translate(0, 44 / 160, 0);
+    if (!dot) {
+      geo.translate(0, 44 / 160, 0);
+      geo.setAttribute('bodyY', new T.InstancedBufferAttribute(new Float32Array(n * 2), 2));
+    }
     if (!dot) geo.setAttribute('body', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     geo.setAttribute('frame', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     const mat = new T.MeshBasicMaterial({ transparent: true, depthWrite: false });
     mat.customProgramCacheKey = () => dot ? 'spark' : 'halo';
     mat.onBeforeCompile = shader => {
+      if (!dot) shader.uniforms.weaponCols = weaponCols;
       const vars = 'varying vec3 vEffect;\n' + (dot ? '' : 'varying vec2 vBody;\n');
-      shader.vertexShader = vars + (dot ? '' : 'attribute vec4 body;\n') + 'attribute vec4 frame;\n' + shader.vertexShader
+      shader.vertexShader = vars + (dot ? '' : 'uniform float weaponCols; attribute vec2 bodyY; attribute vec4 body;\n') + 'attribute vec4 frame;\n' + shader.vertexShader
         .replace('#include <project_vertex>', `
           #include <project_vertex>
           gl_Position.z -= frame.w * .000001 * gl_Position.w;
           vEffect = vec3(uv, frame.z);
           ${dot ? '' : `
-            vMapUv = (frame.xy + clamp(uv, .003125, .996875)) / vec2(10., 16.);
-            vBody = body.xy + mat2(body.z, body.w, -body.w, body.z) * position.xy;
+            vMapUv = (frame.xy + clamp(uv, .003125, .996875)) / vec2(weaponCols, 16.);
+            vBody = body.xy + mat2(body.zw, bodyY) * position.xy;
             vEffect.xy = frame.yw;
           `}
         `);
@@ -191,8 +197,9 @@ export function createActors(scene, world, size, drawActor) {
     const frameUV = shader => {
       // 格子右緣與下一格左緣共用座標，武器格號由實例直接提供。
       if (sword) {
-        shader.vertexShader = 'flat out float vWeapon;\n' + shader.vertexShader;
-        shader.fragmentShader = 'flat in float vWeapon;\n' + shader.fragmentShader;
+        shader.uniforms.weaponCols = weaponCols;
+        shader.vertexShader = 'uniform float weaponCols; flat out float vWeapon;\n' + shader.vertexShader;
+        shader.fragmentShader = 'uniform float weaponCols; flat in float vWeapon;\n' + shader.fragmentShader;
       }
       shader.vertexShader = 'attribute vec4 frame;\n' + shader.vertexShader
         .replace('#include <uv_vertex>', `
@@ -200,7 +207,7 @@ export function createActors(scene, world, size, drawActor) {
           ${sword ? 'vWeapon = frame.x;' : ''}
           vec2 marginUV = ${sword ? 'vec2(0.)' : '.5 / vec2(144.,216.)'};
           if (frame.z < 0.) vMapUv.x = 1. - vMapUv.x;
-          vMapUv = (frame.xy + clamp(vMapUv, marginUV, 1. - marginUV)) / vec2(${cols}., ${rows}.);
+          vMapUv = (frame.xy + clamp(vMapUv, marginUV, 1. - marginUV)) / vec2(${sword ? 'weaponCols' : cols + '.'}, ${rows}.);
         `);
     };
     mat.onBeforeCompile = shader => {
@@ -224,8 +231,8 @@ export function createActors(scene, world, size, drawActor) {
           // 所有武器略取較清晰的層級，保留外框與刃面紋路。
           float lod = clamp(log2(max(length(dFdx(px)), length(dFdy(px)))) - .55, 0., 4.);
           vec2 pad = .5 * exp2(ceil(lod)) / dims;
-          float edge = vWeapon / 10.;
-          vec2 safeUV = clamp(vMapUv, vec2(edge, 0.) + pad, vec2(edge + .1, 1.) - pad);
+          float edge = vWeapon / weaponCols;
+          vec2 safeUV = clamp(vMapUv, vec2(edge, 0.) + pad, vec2(edge + 1. / weaponCols, 1.) - pad);
           vec4 gearPixel = textureLod(map, safeUV, lod);
         ` : 'vec4 gearPixel = texture2D(map, vMapUv);'}
         gearPixel.rgb /= max(gearPixel.a, .001);
@@ -276,14 +283,24 @@ export function createActors(scene, world, size, drawActor) {
     if (mesh.customDepthMaterial) mesh.customDepthMaterial.map = map;
   }
 
-  function place(mesh, col, row, flip, depth, dx, dy, width, height, angle = 0, bodyScale = 0) {
+  function place(mesh, col, row, flip, depth, dx, dy, width, height, angle = 0, bodyScale = 0, twist = 0) {
     const index = mesh.count++;
     mesh.geometry.attributes.frame.setXYZW(index, col, row, flip, depth);
     part.makeRotationZ(angle).scale(point.set(width, height, 1)).setPosition(dx, dy, 0);
+    // 光焰先繞握點旋轉，再沿武器的兩軸縮放。
+    if (twist) {
+      const e = part.elements, c = Math.cos(twist), s = Math.sin(twist);
+      const a = e[0], b = e[1];
+      e[0] = a*c + e[4]*s;
+      e[1] = b*c + e[5]*s;
+      e[4] = e[4]*c - a*s;
+      e[5] = e[5]*c - b*s;
+    }
     if (mesh === halo) {
       // 圖集倒序，最下十列為滑光，其餘實例保留圖集原色。
       mesh.setColorAt(index, row < 10 ? tint : white);
-      const body = mesh.geometry.attributes.body;
+      const { body, bodyY } = mesh.geometry.attributes;
+      bodyY.setXY(index, bodyScale ? part.elements[4] / bodyScale : 0, bodyScale ? part.elements[5] / bodyScale : 0);
       if (bodyScale) body.setXYZW(index, dx / bodyScale, dy / bodyScale,
         part.elements[0] / bodyScale, part.elements[1] / bodyScale);
       else body.setXYZW(index, 0, -72, 0, 0);
@@ -325,7 +342,8 @@ export function createActors(scene, world, size, drawActor) {
       place(shoulder, column, 0, flip, hair ? -2 : dir === 'u' ? 2 : 1, 0, y, 48 * width * scale, actor.height);
     }
     if (weapon) {
-      blade ||= layer(10, 1, true);
+      weaponCols.value = weapon.cols === 13 ? 13 : 10;
+      blade ||= layer(weaponCols.value, 1, true);
       bind(blade, weapon.image, weapon.size || 128);
       // 主城沒有手鞭，揮擊期間背鞭與光暈仍共用背負姿勢。
       const armed = !actor.cast && actor.swing?.armed;
@@ -335,29 +353,32 @@ export function createActors(scene, world, size, drawActor) {
       const u = scale * pose.scale;
       const depth = pose.front && !(hair && pose === back) ? 3 : -1;
       const x = pose.x * scale, y = -pose.y * scale, angle = -pose.rot;
-      const { cell, glow, aura, star, flow, q } = weapon;
-      place(blade, cell, 0, 1, depth, x, y, 128 * u, 128 * u, angle);
+      const cell = pose.cell ?? weapon.cell;
+      const sx = pose.width ?? 1, sy = pose.height ?? 1;
+      const { glow, aura, star, flow, q } = weapon;
+      place(blade, cell, 0, 1, depth, x, y, 128 * u * sx, 128 * u * sy, angle);
       if (!glow || !u) return;
       halo ||= effects(false);
       bind(halo, glow.image);
       const { time, me, players } = state;
       const animated = flow && (moving ??= looks.gearMotion());
-      const w = 160 * u;
+      const w = 160 * u * sx, h = 160 * u * sy;
       const row = animated ? (aura ? 1 : 2) : glow.row;
       const bodyScale = depth > 0 && row > 0 ? scale : 0;
-      place(halo, cell, 15 - row, 1, depth - .5, x, y, w, w, angle, bodyScale);
+      place(halo, cell, 15 - row, 1, depth - .5, x, y, w, h, angle, bodyScale);
       if (!animated) return;
       if (aura) for (let pass = 0; pass < 2; pass++) {
         const key = q * 2 + pass;
         const sample = passes[key] ||= looks.auraSample(q, time, pass);
-        const size = w * sample.scale;
-        place(halo, cell, 15 - aura.row, sample.alpha, depth - .5, x, y, size, size, angle - sample.rot, bodyScale);
+        const uniform = sx === sy;
+        place(halo, cell, 15 - aura.row, sample.alpha, depth - .5, x, y, w * sample.scale, h * sample.scale,
+          uniform ? angle - sample.rot : angle, bodyScale, uniform ? 0 : -sample.rot);
       }
-      if (star) place(halo, cell, 15 - star.row, looks.starAlpha(time), depth - .5, x, y, w, w, angle);
+      if (star) place(halo, cell, 15 - star.row, looks.starAlpha(time), depth - .5, x, y, w, h, angle);
       tint.set(weapon.accent).lerp(white, .14);
       // 滑光借用透明度欄位傳入 skillfx.js 烘製遮罩時的峰值。
       const flowPeak = cell === 2 || cell === 7 || cell === 9 ? .21 : .46;
-      place(halo, cell, 15 - looks.flowFrame(time), flowPeak, depth + .5, x, y, w, w, angle);
+      place(halo, cell, 15 - looks.flowFrame(time), flowPeak, depth + .5, x, y, w, h, angle);
       if (q !== 4) return;
       // 主城清單是陣列，排名介面以字串索引識別遠端玩家。
       if (!ranked) {
@@ -370,7 +391,7 @@ export function createActors(scene, world, size, drawActor) {
         sparks ||= effects(true);
         const d = 2 * p.r * u;
         sparks.setColorAt(sparks.count, tint.set(weapon.accent));
-        place(sparks, 0, 0, 1, depth + .5, x + c*p.x + s*p.y, y + s*p.x - c*p.y, d, d);
+        place(sparks, 0, 0, 1, depth + .5, x + c*p.x*sx + s*p.y*sy, y + s*p.x*sx - c*p.y*sy, d*sx, d*sy, sx === sy ? 0 : angle);
       });
     }
   }
@@ -530,7 +551,7 @@ export function createActors(scene, world, size, drawActor) {
       mesh.instanceMatrix.needsUpdate = true;
       const attributes = mesh.geometry.attributes;
       (attributes.frame ?? attributes.cell).needsUpdate = true;
-      if (attributes.body) attributes.body.needsUpdate = true;
+      if (attributes.body) attributes.body.needsUpdate = attributes.bodyY.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     if (dirty) texture.needsUpdate = true;
