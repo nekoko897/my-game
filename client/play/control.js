@@ -715,7 +715,7 @@
    * WASD／方向鍵仍可移動，按了就會取消自動尋路與自動攻擊。 */
   const RO_ASPD_MS = 800        // 普攻間隔（毫秒）；之後的六圍屬性會讓敏捷影響它
   const RO_MELEE_REACH = 1.6    // 普攻要走到多近（伺服器判定 2 格）
-  Object.assign(town, { path: null, target: null, selectionOnly: false, goalNpc: null, pending: null, aim: null, casting: null, marker: null, mouse: null, roMap: null, chaseAt: 0, stuck: 0 })
+  Object.assign(town, { path: null, target: null, selectionOnly: false, goalNpc: null, pending: null, aim: null, casting: null, marker: null, mouse: null, roMap: null, chaseAt: -Infinity, stuck: 0 })
 
   function roReset() { roEndDrag(); gatherStop(); resetTownTouches(); town.moveEpoch = (town.moveEpoch || 0) + 1; Object.assign(town, { path: null, target: null, goalNpc: null, pending: null, aim: null, casting: null, marker: null }) }
   function roNearbyMobs(range) {
@@ -875,12 +875,70 @@
   }
   const roFace = (x, y) => { const dx = x - town.me.x, dy = y - town.me.y; town.me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u') }
 
+  // 同 server.js 的 skillBlocked，包含終點格。
+  function roVisible(tx, ty) {
+    const { x, y } = town.me
+    const steps = Math.ceil(Math.hypot(tx-x, ty-y) * 4)
+    for (let i = 1; i <= steps; i++) {
+      const tile = town.map.rows[Math.floor(y+(ty-y)*i/steps)]?.[Math.floor(x+(tx-x)*i/steps)]
+      if (!tile || '#BRWF'.includes(tile)) return false
+    }
+    return true
+  }
+
+  let roBlockedAt = -Infinity
+  function roBlockedTip(t) {
+    if (t - roBlockedAt < 2500) return
+    roBlockedAt = t
+    roTip('被障礙物擋住')
+  }
+
+  // 候選已按距離排序。用編號記錄失敗者，避免怪物移動換序時漏查。
+  function roAcquire(skill, range, strict = false, tried = town.pending?.search?.tried ?? new Set(), t = performance.now()) {
+    const nearby = roNearbyMobs(range).filter(({d}) => !strict || d < range)
+    if (!nearby.length) {
+      if (town.pending?.search) town.pending = null
+      return roTip('附近沒有妖獸')
+    }
+    town.target = town.pending = town.goalNpc = town.path = null
+    let mob = nearby.find(({m}) => roVisible(m.x,m.y))?.m
+    const circle = skill && roKind(skill) === 'circle'
+    if (mob && circle) mob = roCluster(mob,skill.shape.r)
+    if (!mob) {
+      const rest = nearby.filter(({m}) => !tried.has(m.i))
+      if (rest.length && t >= town.chaseAt + 450) {
+        town.chaseAt = t
+        for (const {m} of rest.slice(0,5)) {
+          if (roGo(m.x,m.y,true) && town.path.length) { mob = m; break }
+          tried.add(m.i)
+        }
+      }
+      if (!mob) {
+        if (nearby.every(({m}) => tried.has(m.i))) return roBlockedTip(t)
+        town.pending = {skill, search: {range, strict, tried}}
+        return
+      }
+    }
+    town.target = mob.i
+    town.selectionOnly = false
+    if (circle) town.pending = {skill,ground:true,target:mob.i,x:mob.x,y:mob.y}
+    else if (skill) town.pending = {skill}
+    return mob
+  }
+
   // 朝某個點靠近到 reach 格內；回傳是否已到達
-  function roApproach(x, y, reach, t, manual) {
+  function roApproach(x, y, reach, t, manual, combat = false) {
     const d = Math.hypot(x - town.me.x, y - town.me.y)
-    if (d <= reach) { town.path = null; return true }
+    if (d <= reach && (!combat || roVisible(x,y))) { town.path = null; return true }
     if (manual) return false
-    if (!town.path || t - town.chaseAt > 450) { town.chaseAt = t; roGo(x, y, true) }
+    if (combat) {
+      if (t < town.chaseAt + 450) return false
+      town.chaseAt = t
+      if (!roGo(x,y,true) || !town.path.length) {
+        town.target = town.pending = town.path = null
+        roBlockedTip(t)
+      }
+    } else if (!town.path || t - town.chaseAt > 450) { town.chaseAt = t; roGo(x, y, true) }
     return false
   }
 
@@ -916,9 +974,14 @@
       return true
     }
     if (gatherJob) return gatherTick(dt, t)
+    if (town.pending?.search) {
+      if (t < town.chaseAt + 450) return
+      const {range, strict, tried} = town.pending.search
+      if (!roAcquire(town.pending.skill, range, strict, tried, t)) return
+    }
     const pending = town.pending
     if (R.skillV2() && pending?.skill && !pending.attack && roKind(pending.skill) === 'self') {
-      const nearest = roNearbyMobs(pending.skill.shape.r)[0]
+      const nearest = roNearbyMobs(pending.skill.shape.r).find(({m}) => roVisible(m.x,m.y))
       if (nearest) town.target = nearest.m.i
     }
     if (pending?.attack) {
@@ -939,7 +1002,7 @@
     } else if (town.pending && town.pending.ground) {   // 範圍功法：走到射程內再施放
       const pg = town.pending
       if (!roTrackCircle(pg)) { town.pending = town.target = town.path = null; return }
-      if (roApproach(pg.x, pg.y, roSkillReach(pg.skill), t, manual)) {
+      if (roApproach(pg.x, pg.y, roSkillReach(pg.skill), t, manual, true)) {
         town.pending = null
         if (blockAttack) return
         roFace(pg.x, pg.y)
@@ -954,7 +1017,7 @@
       else if (!town.selectionOnly) {
         const sk = town.pending && town.pending.skill
         const reach = sk ? roSkillReach(sk) : RO_MELEE_REACH
-        if (roApproach(o.x, o.y, reach, t, manual)) {
+        if (roApproach(o.x, o.y, reach, t, manual, true)) {
           if (blockAttack) return
           roFace(o.x, o.y)
           if (sk) { town.pending = null; roCast(sk, roKind(sk) === 'self' ? {} : { target: o.i }); return !manual || !!town.casting }
@@ -1043,7 +1106,7 @@
     for (const p of mobs) {
       if (distance(p,lock) > 2*r) continue
       const n = score(p)
-      if (n > count && !roGroundBlocked(p.x,p.y)) { best = p; count = n }
+      if (n > count && !roGroundBlocked(p.x,p.y) && roVisible(p.x,p.y)) { best = p; count = n }
     }
     return best
   }
@@ -1059,8 +1122,11 @@
     const kind = roKind(s)
     if (kind === 'circle') {
       if (R.skillV2() && (auto || gameSetting('ctl.autoTarget') !== false)) {
-        let m = roMob()
-        if (auto && (!m || m.st === 2)) m = roNearbyMobs(town.map?.dummy ? Infinity : 12)[0]?.m
+        const m = roMob()
+        if (auto && (!m || m.st === 2 || !roVisible(m.x,m.y))) {
+          town.aim = null
+          return roAcquire(s, town.map?.dummy ? Infinity : 12)
+        }
         if (m && m.st !== 2) {
           const p = auto ? roCluster(m,s.shape.r) : m
           town.aim = town.goalNpc = town.path = null
@@ -1068,7 +1134,6 @@
           town.pending = {skill:s,ground:true,target:p.i,x:p.x,y:p.y}
           return
         }
-        if (auto) return roTip('附近沒有妖獸')
       }
       if (town.pending || R.skillV2()) town.pending = town.target = town.path = null
       town.aim = s
@@ -1077,14 +1142,9 @@
     town.aim = null
     if (R.skillV2()) town.goalNpc = town.path = null
     const o = roMob()
-    if (kind === 'self' || !o || o.st === 2) {
+    if (kind === 'self' || !o || o.st === 2 || (auto && !roVisible(o.x,o.y))) {
       if (!auto && kind !== 'self' && gameSetting('ctl.autoTarget') === false) return roTip('請先選擇目標')
-      const { x, y } = town.me
-      const nearby = roNearbyMobs(town.map?.dummy ? Infinity : 12)
-      const next = nearby.slice(0, 5).find(({ m, d }) =>
-        d <= roSkillReach(s) || roFindPath(x, y, m.x, m.y))
-      if (!next) return roTip('附近沒有妖獸')
-      town.target = next.m.i
+      return roAcquire(s, town.map?.dummy ? Infinity : 12)
     }
     town.selectionOnly = false
     town.pending = { skill: s }
