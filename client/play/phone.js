@@ -381,14 +381,14 @@
     let o = roMob()
     if (!o || o.st === 2 || (keyboard && Math.hypot(o.x - town.me.x, o.y - town.me.y) > 8)) {
       if (keyboard && town.target != null) town.target = town.path = null
-      o = town.mobs[0]?.dummy ? town.mobs[0] : keyboard ? roNearbyMobs(8)[0]?.m : fieldTarget(8)
+      o = town.mobs[0]?.dummy ? town.mobs[0] : roAcquire(null, 8, !keyboard)
+      if (!o) return
     }
     town.selectionOnly = false
-    if (!o) return roTip('附近沒有妖獸')
     town.target = o.i; town.goalNpc = null
     // 搖桿移動時 roStep 不會自動追擊，按住普攻仍可攻擊近身目標。
     if (townPhone() && town.pad.atk && performance.now() - town.atkAt >= RO_ASPD_MS &&
-        Math.hypot(o.x - town.me.x, o.y - town.me.y) <= RO_MELEE_REACH) fieldAttack(null, { target:o.i })
+        Math.hypot(o.x - town.me.x, o.y - town.me.y) <= RO_MELEE_REACH && roVisible(o.x,o.y)) fieldAttack(null, { target:o.i })
   }
 
   /* 快捷列事件（用 pointerdown，避免快捷列每 0.2 秒重繪而吃掉 click） */
