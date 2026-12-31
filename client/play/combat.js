@@ -228,7 +228,8 @@
           return !stopped
         }
         try {
-          if (await api.prime(id, canRun)) primed.add(id)
+          const simple = townNpcMotion.matches || gameSetting('gfx.skillFx') === 'lite'
+          if (await api.prime(id, canRun, {simple})) primed.add(id)
           else if (!stopped) primeRetry.set(id, performance.now() + 30000)
         } finally { priming = null }
         if (queued.size || stopped) setTimeout(pumpPrime, 0)
@@ -317,6 +318,7 @@
     }
     const zoneColors = { gySha:'#d9b36a', ddZhen:'#ff7224', ymYu:'#9782ff', xtWang:'#a88bff', xsYu:'#e0405a' }
     function zone(d) {
+      if (d.sec <= 0) { zones.delete(d.id); return }
       if (!R.skillV2() || hd.active) return
       syncMap()
       zones.set(d.id,{x:d.x*TS,y:d.y*TS+9,r:d.r*TS,end:performance.now()+d.sec*1000,
