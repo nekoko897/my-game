@@ -8,11 +8,6 @@
  */
 (function (root) {
   'use strict'
-  const isNode = typeof module !== 'undefined' && !!module.exports
-  const weaponSample = isNode
-    ? typeof process !== 'undefined' && process.env?.WEAPON_SAMPLE === '1'
-    : typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname)
-      && new URLSearchParams(location.search).getAll('weaponSample').includes('1')
   // ───── 基礎數值（原 index.html）─────
   const REALMS = ['煉氣', '築基', '金丹', '元嬰', '化神', '渡劫', '大乘']
   const NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
@@ -426,10 +421,8 @@
     { item: 'waveBoots', mats: { ingotD: 2, dewD: 3, iceSilk: 2, iceIronEssence: 1 }, stones: 1800 },
     { item: 'snowCharm', mats: { ingotD: 2, dewD: 4, inkPearl: 2 }, stones: 2275 },
     { item: 'thunderSword', mats: { ingotE: 5, dewE: 2, thunderWood: 3, thunderCrystal: 1 }, stones: 4000 },
-    ...(weaponSample ? [
-      { item: 'thunderSpear', mats: { ingotE: 5, plankE: 2, thunderEssence: 1, starIron: 1, thunderWood: 1 }, stones: 4000 },
-      { item: 'cloudFan', mats: { ingotE: 5, plankE: 2, thunderEssence: 1, starIron: 1, inkPearl: 1 }, stones: 4000 },
-    ] : []),
+    { item: 'thunderSpear', mats: { ingotE: 5, plankE: 2, thunderEssence: 1, starIron: 1, thunderWood: 1 }, stones: 4000 },
+    { item: 'cloudFan', mats: { ingotE: 5, plankE: 2, thunderEssence: 1, starIron: 1, inkPearl: 1 }, stones: 4000 },
     { item: 'dragonArmor', mats: { ingotE: 4, dewE: 3, dragonScale: 4, iceIronEssence: 1 }, stones: 3500 },
     { item: 'phoenixCrown', mats: { ingotE: 3, dewE: 2, phoenixFeather: 3 }, stones: 3500 },
     { item: 'frostBoots', mats: { ingotE: 2, dewE: 3, frostCrystal: 2 }, stones: 3000 },
@@ -487,26 +480,24 @@
   const AURAS = ['auraFine', 'auraRare', 'auraPeak']
   const grades = ['凡品', '良品', '上品', '珍品', '神品']
   const suffix = ['', 'QB', 'QC', 'QD', 'QE']
-  // 樣品按千分比指定各品質，避免兩項加成獨立取整後偏離雷劍總值。
-  const sampleStats = weaponSample ? {
+  // 按千分比指定各品質，避免兩項加成獨立取整後偏離雷劍總值。
+  const weaponQualityStats = {
     thunderSpear: [[165, 40], [178, 40], [180, 48], [198, 48], [209, 56]],
     cloudFan: [[140, 80], [148, 85], [156, 90], [168, 96], [182, 104]],
-  } : {}
-  if (weaponSample) {
-    const sample = (id, name, icon, secondary, desc) => ({
-      name, icon, type: 'equip', rarity: '史詩', sell: 900, desc,
-      equip: { slot: 'weapon', req: 4, bonuses: ['atk', secondary].map((type, i) => ({ type, value: sampleStats[id][0][i] / 1000 })) },
-    })
-    ITEMS.thunderSpear = sample('thunderSpear', '驚雷破陣槍', '⚡', 'def', '槍出如雷，攻守兼備')
-    ITEMS.cloudFan = sample('cloudFan', '流雲乾坤扇', '🪭', 'hp', '開合之間，生機流轉')
   }
+  const craftWeapon = (id, name, icon, secondary, desc) => ({
+    name, icon, type: 'equip', craftOnly: true, rarity: '史詩', sell: 900, desc,
+    equip: { slot: 'weapon', req: 4, bonuses: ['atk', secondary].map((type, i) => ({ type, value: weaponQualityStats[id][0][i] / 1000 })) },
+  })
+  ITEMS.thunderSpear = craftWeapon('thunderSpear', '驚雷破陣槍', '⚡', 'def', '槍出如雷，攻守兼備')
+  ITEMS.cloudFan = craftWeapon('cloudFan', '流雲乾坤扇', '🪭', 'hp', '開合之間，生機流轉')
   for (const [base, d] of Object.entries(ITEMS)) {
     if (d.type !== 'equip') continue
     let prev = d.equip.bonuses
     for (let quality = 1; quality <= 4; quality++) {
       const factor = [1, 1.06, 1.12, 1.20, 1.30][quality]
       const bonuses = d.equip.bonuses.map(({ type, value }, i) => {
-        if (sampleStats[base]) return { type, value: sampleStats[base][quality][i] / 1000 }
+        if (weaponQualityStats[base]) return { type, value: weaponQualityStats[base][quality][i] / 1000 }
         const scale = type === 'hpRegen' ? 10 : 1000
         let units = Math.round((value * factor + Number.EPSILON) * scale)
         if (scale === 10) units = Math.max(units, Math.round(prev[i].value * 10) + 1)
@@ -516,11 +507,6 @@
       ITEMS[base + suffix[quality]] = { ...d, base, quality, name: grades[quality] + '・' + d.name, sell, equip: { ...d.equip, bonuses } }
       prev = bonuses
     }
-  }
-
-  // server.js 的 NPC 拍賣會列舉 ITEMS 凡品。保留 ID 查詢，前端仍可列舉全部品質。
-  if (isNode) for (const id of Object.keys(sampleStats)) {
-    Object.defineProperty(ITEMS, id, { enumerable: false })
   }
 
   function qualityOdds(lv, aura, artisan = 0) {
@@ -2286,7 +2272,7 @@
   ]
   const CODEX_GATHER = Object.values(LIFE_NODES).map(({ item, kind }) => ({ id: item, kind }))
   const CODEX_CRAFT = Object.entries(CAVE_RECIPES).flatMap(([fac, recipes]) =>
-    [...new Set(recipes.map(r => r.item))].map(id => ({ id, fac })))
+    [...new Set(recipes.filter(r => !ITEMS[r.item]?.craftOnly).map(r => r.item))].map(id => ({ id, fac })))
   const CODEX_GROUPS = [
     ...REALMS.map((name, realm) => ({
       id: 'm' + realm, book: 'm', name, ids: CODEX_MON.filter(m => m.realm === realm).map(m => m.name),
@@ -3496,11 +3482,6 @@
   function fillGM(s) {
     if (!s.gm) return
     for (const id of Object.keys(ITEMS)) if (!ITEMS[id].quality) s.inventory[id] = 99999
-    // 樣品凡品在 Node 端不列舉，GM 另補齊五種品質。
-    if (weaponSample) for (const base of Object.keys(sampleStats)) {
-      s.inventory[base] = 99999
-      for (let quality = 1; quality <= 4; quality++) s.inventory[base + suffix[quality]] = 99999
-    }
     // GM 不論身在哪個宗門，宗門貢獻永遠滿值（換宗門歸 0 後下次結算也會補回）
     s.contribution = 999999
   }
@@ -4689,7 +4670,7 @@
   /* ---------- 存檔：建立、舊格式轉換、傳給前端的版本 ---------- */
   const validItemId = id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(ITEMS, id)
   const GEAR_LOOKS = Object.freeze({
-    ...(weaponSample ? { thunderSpear: 'w11', cloudFan: 'w12' } : {}),
+    thunderSpear: 'w11', cloudFan: 'w12',
     ironSword: 'w1', fireBlade: 'w2', thunderSword: 'w3', chaosSword: 'w4', qingshuangSword: 'w5',
     xuehunBlade: 'w6', yushouWhip: 'w7', jadeSword: 'w8', frostSword: 'w9', sunSword: 'w10',
     hideRobe: 'a1', scaleArmor: 'a2', dragonArmor: 'a3', ancientArmor: 'a4',
