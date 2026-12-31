@@ -649,7 +649,7 @@
               <div class="monster-icon" data-pet-slot="${p.uid}-${t.id}-${size}" data-tpl="${t.id}" data-size="${size}" style="width:${size + 4}px;height:${size + 4}px;font-size:${size / 2}px;border-image:none;border-width:2px;overflow:hidden;border-color:${g.color}">${t.icon}</div>
               <div class="col">
                 <span class="bold">${t.name} <span class="xs" style="color:${g.color}">${g.label}</span></span>
-                <span class="xs muted">${realmText(p.realm, p.layer)} · 攻擊 ${petAtk(p)}</span>
+                <span class="xs muted">${realmText(p.realm, p.layer)} · 攻擊 ${active ? petAtk(p) : R.petAtk({ ...state, activePet: p.uid }, p)}</span>
               </div>
             </div>
             <span class="xs" style="color:${active ? 'var(--accent)' : 'var(--muted-fg)'};white-space:nowrap">${active ? '出戰中' : '休息中'}</span>

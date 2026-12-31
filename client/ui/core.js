@@ -58,14 +58,14 @@
 
   // 含按鍵名稱的項目用 getter，每次讀取都是目前的設定
   const caveGift = R.STORY.find(q => q.reward.cave)
-  const caveHelp = `完成新手主線最後一關「${caveGift.name}」可獲贈洞府，已有洞府則改領 ${caveGift.reward.caveAlt} 靈石。也可找主城「洞府管事」花 ${R.CAVE_BUY.toLocaleString()} 靈石購置。`
+  const caveHelp = `完成新手主線最後一關「${caveGift.name}」可獲贈洞府，已有洞府則改領 ${caveGift.reward.caveAlt.toLocaleString()} 靈石。也可找主城「洞府管事」花 ${R.CAVE_BUY.toLocaleString()} 靈石購置。`
   const dummyHelp = '在洞府點選木樁普攻，或施展攻伐功法測試傷害。'
   const bagHelp = '選取物品後按「上鎖」可防止誤賣。按「批次出售」可一次賣出多件物品。'
   const gearHelp = '更換武器或護甲會改變外觀，其他玩家也看得到。武器品質越高，外觀越華麗。'
   const outfitHelp = () => net.hero25Only && R.OUTFITS ? '角色視窗 → 更換造型，隨時免費更換，不影響數值。' : ''
   const NAV_HELP = {
     get town() { return `主城：用 ${moveKeysText()}／方向鍵（手機用下方按鈕）自由走動，與其他玩家同圖。靠近 NPC 按 ${keyText('e')} 或點提示按鈕即可開啟對應功能。持門票後可從「秘境」面板進入野外即時戰鬥（${keyText(' ')}／J 普攻，${defaultSlotKeys() ? '數字鍵' : '快捷鍵'}施展功法）。` },
-    get character() { return '「裝備」頁可查看與卸下裝備' + (net.hero25Only ? '。' + gearHelp + outfitHelp() : '、更換造型。') + '「屬性」頁可查看境界、屬性、宗門特色、裝備加成與目前的增益狀態，最下方可修改登入密碼。' },
+    get character() { return '「裝備」頁可查看與卸下裝備' + (net.hero25Only ? '。' + (net.gearLook ? gearHelp : '') + outfitHelp() : '、更換造型。') + '「屬性」頁可查看境界、屬性、宗門特色、裝備加成與目前的增益狀態，最下方可修改登入密碼。' },
     get techniques() { return `查看已習得的功法。戰鬥中可點擊功法或按${defaultSlotKeys() ? '鍵盤數字鍵 1～9 ' : '快捷鍵'}施放，施放後有冷卻時間。` },
     bag: '開啟行囊視窗：使用丹藥、穿上裝備、出售物品。已穿戴的裝備請到「角色」視窗查看與卸下。' + bagHelp,
     pets: '孵化靈獸蛋、餵養靈寵並選擇出戰靈寵。只有出戰中的靈寵會協同攻擊並發揮特色。交戰中不能更換、收回或放生出戰靈寵，最後一次打中或被打後須等 6 秒。',
