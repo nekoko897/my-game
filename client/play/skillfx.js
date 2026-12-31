@@ -143,13 +143,34 @@ const Looks = (() => {
   const samples = () => typeof R !== 'undefined' && !!R.ITEMS?.thunderSpear
   const widthOf = im => im.naturalWidth || im.width
   const heightOf = im => im.naturalHeight || im.height
+  const strips = {}
+  let rebuildWeapons, rebuildTimer
   function loadStrip(name,size,cols) {
     return new Promise(resolve => {
-      const im = new Image()
+      // 只限制首次組圖的等待時間，慢速下載完成後仍可補圖。
       const timer = setTimeout(() => resolve(null),5000)
-      im.onerror = () => { clearTimeout(timer); resolve(null) }
-      im.onload = () => { clearTimeout(timer); resolve(widthOf(im) === size*cols && heightOf(im) === size ? im : null) }
-      im.src = 'img/characters/gear-'+name+'.webp'
+      function request() {
+        const im = new Image()
+        im.onerror = () => {
+          clearTimeout(timer)
+          resolve(null)
+          setTimeout(request,30000)
+        }
+        im.onload = async () => {
+          if (widthOf(im) !== size*cols || heightOf(im) !== size) return im.onerror()
+          try { if (im.decode) await im.decode() }
+          catch { return im.onerror() }
+          clearTimeout(timer)
+          strips[name] = im
+          resolve(im)
+          if (rebuildWeapons) {
+            clearTimeout(rebuildTimer)
+            rebuildTimer = setTimeout(rebuildWeapons,50)
+          }
+        }
+        im.src = 'img/characters/gear-'+name+'.webp'
+      }
+      request()
     })
   }
   function surface(w,h) {
@@ -182,37 +203,41 @@ const Looks = (() => {
     }
     im.onload = async () => {
       if (widthOf(im) !== size*baseCols || heightOf(im) !== size) return im.onerror()
-      let cells, sheet = im, cols = baseCols
-      try {
-        let art = size === 256 && await aura
-        if (extras) {
-          const [body,fire] = await extras
-          if (body) {
-            sheet = joinStrip(im,body,size)
-            cols += extraCols
-            if (fire) art = joinStrip(art,fire,320)
-          }
-        }
-        cells = filledCells(sheet,size)
-        const glow = surface(160*cols,160*16)
-        if (art) auraCells = filledCells(art,320)
-        cells.forEach((ok,i) => {
-          if (ok) bakeWeapon(sheet,size,i,glow,auraCells[i] && art)
-        })
-        glowAtlas = glow.canvas
-      } catch (err) {
-        cells ||= Array(cols).fill(true)
-        glowAtlas = null
-        auraCells = []
-        console.warn('Weapon FX unavailable',err)
-      }
-      bladeCells = cells
-      blade = sheet
-      for (const key in partsCache) if (key[0] === 'w') delete partsCache[key]
-      document.dispatchEvent(new Event('lookLoaded'))
+      if (size === 256) await aura
+      if (extras) await extras
+      rebuildWeapons = () => buildWeapons(im,size)
+      rebuildWeapons()
     }
     im.src = 'img/characters/gear-weapon'+(size === 256 ? '-v2' : '')+'.webp'
     return im
+  }
+  function buildWeapons(im,size) {
+    let cells, sheet = im, cols = baseCols
+    try {
+      let art = size === 256 && strips['aura-v2']
+      const body = strips['weapon-ext-v1'], fire = strips['aura-ext-v1']
+      if (body) {
+        sheet = joinStrip(im,body,size)
+        cols += extraCols
+        if (fire) art = joinStrip(art,fire,320)
+      }
+      cells = filledCells(sheet,size)
+      const glow = surface(160*cols,160*16)
+      if (art) auraCells = filledCells(art,320)
+      cells.forEach((ok,i) => {
+        if (ok) bakeWeapon(sheet,size,i,glow,auraCells[i] && art)
+      })
+      glowAtlas = glow.canvas
+    } catch (err) {
+      cells ||= Array(cols).fill(true)
+      glowAtlas = null
+      auraCells = []
+      console.warn('Weapon FX unavailable',err)
+    }
+    bladeCells = cells
+    blade = sheet
+    for (const key in partsCache) if (key[0] === 'w') delete partsCache[key]
+    document.dispatchEvent(new Event('lookLoaded'))
   }
   const hue = i => i === 3 ? '#9944ff' : lights[i]
   const highlights = ['#e0e6ef','#ffb078','#e1adff','#ffda68','#aef5ff',
