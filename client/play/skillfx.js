@@ -187,11 +187,10 @@ const Looks = (() => {
         let art = size === 256 && await aura
         if (extras) {
           const [body,fire] = await extras
-          if (body && fire) {
-            const joined = joinStrip(im,body,size)
-            art = joinStrip(art,fire,320)
-            sheet = joined
+          if (body) {
+            sheet = joinStrip(im,body,size)
             cols += extraCols
+            if (fire) art = joinStrip(art,fire,320)
           }
         }
         cells = filledCells(sheet,size)
@@ -457,13 +456,20 @@ const Looks = (() => {
     const back = {x:-sign*(lateral ? side : shoulder),y:baseY+dy,
       rot:Math.PI-sign*(lateral ? .055 : custom ? .76 : .64),
       front:dir === 'u' && kind !== 'hd25f',scale:custom ? .50 : .56}
-    if (spear || fan) {
-      back.x = -sign*(spear ? (lateral ? side : reach) : dir === 'u' ? 5 : lateral ? 7 : 10)
-      back.y = handY+dy+(spear ? 10 : 3)
-      back.rot = spear ? sign*(lateral ? .88 : .94) : sign*(Math.PI-.42)
-      back.scale *= spear ? 1.35 : .63
+    if (spear) {
+      back.x = -sign*(lateral ? side : reach)
+      back.y = handY+dy+10
+      back.rot = sign*(lateral ? .88 : .94)
+      back.scale *= 1.35
       back.front = dir === 'u'
-      if (fan) back.cell = 12
+    } else if (fan) {
+      // 正面掛在腰帶外側，側面讓身體遮住後腰的扇柄。
+      back.cell = 12
+      back.x = -sign*(dir === 'u' ? 5 : lateral ? 9 : reach)
+      back.y = handY+dy+(dir === 'u' ? 3 : 0)
+      back.rot = dir === 'u' ? Math.PI-.42 : -sign*(Math.PI-.54)
+      back.front = !lateral
+      back.scale *= dir === 'u' ? .63 : .63*1.12
     }
     const usePalms = kind === 'hd25f' && attacks.f
     if (progress == null || progress < 0 || (progress === 0 && !usePalms) || progress >= 1) return back
@@ -496,6 +502,7 @@ const Looks = (() => {
         y = handY+dy
       }
       if (spear) {
+        if (dir === 'd') x -= 3
         rot = lateral ? sign*Math.PI/2 : dir === 'd' ? -Math.PI+.32 : .48
         back.scale *= 1+.08*held
         // Foreshorten along the shaft while keeping the palm fixed.
@@ -514,7 +521,10 @@ const Looks = (() => {
       back.y += (y-back.y)*held
       back.rot += held*Math.atan2(Math.sin(delta),Math.cos(delta))
       if (held >= .5) back.front = dir !== 'u'
-      if (fan) back.scale += (.13+.16*(custom ? .50 : .56))*held
+      if (fan) {
+        const openScale = .13+.79*(custom ? .50 : .56)
+        back.scale += (openScale-back.scale)*held
+      }
       return back
     }
     if (knife) {
