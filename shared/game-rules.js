@@ -1491,9 +1491,14 @@
   }
 
   const needCave = (s) => { if (!s.cave) fail('你還沒有洞府，請到主城找「洞府管事」購置。'); fitJobs(s.cave, s); return s.cave }
-  const caveFac = (p) => { const fac = String(p.fac || ''); if (!Object.hasOwn(CAVE_FACS, fac)) fail('沒有這個設施。'); return fac }
+  const actionKey = value => typeof value === 'string' ? value : ''
+  const actionIndex = value => {
+    const i = typeof value === 'string' && value.trim() ? Number(value) : value
+    return Number.isInteger(i) && i >= 0 ? i : -1
+  }
+  const caveFac = (p) => { const fac = actionKey(p.fac); if (!Object.hasOwn(CAVE_FACS, fac)) fail('沒有這個設施。'); return fac }
   const atCave = (s, ctx) => { const c = needCave(s); if (!ctx || !ctx.inCave) fail('要回到自己的洞府才能使用這裡的設施。'); return c }
-  const pickIdx = (arr, i) => (i == null ? arr.map((_, k) => k) : [Math.floor(Number(i))].filter((k) => k >= 0 && k < arr.length))
+  const pickIdx = (arr, i) => (i == null ? arr.map((_, k) => k) : [actionIndex(i)].filter((k) => k >= 0 && k < arr.length))
   function rollBeast(b) {
     const got = []
     for (const o of b.out) if (o.p == null || Math.random() < o.p) got.push({ item: o.item, qty: randomInt(o.qty[0], o.qty[1]) })
@@ -1536,7 +1541,7 @@
       log(out, `洞府擴建為「${next.name}」！靈田 ${next.plots} 塊、獸欄 ${next.pens} 座、煉製爐位 ${next.slots} 個，閉關與煉製效率提升。`, 'gold')
     },
     caveShop(s, p, out) {
-      const id = String(p.id || ''), def = ITEMS[id]
+      const id = actionKey(p.id), def = validItemId(id) && ITEMS[id]
       if (!def || !def.buy || !CAVE_SHOP.includes(id)) fail('洞府管事沒有販售這個。')
       const n = Math.max(1, Math.min(99, Math.floor(Number(p.n) || 1))), price = buyPrice(s, id) * n
       if (s.stones < price) fail(`靈石不足：${def.name} × ${n} 需要 ${price} 靈石。`)
@@ -1568,7 +1573,7 @@
       log(out, `你盤坐蒲團、開啟聚靈陣閉關：每小時約得修為 ${Math.round(caveSecRate(s))}、耗費 ${cost} 靈石。下線也會繼續，最長 ${CAVE_SEC_MAX_H} 小時；本層修為滿了會先蘊藏起來，突破後自動灌注。離開洞府即出關。`, 'gold')
     },
     cavePlant(s, p, out, ctx) {
-      const c = atCave(s, ctx), seed = String(p.seed || ''), crop = CAVE_CROPS[seed]
+      const c = atCave(s, ctx), seed = actionKey(p.seed), crop = Object.hasOwn(CAVE_CROPS, seed) && CAVE_CROPS[seed]
       if (!crop) fail('沒有這種種子。')
       if (c.lv < crop.lv) fail(`「${ITEMS[seed].name}」需要洞府擴建到「${CAVE_LEVELS[crop.lv].name}」才能種植。`)
       const idx = pickIdx(c.plots, p.i)
@@ -1593,17 +1598,17 @@
       log(out, `收成 ${n} 塊靈田：${lootText(sumLoot(got))}。`, 'gold')
     },
     caveClear(s, p, out, ctx) {   // 剷除還沒長好的作物（種子不退）
-      const c = atCave(s, ctx), i = Math.floor(Number(p.i))
+      const c = atCave(s, ctx), i = actionIndex(p.i)
       if (!c.plots[i]) fail('這塊靈田是空的。')
       c.plots[i] = null
       log(out, '你剷除了靈田上的作物。')
     },
     caveCub(s, p, out, ctx) {   // 把靈獸幼崽放進獸欄
-      const c = atCave(s, ctx), cub = String(p.cub || ''), b = CAVE_BEASTS[cub]
+      const c = atCave(s, ctx), cub = actionKey(p.cub), b = Object.hasOwn(CAVE_BEASTS, cub) && CAVE_BEASTS[cub]
       if (!b) fail('沒有這種靈獸。')
       if (c.lv < b.lv) fail(`「${b.name}」需要洞府擴建到「${CAVE_LEVELS[b.lv].name}」才能飼養。`)
       if (have(s, cub) <= 0) fail(`沒有「${ITEMS[cub].name}」，可向洞府管事購買。`)
-      const i = p.i == null ? c.pens.findIndex((x) => !x) : Math.floor(Number(p.i))
+      const i = p.i == null ? c.pens.findIndex((x) => !x) : actionIndex(p.i)
       if (!(i >= 0 && i < c.pens.length)) fail('獸欄都滿了。')
       if (c.pens[i]) fail('這座獸欄已經有靈獸了。')
       consumeItem(s, cub)
@@ -1637,17 +1642,17 @@
       log(out, `從 ${n} 座獸欄收取：${lootText(sumLoot(got))}。靈獸餓了，記得再餵食。`, 'gold')
     },
     caveRelease(s, p, out, ctx) {
-      const c = atCave(s, ctx), i = Math.floor(Number(p.i)), pen = c.pens[i]
+      const c = atCave(s, ctx), i = actionIndex(p.i), pen = c.pens[i]
       if (!pen) fail('這座獸欄是空的。')
       c.pens[i] = null
       log(out, `你將「${(CAVE_BEASTS[pen.cub] || {}).name || '靈獸'}」放歸山林。`)
     },
     caveCraft(s, p, out, ctx) {
       const c = atCave(s, ctx), fac = caveFac(p), F = CAVE_FACS[fac], queue = c.queue[fac]
-      if (retiredRecipe(fac, String(p.r || ''))) fail('此丹已不能煉製，可從妖獸身上取得')
+      if (retiredRecipe(fac, actionKey(p.r))) fail('此丹已不能煉製，可從妖獸身上取得')
       const slot = c.jobs[fac].findIndex((job) => !job)   // -1 = 沒有空爐位，改排入排程
       if (slot < 0 && queue.length >= CAVE_QUEUE_MAX) fail('爐位與排程都滿了。')
-      const r = caveRecipe(fac, String(p.r || ''))
+      const r = caveRecipe(fac, actionKey(p.r))
       if (!r) fail('沒有這個配方。')
       if (r.job && s.life[fac].lv < r.job) fail('此配方需要' + LIFE[fac].name + ' ' + r.job + ' 級。')
       if (c.lv < r.lv) fail(`這個配方需要洞府擴建到「${CAVE_LEVELS[r.lv].name}」。`)
@@ -1674,7 +1679,7 @@
     },
     caveClaim(s, p, out, ctx) {
       const c = atCave(s, ctx), fac = caveFac(p), jobs = c.jobs[fac]
-      let slot = p.slot == null ? jobs.findIndex((x) => x && x.end <= ctx.now) : Math.floor(Number(p.slot))
+      let slot = p.slot == null ? jobs.findIndex((x) => x && x.end <= ctx.now) : actionIndex(p.slot)
       // runAction 會先跑 advance，煉好的此時已自動收進背包，不必再報錯
       if (!(jobs[slot] && jobs[slot].end <= ctx.now) && ctx.caveDone && ctx.caveDone.includes(fac)) return
       if (p.slot == null && slot < 0) slot = jobs.findIndex(Boolean)
@@ -1686,7 +1691,7 @@
     },
     caveCancel(s, p, out, ctx) {   // 中途熄爐：材料與靈石全數退回，並接著煉排程的下一項
       const c = atCave(s, ctx), fac = caveFac(p), jobs = c.jobs[fac]
-      let slot = p.slot == null ? jobs.findIndex((x) => x && x.end > ctx.now) : Math.floor(Number(p.slot))
+      let slot = p.slot == null ? jobs.findIndex((x) => x && x.end > ctx.now) : actionIndex(p.slot)
       if (p.slot == null && slot < 0) slot = jobs.findIndex(Boolean)
       const job = jobs[slot]
       if (!job) fail('爐中沒有東西。')
@@ -1698,7 +1703,7 @@
       log(out, `${CAVE_FACS[fac].name}熄爐，材料${job.stones ? '與靈石' : ''}已全數取回。`)
     },
     caveDequeue(s, p, out, ctx) {   // 取消排程第 i 筆（從 0 起算）：材料與靈石全數退回
-      const c = atCave(s, ctx), fac = caveFac(p), i = p.i == null ? -1 : Math.floor(Number(p.i)), job = c.queue[fac][i]
+      const c = atCave(s, ctx), fac = caveFac(p), i = p.i == null ? -1 : actionIndex(p.i), job = c.queue[fac][i]
       if (!job) fail('沒有這筆排程。')
       // 排程可能已往前遞補；有帶配方 r、份數 n 就核對是不是同一筆
       if ((p.r != null && job.r !== p.r) || (p.n != null && job.n !== Number(p.n))) fail('排程已經變動了，請再確認一次。')
@@ -2849,7 +2854,10 @@
     if (cc?.kind === 'root') parts.push('塔中首領與秘境守衛不受定身')
     if (cc?.kind === 'slow' || zone?.slow) parts.push('對塔中首領與秘境守衛減速減半')
     if (id==='ddHui') parts.push('附3%氣血護盾5秒')
-    if (id==='ddHuan' || id==='wdBu') parts.push('震波附加1層'+(id==='ddHuan' ? '灼燒' : '中毒'))
+    if (id==='ddHuan' || id==='wdBu') {
+      const dot = id==='ddHuan' ? '灼燒' : '中毒'
+      parts.push('震波附加1層'+dot, dot+'對魔蛟無效')
+    }
     return parts.join('，')+'。'
   }
   const skillV2 = () => skillsEnabled
@@ -3205,7 +3213,7 @@
     ? !s.sect && k.type === 'attack'
     : (k.sect || '') === (s.sect || ''))
   function withPractice(s, st, fn) {
-    const { res, shield } = s
+    const { res, shield, t } = s
     try {
       s.res = st.res ?? { key: '', n: 0 }
       s.shield = st.shield ?? { v: 0, left: 0 }
@@ -3214,6 +3222,10 @@
       const practiceRes = s.res, practiceShield = s.shield
       s.res = res
       s.shield = shield
+      if (shield?.left && s.t > t) {
+        shield.left = Math.max(0, shield.left - (s.t - t) / 1000)
+        if (!shield.left) shield.v = 0
+      }
       st.res = practiceRes
       st.shield = practiceShield
     }
@@ -5167,7 +5179,7 @@
     cast(s, p, out) {   // 非攻伐功法（回復、護體、增益）；攻伐功法改走野外（fieldStrikeParams）或魔蛟
       // 【停用回合制秘境】回合制戰鬥中對妖獸出手的路徑已關閉
       if (s.battle) fail(TURN_BATTLE_CLOSED)
-      const k = skillById(String(p.skill || ''))
+      const k = skillById(actionKey(p.skill))
       if (!k) fail('功法無效')
       const isDmg = k.effects.some((e) => e.t === 'dmg')
       if (isDmg) fail(`「${k.name}」是攻伐功法，需在野外，或在「魔蛟」分頁對世界王施展。`)
@@ -5177,7 +5189,7 @@
     },
 
     use(s, p, out) {
-      const id = String(p.id || ''), def = ITEMS[id]
+      const id = actionKey(p.id), def = validItemId(id) && ITEMS[id]
       if (!def || !def.effect || have(s, id) <= 0) fail('沒有這個道具。')
       if (def.effect.type === 'hatch') {
         if (s.pets.length >= MAX_PETS) fail(`靈寵已達上限 ${MAX_PETS} 隻，請先放生部分靈寵。`)
@@ -5264,7 +5276,7 @@
     },
 
     toolAdd(s, p, out) {
-      const id = String(p.id || '')
+      const id = actionKey(p.id)
       if (!Object.prototype.hasOwnProperty.call(TOOLS, id)) fail('沒有這個工具。')
       const t = TOOLS[id], bag = s.tools[t.kind]
       const replacing = bag[id] === 0
@@ -5275,7 +5287,7 @@
       log(out, ITEMS[id].name + (replacing ? '新品已替換工具袋中損壞的舊工具。' : '已放入工具袋。'), 'success')
     },
     toolRepair(s, p, out) {
-      const id = String(p.id || '')
+      const id = actionKey(p.id)
       if (!Object.prototype.hasOwnProperty.call(TOOLS, id) || !(id in s.tools[TOOLS[id].kind])) fail('工具袋沒有此工具。')
       const cost = toolRepairCost(s, id)
       if (!cost) fail('工具耐久已滿。')
@@ -5286,7 +5298,7 @@
     },
 
     buy(s, p, out) {
-      const id = String(p.id || ''), def = ITEMS[id]
+      const id = actionKey(p.id), def = validItemId(id) && ITEMS[id]
       if (!def || !def.buy || !SHOP_ITEMS.includes(id)) fail('商店沒有販售這個道具。')
       const n = typeof p.qty === 'string' ? Number(p.qty) : p.qty
       const qty = TOOLS[id] || !Number.isFinite(n) ? 1 : Math.max(1, Math.min(99, Math.floor(n)))
@@ -5310,7 +5322,7 @@
     },
 
     equip(s, p, out) {
-      const id = String(p.id || ''), def = ITEMS[id], eq = def && def.equip
+      const id = actionKey(p.id), def = validItemId(id) && ITEMS[id], eq = def && def.equip
       if (!eq || have(s, id) <= 0) fail('沒有這件裝備。')
       if (s.battle) fail('戰鬥中無法更換裝備。')
       if (s.realm < eq.req) fail(`「${def.name}」需${REALMS[eq.req]}期方可佩戴。`)
@@ -5323,7 +5335,7 @@
     },
 
     unequip(s, p, out) {
-      const slot = String(p.slot || ''), id = s.equipped[slot]
+      const slot = actionKey(p.slot), id = Object.hasOwn(s.equipped, slot) && s.equipped[slot]
       if (!id) fail('這個部位沒有裝備。')
       if (s.battle) fail('戰鬥中無法更換裝備。')
       delete s.equipped[slot]
@@ -5334,7 +5346,7 @@
 
     forge(s, p, out) {
       const x = sectOf(s); if (!x) fail('拜入宗門才能使用煉器工坊。')
-      const itemId = String(p.id || '')
+      const itemId = actionKey(p.id)
       const own = ((SECT_FORGE[x.id] || {}).recipes || []).find((r) => r.item === itemId)
       const r = own || FORGE_RECIPES.find((rr) => rr.item === itemId)
       if (!r) fail('沒有這個配方。')
@@ -5358,7 +5370,7 @@
     },
 
     feed(s, p, out) {
-      const pet = s.pets.find((x) => x.uid === p.uid), id = String(p.item || ''), def = ITEMS[id]
+      const pet = s.pets.find((x) => x.uid === p.uid), id = actionKey(p.item), def = validItemId(id) && ITEMS[id]
       if (!pet || !def || !def.effect || def.effect.type !== 'feedPet') fail('無法餵食。')
       if (have(s, id) <= 0) fail(`沒有「${def.name}」了。`)
       if (petMaxed(pet)) fail(`「${petTpl(pet).name}」已達資質上限（${REALMS[pet.cap]}期圓滿），無法再精進。`)
@@ -5667,7 +5679,7 @@
 
   // 伺服器執行動作：先補算時間，再在「複本」上執行，成功才寫回（失敗不會留下半套修改）
   function runAction(save, type, p, now, extra) {   // extra：伺服器補充的情境（例如 inCave = 人在自己的洞府裡）
-    const fn = Object.prototype.hasOwnProperty.call(ACTIONS, type) && ACTIONS[type]
+    const fn = typeof type === 'string' && Object.hasOwn(ACTIONS, type) && ACTIONS[type]
     if (!fn) fail('未知的操作')
     const out = []
     const caveDone = advance(save, now, out)
