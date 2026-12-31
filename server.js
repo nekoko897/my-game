@@ -1751,6 +1751,11 @@ function needsLook(pl) {
 }
 function clientLook(s) {
   const look = s?.look || null
+  if (hero25Only && typeof R.outfitOf === 'function') {
+    const outfit = R.outfitOf(s || {})
+    const prefix = R.OUTFITS?.find(o => o.id === outfit)?.look
+    if (prefix) return { outfit, look: prefix + (look?.slice(1, 6) || '00000') + '1', look25: 1 }
+  }
   if (hero25Only && (look === null || look.startsWith('m') || look.startsWith('f'))) {
     return { look: look === null ? 'm000001' : look.slice(0, 6) + '1', look25: 1 }
   }
@@ -3492,6 +3497,11 @@ async function handle(req, res) {
       })
     }
 
+    if (p === '/api/act' && String(b.type) === 'setOutfit' && (!hero25Only || needsLook(pl))) {
+      if (limited(key, 'act', 60)) return json(res, 429, { error: '操作太快' })
+      if (!hero25Only) return json(res, 200, { ok: false, error: '這個造型尚未開放。' })
+      return json(res, 200, { ok: false, error: '請先選擇樣貌。', needLook: true })
+    }
     const pick25 = hero25Only && p === '/api/act' && String(b.type) === 'setLook' && b.p?.pick25 === true
     if (pick25) {
       // 重複選角先回傳最新造型，合法選角沿用下方一般操作的限流。
@@ -3660,7 +3670,7 @@ async function handle(req, res) {
         finishSkill(s,k,effective,params.ctx.inCombat || inCombat(key),logs,f)
       }
       if (pick25 && !error) delete pl.lookPending
-      if ((type === 'setLook' || type === 'setHeroLook' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
+      if ((type === 'setLook' || type === 'setHeroLook' || type === 'setOutfit' || type === 'setTitle') && !error) posDirty = true   // 造型或稱號變更時通知其他玩家
       if (sales && error === null) {
         sales.set(params.requestId, now() + 10 * 60 * 1000)
         if (sales.size > 50) sales.delete(sales.keys().next().value)
