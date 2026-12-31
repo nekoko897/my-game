@@ -909,6 +909,7 @@ function renamePlayer(old, name) {
   for (const [t, s] of sessions) if (s.key === old) revokeSession(t)
   if (skillV2) leaveFx(old, positions.get(old))
   dropPractice(old)
+  combat.delete(old)
   positions.delete(old)
   partyRename(old, key)   // 【組隊】隊伍、邀請、申請跟著改名
   if (key !== old) mjRename(old, key)   // 【小秘境】副本成員與等待中的隊友邀請跟著改名（mijingRun 在存檔裡，已隨帳號搬移）
@@ -2037,7 +2038,8 @@ function stepMon(map, m, tx, ty, speed, dt) {
 // 【宗門爭鋒】【試煉塔】計分與推進塔層的個人傷害門檻（占比）
 const SHARE_WAR = 0.2, SHARE_TOWER = 0.1
 const combat = new Map()
-const recentHit = t => now() - t < 6000
+const COMBAT_SEC = 6
+const recentHit = t => now() - t < COMBAT_SEC * 1000
 const inCombat = key => recentHit(combat.get(key))
 // 換圖、陣亡或斷線會清除功法交戰狀態，靈寵仍須等滿 6 秒。
 // 角色改名沿用同一物件，刪除後紀錄可隨物件回收。
@@ -2074,6 +2076,7 @@ function combatMap(key, at) {
 function dropPractice(key) {
   const f = practices.get(key)
   if (f) {
+    endZone(f, key, 'cave')
     caveMapCache.delete(key)
     activeFields.delete(f)
     practiceState.delete(f.save)
@@ -2192,10 +2195,21 @@ function supportTarget(f, at, key, skill, target) {
   return best || nearest(f, at)
 }
 function clearMonFx(m) { delete m.fx; delete m.slow; delete m.rootUntil; delete m.rootReady }
+function endZone(f, key, mapId) {
+  const z = f.zones?.get(key)
+  if (!z) return
+  f.zones.delete(key)
+  if (z.sec <= 0) return
+  const area = { ...z.area, sec:0 }
+  if (mapId === 'cave') return sendTo(key, 'zone', area)
+  for (const other of onlineKeys()) {
+    if (positions.get(other)?.m === mapId) sendTo(other, 'zone', area)
+  }
+}
 function leaveFx(key, p) {
   const f = fields[p?.m]
   if (!f || !activeFields.has(p.m)) return
-  f.zones?.delete(key)
+  endZone(f, key, p.m)
   f.ghosts?.delete(key)
   f.sent?.delete(key)
   for (const m of f.mons) if (m.fx) delete m.fx[key]
@@ -2241,7 +2255,7 @@ function castVisual(key, at, k, aim = at, zone, power) {
     const { r, sec } = zone
     area = { id:key, n, s, x:fxAt.tx, y:fxAt.ty, r, sec }
     f.zones ||= new Map()
-    f.zones.set(key, { ...zone, source:s, x:aim.x, y:aim.y, name:k.name, power, next:now()+1000 })
+    f.zones.set(key, { ...zone, area, source:s, x:aim.x, y:aim.y, name:k.name, power, next:now()+1000 })
     activeFields.add(f.map ? f : at.m)
   }
   const showSkill = !limited(key,'skillfx',300)
@@ -2326,7 +2340,7 @@ function tickFieldFx(token, online, t) {
     hurtMon(map, m, key, dmg, { source, hits: packets.get(key), extra: { kind, name: fxNames[kind] } })
   }
   if (f.zones) for (const [key,z] of f.zones) {
-    if (!here(key) || getSave(key).hp <= 0) { f.zones.delete(key); continue }
+    if (!here(key) || getSave(key).hp <= 0) { endZone(f, key, id); continue }
     while (z.sec && z.next <= t && f.zones.get(key) === z) {
       z.next += 1000
       z.sec--
@@ -3612,7 +3626,10 @@ async function handle(req, res) {
         if (type === 'petActive' ||
             (type === 'petRelease' && save?.activePet && params.uid === save.activePet) ||
             (type === 'use' && ITEM_DEFS[String(params.id || '')]?.effect?.type === 'hatch' && !(save && R.activePet(save)))) {
-          return json(res, 200, { ok: false, error: '交戰中無法更換靈寵，請停手 6 秒後再試。' })
+          const error = type === 'use'
+            ? `交戰中無法孵化，請停手 ${COMBAT_SEC} 秒後再孵化。`
+            : `交戰中無法更換靈寵，請停手 ${COMBAT_SEC} 秒後再試。`
+          return json(res, 200, { ok: false, error })
         }
       }
       const s = getSave(key), before = s.realm + '|' + s.layer + '|' + s.sect, titleBefore = s.title, petBefore = activePetId(s)
