@@ -458,10 +458,10 @@ const Looks = (() => {
       rot:Math.PI-sign*(lateral ? .055 : custom ? .76 : .64),
       front:dir === 'u' && kind !== 'hd25f',scale:custom ? .50 : .56}
     if (spear || fan) {
-      back.x = -sign*(lateral ? side : reach)
-      back.y = handY+dy+4
-      back.rot = spear ? sign*(lateral ? .42 : .79) : -sign*2.23
-      back.scale *= spear ? 1.64 : .79
+      back.x = -sign*(spear ? (lateral ? side : reach) : dir === 'u' ? 5 : lateral ? 7 : 10)
+      back.y = handY+dy+(spear ? 10 : 3)
+      back.rot = spear ? sign*(lateral ? .88 : .94) : sign*(Math.PI-.42)
+      back.scale *= spear ? 1.35 : .63
       back.front = dir === 'u'
       if (fan) back.cell = 12
     }
@@ -496,9 +496,11 @@ const Looks = (() => {
         y = handY+dy
       }
       if (spear) {
-        rot = lateral ? sign*Math.PI/2 : dir === 'd' ? Math.PI : 0
-        // Move the sprite origin behind the palm along the shaft.
-        const grip = back.scale*(27+10*phase(0,85)-20*phase(90,185)+12*recover)
+        rot = lateral ? sign*Math.PI/2 : dir === 'd' ? -Math.PI+.32 : .48
+        back.scale *= 1+.08*held
+        // Foreshorten along the shaft while keeping the palm fixed.
+        back.height = 1-held*(lateral ? 0 : dir === 'd' ? .44 : .64)
+        const grip = back.scale*back.height*(27+10*phase(0,85)-20*phase(90,185)+12*recover)
         x -= Math.sin(rot)*grip
         y += Math.cos(rot)*grip
       } else {
@@ -512,7 +514,7 @@ const Looks = (() => {
       back.y += (y-back.y)*held
       back.rot += held*Math.atan2(Math.sin(delta),Math.cos(delta))
       if (held >= .5) back.front = dir !== 'u'
-      if (fan) back.scale += .13*held
+      if (fan) back.scale += (.13+.16*(custom ? .50 : .56))*held
       return back
     }
     if (knife) {
@@ -594,7 +596,8 @@ const Looks = (() => {
         ctx.translate(pose.x,pose.y)
         ctx.rotate(pose.rot)
         const sx = pose.scale*(pose.width ?? 1)
-        ctx.scale(sx,pose.scale)
+        const sy = pose.scale*(pose.height ?? 1)
+        ctx.scale(sx,sy)
         const cell = pose.cell ?? weapon.cell
         const {size,glow,flow} = weapon
         ctx.imageSmoothingQuality = 'high'
@@ -624,7 +627,7 @@ const Looks = (() => {
           if (front) {
             fx.save()
             fx.globalCompositeOperation = 'destination-out'
-            fx.scale(1/sx,1/pose.scale)
+            fx.scale(1/sx,1/sy)
             fx.rotate(-pose.rot)
             fx.drawImage(torso.canvas,-pose.x-20,-pose.y-65,40,64)
             fx.restore()
@@ -1274,32 +1277,40 @@ const SkillFX = (() => {
     ctx.rotate(p.rot)
     ctx.lineCap = 'round'
     const alpha = ctx.globalAlpha
-    for (let i=detail ? 3 : 2;i>=0;i--) {
-      ctx.globalAlpha = alpha*(i === 0 ? .95 : .65/i/i)
-      ctx.strokeStyle = i ? weapon.light : spear ? weapon.accent : '#eaffff'
-      ctx.lineWidth = (1.4+i*i*(spear ? 1.1 : 3.6))*(1+.09*q)
-      ctx.beginPath()
-      if (spear) {
-        ctx.moveTo(0,-60*p.scale)
-        ctx.lineTo(0,-104*p.scale-14-q*2)
-      } else {
-        const sweep = .45+1.55*seg(ms,95,235)
-        ctx.arc(0,0,(85-i*4)*p.scale,-Math.PI/2-sign*sweep,-Math.PI/2,sign<0)
-      }
-      ctx.stroke()
-    }
     if (spear) {
-      ctx.translate(0,-104*p.scale)
-      ctx.strokeStyle = '#fffaff'
-      for (let i=0;i<(detail ? 2+q : 2);i++) {
-        ctx.rotate(2*Math.PI/(detail ? 2+q : 2))
+      const tip = 104*p.scale*(p.height ?? 1)
+      const length = (22+3*q)*(dir === 'u' ? .55 : 1)
+      ctx.translate(0,-tip)
+      // Keep the gold core visible even without animated glow.
+      for (const [width,color,opacity] of [[10+q,'#923aff',.32],[5+.5*q,'#933aff',.93],[2,'#ffda56',1]]) {
+        ctx.globalAlpha = alpha*opacity
+        ctx.strokeStyle = color
+        ctx.lineWidth = width
         ctx.beginPath()
-        ctx.moveTo(0,0)
-        ctx.lineTo(5,-3)
-        ctx.lineTo(4,1)
-        ctx.lineTo(10+q,-2)
+        ctx.moveTo(0,tip*.32)
+        ctx.lineTo(0,-length)
         ctx.stroke()
       }
+      if (detail) for (const side of [-1,1]) {
+        ctx.strokeStyle = side < 0 ? '#d394ff' : '#ffbf35'
+        ctx.lineWidth = 1.4
+        ctx.beginPath()
+        ctx.moveTo(0,6)
+        ctx.lineTo(side*(5+q),-length*.34)
+        ctx.lineTo(side*3,-length*.28)
+        ctx.lineTo(0,-length*.88)
+        ctx.stroke()
+      }
+      return
+    }
+    const sweep = .45+1.55*seg(ms,95,235)
+    for (let i=detail ? 3 : 2;i>=0;i--) {
+      ctx.globalAlpha = alpha*(i === 0 ? .95 : .65/i/i)
+      ctx.strokeStyle = i ? weapon.light : '#eaffff'
+      ctx.lineWidth = (1.4+i*i*3.6)*(1+.09*q)
+      ctx.beginPath()
+      ctx.arc(0,0,(85-i*4)*p.scale,-Math.PI/2-sign*sweep,-Math.PI/2,sign<0)
+      ctx.stroke()
     }
   }
   function swordTrail(ctx,kind,dir,col,ms,lite,weapon) {
