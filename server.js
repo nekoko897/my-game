@@ -493,7 +493,7 @@ let NPC_POOL = []
 function loadNpcPool() {
   NPC_POOL = Object.entries(R.ITEMS)
     .filter(([, d]) => ![].concat(d.effect).some(effect => effect?.type === 'addXpPercent'))
-    .filter(([id, d]) => !d.quality && !R.SHOP_ITEMS.includes(id) && NPC_RARITY_WEIGHT[d.rarity] && d.sell > 0)
+    .filter(([id, d]) => !d.craftOnly && !d.quality && !R.SHOP_ITEMS.includes(id) && NPC_RARITY_WEIGHT[d.rarity] && d.sell > 0)
     .map(([id, d]) => ({ id, name: d.name || id, icon: d.icon || '', rarity: d.rarity, sell: d.sell, w: NPC_RARITY_WEIGHT[d.rarity] }))
   // 以「稀有度」為單位分配機率（普通約 60%、史詩約 3%…），同稀有度內平均分配，不受該稀有度道具種類多寡影響
   const cnt = {}; NPC_POOL.forEach((x) => { cnt[x.rarity] = (cnt[x.rarity] || 0) + 1 })
