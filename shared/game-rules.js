@@ -490,7 +490,7 @@
     equip: { slot: 'weapon', req: 4, bonuses: ['atk', secondary].map((type, i) => ({ type, value: weaponQualityStats[id][0][i] / 1000 })) },
   })
   ITEMS.thunderSpear = craftWeapon('thunderSpear', '驚雷破陣槍', '⚡', 'def', '槍出如雷，攻守兼備')
-  ITEMS.cloudFan = craftWeapon('cloudFan', '流雲乾坤扇', '🪭', 'hp', '開合之間，生機流轉')
+  ITEMS.cloudFan = craftWeapon('cloudFan', '流雲乾坤扇', '🍃', 'hp', '開合之間，生機流轉')
   for (const [base, d] of Object.entries(ITEMS)) {
     if (d.type !== 'equip') continue
     let prev = d.equip.bonuses
