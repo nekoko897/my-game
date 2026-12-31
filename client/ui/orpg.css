@@ -566,6 +566,7 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 
 /* 精煉與裝備品質：紙色底上保留深色字，框線沿用同一色系。 */
 .gearLoaded .itemArt.gearArt::before { content:""; background:url(/hd2d/art/life-gear.png) var(--item-pos) / 700% 400% no-repeat }
+.craftLoaded .itemArt.craftArt::before { content:""; background:url(/hd2d/art/craft-weapons.png) var(--item-pos) / 200% 100% no-repeat }
 .grade1 { --grade:#126339 }
 .grade2 { --grade:#164f98 }
 .grade3 { --grade:#762c92 }

@@ -429,12 +429,14 @@
     const F = CAVE_FACS[fac], here = inCave(), now = serverNow(), jobs = caveJobs(fac), queue = caveQueue(fac)
     const row = (tag, icon, main, btn = '') => `<li class="furnaceRow"><span class="furnaceTag xs muted">${tag}</span><span class="furnaceIcon">${icon}</span><div class="furnaceMain">${main}</div>${btn}</li>`
     const title = (j, r) => `<b>${esc(ITEMS[r.item].name)}</b> × ${j.n} 份${j.aura ? ' ' + esc(ITEMS[j.aura].name) : ''}`
+    const unknown = (j, r) => !ITEMS[r?.item] || (j.aura && !ITEMS[j.aura])
     let html = '<ul class="furnaceList">'
     for (let i = 0; i < Math.max(jobs.length, caveSlotsAt(CAVE_MAX_LV)); i++) {
       const tag = `爐位 ${i + 1}`, job = jobs[i]
       if (i >= jobs.length) { html += row(tag, '🔒', `<span class="xs muted">洞府擴建到 ${caveSlotLv(i)} 級開放</span>`); continue }
       if (!job) { html += row(tag, F.icon, '<span class="xs muted">爐火未起</span>'); continue }
       const r = R.caveRecipe(fac, job.r), done = now >= job.end
+      if (unknown(job, r)) { html += row(tag, F.icon, '未知道具，請重新整理'); continue }
       const status = done ? ' <span class="xs" style="color:var(--tone-gold)">出爐中…</span>'
         : ` <span class="xs muted">${F.verb}中，還要 ${caveTimer(job.end)}</span><div data-cave-bar="${job.at},${job.end}">${caveBar((now - job.at) / (job.end - job.at))}</div>`
       const btn = !done ? caveBtn('熄爐', 'caveCancel', { fac, slot: i, end: job.end }, { disabled: !here })
@@ -445,6 +447,7 @@
     if (!queue.length) return html + '<p class="xs muted">排程空著，開爐時爐位滿了會自動排入</p>'
     return html + '<ul class="furnaceList">' + queue.map((q, i) => {
       const r = R.caveRecipe(fac, q.r)
+      if (unknown(q, r)) return row(`第 ${i + 1} 順位`, F.icon, '未知道具，請重新整理')
       return row(`第 ${i + 1} 順位`, itemArt(r.item), `${title(q, r)} <span class="xs muted">約 ${R.fmtDur(q.ms / 60000)}</span>`, caveBtn('取消', 'caveDequeue', { fac, i, r: q.r, n: q.n }, { disabled: !here }))
     }).join('') + '</ul>'
   }
