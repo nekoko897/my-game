@@ -21,7 +21,9 @@
     // hello 可能先於同步存檔抵達，回退時等伺服器送回原造型。
     if (only !== net.hero25Only) pendingLookRestore = !login && net.hero25Only === true && !only
     if (!login && only && !net.hero25Only) {
-      state.look = state.look ? state.look.slice(0, 6) + '1' : 'm000001'
+      const outfit = R.outfitOf?.(state)
+      const prefix = R.OUTFITS?.find(o => o.id === outfit)?.look || state.look?.[0] || 'm'
+      state.look = prefix + (state.look?.slice(1, 6) || '00000') + '1'
       state.look25 = 1
     }
     net.hero25Only = only

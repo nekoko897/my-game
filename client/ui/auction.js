@@ -100,7 +100,7 @@ const auctionUI = (() => {
   function refresh() {
     if (!box.open) return
     get('money').textContent = '靈石 ◆ ' + state.stones.toLocaleString()
-    const listed = own(), leading = net.auctions.filter(a => mine(a.bidder))
+    const listed = own().filter(a => ITEMS[a.item]), leading = net.auctions.filter(a => ITEMS[a.item] && mine(a.bidder))
     const tabs = get('tabs').querySelectorAll('button')
     tabs.forEach((b,i)=>b.setAttribute('aria-pressed',tab===i))
     tabs[2].textContent = '我的交易 ('+(listed.length+leading.length)+')'
