@@ -627,7 +627,7 @@
       if (!townCollide(me.x, me.y + dy * step)) me.y += dy * step
       me.f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')
     }
-    if ((k.atk || p.atk) && canFight() && !talking && !windowOpen) townBasicAttack(!!k.atk)
+    if ((k.atk || p.atk) && canFight() && !talking && !windowOpen) townBasicAttack(!!k.atk, true)
     // 追擊或施法走進的傳點，結束戰鬥後仍須離開或主動移動才可使用。
     const portals = m.deco?.portals
     const i = portals?.findIndex((q) => q.to && Math.hypot(q.x - town.me.x, q.y - town.me.y) < 0.9) ?? -1
@@ -900,10 +900,13 @@
       if (town.pending?.search) town.pending = null
       return roTip('附近沒有妖獸')
     }
-    town.target = town.pending = town.goalNpc = town.path = null
-    let mob = nearby.find(({m}) => roVisible(m.x,m.y))?.m
+    let mob = nearby.find(({m,d}) => (!skill && d <= RO_MELEE_REACH) || roVisible(m.x,m.y))?.m
+    if (!mob && skill && roKind(skill) === 'self' && town.path?.length)
+      mob = nearby.find(({m}) => m.i === town.target)?.m
     const circle = skill && roKind(skill) === 'circle'
     if (mob && circle) mob = roCluster(mob,skill.shape.r)
+    if (!mob || mob.i !== town.target) town.path = null
+    town.target = town.pending = town.goalNpc = null
     if (!mob) {
       const rest = nearby.filter(({m}) => !tried.has(m.i))
       if (rest.length && t >= town.chaseAt + 450) {
@@ -929,7 +932,7 @@
   // 朝某個點靠近到 reach 格內；回傳是否已到達
   function roApproach(x, y, reach, t, manual, combat = false) {
     const d = Math.hypot(x - town.me.x, y - town.me.y)
-    if (d <= reach && (!combat || roVisible(x,y))) { town.path = null; return true }
+    if (d <= reach && (!combat || !town.pending?.skill || roVisible(x,y))) { town.path = null; return true }
     if (manual) return false
     if (combat) {
       if (t < town.chaseAt + 450) return false
@@ -1120,16 +1123,19 @@
     if ((state.cooldowns[s.id] || 0) > 0) return roTip(`「${s.name}」冷卻中`)
     if (state.mp < roCost(s)) return roTip('靈力不足')
     const kind = roKind(s)
+    const manual = !auto || town.selectionOnly
     if (kind === 'circle') {
       if (R.skillV2() && (auto || gameSetting('ctl.autoTarget') !== false)) {
         const m = roMob()
-        if (auto && (!m || m.st === 2 || !roVisible(m.x,m.y))) {
+        if (auto && (!m || m.st === 2)) {
           town.aim = null
           return roAcquire(s, town.map?.dummy ? Infinity : 12)
         }
         if (m && m.st !== 2) {
-          const p = auto ? roCluster(m,s.shape.r) : m
-          town.aim = town.goalNpc = town.path = null
+          const p = auto && roVisible(m.x,m.y) ? roCluster(m,s.shape.r) : m
+          town.aim = town.goalNpc = null
+          if (manual) { town.chaseAt = -Infinity; town.path = null }
+          town.selectionOnly = false
           town.target = p.i
           town.pending = {skill:s,ground:true,target:p.i,x:p.x,y:p.y}
           return
@@ -1140,12 +1146,13 @@
       return roTip(`點選「${s.name}」的施放位置`, '#ffd27a')
     }
     town.aim = null
-    if (R.skillV2()) town.goalNpc = town.path = null
+    if (R.skillV2()) town.goalNpc = null
     const o = roMob()
-    if (kind === 'self' || !o || o.st === 2 || (auto && !roVisible(o.x,o.y))) {
+    if (kind === 'self' || !o || o.st === 2) {
       if (!auto && kind !== 'self' && gameSetting('ctl.autoTarget') === false) return roTip('請先選擇目標')
       return roAcquire(s, town.map?.dummy ? Infinity : 12)
     }
+    if (manual) { town.chaseAt = -Infinity; town.path = null }
     town.selectionOnly = false
     town.pending = { skill: s }
   }
@@ -1167,12 +1174,13 @@
     gatherStop()
     if (town.aim) {
       const s = town.aim; town.aim = null
+      town.chaseAt = -Infinity
       if (roKind(s) === 'circle') { if (roGroundBlocked(p.x, p.y)) return roTip('那裡無法施放'); town.target = null; town.pending = { skill: s, ground: true, x: p.x, y: p.y }; return }
       if (hit && hit.mob) { town.target = hit.mob.i; town.pending = { skill: s }; return }
       return roTip('已取消')
     }
     town.pending = null; town.goalNpc = null
-    if (hit && hit.mob && canFight()) { town.target = hit.mob.i; town.path = null; return }
+    if (hit && hit.mob && canFight()) { town.target = hit.mob.i; town.path = null; town.chaseAt = -Infinity; return }
     if (hit && hit.npc) { town.target = null; town.goalNpc = hit.npc; town.path = null; return }
     town.target = null
     if (roGo(p.x, p.y)) town.marker = { x: p.x, y: p.y, t0: performance.now() }

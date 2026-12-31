@@ -117,6 +117,7 @@
         const scale = Math.min(skill.shape.len/length,edge(x,d.dx,town.map.w),edge(y,d.dy,town.map.h))
         if (town.nav) town.nav.auto = false
         town.target = town.pending = town.goalNpc = town.path = town.aim = null
+        town.chaseAt = -Infinity
         const point = {x:x+d.dx*scale,y:y+d.dy*scale}
         roFace(point.x,point.y)
         return roCast(skill,point)
@@ -129,6 +130,7 @@
     if (!p) return roTip(ground ? '那裡無法施放' : aimed ? '這個方向沒有妖獸' : '附近沒有妖獸')
     if (town.nav) town.nav.auto = false
     town.goalNpc = town.path = town.aim = null
+    town.chaseAt = -Infinity
     town.selectionOnly = false
     town.target = circle ? null : p.i
     town.pending = circle ? { skill, ground:true, x:p.x, y:p.y } : { skill }
@@ -232,6 +234,7 @@
     town.stopPhoneAttack = (keep = false) => {
       if (!owners.delete(attack) || !town.pad.atk) return
       town.pad.atk = false
+      if (town.pending?.search && !town.pending.skill) town.pending = null
       if (!keep && !town.pending && town.target != null) town.target = town.path = null
     }
     function finishEdit() {
@@ -373,22 +376,25 @@
     updateTimers(el, bar)
   }
 
-  function townBasicAttack(keyboard = false) {
+  function townBasicAttack(keyboard = false, held = false) {
     gatherStop()   // 【RO 操作】空白鍵／普攻按鈕：鎖定最近的妖獸，之後自動走過去連續攻擊
     if (townStoryOpen()) return
     if (!canFight() || town.casting) return
     if (town.pending) return
+    const switching = !held || town.target != null
     let o = roMob()
     if (!o || o.st === 2 || (keyboard && Math.hypot(o.x - town.me.x, o.y - town.me.y) > 8)) {
       if (keyboard && town.target != null) town.target = town.path = null
       o = town.mobs[0]?.dummy ? town.mobs[0] : roAcquire(null, 8, !keyboard)
       if (!o) return
+      if (switching && !town.path) town.chaseAt = -Infinity
     }
+    if (town.selectionOnly) town.chaseAt = -Infinity
     town.selectionOnly = false
     town.target = o.i; town.goalNpc = null
     // 搖桿移動時 roStep 不會自動追擊，按住普攻仍可攻擊近身目標。
     if (townPhone() && town.pad.atk && performance.now() - town.atkAt >= RO_ASPD_MS &&
-        Math.hypot(o.x - town.me.x, o.y - town.me.y) <= RO_MELEE_REACH && roVisible(o.x,o.y)) fieldAttack(null, { target:o.i })
+        Math.hypot(o.x - town.me.x, o.y - town.me.y) <= RO_MELEE_REACH) fieldAttack(null, { target:o.i })
   }
 
   /* 快捷列事件（用 pointerdown，避免快捷列每 0.2 秒重繪而吃掉 click） */
