@@ -124,7 +124,8 @@ window.addEventListener('pointerdown', e => {
     const id = (hover?.item ? hover : selected)?.item || ''
     if (id !== detailId) {
       detailId = id
-      find('.bagText').innerHTML = id ? `<b>${gearName(id)}</b> · ${ITEMS[id].rarity}${itemInfo(id)}` :
+      find('.bagText').innerHTML = id && !ITEMS[id] ? '未知道具，請重新整理' :
+        id ? `<b>${gearName(id)}</b> · ${ITEMS[id].rarity}${itemInfo(id)}` :
         '<span class="bagHint">選取裝備查看詳情，點空格前往背包</span>'
     }
     off.hidden = !selected?.item || id !== selected.item

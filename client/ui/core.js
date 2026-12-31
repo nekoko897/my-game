@@ -169,6 +169,10 @@
   const gearSheet = new Image()
   gearSheet.onload = () => document.documentElement.classList.add('gearLoaded')
   gearSheet.src = '/hd2d/art/life-gear.png'
+  const craftCells = ['thunderSpear', 'cloudFan']
+  const craftSheet = new Image()
+  craftSheet.onload = () => document.documentElement.classList.add('craftLoaded')
+  craftSheet.src = '/hd2d/art/craft-weapons.png'
   const qualityLabels = ['凡品','良品','上品','珍品','神品']
   const baseItem = id => ITEMS[id]?.base || id
   const qualityMark = (q, label) => '<span class="grade' + (q || 0) + '">' + esc(label) + '</span>'
@@ -180,6 +184,8 @@
     if (w >= 0) return '<span class="itemArt wildArt" aria-hidden="true" style="--item-pos:' + w % 7 * 100 / 6 + '% ' + Math.floor(w / 7) * 100 / 5 + '%" data-fallback="' + esc(ITEMS[id].icon) + '"></span>'
     const g = gearCells.indexOf(id)
     if (g >= 0) return '<span class="itemArt gearArt" aria-hidden="true" style="--item-pos:' + g % 7 * 100 / 6 + '% ' + Math.floor(g / 7) * 100 / 3 + '%" data-fallback="' + esc(ITEMS[id].icon) + '"></span>'
+    const c = craftCells.indexOf(id)
+    if (c >= 0) return `<span class="itemArt craftArt" aria-hidden="true" style="--item-pos:${c * 100}% 0%" data-fallback="${esc(ITEMS[id]?.icon || '')}"></span>`
     const i = toolCells.indexOf(id)
     if (i >= 0) return `<span class="itemArt toolArt" aria-hidden="true" style="--item-pos:${i % 7 * 100 / 6}% ${Math.floor(i / 7) * 50}%" data-fallback="${esc(ITEMS[id].icon)}"></span>`
     const cell = lifeCells.indexOf(id)
@@ -206,6 +212,9 @@
     const g = gearCells.indexOf(id)
     if (g >= 0 && gearSheet.complete && gearSheet.naturalWidth)
       return ctx.drawImage(gearSheet, g % 7 * 96, Math.floor(g / 7) * 96, 96, 96, x-size/2, y-size/2, size, size)
+    const c = craftCells.indexOf(id)
+    if (c >= 0 && craftSheet.complete && craftSheet.naturalWidth)
+      return ctx.drawImage(craftSheet, c * 96, 0, 96, 96, x-size/2, y-size/2, size, size)
     const i = toolCells.indexOf(id)
     if (i >= 0 && toolSheet.complete && toolSheet.naturalWidth)
       return ctx.drawImage(toolSheet, i % 7 * 96, Math.floor(i / 7) * 96, 96, 96, x - size / 2, y - size / 2, size, size)
