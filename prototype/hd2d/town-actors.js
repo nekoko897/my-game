@@ -220,6 +220,23 @@ export function createActors(scene, world, size, drawActor) {
           // 只偏移深度，斜視時仍共用腳底與握點。
           gl_Position.z -= frame.w * .000001 * gl_Position.w;
         `);
+      if (sword) {
+        // 正面揮擊時，沿視線把地下部分拉回地面，保留原有層距與前景遮擋。
+        // 透視深度差與世界高度除以裁剪座標 w 成正比，逐像素截斷才不會拉動握點。
+        shader.vertexShader = 'varying float vFloorDelta;\n' + shader.vertexShader
+          .replace('#include <project_vertex>', `
+            #include <project_vertex>
+            float worldY = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).y;
+            // 主城中央廣場石面高於草地，取廣場高度以涵蓋鋪面。
+            const float floorY = .05;
+            vFloorDelta = frame.z > 1. ? -.5 * projectionMatrix[3][2] * (worldY - floorY) / (cameraPosition.y - floorY) : 0.;
+          `);
+        shader.fragmentShader = 'varying float vFloorDelta;\n' + shader.fragmentShader
+          .replace('#include <alphatest_fragment>', `
+            #include <alphatest_fragment>
+            gl_FragDepth = gl_FragCoord.z + min(vFloorDelta, 0.) * gl_FragCoord.w;
+          `);
+      }
       // 護甲依照二維染色公式，在轉入線性空間前套用灰階曲線與實例顏色。
       if (armor) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '');
       // 預乘後取樣，再還原顏色以免透明邊緣發黑。
@@ -356,7 +373,9 @@ export function createActors(scene, world, size, drawActor) {
       const cell = pose.cell ?? weapon.cell;
       const sx = pose.width ?? 1, sy = pose.height ?? 1;
       const { glow, aura, star, flow, q } = weapon;
-      place(blade, cell, 0, 1, depth, x, y, 128 * u * sx, 128 * u * sy, angle);
+      // 翻面欄位的正值皆不翻面，僅用 2 標記正面手持揮擊。
+      const frontSwing = dir === 'd' && pose !== back;
+      place(blade, cell, 0, frontSwing ? 2 : 1, depth, x, y, 128 * u * sx, 128 * u * sy, angle);
       if (!glow || !u) return;
       halo ||= effects(false);
       bind(halo, glow.image);
