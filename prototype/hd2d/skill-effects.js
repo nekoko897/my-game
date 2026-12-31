@@ -124,12 +124,18 @@ function nextPrimeFrame(){
    const frame=requestAnimationFrame(()=>{clearTimeout(timer);resolve()})
  })
 }
-async function runPrime({id,paint,state,canRun},canvas){
+async function runPrime({id,paint,assets,state,simple,canRun},canvas){
  const allowed=()=>canRun()&&loaded.get(api.base+'|'+id)===paint
- while(state.decoded<state.images.length){
+ while(assets.decoded<assets.images.length){
    if(!allowed())return false
-   try{await state.images[state.decoded].decode()}catch{}
-   state.decoded++
+   let timer
+   try{
+     await Promise.race([
+       assets.images[assets.decoded].decode(),
+       new Promise(resolve=>{timer=setTimeout(resolve,5000)})
+     ])
+   }catch{}finally{clearTimeout(timer)}
+   assets.decoded++
  }
  if(!allowed())return false
  const {shape,hits}=api.info(id)
@@ -141,7 +147,7 @@ async function runPrime({id,paint,state,canRun},canvas){
  const ctx=canvas.getContext('2d')
  const dx=shape.len?shape.len*48:96
  const mobile=matchMedia('(pointer: coarse)').matches
- const effect=api.create(id,{tile:48,dx,dy:0,mobile,points:[{x:96,y:0},{x:190,y:40},{x:240,y:-60}]})
+ const effect=api.create(id,{tile:48,dx,dy:0,simple,mobile,points:[{x:96,y:0},{x:190,y:40},{x:240,y:-60}]})
  const offset=shape.len?dx/2:shape.kind==='circle'?dx:shape.kind==='chain'?120:0
  while(state.step<times.length){
    if(!allowed())return false
@@ -196,17 +202,22 @@ const api=window.SkillEffects={
    const pair=await Promise.all([i>=2&&i<4?image('fx2-qingyun-parts'):null,i!==2?image('fx2-big-'+id):null])
    if(!loaded.has(key))loaded.set(key,(secrets[id]||id.startsWith("gy"))?sharedEffect(id,pair[1]):makeEffect(pair[0],id,skills[id][4],pair[1]))
    const paint=loaded.get(key)
-   if(!primeStates.has(paint))primeStates.set(paint,{images:pair.filter(Boolean),decoded:0,step:0,done:false})
+   // 兩種畫法共用圖片解碼進度，各自記錄繪製進度。
+   if(!primeStates.has(paint))primeStates.set(paint,{
+     images:pair.filter(Boolean),decoded:0,
+     full:{step:0,done:false},simple:{step:0,done:false}
+   })
  },
- async prime(id,canRun=()=>true){
+ async prime(id,canRun=()=>true,{simple=false}={}){
    try{
      const paint=loaded.get(api.base+'|'+id)
-     const state=primeStates.get(paint)
-     if(!state||!api.has(id))return false
+     const assets=primeStates.get(paint)
+     if(!assets||!api.has(id))return false
+     const state=simple?assets.simple:assets.full
      if(state.done)return true
      if(!canRun())return false
      return await new Promise(resolve=>{
-       const job={id,paint,state,canRun,resolve}
+       const job={id,paint,assets,state,simple,canRun,resolve}
        // 前一門可能仍在解碼，等待期間也要能取消。
        if(priming)job.timer=setInterval(()=>{
          try{if(canRun())return}catch{}
@@ -241,14 +252,14 @@ const api=window.SkillEffects={
    }}
  }
 }
-// ?????????????
+// 動畫開頭與結尾各放慢一小段，中段維持原速。
 function soften(v){
  const x=clamp(v),d=Math.min(x,1-x)
  if(d>=.12)return x
  const k=d/.12,p=d*k*(2-k)
  return x<.5?p:1-p
 }
-// ??????????????????????
+// 閃電每 100 毫秒換一次形狀，前 40 毫秒固定，後 60 毫秒平滑過渡。
 function lightning(t,id){
  const phase=t*skills[id][2]/100,index=Math.floor(phase)
  const f=clamp((phase-index-.4)/.6)
