@@ -170,7 +170,7 @@ function bridge(scene, rect, maps) {
   if (horizontal) group.rotation.y = Math.PI / 2;
   scene.add(group);
   paving(group, maps.stone, 4, length, 0.022);
-  // ??????????????????????
+  // 依起訖格線計算橋拱跨度，以及拱心相對橋面中心的偏移量。
   const span = (stop - start) * TILE;
   const offset = (start + stop - (horizontal ? x + endX : y + endY) - 1) * TILE / 2;
   const v = [];
