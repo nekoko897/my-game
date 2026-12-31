@@ -3496,6 +3496,11 @@
   function fillGM(s) {
     if (!s.gm) return
     for (const id of Object.keys(ITEMS)) if (!ITEMS[id].quality) s.inventory[id] = 99999
+    // 樣品凡品在 Node 端不列舉，GM 另補齊五種品質。
+    if (weaponSample) for (const base of Object.keys(sampleStats)) {
+      s.inventory[base] = 99999
+      for (let quality = 1; quality <= 4; quality++) s.inventory[base + suffix[quality]] = 99999
+    }
     // GM 不論身在哪個宗門，宗門貢獻永遠滿值（換宗門歸 0 後下次結算也會補回）
     s.contribution = 999999
   }
