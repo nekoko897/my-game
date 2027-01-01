@@ -738,6 +738,67 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 }
 .chatParty { color:var(--tone-party,#743284) }
 .chatRecruit { color:var(--tone-recruit,#8a4300) }
+/* 聊天窗與世界面板 */
+[data-tone=world] { --ink:#285637 }
+[data-tone=trade] { --ink:#864112 }
+[data-tone=recruit] { --ink:#6d5011 }
+[data-tone=party] { --ink:#653680 }
+[data-tone=sect] { --ink:#185773 }
+[data-tone=whisper] { --ink:#942e54 }
+[data-tone=sys] { --ink:#963424 }
+.chatTag, #townWrap.orpg #orpgChatForm select {
+  background:#ffebc6; color:var(--ink,#55412c); text-shadow:none; border-radius:4px;
+  padding:0 3px; font:bold 12px/16px sans-serif; white-space:nowrap
+}
+#townWrap.orpg #orpgChat #orpgChatLog button.chatName, #chatLog button.chatName {
+  display:inline; background:none; border:none; border-image:none; padding:0; min-height:0;
+  font:inherit; font-weight:bold; color:inherit; text-shadow:inherit; cursor:pointer; text-decoration:underline
+}
+#chatLog li { overflow-wrap:anywhere }
+#chatForm #chatInput { min-width:0; flex:1 }
+#chatError:not(:empty), #worldChatError:not(:empty) {
+  background:#ffe3b6; color:#812317; font:12px/16px sans-serif; text-shadow:none; overflow-wrap:anywhere
+}
+#townWrap.orpg #orpgChat {
+  box-sizing:border-box; max-width:calc(100% - 12px);
+  & :is(.chatTabs,.chatFilters) { display:flex; gap:2px; margin-bottom:2px }
+  & :is(.chatTabs,.chatFilters) button {
+    position:relative; flex:1; min-width:0; min-height:28px; padding:0;
+    border:1px solid #936034; border-image:none; border-radius:5px; background:#ffe6ba;
+    font:bold 12px/1 sans-serif; text-shadow:none; white-space:nowrap; cursor:pointer
+  }
+  & button[aria-pressed=true] { background:#743e1d; color:#fff1cd; box-shadow:inset 0 0 0 1px #ffce78 }
+  & .unread::after {
+    content:""; position:absolute; right:1px; top:1px; background:#bf2322; width:6px; height:6px;
+    border-radius:50%; outline:1px solid #fff
+  }
+  & .unread[value=world]::after { background:#656565 }
+  & .chatFilters[hidden], & #chatTo[hidden] { display:none }
+  & #orpgChatForm { gap:2px }
+  & #orpgChatForm select { width:49px; padding:0; border:1px solid #925227; cursor:pointer }
+  & #orpgChatForm button { padding:0 4px; font-size:12px; white-space:nowrap }
+  & #orpgChatForm #chatTo { flex:0 1 54px; width:54px; padding:2px }
+}
+#townWrap.orpg.phoneUi #phChat:not(.open) #orpgChat {
+  & :is(.chatTabs,.chatFilters,#chatError,#orpgChatForm) { display:none }
+  & #orpgChatLog li:nth-last-child(-n+3) { display:block; line-height:16px; height:16px }
+  & #orpgChatLog li * { line-height:16px; pointer-events:none }
+  & #orpgChatLog { pointer-events:none }
+}
+#townWrap.orpg.phoneUi #phChat.open { left:var(--sl); right:var(--sr) }
+#townWrap.orpg.phoneUi #phChat.open #orpgChat {
+  max-width:100%;
+  & #orpgChatLog button.chatName { min-height:28px }
+  & #orpgChatForm #chatTo { font-size:16px; user-select:text; -webkit-user-select:text }
+  & :is(.chatTabs,.chatFilters) button { min-height:32px }
+  & #orpgChatForm :is(button,select) { min-height:36px; padding:0 2px }
+  & #orpgChatForm input { color:#49250e; background:#fff0cf; font-size:16px; touch-action:auto; user-select:text }
+  &:has(input:focus), &.shortChat { height:min(230px,var(--visible,100vh)) }
+  &:has(input:focus) .chatFilters, &.shortChat .chatFilters { display:none }
+  &.shortChat:has(input:focus) .chatTabs { display:none }
+  & #chatError { max-height:32px; overflow:auto }
+}
+
 #partyPanel {
   display:grid; gap:10px; font-size:13px; line-height:1.7;
   & > p.xs { min-width:0; white-space:normal; overflow-wrap:anywhere }

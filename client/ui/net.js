@@ -109,20 +109,30 @@
   let realmNoticeMap = null
   function connectStream() {
     clearDummyPanel()
-    const es = new EventSource('/api/stream?token=' + net.token)
+    if (net.chatOwner !== net.name) {
+      net.chatOwner = net.name
+      net.chat = []
+      town.hudLog = []
+      town.resetChat?.()
+    }
+    net.chatCh = []
+    const es = new EventSource('/api/stream?token=' + net.token + '&chat=2')
     net.es = es
     es.addEventListener('hello', loadPolls)
     es.addEventListener('poll', loadPolls)
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
     on('dummy', d => { if (es === net.es) showDummyStats(d) })
     on('hello', (d) => {
+      if (es !== net.es) return
+      net.chatCh = Array.isArray(d.chatCh) ? d.chatCh : []
+      mergeChat(d.chat || [])
       if (es === net.es) receiveLookFlags(d)
       if (es === net.es) clearDummyPanel()
       // 同圖重連會換掉地圖物件，保留本次進圖的提示紀錄。
       if (d.town && realmNoticeMap && realmNoticeMap === town.map && d.here?.map.id === town.curMap) {
         realmNoticeMap = d.here.map
       }
-      hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; net.chat = d.chat; partySet(d.party); setNet(true); applySectBuildLv(d.sectBuild); refreshNet('all'); loadSectBuild()
+      hideDisconnect(); if (d.town) { roReset(); town.map = town.townMap = d.town; town.curMap = 'town'; town.mobs = {}; town.players = {}; town.inited = false; townSetPlayers(d.pos); if (d.here) { town.map = d.here.map; town.curMap = d.here.map.id; town.me.x = d.here.x; town.me.y = d.here.y; town.inited = true; town.near = undefined } } net.offset = d.serverTime - Date.now(); net.online = d.online; net.auctions = d.auctions; net.boss = d.boss; partySet(d.party); setNet(true); applySectBuildLv(d.sectBuild); refreshNet('all'); loadSectBuild()
     })
     on('sectBuildLv', applySectBuildLv)   // 【宗門共建】全部宗門的建築等級
     on('sectBuild', (d) => {              // 【宗門共建】我的宗門有建築升級
@@ -171,7 +181,11 @@
     on('mijingDone', (d) => mijingUI.done(d))      // 【小秘境】通關或時間到
     on('cast', (d) => roOtherCast(d))     // 【RO 操作】其他玩家的詠唱條
     on('presence', (d) => { net.online = d; setNet(true); refreshNet('presence') })
-    on('chat', (m) => { net.chat.push(m); if (net.chat.length > 80) net.chat.shift(); refreshNet('chat') })
+    on('chat', m => {
+      if (es !== net.es || !mergeChat([m])) return
+      if (!partySame(m.from, net.name)) town.chatUnread?.(m.ch)
+      refreshNet('chat')
+    })
     on('auctions', (d) => { net.auctions = d; refreshNet('auctions') })
     on('boss', (d) => { net.boss = d; refreshNet('boss') })
     on('party', (d) => partySet(d))                  // 【組隊】隊伍狀態（沒有隊伍為 null）
@@ -203,24 +217,52 @@
   }
 
   // 【組隊】招募公告與隊伍聊天的內容，世界面板與左下聊天視窗共用；一般訊息回傳空字串
-  function partyChatHtml(m) {
-    if (m.party) return `<span class="chatParty">［隊伍］${rawText(m.from)}：${rawText(m.text)}</span>`
-    if (!m.recruit) return ''
-    const { leader, n, max } = m.recruit
-    const button = window.partyState || partySame(leader, net.name) ? '' : ` <button type="button" class="small-btn recruitBtn" data-party-apply="${esc(leader)}">申請加入</button>`
-    return `<span class="chatRecruit">【招募】${rawText(m.from)}：${rawText(m.text)}（${esc(n)}/${esc(max)}）</span>${button}`
+  const chatLabels = { world:'世界', trade:'交易', recruit:'招募', sect:'宗門', party:'隊伍', whisper:'密語', sys:'天道', quiet:'進出', log:'日誌' }
+  function mergeChat(messages) {
+    const ids = new Set(net.chat.map(m => m.id))
+    let changed = false
+    for (const m of messages) {
+      m.ch ||= m.sys ? 'sys' : m.recruit ? 'recruit' : m.party ? 'party' : m.to ? 'whisper' : 'world'
+      m.id ??= JSON.stringify([m.t,m.ch,m.from,m.to,m.text])
+      if (ids.has(m.id)) continue
+      ids.add(m.id)
+      net.chat.push(m)
+      changed = true
+    }
+    if (changed) {
+      const counts = new Map()
+      net.chat.sort((a,b) => b.t - a.t)
+      net.chat = net.chat.filter(m => {
+        const key = m.quiet ? 'quiet' : m.ch
+        counts.set(key, (counts.get(key) || 0) + 1)
+        return counts.get(key) <= 80
+      }).sort((a,b) => a.t - b.t)
+      town.chatSig = null
+    }
+    return changed
+  }
+  function chatHtml(m) {
+    const ch = m.quiet ? 'quiet' : m.ch
+    const tag = `<b class="chatTag" data-tone="${esc(ch)}">${ch === 'world' ? '閒聊' : esc(chatLabels[ch])}</b> `
+    if (m.sys || ch === 'sys') return tag + esc(m.text)
+    if (ch === 'log') return tag + `<span style="color:${ORPG_TONE[m.tone] || ORPG_TONE.normal}">${esc(m.text)}</span>`
+    const name = n => partySame(n, net.name) ? rawText(n) :
+      `<button type="button" class="chatName" data-chat-name="${esc(n)}" translate="no">${esc(n)}</button>`
+    let html = tag + name(m.from) + (m.to ? ' → ' + name(m.to) : '') + '：' + rawText(m.text)
+    if (m.recruit) {
+      const {leader,n,max} = m.recruit
+      html += `（${esc(n)}/${esc(max)}）`
+      if (!window.partyState && !partySame(leader, net.name)) html += ` <button type="button" class="small-btn recruitBtn" data-party-apply="${esc(leader)}">申請加入</button>`
+    }
+    return html
   }
   function updateChat() {
-    const el = $('chatLog'); if (!el) return
-    el.innerHTML = net.chat.map((m) => {
-      const t = new Date(m.t).toTimeString().slice(0, 5)
-      if (m.sys) return `<li style="color:var(--accent)">${t} 【天道】<span>${esc(m.text)}</span></li>`
-      const team = partyChatHtml(m)
-      if (team) return `<li>${t} ${team}</li>`
-      if (m.to) return `<li style="color:var(--primary)">${t} [密語] ${rawText(m.from)} → ${rawText(m.to)}：${rawText(m.text)}</li>`
-      return `<li>${t} <span class="bold" style="font-size:12px" translate="no">${esc(m.from)}</span>：${rawText(m.text)}</li>`
-    }).join('')
-    el.scrollTop = el.scrollHeight
+    const el = $('chatLog')
+    if (!el) return
+    const follow = el.scrollHeight - el.scrollTop - el.clientHeight <= 8
+    el.innerHTML = net.chat.filter(m => m.ch === 'world').map(m =>
+      `<li>${new Date(m.t).toTimeString().slice(0,5)} ${chatHtml(m)}</li>`).join('')
+    if (follow) el.scrollTop = el.scrollHeight
   }
   function updateOnline() {
     const el = $('onlineList'); if (!el) return
@@ -334,26 +376,39 @@
       </div>
       <ol class="battle-log xs" id="chatLog" style="max-height:230px;margin-top:0" aria-live="polite"></ol>
       <form id="chatForm" class="row" style="gap:8px;margin-top:10px">
-        <input id="chatInput" class="exchange-input" maxlength="100" placeholder="世界頻道發言，/p 隊伍，/w 道號 內容 密語" autocomplete="off" aria-label="聊天訊息" />
+        <input id="chatInput" class="exchange-input" maxlength="100" placeholder="只發世界閒聊，不支援指令" autocomplete="off" aria-label="聊天訊息" />
         <button type="submit" class="small-btn">發送</button>
-      </form>
+      </form><div id="worldChatError" role="alert"></div>
       <p class="xs muted" style="margin-top:8px;line-height:1.7">聊天內容（含私訊）會被記錄，管理員可能檢視；不當言論或騷擾可能被禁言。</p>
       <section class="pollBox stack"><h3>天道公投</h3><div class="stack" id="worldPolls">${pollCards(false)}</div></section>`
   }
-  async function sendChat(raw) {
-    let text = raw.trim(), to, party
-    if (!text) return
-    // 【組隊】/p 後面沒空格也算隊伍聊天，避免隊伍內容誤發到世界頻道
-    const team = text.match(/^\/p(?![a-z])\s*([\s\S]*)/i)
-    if (team) {
-      if (!team[1]) return addLog('隊伍聊天請輸入「/p 內容」。', 'danger')
-      party = true
-      text = team[1]
+  async function sendChat(raw, channel = 'world', panel = false, recipient = '') {
+    const error = $(panel ? 'worldChatError' : 'chatError')
+    const fail = reason => { if (error) error.textContent = reason; return false }
+    if (error) error.textContent = ''
+    let text = raw.trim(), ch = panel ? 'world' : channel, to
+    if (!text) return fail('請輸入內容')
+    if (text.startsWith('/')) {
+      if (panel) return fail('世界面板只發閒聊，不支援指令')
+      const cmd = text.match(/^\/([pstw])\s+(.+)$/i)
+      if (!cmd) return fail('請用 /p、/s、/t 加空格與內容，或 /w 道號 內容')
+      ch = ({p:'party',s:'sect',t:'trade',w:'whisper'})[cmd[1].toLowerCase()]
+      text = cmd[2]
     }
-    const m = !party && text.match(/^\/w\s+(\S+)\s+([\s\S]+)/)
-    if (m) { to = m[1]; text = m[2] }
-    const r = await api('chat', { text, to, party })
-    if (!r.ok) addLog(r.error, 'danger')
+    if (ch === 'whisper') {
+      if (raw.trim().startsWith('/')) {
+        const pair = text.match(/^(\S+)\s+(.+)$/)
+        if (!pair) return fail('密語請輸入「/w 道號 內容」')
+        to = pair[1]
+        text = pair[2]
+      } else {
+        if (!recipient || /\s/.test(recipient)) return fail('請輸入密語對象的道號')
+        to = recipient
+      }
+    }
+    if (['trade','sect'].includes(ch) && !net.chatCh?.includes(ch)) return fail('伺服器尚未開放此頻道')
+    const r = await api('chat', {text, ch, to, party: ch === 'party' ? true : undefined})
+    return r.ok ? true : fail(r.error || '發送失敗')
   }
 
 

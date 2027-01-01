@@ -39,15 +39,19 @@
     <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"><div class="nameRow"><span translate="no"></span><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i></div><span class="sectRow"></span></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
     <div id="partyFrames" aria-label="隊友" hidden></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
-    <div id="orpgChat" class="hud"><ol id="orpgChatLog" aria-live="polite"></ol>
-      <form id="orpgChatForm"><input id="orpgChatInput" maxlength="100" title="/p 內容：隊伍聊天；/w 道號 內容：密語" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
+    <div id="orpgChat" class="hud">
+      <div class="chatTabs"></div><div class="chatFilters"></div>
+      <ol id="orpgChatLog" aria-live="polite"></ol>
+      <div id="chatError" role="alert"></div>
+      <form id="orpgChatForm"><select aria-label="發言頻道"></select><input id="chatTo" placeholder="道號" aria-label="密語對象" hidden autocomplete="off">
+      <input id="orpgChatInput" maxlength="100" title="/p 隊伍、/s 宗門、/t 交易、/w 道號 內容" autocomplete="off" aria-label="聊天訊息" /><button type="submit" class="small-btn">發送</button></form></div>
     <div id="navBar" class="hud" hidden></div>
     <div id="wmWin" hidden><div id="wmHead"><b style="color:var(--accent);margin-right:6px">🗺️ 地圖</b><button type="button" class="small-btn" data-wm-tab="world">世界</button><button type="button" class="small-btn" data-wm-tab="region">區域</button><span class="sp"></span><button type="button" class="small-btn" data-wm="me">📍 我的位置</button><button type="button" class="small-btn" data-wm="out" aria-label="縮小">－</button><button type="button" class="small-btn" data-wm="in" aria-label="放大">＋</button><button type="button" class="small-btn" data-wm="close" aria-label="關閉">✕</button></div>
       <div id="wmBody"><div id="wmCvBox"><canvas id="wmCv" aria-label="世界地圖"></canvas></div><div id="wmInfo"></div></div></div>
     <div id="orpgCoreWin" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:var(--accent)">境界突破</b><button type="button" class="small-btn" data-core-close aria-label="關閉">✕</button></div></div>`
   town.hudLog = []
   function orpgLog(text, tone) {
-    try { town.hudLog.push({ t: Date.now(), text: String(text), tone: tone || 'normal' }); if (town.hudLog.length > 80) town.hudLog.shift() } catch (e) {}
+    try { town.hudLog.push({ ch: 'log', t: Date.now(), text: String(text), tone: tone || 'normal' }); if (town.hudLog.length > 80) town.hudLog.shift() } catch (e) {}
   }
   // 按鍵名稱依玩家設定顯示；ORPG_MENU 的 key 是程式原本的按鍵，不可更改
   function orpgKeyLabels(w) {
@@ -57,7 +61,7 @@
       button.title = `${m.label}（${key}）`
       button.querySelector('kbd').textContent = key
     }
-    w.querySelector('#orpgChatInput').placeholder = `${keyLabel('enter')} 聊天，/p 隊伍，/w 道號 內容 密語`
+    w.querySelector('#orpgChatInput').placeholder = `${keyLabel('enter')} 聊天`
   }
   function orpgBind(w) {
     bindTownStick(w.querySelector('#phStick'))
@@ -124,7 +128,42 @@
     menu.addEventListener('click', (e) => { const b = e.target.closest('[data-orpg]'); if (b) orpgOpen(b.dataset.orpg) })
     w.querySelector('[data-core-close]').addEventListener('click', () => orpgToggleCore(false))
     const form = w.querySelector('#orpgChatForm'), inp = w.querySelector('#orpgChatInput')
-    form.addEventListener('submit', (e) => { e.preventDefault(); const v = inp.value; inp.value = ''; if (!townPhone()) inp.blur(); if (v.trim()) sendChat(v) })
+    const channel = form.querySelector('select'), target = form.querySelector('#chatTo')
+    const tabs = {all:'綜合', world:'世界', sect:'宗門', party:'隊伍', whisper:'密語', sys:'系統'}
+    const filters = {all:'全部', world:'閒聊', trade:'交易', recruit:'招募'}
+    const drafts = new Map(), unread = new Set()
+    let tab = 'all', world = 'all'
+    try {
+      const saved = JSON.parse(localStorage.getItem('chatUi'))
+      if (Object.keys(tabs).includes(saved?.tab)) tab = saved.tab
+      if (Object.keys(filters).includes(saved?.world)) world = saved.world
+    } catch {}
+    const buttons = labels => Object.entries(labels).map(([k,v]) =>
+      `<button type="button" value="${k}">${v}</button>`).join('')
+    const bar = w.querySelector('.chatTabs'), sub = w.querySelector('.chatFilters')
+    bar.innerHTML = buttons(tabs)
+    sub.innerHTML = buttons(filters)
+    channel.innerHTML = ['world','trade','sect','party','whisper'].map(k =>
+      `<option value="${k}">${chatLabels[k]}</option>`).join('')
+    function choose(ch) {
+      if (channel.dataset.tone) drafts.set(channel.dataset.tone, inp.value)
+      channel.value = channel.dataset.tone = ch
+      target.hidden = ch !== 'whisper'
+      inp.value = drafts.get(ch) || ''
+      w.querySelector('#chatError').textContent = ''
+    }
+    channel.onchange = () => choose(channel.value)
+    form.addEventListener('submit', async e => {
+      e.preventDefault()
+      const v = inp.value, ch = channel.value, to = target.value.trim()
+      if (!await sendChat(v, ch, false, to)) return
+      if (channel.value !== ch) {
+        if (drafts.get(ch) === v) drafts.delete(ch)
+      } else if (inp.value === v && target.value.trim() === to) {
+        inp.value = ''
+        if (!townPhone()) inp.blur()
+      }
+    })
     inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (e.isComposing) return; inp.value = ''; inp.blur() } })
     const chat = w.querySelector('#orpgChat'), slotChat = w.querySelector('#phChat')
     const log = w.querySelector('#orpgChatLog'), tasks = w.querySelector('#phTask')
@@ -175,18 +214,103 @@
     window.addEventListener('resize', town.syncChatScroll)
     if (window.ResizeObserver) new ResizeObserver(town.syncChatScroll).observe(log)
     town.scrollChat = scrollChat
+    function visible(ch) {
+      if (tab === 'all') return !['quiet','log'].includes(ch)
+      if (tab === 'sys') return ['sys','quiet','log'].includes(ch)
+      if (tab === 'world') return ['world','trade','recruit'].includes(ch) && (world === 'all' || world === ch)
+      return tab === ch
+    }
+    function dots() {
+      for (const b of bar.children) {
+        b.classList.toggle('unread', b.value === 'world' ? ['world','trade','recruit'].some(k => unread.has(k)) : unread.has(b.value))
+      }
+    }
+    town.chatUnread = ch => {
+      if (['world','trade','recruit','sect','party','whisper'].includes(ch) && (!visible(ch) || !followChat)) unread.add(ch)
+      dots()
+    }
+    function readChat() {
+      for (const k of unread) if (visible(k)) unread.delete(k)
+      dots()
+    }
+    log.addEventListener('scroll', () => { if (followChat && unread.size) readChat() })
+    town.renderChat = () => {
+      const hint = tab === 'sect' && !state.sect ? '拜入宗門後即可與同門聊天。' :
+        tab === 'party' && !window.partyState ? '加入隊伍後即可與隊友聊天。' : ''
+      const logs = tab === 'sys' ? town.hudLog : []
+      const sig = [tab,world,!!window.partyState,hint,logs.length,logs.at(-1)?.t].join(':')
+      if (town.chatSig === sig) return
+      town.chatSig = sig
+      const rows = net.chat.filter(m => visible(m.quiet ? 'quiet' : m.ch))
+      if (logs.length) rows.push(...logs)
+      rows.sort((a,b) => a.t - b.t)
+      const anchor = !followChat && Array.from(log.children).find(li => li.getBoundingClientRect().bottom > log.getBoundingClientRect().top)
+      const y = anchor && anchor.getBoundingClientRect().top
+      log.innerHTML = rows.map(m => `<li data-mid="${esc(m.id ?? m.t)}">${chatHtml(m)}</li>`).join('') + (hint ? '<li>'+hint+'</li>' : '')
+      if (anchor) {
+        const next = Array.from(log.children).find(li => li.dataset.mid === anchor.dataset.mid)
+        if (next) log.scrollTop += next.getBoundingClientRect().top - y
+      }
+      scrollChat()
+    }
+    function switchTab(next, filter = world) {
+      tab = next
+      world = filter
+      try { localStorage.setItem('chatUi', JSON.stringify({tab,world})) } catch {}
+      for (const b of bar.children) b.setAttribute('aria-pressed', b.value === tab)
+      for (const b of sub.children) b.setAttribute('aria-pressed', b.value === world)
+      sub.hidden = tab !== 'world'
+      if (!['all','sys'].includes(tab)) choose(tab === 'world' && world === 'trade' ? 'trade' : tab)
+      followChat = true
+      readChat()
+      town.renderChat()
+      scrollChat()
+    }
+    bar.onclick = e => { if (e.target.value) switchTab(e.target.value) }
+    sub.onclick = e => { if (e.target.value) switchTab('world', e.target.value) }
+    town.resetChat = () => {
+      drafts.clear()
+      unread.clear()
+      target.value = inp.value = ''
+      log.replaceChildren()
+      town.chatSig = null
+      choose('world')
+      switchTab(tab)
+    }
+    town.whisper = name => {
+      if (townPhone()) town.expandChat(true)
+      switchTab('whisper')
+      if (name !== target.value && inp.value) {
+        w.querySelector('#chatError').textContent = '請先處理原本的密語草稿'
+        return
+      }
+      target.value = name
+      inp.focus()
+    }
+    log.onclick = e => {
+      const b = e.target.closest('[data-chat-name]')
+      if (b) town.whisper(b.dataset.chatName)
+    }
+    town.resetChat()
     function fitChat() {
       if (!slotChat.classList.contains('open')) return
       const v = window.visualViewport
       const height = v?.height || innerHeight
       const bottom = slotChat.getBoundingClientRect().bottom
       const lift = Math.max(0, bottom - (v?.offsetTop || 0) - height + 4)
+      chat.classList.toggle('shortChat', bottom - lift - (v?.offsetTop || 0) < 140)
       chat.style.setProperty('--lift', lift + 'px')
       chat.style.setProperty('--visible', (bottom - lift - (v?.offsetTop || 0) - 6) + 'px')
     }
     town.expandChat = open => {
       slotChat.classList.toggle('open', open)
-      if (!open) inp.blur()
+      if (!open) {
+        inp.blur()
+        target.blur()
+        chat.classList.remove('shortChat')
+        followChat = true
+        scrollUntil = 0
+      }
       fitChat()
       town.syncChatScroll()
     }
@@ -348,18 +472,7 @@
     }
     townInsets('layout', w)
     partyFrames(w)
-    // 聊天＋日誌合併成一個視窗
-    const last = net.chat[net.chat.length - 1], hl = town.hudLog[town.hudLog.length - 1]
-    const sig = net.chat.length + ':' + (last ? last.t : 0) + ':' + town.hudLog.length + ':' + (hl ? hl.t : 0) + ':' + !!window.partyState   // 有無隊伍會影響招募公告的按鈕
-    if (sig === town.chatSig) return
-    town.chatSig = sig
-    const el = w.querySelector('#orpgChatLog')
-    const rows = [
-      ...net.chat.map((m) => ({ t: m.t, h: partyChatHtml(m) || (m.sys ? `<span style="color:var(--tone-sys)">【天道】<span>${esc(m.text)}</span></span>` : m.to ? `<span style="color:var(--tone-info)">[密語] ${rawText(m.from)} → ${rawText(m.to)}：${rawText(m.text)}</span>` : `<b style="color:var(--tone-gold-2)" translate="no">${esc(m.from)}</b>：${rawText(m.text)}`) })),
-      ...town.hudLog.map((l) => ({ t: l.t, h: `<span style="color:${ORPG_TONE[l.tone] || ORPG_TONE.normal}">${esc(l.text)}</span>` })),
-    ].sort((a, b) => a.t - b.t).slice(-60)
-    el.innerHTML = rows.map((r) => `<li>${r.h}</li>`).join('')
-    town.scrollChat()
+    town.renderChat?.()
   }
 
   /* ---------- 【組隊】隊友框、邀請與申請視窗、隊伍面板 ----------
