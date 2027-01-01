@@ -395,7 +395,8 @@ function statsReport() {
 
 function onlineKeys() { return [...new Set([...clients.values()].map((c) => c.key))] }
 function presence() {
-  return onlineKeys().map((k) => { const p = db.players[k], s = (p && p.save) || {}; return { name: p.name, realm: s.realm || 0, layer: s.layer || 1, sect: s.sect || '' } })
+  // 只在世界的線上修士名單隱藏 GM，保留組隊與後台對 GM 在線狀態的判斷。
+  return onlineKeys().filter((k) => !isGMKey(k)).map((k) => { const p = db.players[k], s = (p && p.save) || {}; return { name: p.name, realm: s.realm || 0, layer: s.layer || 1, sect: s.sect || '' } })
 }
 function send(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) }
 function broadcast(event, data) { for (const c of clients.values()) send(c.res, event, data) }
