@@ -137,6 +137,13 @@
     loadPolls()
   })
 
+  function gmMsgPresets(fieldId) {
+    const items = ['停機維護補償', '更新維護補償', '異常問題補償', '活動獎勵', '節日賀禮']
+    if (fieldId === 'gmMsg') items.push('感謝回報問題')
+    return `<div style="display:flex;flex-wrap:wrap;gap:6px;min-width:0">
+      ${items.map(item => `<button type="button" class="small-btn" style="min-height:40px" data-gm-msg-preset="${fieldId}">${item}</button>`).join('')}
+    </div>`
+  }
   function renderGM() {
     if (!state.isGM) return '<p class="xs muted">無權限。</p>'
     loadPolls()
@@ -171,6 +178,7 @@
         <label class="xs">傳書備註（玩家會看到，例如「停機補償」）
           <input id="gmMsg" class="exchange-input" maxlength="60" placeholder="選填" autocomplete="off" />
         </label>
+        ${gmMsgPresets('gmMsg')}
         <button type="button" class="small-btn" data-gm-send>發送</button>
       </div>
       <div class="card stack" style="gap:10px;margin-top:14px">
@@ -181,6 +189,7 @@
         <label class="xs">道具（可留空）<select id="gmBroadcastItem" class="exchange-input"><option value="">— 不送道具 —</option>${opts}</select></label>
         <label class="xs">道具數量<input id="gmBroadcastQty" class="exchange-input" type="number" min="1" max="99999" value="1" /></label>
         <label class="xs">傳書備註<input id="gmBroadcastMsg" class="exchange-input" maxlength="60" placeholder="選填" autocomplete="off" /></label>
+        ${gmMsgPresets('gmBroadcastMsg')}
         <button type="button" class="small-btn" data-gm-broadcast>全服發放</button>
       </div>${gmPollForm()}${renderGMRename()}${renderGMResetPw()}${renderGMChat()}${renderGMReports()}`
   }

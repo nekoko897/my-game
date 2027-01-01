@@ -284,6 +284,13 @@ window.addEventListener('keydown', e => {
       })
     }
     const twBtn = e.target.closest('[data-tower-enter]'); if (twBtn) return fieldEnter(twBtn.dataset.towerEnter)   // 【試煉塔】
+    const gmPreset = e.target.closest('[data-gm-msg-preset]')
+    if (gmPreset) {
+      const input = $(gmPreset.dataset.gmMsgPreset)
+      const text = gmPreset.textContent
+      input.value = input.value === text ? '' : text
+      return
+    }
     if (e.target.closest('[data-gm-send]')) return sendGM()
     if (e.target.closest('[data-gm-broadcast]')) return sendGMBroadcast()
     if (e.target.closest('[data-chatlog-load]')) return loadChatLog()
