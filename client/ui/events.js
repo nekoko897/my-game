@@ -90,7 +90,8 @@ window.addEventListener('keydown', e => {
       ${p('從「隊伍」面板或「世界」的線上名單邀請其他修士，也可以在世界頻道發布招募。輸入「/p 內容」只有隊友看得到。')}
       ${p(partyRules())}
       ${h3('聊天')}
-      ${p('世界頻道與私訊的內容都會被記錄，管理員可能檢視。請文明發言；不當言論或騷擾可能被禁言，部分字詞會被自動以 *** 取代。')}
+      ${p('綜合顯示聊天與天道公告，進出與個人日誌請看系統。世界可篩選閒聊、交易與招募，招募由隊伍面板發布。點名字可密語。聊天窗可用 /p 隊伍、/s 宗門、/t 交易（指令後加空格與內容），或 /w 道號 內容。世界面板只發閒聊，不支援指令。')}
+      ${p('各頻道與私訊的內容都會被記錄，管理員可能檢視。請文明發言；不當言論或騷擾可能被禁言，部分字詞會被自動以 *** 取代。')}
       ${h3('存檔')}
       ${p('所有進度都由伺服器即時計算並保存，不需要手動儲存；換裝置登入也會接續同一份進度。')}`
   }
@@ -356,8 +357,13 @@ window.addEventListener('keydown', e => {
     if (petActBtn) return toggleActivePet(petActBtn.dataset.petActive)
     const petRelBtn = e.target.closest('[data-pet-release]')
     if (petRelBtn) return releasePet(petRelBtn.dataset.petRelease)
-    const wh = e.target.closest('[data-whisper]')
-    if (wh) { const i = $('chatInput'); if (i) { i.value = `/w ${wh.dataset.whisper} `; i.focus() } return }
+    const wh = e.target.closest('[data-whisper],[data-chat-name]')
+    if (wh) {
+      const name = wh.dataset.whisper || wh.dataset.chatName
+      closeTownPanel()
+      town.whisper(name)
+      return
+    }
     const support = e.target.closest('[data-boss-support]')
     if (support && R.skillV2()) return castSkill(R.skillById(support.dataset.bossSupport), { bossSupport: true })
     if (e.target.closest('[data-boss-attack]')) return attackBoss()
@@ -365,8 +371,8 @@ window.addEventListener('keydown', e => {
   $('infoBody').addEventListener('submit', (e) => {
     if (e.target.id !== 'chatForm') return
     e.preventDefault()
-    const i = $('chatInput'); const v = i.value; i.value = ''
-    sendChat(v)
+    const i = $('chatInput'), v = i.value
+    sendChat(v, 'world', true).then(ok => { if (ok && i.value === v) i.value = '' })
   })
   $('skills').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-skill]')
