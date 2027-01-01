@@ -3523,13 +3523,13 @@ async function handle(req, res) {
     mjRefund(key)   // 【小秘境】伺服器重啟中斷的副本退還次數
     const mjHere = MAPS[positions.get(key)?.m]
     if (mjHere?.mijing && !mjHere.mijing.done) send(res, 'mijing', mjStatus(mjHere))   // 【小秘境】補送目前波次與剩餘時間
-    if (!wasOnline) { broadcast('presence', presence()); sysChat(`「${db.players[key].name}」進入了修仙界。`) }
+    if (!wasOnline) { broadcast('presence', presence()); if (!isGMKey(key)) sysChat(`「${db.players[key].name}」進入了修仙界。`) }
     const hb = setInterval(() => res.write(': hb\n\n'), 20000)
     req.on('close', () => {
       clearInterval(hb); removeClient(cid)
       const me = positions.get(key)
       if (me?.gather?.token === token && ![...clients.values()].some(c => c.token === token)) delete me.gather
-      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { dropPractice(key); if (skillV2) leaveFx(key, me); combat.delete(key); positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
+      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { dropPractice(key); if (skillV2) leaveFx(key, me); combat.delete(key); positions.delete(key); posDirty = true; broadcast('presence', presence()); if (!isGMKey(key)) sysChat(`「${db.players[key].name}」離開了修仙界。`) }
     })
     return
   }
