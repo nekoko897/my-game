@@ -30,6 +30,7 @@
   (function () {
     const rules = new URL('./shared/game-rules.js', document.baseURI)
     const client = new URL('./client/', document.baseURI)
+    const optionalSfx = new URL('play/sfx.js', client)
     let failed = false
 
     function showFailure() {
@@ -52,7 +53,7 @@
       if (failed) return
       const src = el.tagName === 'SCRIPT' ? el.src :
         el.tagName === 'LINK' && el.relList.contains('stylesheet') ? el.href : null
-      if (!src) return
+      if (!src || src === optionalSfx.href) return
       const url = new URL(src, document.baseURI)
       if (url.origin !== location.origin ||
           (url.pathname !== rules.pathname && !url.pathname.startsWith(client.pathname))) return
@@ -353,6 +354,7 @@ document.addEventListener('webkitfullscreenchange', fullscreenChanged)
 <script src="./client/ui/actions.js" defer></script>
 <script src="./client/ui/adventure.js" defer></script>
 <script src="./client/ui/mijing.js" defer></script>
+<script src="./client/play/sfx.js" defer></script>
 <script src="./client/play/combat.js" defer></script>
 <script src="./client/ui/events.js" defer></script>
 </body>
