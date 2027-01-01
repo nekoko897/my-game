@@ -210,7 +210,17 @@ setInterval(() => {
   const t = now()
   for (const [id, s] of sessions) if (t - s.lastUsed > SESSION_IDLE) revokeSession(id)
 }, 3600000)
-const chatHistory = []
+const chatHistory = [], systemHistory = [], whisperHistory = []
+const chatCh = ['world', 'trade', 'sect', 'party', 'whisper']
+const chatBoot = Date.now() + '-' + crypto.randomBytes(8).toString('hex')
+let chatSeq = 0
+function chatStamp(ch) {
+  return { id: chatBoot + '-' + (++chatSeq), ch, t: now(), seq: chatSeq }
+}
+function loginChat(key) {
+  return [...chatHistory, ...systemHistory, ...whisperHistory.filter(m => m.fromKey === key || m.toKey === key)]
+    .sort((a, b) => a.seq - b.seq).map(stripKeys)
+}
 const lastAct = {}           // rate limit: key+action -> ts
 const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a
 const now = () => Date.now()
@@ -402,19 +412,44 @@ function send(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.strin
 function broadcast(event, data) { for (const c of clients.values()) send(c.res, event, data) }
 function sendTo(key, event, data) { for (const c of clients.values()) if (c.key === key) send(c.res, event, data) }
 function chat(msg) {
-  msg.t = now()
-  if (!msg.party) { chatHistory.push(msg); if (chatHistory.length > 60) chatHistory.shift() }   // 【組隊】隊伍聊天不進公開紀錄，避免登入時傳給非隊員
+  Object.assign(msg, chatStamp(msg.ch))
+  // 各自限量，避免公告洗掉玩家聊天
+  if (!msg.quiet && !['party', 'sect'].includes(msg.ch)) {
+    const history = msg.sys ? systemHistory : msg.toKey ? whisperHistory : chatHistory
+    history.push(msg)
+    if (history.length > (msg.sys ? 20 : 60)) history.shift()
+  }
   if (!msg.sys) {   // 記錄到資料庫（含密語、隊伍聊天），供 GM 查詢
     db.chatLog = db.chatLog || []
-    db.chatLog.push({ t: msg.t, from: msg.from, to: msg.party ? '[隊伍]' : msg.to || null, text: msg.text, raw: msg.raw && msg.raw !== msg.text ? msg.raw : undefined })
+    const to = msg.sect ? `[宗門·${sectName(msg.sect)}]` : msg.ch === 'trade' ? '[交易]' : msg.party ? '[隊伍]' : msg.to || null
+    db.chatLog.push({ t: msg.t, ch: msg.ch, from: msg.from, to, text: msg.text, raw: msg.raw && msg.raw !== msg.text ? msg.raw : undefined })
     if (db.chatLog.length > CHAT_LOG_MAX) db.chatLog.splice(0, db.chatLog.length - CHAT_LOG_MAX)
     dirty = true
   }
-  if (msg.party) { for (const k of msg.partyKeys) sendTo(k, 'chat', stripKeys(msg)) }
-  else if (msg.to) { sendTo(msg.toKey, 'chat', stripKeys(msg)); sendTo(msg.fromKey, 'chat', stripKeys(msg)) } else broadcast('chat', stripKeys(msg))
+  const data = stripKeys(msg)
+  if (msg.ch === 'sect') {
+    for (const c of clients.values()) {
+      if (c.chatV2 && msg.sect && db.players[c.key]?.save?.sect === msg.sect) send(c.res, 'chat', data)
+    }
+  } else if (msg.party) { for (const k of msg.partyKeys) sendTo(k, 'chat', data) }
+  else if (msg.toKey) { for (const k of new Set([msg.toKey, msg.fromKey])) sendTo(k, 'chat', data) }
+  else broadcast('chat', data)
 }
-const stripKeys = (m) => ({ t: m.t, from: m.from, to: m.to, text: m.text, sys: m.sys, recruit: m.recruit, party: m.party })   // recruit：招募訊息；party：隊伍聊天
-function sysChat(text) { const m = { from: '天道', text, sys: true, t: now() }; chatHistory.push(m); if (chatHistory.length > 60) chatHistory.shift(); broadcast('chat', m) }
+const stripKeys = (m) => ({ id: m.id, ch: m.ch, quiet: m.quiet, t: m.t, from: m.from, to: m.to, text: m.text, sys: m.sys, recruit: m.recruit, party: m.party })   // recruit：招募訊息；party：隊伍聊天
+function sysChat(text, quiet = false) { chat({ ch: 'sys', from: '天道', text, sys: true, quiet: quiet || undefined }) }
+function systemMessage(text) { return stripKeys({ ...chatStamp('sys'), from: '天道', text, sys: true }) }
+
+function chatCooldown(key, ch) {
+  const t = now()
+  const seconds = (action, ms) => Math.ceil((ms - (t - (lastAct[key + action] ?? -Infinity))) / 1000)
+  const trade = ch === 'trade' ? seconds('chatTrade', 10000) : 0
+  if (trade > 0) return `交易頻道請再等 ${trade} 秒`
+  if (seconds('chat', 1000) > 0) return '說話太快了，請再等 1 秒'
+  if (ch === 'recruit' && seconds('partyRecruit', 60000) > 0) return '招募每 60 秒只能發一次'
+  lastAct[key + 'chat'] = t
+  if (ch === 'trade') lastAct[key + 'chatTrade'] = t
+  if (ch === 'recruit') lastAct[key + 'partyRecruit'] = t
+}
 // 傳書：伺服器發給玩家的東西（拍賣所得、退款、GM 贈送、魔蛟獎勵…）。
 // 【第二階段】在這裡「直接入帳」到伺服器存檔，再通知前端顯示訊息；前端不再自己加減數值。
 // pl.mail 只保留通知文字（玩家離線時，下次登入會看到），最多 50 則。
@@ -800,9 +835,10 @@ function partyApi(key, act, b) {
     if (pt && full(pt)) return fail('隊伍已滿')
     const ml = muteLeft(key)   // 招募會在世界頻道發言，同樣受禁言限制
     if (ml > 0) return fail(`你已被管理員禁言，剩餘約 ${Math.ceil(ml / 60000)} 分鐘。`)
-    if (limited(key, 'partyRecruit', 60000)) return fail('招募每 60 秒只能發一次')
+    const cooldown = chatCooldown(key, 'recruit')
+    if (cooldown) return fail(cooldown)
     const team = pt || partyCreate(key), raw = String(b.text || '').trim().slice(0, 40) || '招募隊友', name = nameOf(key)
-    chat({ from: name, fromKey: key, text: filterText(raw), raw, recruit: { leader: name, n: team.members.length, max: PARTY.max } })
+    chat({ ch: 'recruit', from: name, fromKey: key, text: filterText(raw), raw, recruit: { leader: name, n: team.members.length, max: PARTY.max } })
     return done
   }
   if (act === 'apply') {
@@ -3022,7 +3058,7 @@ function mjDefs(monsters, n) {
   ]
 }
 const mjNames = (keys) => keys.map((k) => `「${nameOf(k)}」`).join('、')
-const mjTell = (key, text) => sendTo(key, 'chat', { t: now(), from: '天道', text, sys: true })   // 只給本人看的系統訊息
+const mjTell = (key, text) => sendTo(key, 'chat', systemMessage(text))   // 只給本人看的系統訊息
 // 在線、與入口同一張地圖、離入口 15 格內
 function mjNear(key, src, gate, online) {
   const p = positions.get(key)
@@ -3494,7 +3530,7 @@ async function handle(req, res) {
     const hadPos = positions.has(key)
     sectHomeCheck(key)   // 【宗門駐地】重新驗證資格，不符合先送回主城，下面的 hello 會帶主城位置
     const cid = Symbol()
-    clients.set(cid, { res, key, token })
+    clients.set(cid, { res, key, token, chatV2: url.searchParams.get('chat') === '2' })
     updatePeak()
     const streams = [...clients].filter(([, c]) => c.key === key)
     if (streams.length > 3) {
@@ -3519,17 +3555,17 @@ async function handle(req, res) {
     posDirty = true
     combatMap(key,positions.get(key))
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
-    send(res, 'hello', { hero25Only, gearLook, ...(skillV2 && { towerInfo: towerInfo(key) }), party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chat: chatHistory.filter((m) => !m.to || m.fromKey === key || m.toKey === key).map(stripKeys) })
+    send(res, 'hello', { hero25Only, gearLook, ...(skillV2 && { towerInfo: towerInfo(key) }), party: partyInfo(partyGet(key)), town: townInfo(), here, pos: posList(), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chatCh, chat: loginChat(key) })
     mjRefund(key)   // 【小秘境】伺服器重啟中斷的副本退還次數
     const mjHere = MAPS[positions.get(key)?.m]
     if (mjHere?.mijing && !mjHere.mijing.done) send(res, 'mijing', mjStatus(mjHere))   // 【小秘境】補送目前波次與剩餘時間
-    if (!wasOnline) { broadcast('presence', presence()); if (!isGMKey(key)) sysChat(`「${db.players[key].name}」進入了修仙界。`) }
+    if (!wasOnline) { broadcast('presence', presence()); if (!isGMKey(key)) sysChat(`「${db.players[key].name}」進入了修仙界。`, true) }
     const hb = setInterval(() => res.write(': hb\n\n'), 20000)
     req.on('close', () => {
       clearInterval(hb); removeClient(cid)
       const me = positions.get(key)
       if (me?.gather?.token === token && ![...clients.values()].some(c => c.token === token)) delete me.gather
-      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { dropPractice(key); if (skillV2) leaveFx(key, me); combat.delete(key); positions.delete(key); posDirty = true; broadcast('presence', presence()); if (!isGMKey(key)) sysChat(`「${db.players[key].name}」離開了修仙界。`) }
+      if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { dropPractice(key); if (skillV2) leaveFx(key, me); combat.delete(key); positions.delete(key); posDirty = true; broadcast('presence', presence()); if (!isGMKey(key)) sysChat(`「${db.players[key].name}」離開了修仙界。`, true) }
     })
     return
   }
@@ -3879,7 +3915,8 @@ async function handle(req, res) {
       if (db.reports.length > 200) db.reports.shift()
       dirty = true
       console.log(`[回報] ${pl.name} (${type}): ${text.slice(0, 80)}`)
-      for (const gk of GM_NAMES) sendTo(gk, 'chat', { t: now(), from: '天道', text: `📮 收到新回報：「${pl.name}」（${type}）`, sys: true })
+      const notice = systemMessage(`📮 收到新回報：「${pl.name}」（${type}）`)
+      for (const gk of GM_NAMES) sendTo(gk, 'chat', notice)
       return json(res, 200, { ok: true })
     }
     if (p === '/api/gm/reports') {
@@ -3900,7 +3937,7 @@ async function handle(req, res) {
       if (!isGMKey(key)) return json(res, 403, { error: '無權限' })
       const q = String(b.q || '').trim().toLowerCase().slice(0, 30)
       let log = db.chatLog || []
-      if (q) log = log.filter((m) => [m.from, m.to, m.text, m.raw].some((x) => x && String(x).toLowerCase().includes(q)))
+      if (q) log = log.filter((m) => [m.ch, m.from, m.to, m.text, m.raw].some((x) => x && String(x).toLowerCase().includes(q)))
       return json(res, 200, { ok: true, log: log.slice(-200), mutes: muteList() })
     }
     if (p === '/api/password') {
@@ -3979,7 +4016,7 @@ async function handle(req, res) {
       db.gmLog.push({ t: now(), gm: key, to: tk, mute: minutes })
       if (db.gmLog.length > 500) db.gmLog.shift()
       dirty = true
-      sendTo(tk, 'chat', { t: now(), from: '天道', text: minutes > 0 ? `你已被管理員禁言 ${minutes >= 525600 ? '（永久）' : minutes + ' 分鐘'}。` : '你的禁言已被解除。', sys: true })
+      sendTo(tk, 'chat', systemMessage(minutes > 0 ? `你已被管理員禁言 ${minutes >= 525600 ? '（永久）' : minutes + ' 分鐘'}。` : '你的禁言已被解除。'))
       console.log(`[GM] ${key} ${minutes > 0 ? '禁言' : '解除禁言'} ${tk}${minutes > 0 ? ` ${minutes} 分鐘` : ''}`)
       return json(res, 200, { ok: true, name: tp.name, mutes: muteList() })
     }
@@ -4310,16 +4347,30 @@ async function handle(req, res) {
       if (!raw) return json(res, 400, { error: '訊息為空' })
       const ml = muteLeft(key)
       if (ml > 0) return json(res, 403, { error: `你已被管理員禁言，剩餘約 ${Math.ceil(ml / 60000)} 分鐘。` })
-      if (limited(key, 'chat', 1000)) return json(res, 429, { error: '說話太快了' })
-      if (b.party === true) {   // 【組隊】隊伍聊天：只送給隊員
+      const legacy = !Object.hasOwn(b, 'ch')
+      const ch = legacy ? (b.party === true ? 'party' : b.to ? 'whisper' : 'world') : b.ch
+      if ((legacy || ch === 'world') && raw.startsWith('/')) return json(res, 400, { error: '請確認聊天指令格式' })
+      if (!legacy && (!chatCh.includes(ch) ||
+          (b.party !== undefined && b.party !== (ch === 'party')) ||
+          (ch === 'whisper' ? typeof b.to !== 'string' || !b.to.trim() : b.to !== undefined))) {
+        return json(res, 400, { error: '聊天頻道或欄位錯誤' })
+      }
+      const msg = { ch, from: pl.name, fromKey: key, text, raw }
+      if (ch === 'sect') {
+        msg.sect = pl.save?.sect
+        if (!msg.sect || !R.SECTS.some(x => x.id === msg.sect)) return json(res, 400, { error: '你還沒有加入宗門' })
+      } else if (ch === 'party') {
         const pt = partyGet(key)
         if (!pt) return json(res, 400, { error: '你沒有隊伍' })
-        chat({ from: pl.name, fromKey: key, text, raw, party: true, partyKeys: pt.members })
-      } else if (b.to) {
+        Object.assign(msg, { party: true, partyKeys: pt.members })
+      } else if (ch === 'whisper') {
         const tk = String(b.to).toLowerCase()
         if (!Object.hasOwn(db.players, tk) || !onlineKeys().includes(tk)) return json(res, 404, { error: '對方不在線上' })
-        chat({ from: pl.name, fromKey: key, to: db.players[tk].name, toKey: tk, text, raw })
-      } else chat({ from: pl.name, fromKey: key, text, raw })
+        Object.assign(msg, { to: db.players[tk].name, toKey: tk })
+      }
+      const cooldown = chatCooldown(key, ch)
+      if (cooldown) return json(res, 429, { error: cooldown })
+      chat(msg)
       return json(res, 200, { ok: true })
     }
     if (p.startsWith('/api/party/')) {   // 【組隊】
