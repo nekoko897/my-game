@@ -2181,7 +2181,7 @@
   const SECLUDE_COST = 2 // 閉關每息消耗靈石的基礎值（GM 免費）；實際成本隨等級增加，見 secludeCost()
 
   // ───── const REGEN_SCALE =（原 index.html）─────
-  const REGEN_SCALE = 0.2
+  const REGEN_SCALE = 0.16
 
 
   /* =====================================================================
