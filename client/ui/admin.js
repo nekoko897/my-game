@@ -141,7 +141,7 @@
     const items = ['停機維護補償', '更新維護補償', '異常問題補償', '活動獎勵', '節日賀禮']
     if (fieldId === 'gmMsg') items.push('感謝回報問題')
     return `<div style="display:flex;flex-wrap:wrap;gap:6px;min-width:0">
-      ${items.map(item => `<button type="button" class="small-btn" style="min-height:40px" data-gm-msg-preset="${fieldId}">${item}</button>`).join('')}
+      ${items.map(item => `<button type="button" class="small-btn" style="min-height:40px" data-gm-msg-preset="${fieldId}" data-gm-text="${esc(item)}">${esc(item)}</button>`).join('')}
     </div>`
   }
   function renderGM() {

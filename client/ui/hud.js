@@ -50,8 +50,45 @@
       <div id="wmBody"><div id="wmCvBox"><canvas id="wmCv" aria-label="世界地圖"></canvas></div><div id="wmInfo"></div></div></div>
     <div id="orpgCoreWin" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:var(--accent)">境界突破</b><button type="button" class="small-btn" data-core-close aria-label="關閉">✕</button></div></div>`
   town.hudLog = []
-  function orpgLog(text, tone) {
+  const recentNotices = new Map()
+  function clearLogNotices() {
+    recentNotices.clear()
+    $('logNotices')?.remove()
+  }
+  function showLogNotice(text, info) {
+    // 戰鬥數字會變，每次受擊與收益細節只留在系統日誌。
+    if (/你受到 *[0-9]+ *點傷害|^血煞之力反哺|^閒置過久，未分得隊伍收益|^此地境界過高，修為僅得/.test(text)) return
+    if (recentNotices.has(text)) return
+    const tip = document.createElement('div')
+    tip.className = 'log-notice' + (info ? ' info' : '')
+    tip.setAttribute('role', 'status')
+    recentNotices.set(text, tip)
+    const host = document.querySelectorAll('dialog[open]')
+    const parent = Array.from(host).find(d => d.contains(document.activeElement)) || host[host.length - 1] || document.body
+    let stack = $('logNotices')
+    if (!stack || stack.parentNode !== parent) {
+      stack?.remove()
+      stack = document.createElement('div')
+      stack.id = 'logNotices'
+      parent.append(stack)
+      if (stack.showPopover) {
+        stack.popover = 'manual'
+        stack.showPopover()
+      }
+    }
+    if (stack.childElementCount >= 2) stack.firstElementChild.remove()
+    stack.append(tip)
+    tip.textContent = text
+    setTimeout(() => {
+      if (recentNotices.get(text) === tip) recentNotices.delete(text)
+      tip.remove()
+      if (!stack.childElementCount) stack.remove()
+    }, 3000)
+  }
+  function orpgLog(text, tone, notice) {
     try { town.hudLog.push({ ch: 'log', t: Date.now(), text: String(text), tone: tone || 'normal' }); if (town.hudLog.length > 80) town.hudLog.shift() } catch (e) {}
+    if (tone === 'danger') town.chatUnread?.('log')
+    if (tone === 'danger' || notice === 'info') showLogNotice(String(text), notice === 'info')
   }
   // 按鍵名稱依玩家設定顯示；ORPG_MENU 的 key 是程式原本的按鍵，不可更改
   function orpgKeyLabels(w) {
@@ -222,11 +259,11 @@
     }
     function dots() {
       for (const b of bar.children) {
-        b.classList.toggle('unread', b.value === 'world' ? ['world','trade','recruit'].some(k => unread.has(k)) : unread.has(b.value))
+        b.classList.toggle('unread', b.value === 'world' ? ['world','trade','recruit'].some(k => unread.has(k)) : unread.has(b.value === 'sys' ? 'log' : b.value))
       }
     }
     town.chatUnread = ch => {
-      if (['world','trade','recruit','sect','party','whisper'].includes(ch) && (!visible(ch) || !followChat)) unread.add(ch)
+      if (['world','trade','recruit','sect','party','whisper','log'].includes(ch) && (!visible(ch) || !followChat)) unread.add(ch)
       dots()
     }
     function readChat() {
@@ -246,7 +283,7 @@
       rows.sort((a,b) => a.t - b.t)
       const anchor = !followChat && Array.from(log.children).find(li => li.getBoundingClientRect().bottom > log.getBoundingClientRect().top)
       const y = anchor && anchor.getBoundingClientRect().top
-      log.innerHTML = rows.map(m => `<li data-mid="${esc(m.id ?? m.t)}">${chatHtml(m)}</li>`).join('') + (hint ? '<li>'+hint+'</li>' : '')
+      log.innerHTML = rows.slice(hint ? -99 : -100).map(m => `<li data-mid="${esc(m.id ?? m.t)}">${chatHtml(m)}</li>`).join('') + (hint ? '<li>'+hint+'</li>' : '')
       if (anchor) {
         const next = Array.from(log.children).find(li => li.dataset.mid === anchor.dataset.mid)
         if (next) log.scrollTop += next.getBoundingClientRect().top - y
@@ -268,6 +305,9 @@
     }
     bar.onclick = e => { if (e.target.value) switchTab(e.target.value) }
     sub.onclick = e => { if (e.target.value) switchTab('world', e.target.value) }
+    town.showSentWorld = () => {
+      if (tab === 'world' && world === 'recruit') switchTab('world', 'all')
+    }
     town.resetChat = () => {
       drafts.clear()
       unread.clear()
@@ -517,7 +557,7 @@
   async function partyCall(path, body, done) {
     const r = await api('party/' + path, body)
     if (!r?.ok) { addLog(r?.error || '隊伍操作失敗。', 'danger'); return false }
-    if (done) addLog(done, 'gold')
+    if (done) addLog(done, 'gold', 'info')
     return true
   }
 

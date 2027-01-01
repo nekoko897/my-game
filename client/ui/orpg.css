@@ -952,3 +952,37 @@ dialog#lookPicker {
   #lookPicker canvas { height:calc(100dvh - 196px); min-height:86px }
   #lookPicker label { padding:2px 0 }
 }
+
+#logNotices {
+  position:fixed;
+  inset:calc(env(safe-area-inset-top, 0px) + 8px) 0 auto;
+  margin:0 auto;
+  width:min(440px, calc(100vw - 24px));
+  height:auto;
+  padding:0;
+  border:0;
+  background:transparent;
+  overflow:visible;
+  z-index:2147483647;
+  pointer-events:none;
+}
+#logNotices::backdrop { background:transparent; pointer-events:none }
+#logNotices .log-notice {
+  pointer-events:none;
+  padding:6px 10px;
+  margin:0 auto 4px;
+  background:#201915f5;
+  border:1px solid currentColor;
+  border-radius:8px;
+  color:#ffb0a2;
+  font:600 14px/1.4 sans-serif;
+  text-align:center;
+  overflow-wrap:anywhere;
+}
+#logNotices .info { color:#ffe2a0 }
+@media (max-height:440px) {
+  #logNotices .log-notice { font-size:13px; padding:3px 6px }
+}
+@media (prefers-reduced-motion:reduce) {
+  #logNotices, #logNotices * { animation:none; transition:none }
+}
