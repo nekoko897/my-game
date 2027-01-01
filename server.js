@@ -4,7 +4,7 @@
  * 遊戲規則與資料在 shared/game-rules.js（前端與伺服器共用）。伺服器是唯一計算與保存數值的地方。
  * HERO25=1 → 開放男女 2.5D 造型（預設關閉）。
  * HERO25ONLY=1 → 搭配 HERO25=1，只顯示男女 2.5D 造型，新帳號可首次選角。
- * REPORTS_KEY 工作室看板讀取玩家回報用的金鑰；未設定時停用
+ * REPORTS_KEY 供工作室看板讀取玩家回報與匿名營運統計（線上、註冊、登入），未設定時停用。
  * 測試用環境變數：ACCOUNT_PER_IP=0 → 不限制同一網路建立帳號的數量與間隔（預設最多 3 個、每 2 天 1 個；正式環境不要設定）。
  */
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), crypto = require('crypto')
@@ -179,7 +179,7 @@ const SESSION_IDLE = 7 * 86400000
 function revokeSession(token) {
   sessions.delete(token)
   for (const [id, c] of clients) if (c.token === token) {
-    clients.delete(id)
+    removeClient(id)
     c.res.end()
   }
 }
@@ -306,6 +306,93 @@ function setPassword(key, pw, keepToken) {
   pl.salt = salt; pl.hash = hashPw(pw, salt); dirty = true
   for (const [t, s] of sessions) if (s.key === key && t !== keepToken) revokeSession(t)
 }
+// ===== 工作室營運統計（台灣日曆日） =====
+const statTests = new Set(['測試隊甲', '測試隊乙', '測試隊丙', '測試隊丁', '測試隊戊', '調度測試49'])
+const statPlayer = k => !isNpc(k) && !isGMKey(k) && !statTests.has(k)
+const statDate = t => new Date(t + TW_OFFSET).toISOString().slice(0, 10)
+function safeStats(fn) {
+  try { fn() } catch (e) { console.error('營運統計錯誤', e) }
+}
+function validStats(s) {
+  const count = n => Number.isSafeInteger(n) && n >= 0
+  const record = v => v && typeof v === 'object' && !Array.isArray(v)
+  if (!record(s) || !count(s.since) || s.since > now() || !count(s.logins) || !record(s.days)) return false
+  let total = 0
+  for (const [d, row] of Object.entries(s.days)) {
+    const t = Date.parse(d)
+    if (!Number.isFinite(t) || d !== statDate(t) || !record(row)) return false
+    if (![row.l, row.u, row.p].every(count) || row.u > row.l) return false
+    total += row.l
+  }
+  return total <= s.logins
+}
+let retainedDay
+function statsDay(t) {
+  const d = statDate(t)
+  if (retainedDay !== d) {
+    const cutoff = statDate(t - 59 * DAY_MS)
+    for (const key of Object.keys(db.stats.days)) {
+      if (key < cutoff) { delete db.stats.days[key]; persist() }
+    }
+    retainedDay = d
+  }
+  return d
+}
+function initStats() {
+  if (!validStats(db.stats)) {
+    db.stats = { since: now(), logins: 0, days: {} }
+    persist()
+    for (const pl of Object.values(db.players)) if (pl) delete pl.statDay
+  }
+  statsDay(now())
+}
+function recordLogin(key, pl) {
+  if (!statPlayer(key)) return
+  const d = statsDay(now()), row = db.stats.days[d] ||= { l: 0, u: 0, p: 0 }
+  db.stats.logins++
+  row.l++
+  if (pl.statDay !== d) { row.u++; pl.statDay = d }
+  persist()
+}
+function updatePeak() {
+  safeStats(() => {
+    const d = statsDay(now()), online = onlineKeys().filter(statPlayer).length
+    if (online > (db.stats.days[d]?.p || 0)) {
+      const row = db.stats.days[d] ||= { l: 0, u: 0, p: 0 }
+      row.p = online
+      persist()
+    }
+  })
+}
+function removeClient(id) {
+  if (clients.has(id)) updatePeak()
+  clients.delete(id)
+}
+function statsReport() {
+  const t = now(), { since, logins, days: history } = db.stats
+  const keys = onlineKeys().filter(statPlayer), online = keys.length
+  const away = keys.filter(k => isAway(positions.get(k), t)).length
+  const first = statDate(since), days = []
+  for (let i = 13; i >= 0; i--) {
+    const d = statDate(t - i * DAY_MS), row = history[d]
+    days.push({ d, reg: 0, logins: d < first ? null : row?.l ?? 0,
+      unique: d < first ? null : row?.u ?? 0, peak: d < first ? null : row?.p ?? 0 })
+  }
+  const byDate = new Map(days.map(row => [row.d, row]))
+  let accounts = 0
+  for (const [key, pl] of Object.entries(db.players)) {
+    if (!statPlayer(key)) continue
+    accounts++
+    if (Number.isFinite(pl?.created) && pl.created > 0 && pl.created <= t) {
+      const row = byDate.get(statDate(pl.created))
+      if (row) row.reg++
+    }
+  }
+  const today = days[days.length - 1]
+  today.peak = Math.max(today.peak, online)
+  return { ok: true, now: t, since, online, away, accounts, loginsTotal: logins, today, days }
+}
+
 function onlineKeys() { return [...new Set([...clients.values()].map((c) => c.key))] }
 function presence() {
   return onlineKeys().map((k) => { const p = db.players[k], s = (p && p.save) || {}; return { name: p.name, realm: s.realm || 0, layer: s.layer || 1, sect: s.sect || '' } })
@@ -3347,6 +3434,11 @@ async function handle(req, res) {
   if (p.startsWith('/hd2d/')) { res.writeHead(404); return res.end('Not found') }
 
   // 【工作室看板】伺服器對伺服器呼叫：用專用金鑰驗證，不需玩家登入，也不加 CORS 標頭
+  if (req.method === 'GET' && p === '/api/reports/stats') {
+    res.setHeader('Cache-Control', 'no-store')
+    if (!checkReportsKey(req, res)) return
+    return json(res, 200, statsReport())
+  }
   if (req.method === 'GET' && p === '/api/reports/feed') {
     if (!checkReportsKey(req, res)) return
     res.setHeader('Cache-Control', 'no-store')
@@ -3402,10 +3494,11 @@ async function handle(req, res) {
     sectHomeCheck(key)   // 【宗門駐地】重新驗證資格，不符合先送回主城，下面的 hello 會帶主城位置
     const cid = Symbol()
     clients.set(cid, { res, key, token })
+    updatePeak()
     const streams = [...clients].filter(([, c]) => c.key === key)
     if (streams.length > 3) {
       const [oldId, oldest] = streams[0]
-      clients.delete(oldId)
+      removeClient(oldId)
       oldest.res.end()
     }
     let here = null
@@ -3432,7 +3525,7 @@ async function handle(req, res) {
     if (!wasOnline) { broadcast('presence', presence()); sysChat(`「${db.players[key].name}」進入了修仙界。`) }
     const hb = setInterval(() => res.write(': hb\n\n'), 20000)
     req.on('close', () => {
-      clearInterval(hb); clients.delete(cid)
+      clearInterval(hb); removeClient(cid)
       const me = positions.get(key)
       if (me?.gather?.token === token && ![...clients.values()].some(c => c.token === token)) delete me.gather
       if (Object.hasOwn(db.players, key) && !onlineKeys().includes(key)) { dropPractice(key); if (skillV2) leaveFx(key, me); combat.delete(key); positions.delete(key); posDirty = true; broadcast('presence', presence()); sysChat(`「${db.players[key].name}」離開了修仙界。`) }
@@ -3496,6 +3589,7 @@ async function handle(req, res) {
       R.advance(sv, now(), logs)   // 不補算時間（t 剛設為現在），只套用 GM 全道具等即時設定，並結算洞府
       checkArts(key, sv, logs, true)
       sv.v = (sv.v || 0) + 1; dirty = true
+      safeStats(() => recordLogin(key, pl))
       return json(res, 200, { token, skillV2, hero25, hero25Only, gearLook, name: pl.name, created, ...(hero25Only && { needLook: needsLook(pl) }), gm: isGMKey(key), save: clientSave(sv), mail: pl.mail || [], logs })
     }
     const key = sessionKey(b.token)
@@ -4369,6 +4463,8 @@ async function start() {
     console.error(`雲端資料讀取失敗（第 ${i} 次），5 秒後重試…（請檢查 SUPABASE_HOST／SUPABASE_KEY 與網路）`)
     await new Promise((r) => setTimeout(r, 5000))
   }
+  safeStats(initStats)
+  setInterval(updatePeak, 60000)
   try { sectBuildSync() } catch (e) { console.error('宗門共建初始化錯誤：', e && e.stack || e) }   // 【宗門共建】把雲端的建築等級套用到加成計算
   try { partyRestore() } catch (e) { console.error('隊伍還原錯誤：', e && e.stack || e) }   // 【組隊】還原重啟前的隊伍
   try { sectWarTick() } catch (e) { console.error('宗門爭鋒初始化錯誤：', e && e.stack || e) }   // 【宗門爭鋒】啟動時檢查週數（必要時結算並開新週）
