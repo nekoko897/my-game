@@ -1285,7 +1285,7 @@
         const html = [
           `⚡ 大境界瓶頸：需渡過 <b>${t.secs || '?'}</b> 秒雷劫，晉入 <b>${REALMS[state.realm + 1] || ''}</b> 期`,
           `🛡 雷劫減傷 <b>${guard}%</b>（破境丹、渡劫靈符與裝備的突破加成會轉為雷劫減傷，最高 60%）`,
-          '⚠ 失敗會損失一半修為，30% 機率跌回第八層',
+          '⚠ 失敗會損失一半修為並受傷，不會掉境界',
         ]
         if (!ready) html.push('<span class="trib-warn">修為尚未圓滿</span>')
         const s = html.map((x) => `<div>${x}</div>`).join('')
