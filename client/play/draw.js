@@ -439,7 +439,7 @@
     const edge = (town.miniRect ? town.miniRect.x : W - townSafe.r) - townSafe.l
     const badge = m.war ? '⚔ 爭奪中' : ''
     const badgeWidth = badge ? Math.ceil(ctx.measureText(badge).width) + 12 : 0
-    const location = locationLabel(ctx, m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${Object.keys(town.players).length} 人在場`, edge - badgeWidth - (fullscreenButton.hidden ? (m.id === 'town' ? 100 : 12) : (m.id === 'town' ? 190 : 110)))
+    const location = locationLabel(ctx, m.id === 'cave' ? `${(state.cave && CAVE_LEVELS[state.cave.lv].name) || m.name} · 只有你` : `${m.name || '主城'} · ${(net.online ?? []).filter((p) => Object.hasOwn(town.players, p.name)).length} 人在場`, edge - badgeWidth - (fullscreenButton.hidden ? (m.id === 'town' ? 100 : 12) : (m.id === 'town' ? 190 : 110)))
     const left = location.w + badgeWidth + 14
     if (hd.button) {
       const room = edge - left - 8
