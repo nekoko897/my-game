@@ -2549,11 +2549,6 @@
       s.xp = Math.floor(s.xp * 0.5)
       s.hp = Math.max(1, Math.round(maxHp(s) * 0.3))
       log(out, '雷劫加身，渡劫失敗……損失一半修為。', 'danger')
-      if (s.layer >= 7 && Math.random() < 0.3) {   // 與一般突破失敗相同的跌落邏輯
-        s.layer--
-        s.xp = Math.min(s.xp, required(s)); s.hp = Math.min(s.hp, maxHp(s))
-        log(out, `瓶頸反噬，境界跌落至${REALMS[s.realm]}期第${NUM[s.layer - 1]}層！`, 'danger')
-      }
     }
     return s
   }
@@ -5163,11 +5158,6 @@
         s.xp = Math.floor(s.xp * 0.5)
         s.hp = Math.max(1, s.hp - Math.round(40 * hpRatio(s)))
         log(out, '衝擊瓶頸失敗，靈氣逆衝經脈，氣血受損，損失一半修為。', 'danger')
-        if (s.layer >= 7 && Math.random() < 0.3) {
-          s.layer--
-          s.xp = Math.min(s.xp, required(s)); s.hp = Math.min(s.hp, maxHp(s))
-          log(out, `瓶頸反噬，境界跌落至${REALMS[s.realm]}期第${NUM[s.layer - 1]}層！`, 'danger')
-        }
       }
     },
 
