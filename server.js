@@ -1037,6 +1037,10 @@ function renamePlayer(old, name) {
   positions.delete(old)
   partyRename(old, key)   // 【組隊】隊伍、邀請、申請跟著改名
   if (key !== old) mjRename(old, key)   // 【小秘境】副本成員與等待中的隊友邀請跟著改名（mijingRun 在存檔裡，已隨帳號搬移）
+  for (const m of whisperHistory) {
+    if (m.fromKey === old) { m.fromKey = key; m.from = name }
+    if (m.toKey === old) { m.toKey = key; m.to = name }
+  }
   dirty = true; posDirty = true
   return pl
 }
@@ -4349,7 +4353,7 @@ async function handle(req, res) {
       if (ml > 0) return json(res, 403, { error: `你已被管理員禁言，剩餘約 ${Math.ceil(ml / 60000)} 分鐘。` })
       const legacy = !Object.hasOwn(b, 'ch')
       const ch = legacy ? (b.party === true ? 'party' : b.to ? 'whisper' : 'world') : b.ch
-      if ((legacy || ch === 'world') && raw.startsWith('/')) return json(res, 400, { error: '請確認聊天指令格式' })
+      if (raw.startsWith('／') || ((legacy || ch === 'world') && raw.startsWith('/'))) return json(res, 400, { error: '請確認聊天指令格式' })
       if (!legacy && (!chatCh.includes(ch) ||
           (b.party !== undefined && b.party !== (ch === 'party')) ||
           (ch === 'whisper' ? typeof b.to !== 'string' || !b.to.trim() : b.to !== undefined))) {
@@ -4363,13 +4367,14 @@ async function handle(req, res) {
         const pt = partyGet(key)
         if (!pt) return json(res, 400, { error: '你沒有隊伍' })
         Object.assign(msg, { party: true, partyKeys: pt.members })
-      } else if (ch === 'whisper') {
+      }
+      const cooldown = chatCooldown(key, ch)
+      if (cooldown) return json(res, 429, { error: cooldown })
+      if (ch === 'whisper') {
         const tk = String(b.to).toLowerCase()
         if (!Object.hasOwn(db.players, tk) || !onlineKeys().includes(tk)) return json(res, 404, { error: '對方不在線上' })
         Object.assign(msg, { to: db.players[tk].name, toKey: tk })
       }
-      const cooldown = chatCooldown(key, ch)
-      if (cooldown) return json(res, 429, { error: cooldown })
       chat(msg)
       return json(res, 200, { ok: true })
     }
