@@ -288,7 +288,7 @@ window.addEventListener('keydown', e => {
     const gmPreset = e.target.closest('[data-gm-msg-preset]')
     if (gmPreset) {
       const input = $(gmPreset.dataset.gmMsgPreset)
-      const text = gmPreset.textContent
+      const text = gmPreset.dataset.gmText
       input.value = input.value === text ? '' : text
       return
     }
@@ -372,7 +372,7 @@ window.addEventListener('keydown', e => {
     if (e.target.id !== 'chatForm') return
     e.preventDefault()
     const i = $('chatInput'), v = i.value
-    sendChat(v, 'world', true).then(ok => { if (ok && i.value === v) i.value = '' })
+    sendChat(v, 'world', true).then(ok => { const current = $('chatInput'); if (ok && current?.value === v) current.value = '' })
   })
   $('skills').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-skill]')

@@ -16,6 +16,7 @@
     btn.disabled = false; btn.textContent = '連線登入'
     if (r.error || !r.token) { err.textContent = r.error || '登入失敗'; return }
     net.token = r.token; net.name = r.name
+    prepareChatOwner()
     state.isGM = !!r.gm
     receiveLookFlags(r, true)
     if (!net.hero25Only) Looks.preloadBase?.()
@@ -204,8 +205,8 @@
     g.drawImage(sh, col * w, row * h, w, h, (W - w * zoom) / 2, H - 20 - h * zoom, w * zoom, h * zoom)
   }
 
-  function addLog(text, tone = 'normal') {
-    if (typeof orpgLog === 'function') orpgLog(text, tone)   // 【ORPG 介面】也顯示在左下角
+  function addLog(text, tone = 'normal', notice) {
+    if (typeof orpgLog === 'function') orpgLog(text, tone, notice)   // 【ORPG 介面】也顯示在左下角
     const li = document.createElement('li')
     li.className = 'tone-' + tone
     li.textContent = text

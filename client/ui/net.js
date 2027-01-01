@@ -107,14 +107,20 @@
   window.addEventListener('online', () => { if (dc.el && dc.el.style.display === 'flex' && !dc.fatal) dcPaint() })
 
   let realmNoticeMap = null
-  function connectStream() {
-    clearDummyPanel()
+  function prepareChatOwner() {
     if (net.chatOwner !== net.name) {
       net.chatOwner = net.name
       net.chat = []
       town.hudLog = []
+      clearLogNotices()
+      $('log')?.replaceChildren()
+      if ($('chatInput')) $('chatInput').value = ''
+      if ($('worldChatError')) $('worldChatError').textContent = ''
       town.resetChat?.()
     }
+  }
+  function connectStream() {
+    clearDummyPanel()
     net.chatCh = []
     const es = new EventSource('/api/stream?token=' + net.token + '&chat=2')
     net.es = es
@@ -191,8 +197,8 @@
     on('party', (d) => partySet(d))                  // 【組隊】隊伍狀態（沒有隊伍為 null）
     on('partyInvite', (d) => partyInviteShow(d))
     on('partyApply', (d) => partyApplyShow(d))
-    on('partyDeclined', (d) => addLog(`「${d.name}」婉拒了組隊邀請。`, 'normal'))
-    on('partyKicked', () => addLog('你被移出了隊伍。', 'danger'))
+    on('partyDeclined', (d) => addLog(`「${d.name}」婉拒了組隊邀請。`, 'normal', 'info'))
+    on('partyKicked', () => addLog('你被移出了隊伍。', 'danger', 'info'))
     on('mail', (d) => { if (d.state) applyServerState(d.state); applyMail(d.mail) })
     es.onerror = () => {
       if (es === net.es) clearDummyPanel()
@@ -386,9 +392,10 @@
     const error = $(panel ? 'worldChatError' : 'chatError')
     const fail = reason => { if (error) error.textContent = reason; return false }
     if (error) error.textContent = ''
-    let text = raw.trim(), ch = panel ? 'world' : channel, to
+    let text = raw.trim().replace(/^／/, '/'), ch = panel ? 'world' : channel, to
     if (!text) return fail('請輸入內容')
-    if (text.startsWith('/')) {
+    const command = text.startsWith('/')
+    if (command) {
       if (panel) return fail('世界面板只發閒聊，不支援指令')
       const cmd = text.match(/^\/([pstw])\s+(.+)$/i)
       if (!cmd) return fail('請用 /p、/s、/t 加空格與內容，或 /w 道號 內容')
@@ -396,7 +403,7 @@
       text = cmd[2]
     }
     if (ch === 'whisper') {
-      if (raw.trim().startsWith('/')) {
+      if (command) {
         const pair = text.match(/^(\S+)\s+(.+)$/)
         if (!pair) return fail('密語請輸入「/w 道號 內容」')
         to = pair[1]
@@ -408,7 +415,9 @@
     }
     if (['trade','sect'].includes(ch) && !net.chatCh?.includes(ch)) return fail('伺服器尚未開放此頻道')
     const r = await api('chat', {text, ch, to, party: ch === 'party' ? true : undefined})
-    return r.ok ? true : fail(r.error || '發送失敗')
+    if (!r.ok) return fail(r.error || '發送失敗')
+    if (ch === 'world') town.showSentWorld?.()
+    return true
   }
 
 
