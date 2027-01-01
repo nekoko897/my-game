@@ -18,8 +18,10 @@ window.gameSettings = (() => {
     'ctl.dragAim': { def: true, label: '技能拖曳瞄準', options: ON_OFF },
     'ctl.autoTarget': { def: true, label: '單體技能自動鎖定', options: ON_OFF },
     'ctl.keys': { def: {} },
+    'audio.sfxVolume': { def: 60 },
+    'audio.sfxMuted': { def: false, label: '音效靜音', options: ON_OFF },
     'audio.bgmVolume': { def: 70 },
-    'audio.bgmMuted': { def: false, label: '靜音', options: ON_OFF },
+    'audio.bgmMuted': { def: false, label: '音樂靜音', options: ON_OFF },
   }
 
   // 功能面板的 id 與 hud.js 的 ORPG_MENU 相同，可直接交給 orpgOpen()。
@@ -40,7 +42,7 @@ window.gameSettings = (() => {
     const field = Object.hasOwn(FIELDS, key) && FIELDS[key]
     if (!field) return
     if (field.options) return field.options.some(([v]) => v === value) ? value : undefined
-    if (key === 'audio.bgmVolume') return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : undefined
+    if (key === 'audio.bgmVolume' || key === 'audio.sfxVolume') return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : undefined
     if (!value || typeof value !== 'object' || Array.isArray(value)) return
     return Object.fromEntries(KEY_ACTIONS.filter(({ id }) => typeof value[id] === 'string' && value[id])
       .map(({ id }) => [id, value[id].toLowerCase()]))
@@ -75,7 +77,7 @@ window.gameSettings = (() => {
   }
 
   /* ---------- 設定畫面 ---------- */
-  const TABS = [['lang', '語言'], ['gfx', '畫面'], ['ctl', '操作'], ['audio', '音樂']]
+  const TABS = [['lang', '語言'], ['gfx', '畫面'], ['ctl', '操作'], ['audio', '聲音']]
   const KEY_NAMES = { ' ': '空白鍵', tab: 'Tab', enter: 'Enter', backspace: 'Backspace', insert: 'Insert', delete: 'Delete', home: 'Home', end: 'End', pageup: 'Page Up', pagedown: 'Page Down' }
   const keyName = (key) => KEY_NAMES[key] || key.toUpperCase()
   const keyOf = ({ id, def }) => values['ctl.keys'][id] || def
@@ -83,8 +85,14 @@ window.gameSettings = (() => {
 
   const options = (key) => FIELDS[key].options.map(([, text], i) =>
     `<button type="button" data-set="${key}" data-i="${i}"${key === 'lang' ? ` lang="${FIELDS.lang.options[i][0]}" translate="no"` : ''}>${text}</button>`).join('')
-  const rows = (tab) => Object.keys(FIELDS).filter((key) => key.startsWith(tab + '.') && FIELDS[key].options).map((key) =>
-    `<div class="setRow" role="group" aria-label="${FIELDS[key].label}"><span>${FIELDS[key].label}</span><div>${options(key)}</div></div>`).join('')
+  const optionRow = (key) =>
+    `<div class="setRow" role="group" aria-label="${FIELDS[key].label}"><span>${FIELDS[key].label}</span><div>${options(key)}</div></div>`
+  const rows = (tab) => Object.keys(FIELDS).filter((key) => key.startsWith(tab + '.') && FIELDS[key].options).map(optionRow).join('')
+  const audioGroup = (channel, label) => `
+    <div>
+      <label class="setRow"><span>${label}音量</span><div class="setVolume"><input data-channel="${channel}" type="range" min="0" max="100" step="1"><output></output></div></label>
+      ${optionRow('audio.' + channel + 'Muted')}
+    </div>`
 
   function build() {
     win = document.createElement('dialog')
@@ -106,16 +114,21 @@ window.gameSettings = (() => {
           <div class="keyList">${KEY_ACTIONS.map(({ id, label }) => `<div><span>${label}</span><button type="button" data-key-id="${id}"></button></div>`).join('')}</div>
         </section>
         <section data-page="audio">
-          <label class="setRow"><span>音樂音量</span><div class="setVolume"><input type="range" min="0" max="100" step="1"><output></output></div></label>
-          ${rows('audio')}
+          ${audioGroup('bgm', '音樂')}
+          ${audioGroup('sfx', '音效')}
         </section>
       </div>`
     win.addEventListener('click', onClick)
-    win.querySelector('input').addEventListener('input', (e) => {
-      const volume = Number(e.target.value)
-      if (volume && values['audio.bgmMuted']) set('audio.bgmMuted', false)   // 與喇叭旁的滑桿一致
-      set('audio.bgmVolume', volume)
-    })
+    for (const slider of win.querySelectorAll('[data-channel]')) {
+      const channel = slider.dataset.channel
+      const prefix = 'audio.' + channel
+      slider.addEventListener('input', () => {
+        const volume = slider.valueAsNumber
+        if (volume > 0 && values[prefix + 'Muted']) set(prefix + 'Muted', false)
+        set(prefix + 'Volume', volume)
+      })
+      if (channel === 'sfx') slider.addEventListener('change', () => window.SFX?.play('hit'))
+    }
     win.addEventListener('close', () => stopWaiting())
     window.addEventListener('settingschange', paint)
     document.body.append(win)
@@ -132,8 +145,11 @@ window.gameSettings = (() => {
       b.setAttribute('aria-label', `${action.label}：${b.textContent}`)
     }
     win.querySelector('.langApply').hidden = values.lang === loadedLang
-    win.querySelector('input').value = values['audio.bgmVolume']
-    win.querySelector('output').textContent = values['audio.bgmVolume'] + '%'
+    for (const slider of win.querySelectorAll('[data-channel]')) {
+      const volume = values['audio.' + slider.dataset.channel + 'Volume']
+      slider.value = volume
+      slider.nextElementSibling.textContent = volume + '%'
+    }
   }
   function showTab(tab) {
     for (const b of win.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab))
