@@ -383,7 +383,16 @@
     const primary = hits.find(h => !h.x)
     let lunged = false, contact = null
     let sounds = skill?.aoe || hits.some(h => h.mi !== hits[0].mi) ? 3 : 6
-    let killed = false
+    const isCombo = h => h.x && h.n === '靈寵合擊' && state.activePet != null && state.activePet !== ''
+    let reservePet = hits.some(h => h.pd > 0 || (isCombo(h) && h.dmg > 0))
+    let killed = false, lootAfter = 0
+    function sound(name, delay, rate = 1) {
+      if (dot || sounds <= (reservePet && name !== 'pet' ? 1 : 0)) return
+      if (window.SFX?.play(name, {delay, rate})) {
+        sounds--
+        if (name === 'pet') reservePet = false
+      }
+    }
     for (const [i, h] of hits.entries()) {
       const beats = Array.isArray(hitMs) ? hitMs : null
       const delay = beats ? Math.min(700,beats[0]) : hitMs + i * 40
@@ -392,7 +401,7 @@
       const at = { x:h.mx*TS, y:h.my*TS + (mob?.bossArt ? -mob.bossArt.height : mobImpact(mob)) }
       const pd = h.pd || 0
       const owner = h.dmg - pd
-      const combo = h.x && h.n === '靈寵合擊' && state.activePet != null && state.activePet !== ''
+      const combo = isCombo(h)
       if (!dot && !lunged && map === town.map && typeof petLunge === 'function' &&
           (primary?.pd > 0 ? h === primary : combo)) {
         contact = petLunge(null, {x:h.mx,y:h.my,at:meleePoint(mob,h.mx,h.my)}, delay)
@@ -406,24 +415,19 @@
       for (let j=0;j<count;j++) {
         const amount = count === 1 ? owner : Math.floor(owner/count) + (j < owner%count ? 1 : 0)
         const when = j ? beats[j] : combo ? petDelay : delay
-        if (!dot && amount > 0 && sounds > 0) {
-          window.SFX?.play(skill ? 'skill' : 'hit', {delay:when, rate:1 + Math.min(j * .02, .08)})
-          sounds--
-        }
+        if (amount > 0 && !combo) sound(skill ? 'skill' : 'hit', when, 1 + Math.min(j * .02, .08))
         offset = SkillFX.number('world',at,amount,skill ? 1 : 0,when,'',h.mi,extra)
       }
-      if (!dot && pd > 0 && sounds > 0) {
-        window.SFX?.play('pet', {delay:petDelay})
-        sounds--
-      }
+      if (pd > 0 || (combo && owner > 0)) sound('pet', petDelay)
       if (!dot && !killed && h.hp === 0 && !mob?.dummy && !h.dummy) {
-        window.SFX?.play('kill', {delay:count > 0 && beats ? Math.max(fallDelay, beats[count-1]) : fallDelay})
+        const killDelay = count > 0 && beats ? Math.max(fallDelay, beats[count-1]) : fallDelay
+        if (window.SFX?.play('kill', {delay:killDelay})) lootAfter = performance.now() + killDelay + 120
         killed = true
       }
       if (pd > 0) offset = SkillFX.number('world',at,pd,skill ? 1 : 0,petDelay,'',h.mi,null,true)
       if (!dot && h.hp === 0 && offset != null && map === town.map) {
         const name = (i === 0 && r.name) || (mob && map.types?.[mob.t]?.name)
-        fieldKill.rewardFx(map, name, performance.now() + fallDelay + 450)
+        fieldKill.rewardFx(map, name, performance.now() + fallDelay + 450, null, lootAfter)
       }
       if (petKill && mob && map === town.map) mob.fallAt = performance.now() + fallDelay
       const o = town.mobs[h.mi]
@@ -596,7 +600,7 @@
     render(); renderInfo()
   }
   // 擊殺通知只有名稱，同名妖獸依序配對。只等待畫面，結算照常進行。
-  fieldKill.rewardFx = function (map, name, due, reward) {
+  fieldKill.rewardFx = function (map, name, due, reward, lootAfter = 0) {
     if (map !== town.map || town.curMap === 'town') return
     const queue = town.rewardFx || (town.rewardFx = [])
     const index = queue.findIndex(e => e.map === map && !!e.reward !== !!reward && (!name || !e.name || e.name === name))
@@ -608,7 +612,12 @@
       const { x, y } = town.me
       if (d.loot?.length) setTimeout(() => {
         if (town.map !== map) return
-        window.SFX?.play('loot')
+        // 只延後聲音，掉落飄字仍照原時間顯示。
+        const remaining = lootAfter - performance.now()
+        if (remaining > 0) setTimeout(() => {
+          if (town.map === map) window.SFX?.play('loot')
+        }, Math.ceil(remaining))
+        else window.SFX?.play('loot')
         let line = 0
         for (const l of d.loot) if (ITEMS[l.item]) townFloat(x, y - (58 + offset + line++ * 18) / TS, `${ITEMS[l.item].name}×${l.qty}`, '#8fd0ff', 0, l.item)
       }, 250)
@@ -616,10 +625,11 @@
     if (index >= 0) {
       const [other] = queue.splice(index, 1)
       clearTimeout(other.timer)
+      if (reward) lootAfter = other.lootAfter
       show(reward || other.reward, due == null ? other.due : due)
       return
     }
-    const entry = { map, name, due, reward }
+    const entry = { map, name, due, reward, lootAfter }
     queue.push(entry)
     entry.timer = setTimeout(() => {
       queue.splice(queue.indexOf(entry), 1)
