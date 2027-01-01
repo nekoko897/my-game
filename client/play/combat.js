@@ -382,6 +382,8 @@
     if (v2 && map !== town.map) return
     const primary = hits.find(h => !h.x)
     let lunged = false, contact = null
+    let sounds = skill?.aoe || hits.some(h => h.mi !== hits[0].mi) ? 3 : 6
+    let killed = false
     for (const [i, h] of hits.entries()) {
       const beats = Array.isArray(hitMs) ? hitMs : null
       const delay = beats ? Math.min(700,beats[0]) : hitMs + i * 40
@@ -403,7 +405,20 @@
       let offset
       for (let j=0;j<count;j++) {
         const amount = count === 1 ? owner : Math.floor(owner/count) + (j < owner%count ? 1 : 0)
-        offset = SkillFX.number('world',at,amount,skill ? 1 : 0,j ? beats[j] : combo ? petDelay : delay,'',h.mi,extra)
+        const when = j ? beats[j] : combo ? petDelay : delay
+        if (!dot && amount > 0 && sounds > 0) {
+          window.SFX?.play(skill ? 'skill' : 'hit', {delay:when, rate:1 + Math.min(j * .02, .08)})
+          sounds--
+        }
+        offset = SkillFX.number('world',at,amount,skill ? 1 : 0,when,'',h.mi,extra)
+      }
+      if (!dot && pd > 0 && sounds > 0) {
+        window.SFX?.play('pet', {delay:petDelay})
+        sounds--
+      }
+      if (!dot && !killed && h.hp === 0 && !mob?.dummy && !h.dummy) {
+        window.SFX?.play('kill', {delay:count > 0 && beats ? Math.max(fallDelay, beats[count-1]) : fallDelay})
+        killed = true
       }
       if (pd > 0) offset = SkillFX.number('world',at,pd,skill ? 1 : 0,petDelay,'',h.mi,null,true)
       if (!dot && h.hp === 0 && offset != null && map === town.map) {
@@ -557,6 +572,7 @@
     render(); renderInfo()
   }
   function fieldHit(d) {   // 伺服器已扣好氣血，這裡只顯示
+    if (d.dmg > 0) window.SFX?.play('hurt')
     if (d.gatherStop || d.hp <= 0) gatherStop()
     mobAttack(d)
     if (R.skillV2() && (d.v == null || d.v >= (state.v || 0))) {
@@ -592,6 +608,7 @@
       const { x, y } = town.me
       if (d.loot?.length) setTimeout(() => {
         if (town.map !== map) return
+        window.SFX?.play('loot')
         let line = 0
         for (const l of d.loot) if (ITEMS[l.item]) townFloat(x, y - (58 + offset + line++ * 18) / TS, `${ITEMS[l.item].name}×${l.qty}`, '#8fd0ff', 0, l.item)
       }, 250)
@@ -679,6 +696,9 @@
     if (aim) roFace(aim.x, aim.y)
     let impactAt = 0
     if (!skill && tg && fxTownOn()) {
+      const weapon = window.SFX && R.gearLook(state.equipped).split('.')[0]
+      if (weapon === 'w7') window.SFX?.play('whip')
+      else window.SFX?.play('swing', {rate:weapon === 'w12' ? 1.2 : weapon === 'w6' || weapon === 'w11' ? .8 : 1})
       SkillFX.act(net.name, 'attack', tg)
       const palmFrom = () => {
         const a = fxMe()

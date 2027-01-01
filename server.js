@@ -939,7 +939,7 @@ function sectBuildUp(sect, build) {
 }
 
 /* ---------- HTTP ---------- */
-const MIME = { '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif', '.mp3': 'audio/mpeg' }
+const MIME = { '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' }
 function body(req) {
   // 先把收到的位元組全部接起來再一次轉成文字：中文一個字是 3 個位元組，
   // 若逐段轉文字，剛好被切在一個字中間時會變成「�」（例：道號「貓貓者」變成「貓���者」）
@@ -3350,8 +3350,8 @@ function serveHd2d(req, res, rawPath) {
   })
 }
 
-// 【背景音樂】只開放曲目表 /audio/bgm.json 與 /audio/bgm/<檔名>.mp3，其餘 /audio/ 路徑一律 404
-const AUDIO_FILE = /^\/audio\/(?:bgm\.json|bgm\/[a-z0-9][a-z0-9_-]{0,31}\.mp3)$/
+// 【背景音樂與音效】只開放曲目表 /audio/bgm.json、/audio/bgm/<檔名>.mp3 與 /audio/sfx/<檔名>.wav，其餘 /audio/ 路徑一律 404
+const AUDIO_FILE = /^\/audio\/(?:bgm\.json|bgm\/[a-z0-9][a-z0-9_-]{0,31}\.mp3|sfx\/[a-z0-9][a-z0-9_-]{0,31}\.wav)$/
 // 解析 Range 標頭：回傳 null＝送整個檔案、false＝範圍不合法（416）、{ start, end }＝部分內容
 function parseRange(value, size) {
   // 非 bytes 單位、或一次要求多段範圍時，依 HTTP 規範可忽略 Range，直接送整個檔案
@@ -3377,16 +3377,16 @@ function serveAudio(req, res, rawPath) {
   const full = path.join(__dirname, rawPath)
   fs.stat(full, (err, st) => {
     if (err || !st.isFile()) return missing()
-    const ext = path.extname(full), mp3 = ext === '.mp3'
+    const ext = path.extname(full), isAudio = ext === '.mp3' || ext === '.wav'
     const tag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`
-    const headers = { 'Cache-Control': mp3 ? 'public, max-age=86400' : 'no-cache', ETag: tag }
-    if (mp3) headers['Accept-Ranges'] = 'bytes'
+    const headers = { 'Cache-Control': isAudio ? 'public, max-age=86400' : 'no-cache', ETag: tag }
+    if (isAudio) headers['Accept-Ranges'] = 'bytes'
     const tags = (req.headers['if-none-match'] || '').split(',').map(t => t.trim().replace(/^W\//, ''))
     if (tags.includes('*') || tags.includes(tag)) { res.writeHead(304, headers); return res.end() }
 
     // If-Range 與目前版本不符時要送整個檔案，避免新舊檔案的片段混在一起；HEAD 不處理 Range
     const ifRange = req.headers['if-range']
-    const range = mp3 && !head && (!ifRange || ifRange.trim() === tag) ? parseRange(req.headers.range, st.size) : null
+    const range = isAudio && !head && (!ifRange || ifRange.trim() === tag) ? parseRange(req.headers.range, st.size) : null
     if (range === false) {
       res.writeHead(416, { 'Content-Range': `bytes */${st.size}`, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' })
       return res.end()
