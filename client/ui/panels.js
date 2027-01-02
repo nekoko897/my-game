@@ -557,7 +557,7 @@
           <div class="row" style="align-items:baseline${v3 ? ';flex-wrap:wrap' : ''}"><span class="bold${v3 && s.grade === 'advanced' ? ' advancedSkill' : ''}">${s.name}</span><span class="xs" style="color:${g.color}">${g.label} · ${SKILL_TYPES[s.type]}</span></div>
           <span class="xs muted" style="line-height:1.6">${s.description}</span>
           ${v3 ? skillTags(s) : `<span class="xs" style="color:var(--accent);line-height:1.6">${skillEffectText(s)}</span>`}
-          <span class="xs muted">消耗 ${uiSkillStats(s).cost} 靈力 · 冷卻 ${s.cooldown} 息 · ${REALMS[s.req]}期可用${battleOnly ? ' · 僅戰鬥中' : ''}</span>
+          <span class="xs muted">消耗 ${uiSkillStats(s).cost} 靈力 · 冷卻 ${s.cooldown} 息${v3 && state.gm === true ? '' : ` · ${REALMS[s.req]}期可用`}${battleOnly ? ' · 僅戰鬥中' : ''}</span>
           ${drag ? `<span class="xs" style="color:var(--tone-gold-2)">${townPhone() ? '在快捷列設定中選用' : '⇩ 拖到下方快捷列'}${roHotbar().includes(s.id) ? `（目前在第 ${roHotbar().indexOf(s.id) + 1} 格）` : ''}</span>` : ''}
           ${!v3 && s.range ? `<span class="xs muted">野外：${s.cast ? `詠唱 ${s.cast} 秒` : '瞬發'} · 射程 ${s.range} 格${s.aoe ? ` · 範圍 ${s.aoe} 格（每隻 ${Math.round(R.RO_AOE_SCALE * 100)}% 傷害）` : ' · 單體'}</span>` : ''}
           ${v3 ? skillDetails(s) : ''}${extra}
@@ -577,6 +577,17 @@
     const title = (t) => `<h3 class="panel-title" style="font-size:12px;margin:14px 0 8px">${t}</h3>`
     const basics = SKILLS.filter((s) => s.grade === 'basic')
     let html = (R.skillV2() ? artSections(title) : '') + title('基礎功法') + '<ul class="stack">' + basics.map((s) => skillCard(s)).join('') + '</ul>'
+    if (R.skillV2() && state.gm === true) {
+      const expanded = new Set(Array.from($('infoBody').querySelectorAll('details[data-skill-sect][open]'), el => el.dataset.skillSect))
+      for (const group of SECTS) {
+        const skills = SKILLS.filter(s => s.sect === group.id)
+        html += `<details data-skill-sect="${group.id}"${expanded.has(group.id) ? ' open' : ''} style="min-width:0;overflow-wrap:anywhere">
+          <summary style="min-height:44px;line-height:44px;cursor:pointer;color:var(--primary)">${group.name} · ${skills.length} 門</summary>
+          <ul class="stack">${skills.map(s => skillCard(s)).join('')}</ul>
+        </details>`
+      }
+      return html
+    }
     if (!sect) {
       html += title('宗門功法') + '<p class="xs muted" style="line-height:1.7">' + (R.skillV2() ? '你目前是散修。' : '你目前是散修，只會基礎功法。') + '拜入宗門即可習得宗門專屬功法，並能以貢獻在宗門寶庫兌換高階功法。</p>'
       return html + secretSection(title)
@@ -1234,7 +1245,7 @@
   function renderSkills() {
     $('skills').innerHTML = usableSkills().map((s, i) => {
       const cd = state.cooldowns[s.id] || 0
-      const locked = (s.req || 0) > state.realm
+      const locked = !R.skillReqOk(state, s)
       const disabled = cd > 0 || state.mp < uiSkillStats(s).cost || locked
       const g = panelGrade(s.grade)
       return `

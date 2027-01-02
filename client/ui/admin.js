@@ -487,7 +487,7 @@
         <span class="xs muted num">你的氣血 ${state.hp} / ${maxHp()}　靈力 ${state.mp} / ${maxMp()}</span>
         <div class="actions" style="margin-top:12px"><button type="button" class="btn btn-gold" data-boss-attack ${b.alive ? '' : 'disabled'}>出手<small>${bossAtkCost()} 靈力</small></button></div>
         ${R.skillV2() && b.alive ? '<div class="actions" style="flex-wrap:wrap;margin-top:8px">' + usableSkills().filter(s => !s.effects.some(e => e.t === 'dmg')).map(s =>
-          `<button type="button" class="btn" data-boss-support="${s.id}" ${state.realm < s.req ? 'disabled' : ''}>${s.name}<small>${uiSkillStats(s).cost} 靈力 · 普攻傷害</small></button>`).join('') + '</div>' : ''}
+          `<button type="button" class="btn" data-boss-support="${s.id}" ${!R.skillReqOk(state, s) ? 'disabled' : ''}>${s.name}<small>${uiSkillStats(s).cost} 靈力 · 普攻傷害</small></button>`).join('') + '</div>' : ''}
         ${net.bossLog.length ? `<ol class="battle-log xs muted" style="margin-top:12px;text-align:left">${net.bossLog.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
       </div>
       <h3 class="panel-title" style="font-size:12px;margin-bottom:8px">傷害榜</h3>
