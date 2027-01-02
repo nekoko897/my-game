@@ -355,7 +355,7 @@
     const keep = {}
     for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'gmBroadcastStones', 'gmBroadcastContribution', 'gmBroadcastItem', 'gmBroadcastQty', 'gmBroadcastMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'partyName', 'partyText', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const active = document.activeElement
-    const focusId = body.contains(active) ? active.id : null
+    const focusId = body.contains(active) && active.id !== 'gmSearch' ? active.id : null
     const caret = focusId && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null
     // 份數可能由多張卡共用，洞府用配方編號，工坊用煉製按鈕的物品編號定位。
     const card = body.contains(active) && active.matches('[data-batch],[data-craft-aura]') ? active.closest('li') : null
@@ -410,6 +410,7 @@
         break
     }
     if (view === 'pets') updatePetPanel(body, html)
+    else if (view === 'gm' && state.isGM) gmTravel.mount(body, html, changed)
     else body.innerHTML = html
     if (view === 'market') refreshShop()
     for (const [id, v] of Object.entries(keep)) {
