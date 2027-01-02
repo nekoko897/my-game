@@ -787,6 +787,12 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
   font:inherit; font-weight:bold; color:inherit; text-shadow:inherit; cursor:pointer; text-decoration:underline
 }
 #chatLog li { overflow-wrap:anywhere }
+/* 世界面板的共用按鈕以 !important 設定底色和字色。 */
+#townWrap.orpg #chatLog li > button.chatName.gmBadge {
+  background:#a01818 !important; color:#ffe08a !important;
+  border-color:#a01818; border-image:none; box-shadow:none;
+  &:focus { outline:2px solid #481010; outline-offset:1px }
+}
 :is(#townWrap.orpg #orpgChat #orpgChatLog, #chatLog) li:has(> .gmBadge) {
   background:#ffe08a; color:#7a1010; font-weight:bold; text-shadow:none;
   box-shadow:inset 3px 0 #a01818; padding-left:5px;
