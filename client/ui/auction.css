@@ -71,6 +71,10 @@
 #auctionWindow .au-footer [data-cmd=review] { margin:0 }
 #auctionWindow .au-bids { display:grid; grid-template-columns:repeat(3,1fr); grid-column:1/-1 }
 #auctionWindow .au-bids button { padding:3px; line-height:1.25; font-size:12px }
+#auctionWindow .au-fees { font-size:12px; padding-block:4px }
+#auctionWindow .au-footer [data-cmd=buy] { display:block; width:100%; grid-column:1/-1; margin:2px 0 }
+#auctionWindow .au-footer:has(.au-confirm:not([hidden])) :is(.au-bids,label,[data-cmd=buy]) { display:none }
+#auctionWindow .au-row time { font-size:12px; text-wrap:balance }
 #auctionWindow .au-extra { flex:0 0 100%; display:flex; gap:4px }
 #auctionWindow .au-extra select { flex:1 }
 #auctionWindow .au-row small, #auctionWindow .au-note { display:block; font-size:12px; color:#76512c }
@@ -141,6 +145,8 @@
   #auctionWindow .au-title h3, #auctionWindow .au-footer :is(input,p,.au-confirm) { margin:0 }
   #auctionWindow .au-title .au-icon { height:36px }
   #auctionWindow .au-title .itemArt { width:36px }
+  #auctionWindow .au-data { margin:0; padding:3px }
+  #auctionWindow .au-data b { font-size:15px }
   #auctionWindow .au-footer .au-confirm { padding:2px }
   #auctionWindow .au-footer { display:grid; grid-template-columns:1fr 30%; align-items:center }
   #auctionWindow .au-footer .au-confirm, #auctionWindow .au-footer .au-reason { grid-column:1/-1 }
