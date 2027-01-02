@@ -1772,8 +1772,10 @@ const SkillFX = (() => {
   function swing(data) {
     if (!net.gearLook || state.nav !== 'town') return
     const list = Array.isArray(data) ? data : Array.isArray(data?.list) ? data.list : [data]
+    const outerMap = Array.isArray(data) ? undefined : data?.map
     for (const event of list) {
-      if (!event || event.map !== town.curMap || event.name === net.name ||
+      const map = event?.map ?? outerMap
+      if (map == null || map !== town.curMap || typeof event?.name !== 'string' || event.name === net.name ||
           !Number.isFinite(event.x) || !Number.isFinite(event.y)) continue
       const {name,x,y} = event, who = town.players[name]
       if (!who || who.dead || who.ghost || who.hp <= 0 || actions.has(name)) continue
