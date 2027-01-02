@@ -39,7 +39,7 @@
 #auctionWindow .au-search { flex:1 }
 #auctionWindow .au-list { overflow-x:hidden; flex:1; font-size:15px }
 #auctionWindow .au-list .au-row {
-  width:100%; display:grid; grid-template-columns:2.4fr 1.35fr .7fr 1.15fr;
+  width:100%; display:grid; grid-template-columns:2.4fr 1.35fr minmax(48px,.7fr) 1.15fr;
   align-items:center; gap:4px; padding:10px 5px; text-align:center; border-bottom:1px solid #ad733836
 }
 #auctionWindow .au-row > span:first-child { display:flex; align-items:center; text-align:left; gap:6px }
@@ -74,7 +74,7 @@
 #auctionWindow .au-fees { font-size:12px; padding-block:4px }
 #auctionWindow .au-footer [data-cmd=buy] { display:block; width:100%; grid-column:1/-1; margin:2px 0 }
 #auctionWindow .au-footer:has(.au-confirm:not([hidden])) :is(.au-bids,label,[data-cmd=buy]) { display:none }
-#auctionWindow .au-row time { font-size:12px; text-wrap:balance }
+#auctionWindow .au-row time { font-size:12px; word-break:keep-all; overflow-wrap:normal }
 #auctionWindow .au-extra { flex:0 0 100%; display:flex; gap:4px }
 #auctionWindow .au-extra select { flex:1 }
 #auctionWindow .au-row small, #auctionWindow .au-note { display:block; font-size:12px; color:#76512c }
@@ -105,7 +105,7 @@
   #auctionWindow .au-filters { padding:2px; flex-wrap:wrap }
   #auctionWindow [data-cmd=filter] { min-width:56px }
   #auctionWindow .au-list .au-head { display:none }
-  #auctionWindow .au-list .au-row { grid-template-columns:2fr 1fr 1.2fr 1.3fr; gap:2px; font-size:12px }
+  #auctionWindow .au-list .au-row { grid-template-columns:2fr 1fr minmax(48px,1.2fr) 1.3fr; gap:2px; font-size:12px }
   #auctionWindow .au-detail { display:none; position:absolute; inset:0 0 0 auto; width:min(100%,400px); z-index:2; box-shadow:-8px 0 22px #45220744; padding:6px 12px }
   #auctionWindow.picked .au-detail { display:flex; animation:auctionSlide .18s ease-out }
   #auctionWindow .au-detail [data-cmd=back] { display:block; position:sticky; top:0; z-index:1 }
@@ -136,7 +136,7 @@
 @media(max-width:530px) {
   #auctionWindow .au-filters :is(button,select) { padding:2px }
   #auctionWindow .au-cats { display:grid; grid-template-columns:repeat(3,1fr) }
-  #auctionWindow .au-list .au-row { grid-template-columns:1.8fr 1.3fr .75fr 1.15fr }
+  #auctionWindow .au-list .au-row { grid-template-columns:1.8fr 1.3fr minmax(48px,.75fr) 1.15fr }
 }
 
 /* 橫向小螢幕保留底部操作空間 */
