@@ -787,6 +787,15 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
   font:inherit; font-weight:bold; color:inherit; text-shadow:inherit; cursor:pointer; text-decoration:underline
 }
 #chatLog li { overflow-wrap:anywhere }
+:is(#townWrap.orpg #orpgChat #orpgChatLog, #chatLog) li:has(> .gmBadge) {
+  background:#ffe08a; color:#7a1010; font-weight:bold; text-shadow:none;
+  box-shadow:inset 3px 0 #a01818; padding-left:5px;
+  & > .chatTag { background:transparent; color:inherit }
+  & > .gmBadge {
+    background:#a01818; color:#ffe08a; font-weight:bold; text-shadow:none;
+    border-radius:4px; padding:0 4px; white-space:nowrap
+  }
+}
 #chatForm #chatInput { min-width:0; flex:1 }
 #chatError:not(:empty), #worldChatError:not(:empty) {
   background:#ffe3b6; color:#812317; font:12px/16px sans-serif; text-shadow:none; overflow-wrap:anywhere
