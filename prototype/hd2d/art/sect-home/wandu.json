@@ -1,0 +1,74 @@
+{
+  "rows": [
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB..BBBBBB..BBBBBBBBBBBB",
+    "BBBBBBBBBBBB..BBBBBBBBBBBBBBBBBBBB....OOOO...BBBBBBBBBBB",
+    "BBBBBBBBBBBB..BBBBBBBBBBBBBBBBBBB.....OO......BBBBBBBBBB",
+    "BBBBBBBBBBBBB..BBBBBBBBBBBBBB..........B......BBBBBBBBBB",
+    "BBBBBBBBBBBBB.OO.B...BBB.....................OOBBBBBBBBB",
+    "BBBBBBBBBB....B.OO............OO.............B.....OOOOB",
+    "BBBBBBBBBB......BB.....OO.....BB................BBBBBBBB",
+    "BBBBBBBBBB.............OO.......................BBBBBBBB",
+    "BBBBBOOOO..............BB.......................BBBBBBBB",
+    "BBBBBBBBBB.............BB......................BBBBBBBBB",
+    "BBBBBBBBBB.....................................BBBBBBBBB",
+    "BBBBBBBBBB.....................................BBBBBBBBB",
+    "BBBBBBBBBB.....................................BBBBBBBBB",
+    "BBBBBBBBBBB........................................BBBBB",
+    "BBBBBBBBB.........................................BBBBBB",
+    "BBBBBBBB...............................B...........BBBBB",
+    "BBBBBBBB......................................O....BBBBB",
+    "BBBBBBB.......................................OO..BBBBBB",
+    "BBBBBB.......................................BBBBBBBBBBB",
+    "B................................................BBBBBBB",
+    "..................................................BBBBBB",
+    ".......BB.......B..................................BBBBB",
+    ".......BB.......B..............................BB...BBBB",
+    "....BBBBBBBBBBBBBBBB...........................BBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBB......BB..................BBBBBBBBBB",
+    "BBBBB~~~~~~~~~~~BB.....BBBBBBBBB...........BBBBBBBBBBBBB",
+    "BBBB~~~~~~~~~~~~~...BBBBBBBBBBBBB.........BBBBBBBBBBBBBB",
+    "BBB~~~~~~~~~~~~....BBBBBBBBBBBBBBB.......BBBBBBBBBBBBBBB",
+    "BBB~~~~~~~~~~~~..B~~~~~~~~BBBBBBBBB.OOOOOBBBBBBBBBBBBBBB",
+    "BBB~~~~~~~~~~~~~~~~~~~~~~~~~~~BBBBBBOOOOOBBBBBBBBBBBBBBB",
+    "BB~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~BBBBBBBBBBBBBBBBBBBBBBBB",
+    "BB~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~BBBBBBBBBBBBBBBBBBBBBBB",
+    "BB~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~BBBBBBBBBBBBBBBBBBBBBBB",
+    "BBB~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~BBBBBBBBBBBBBBBBBBBBBB"
+  ],
+  "builds": {
+    "lib": {
+      "x": 15.5,
+      "y": 11.5
+    },
+    "hall": {
+      "x": 42.5,
+      "y": 6.5
+    },
+    "vault": {
+      "x": 49.5,
+      "y": 20.5
+    },
+    "ward": {
+      "x": 32.5,
+      "y": 26.5
+    }
+  },
+  "spawn": {
+    "x": 26.5,
+    "y": 22.5
+  },
+  "exit": {
+    "x": 21.5,
+    "y": 30.5
+  },
+  "elder": {
+    "x": 36.5,
+    "y": 7.5
+  }
+}
