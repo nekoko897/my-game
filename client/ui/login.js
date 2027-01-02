@@ -36,9 +36,92 @@
     if (r.needLook === true) openLookPicker()
     renderNav(); renderInfo(); render(); setNet(false)
     connectStream()
+    updateNotice(r.created)
     applyMail(r.mail)
     if (R.skillV2()) setTimeout(skillIntro, 1100)
     if (!r.needLook && !net.hero25Only && !state.look) setTimeout(() => lookOpen(!!r.created), 400)
+  }
+
+  // 每個頁面只取一次，避免舊分頁重登時讀到新版公告。
+  const pageUpdates = (async () => {
+    try {
+      const response = await fetch('/content/updates.json', { cache: 'no-cache' })
+      if (!response.ok) return []
+      const rows = await response.json()
+      if (!Array.isArray(rows)) return []
+      return rows.filter(row => Number.isSafeInteger(row?.id) && row.id > 0 &&
+        typeof row.date === 'string' && typeof row.title === 'string' &&
+        Array.isArray(row.items) && row.items.length &&
+        row.items.every(item => typeof item === 'string' && item.trim()))
+        .sort((a, b) => b.id - a.id).slice(0, 10)
+    } catch { return [] }
+  })()
+
+  function updateNotice(created) {
+    const { name, es } = net
+    const key = 'updateSeen:' + name
+    const current = () => net.name === name && net.es === es
+    $('updateNotice')?.remove()
+
+    function seen() {
+      const id = Number(localStorage.getItem(key))
+      return Number.isSafeInteger(id) && id > 0 ? id : 0
+    }
+    function markRead(id) {
+      try { localStorage.setItem(key, String(Math.max(seen(), id))) } catch {}
+    }
+    if (created) {
+      pageUpdates.then(rows => {
+        if (rows.length) markRead(rows[0].id)
+      })
+      return
+    }
+
+    es.addEventListener('hello', async () => {
+      const rows = await pageUpdates
+      if (!rows.length || !current()) return
+      function check() {
+        if (!current()) return
+        let last = 0
+        try { last = seen() } catch {}
+        if (last >= rows[0].id) return
+        if (!net.up || dc.since || $('lookWin') || document.querySelector('dialog[open]') ||
+            mailPopup.el?.style.display === 'flex' || infoView() !== 'town' ||
+            !['town', 'cave'].includes(town.curMap) || !(state.hp > 0)) {
+          setTimeout(check, 1000)
+          return
+        }
+        const notice = document.createElement('dialog')
+        notice.id = 'updateNotice'
+        notice.className = 'panel wood skillIntro'
+        notice.setAttribute('aria-labelledby', 'updateTitle')
+        notice.innerHTML = `<h2 class="panel-title" id="updateTitle">更新公告</h2>
+          <div tabindex="0"></div><button class="btn btn-gold">知道了</button>`
+        const body = notice.querySelector('div')
+        const unread = last ? rows.filter(row => row.id > last) : rows.slice(0, 1)
+        for (const row of unread) {
+          const title = document.createElement('h3')
+          title.textContent = row.title
+          const date = document.createElement('small')
+          date.textContent = row.date
+          const list = document.createElement('ul')
+          for (const item of row.items) {
+            const li = document.createElement('li')
+            li.textContent = item
+            list.append(li)
+          }
+          body.append(title, date, list)
+        }
+        notice.querySelector('button').onclick = () => {
+          if (current()) markRead(rows[0].id)
+          notice.close()
+        }
+        notice.onclose = () => notice.remove()
+        document.body.append(notice)
+        notice.show()
+      }
+      setTimeout(check, 1000)
+    }, { once: true })
   }
 
   function openLookPicker() {
