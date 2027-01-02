@@ -479,7 +479,11 @@ function statsReport() {
 function onlineKeys() { return [...new Set([...clients.values()].map((c) => c.key))] }
 function presence() {
   // 只在世界的線上修士名單隱藏 GM，保留組隊與後台對 GM 在線狀態的判斷。
-  return onlineKeys().filter((k) => !isGMKey(k)).map((k) => { const p = db.players[k], s = (p && p.save) || {}; return { name: p.name, realm: s.realm || 0, layer: s.layer || 1, sect: s.sect || '' } })
+  return onlineKeys().filter((k) => !isGMKey(k)).map((k) => {
+    const p = db.players[k], s = p.save || {}
+    if (p.hideRealm === true) return { name: p.name, sect: s.sect || '', hidden: true }
+    return { name: p.name, realm: s.realm || 0, layer: s.layer || 1, sect: s.sect || '' }
+  })
 }
 function send(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) }
 function broadcast(event, data) { for (const c of clients.values()) send(c.res, event, data) }
@@ -2921,7 +2925,11 @@ function tribFinish(key, ok, reason) {   // 結算並送回主城
   casting.delete(key)
   sendTo(key, 'defeat', { dmg: 0, logs, state: clientSave(s), map: townInfo(), x: TOWN_SPAWN.x, y: TOWN_SPAWN.y })   // 沿用試煉塔時間到的送回主城事件
   sendTo(key, 'trib', { done: true, ok })
-  if (ok && !hiddenGM(key)) sysChat(`⚡「${db.players[key].name}」渡過雷劫，晉入${R.REALMS[s.realm]}期！`)
+  if (ok && !hiddenGM(key)) {
+    const pl = db.players[key]
+    const msg = pl.hideRealm === true ? '境界更上一層' : `晉入${R.REALMS[s.realm]}期`
+    sysChat(`⚡「${pl.name}」渡過雷劫，${msg}！`)
+  }
   broadcast('presence', presence())
 }
 function tribCast(key, tr, me, t) {   // 發動一波：鎖定玩家位置的 aoe ＋ 周圍隨機落雷 rain
@@ -3742,7 +3750,7 @@ async function handle(req, res) {
     posDirty = true
     combatMap(key,positions.get(key))
     partyOffAt.delete(key)   // 【組隊】重新上線，離線計時歸零
-    send(res, 'hello', { hero25Only, gearLook, ...(skillV2 && { towerInfo: towerInfo(key) }), party: partyInfo(partyGet(key)), town: townInfo(), here, pos: ownPos(key, posList()), ...(isGMKey(key) && { gmStealth: hiddenGM(key) }), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chatCh, chat: loginChat(key) })
+    send(res, 'hello', { hideRealm: db.players[key].hideRealm === true, hero25Only, gearLook, ...(skillV2 && { towerInfo: towerInfo(key) }), party: partyInfo(partyGet(key)), town: townInfo(), here, pos: ownPos(key, posList()), ...(isGMKey(key) && { gmStealth: hiddenGM(key) }), serverTime: now(), sectBuild: sectBuildLvs(), online: presence(), auctions: pubAuctions(), boss: pubBoss(), chatCh, chat: loginChat(key) })
     mjRefund(key)   // 【小秘境】伺服器重啟中斷的副本退還次數
     const mjHere = MAPS[positions.get(key)?.m]
     if (mjHere?.mijing && !mjHere.mijing.done) send(res, 'mijing', mjStatus(mjHere))   // 【小秘境】補送目前波次與剩餘時間
@@ -4143,6 +4151,19 @@ async function handle(req, res) {
       let log = db.chatLog || []
       if (q) log = log.filter((m) => [m.ch, m.from, m.to, m.text, m.raw].some((x) => x && String(x).toLowerCase().includes(q)))
       return json(res, 200, { ok: true, log: log.slice(-200), mutes: muteList() })
+    }
+    if (p === '/api/hide-realm') {
+      const { on } = b
+      if (typeof on !== 'boolean') return json(res, 400, { error: 'on 必須是布林值' })
+      if (limited(key, 'hideRealm', 1000)) return json(res, 429, { error: '操作太頻繁' })
+      if ((pl.hideRealm === true) !== on) {
+        if (on) pl.hideRealm = true
+        else delete pl.hideRealm
+        persist()
+        sendTo(key, 'hideRealm', { on })
+        broadcast('presence', presence())
+      }
+      return json(res, 200, { ok: true, on })
     }
     if (p === '/api/password') {
       // 玩家自行修改密碼：需輸入舊密碼；新密碼至少 6 字元。成功後其他裝置的登入會失效。
