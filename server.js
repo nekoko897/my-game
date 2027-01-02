@@ -3038,7 +3038,7 @@ function tribTick(t) {   // 由遊戲迴圈每 0.1 秒呼叫
   }
 }
 /* ---------- 【宗門駐地】每宗一張安全地圖 'home_' + 宗門 id ----------
- * 設定在 shared/game-rules.js 的 R.SECT_HOMES：map 是野外入口所在的地圖，駐地沿用它的地形與背景。
+ * 設定在 shared/game-rules.js 的 R.SECT_HOMES：map 是野外入口所在的地圖，沒有可用專圖時沿用它的地形與背景。
  * 駐地沒有 loc、world，所以沒有妖獸、採集、奇遇與爭鋒積分；map.sectHome = 宗門 id，只限本宗弟子停留。
  * me.homeFrom：'gate'（走野外入口）| 'scroll'（用回程符），離開駐地時由 clearSpot 清除。
  * 位置只依地形計算、不用亂數，每次啟動都相同。 */
@@ -3077,16 +3077,73 @@ function sectHomeSpots(src) {
   }
   return null
 }
+// 檢查 WebP 容器與實際影格尺寸（含透明圖的 VP8X / ALPH 區塊）。
+function checkSectWebp(file) {
+  const buf = fs.readFileSync(file)
+  const tag = (i) => buf.toString('latin1', i, i + 4)
+  const invalid = () => { throw new Error(`${path.basename(file)} 須為完整的 1792×1280 WebP`) }
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WEBP' || buf.readUInt32LE(4) + 8 !== buf.length) invalid()
+  let frame = false
+  for (let i = 12; i < buf.length;) {
+    const type = tag(i), size = buf.readUInt32LE(i + 4), start = i + 8
+    i = start + size + (size % 2)
+    if (i > buf.length) invalid()
+    if (type === 'VP8X') {
+      if (size !== 10 || buf.readUIntLE(start + 4, 3) !== 1791 || buf.readUIntLE(start + 7, 3) !== 1279) invalid()
+    } else if (type === 'VP8 ') {
+      if (size <= 10 || buf.readUIntLE(start + 3, 3) !== 0x2a019d ||
+          (buf.readUInt16LE(start + 6) & 0x3fff) !== 1792 || (buf.readUInt16LE(start + 8) & 0x3fff) !== 1280) invalid()
+      frame = true
+    } else if (type === 'VP8L') {
+      if (size <= 5 || buf[start] !== 0x2f) invalid()
+      const dims = buf.readUInt32LE(start + 1)
+      if ((dims & 0x3fff) !== 1791 || ((dims >>> 14) & 0x3fff) !== 1279) invalid()
+      frame = true
+    }
+  }
+  if (!frame) invalid()
+}
+function readSectArt(sect) {
+  const base = path.join(__dirname, 'prototype', 'hd2d', 'art', 'sect-home', sect)
+  try {
+    const files = ['.json', '.webp', '-occ.webp'].map((suffix) => base + suffix)
+    if (!files.every((file) => fs.statSync(file, { throwIfNoEntry: false }))) return null
+    const { rows, spawn, exit, elder, builds } = JSON.parse(fs.readFileSync(files[0], 'utf8'))
+    if (!Array.isArray(rows) || rows.length !== 40 || !rows.every((row) => typeof row === 'string' && /^[.B~Oo]{56}$/.test(row)))
+      throw new Error('地形須為 40 列，每列 56 格，只允許 .B~Oo')
+    const points = [['spawn', spawn], ['exit', exit], ['elder', elder], ...R.SECT_BUILD.list.map(({ id }) => [id, builds?.[id]])]
+    const spots = points.map(([name, point]) => {
+      const { x, y } = point || {}
+      if (typeof x !== 'number' || typeof y !== 'number' || x % 1 !== 0.5 || y % 1 !== 0.5 ||
+          !'.Oo'.includes(rows[y - 0.5]?.[x - 0.5])) throw new Error(`${name} 必須在可走格中心`)
+      return { x, y }
+    })
+    const reachable = new Set(reachableTiles(rows, spawn).map(([x, y]) => y * 56 + x))
+    for (const [name, { x, y }] of points) {
+      if (!reachable.has((y - 0.5) * 56 + x - 0.5)) throw new Error(`出生點走不到 ${name}`)
+    }
+    checkSectWebp(files[1])
+    checkSectWebp(files[2])
+    const url = '/hd2d/art/sect-home/' + sect
+    return { rows, spots, bg: url + '.webp', occ: url + '-occ.webp' }
+  } catch (err) {
+    console.error(`宗門駐地「${sect}」專圖載入失敗，沿用野外地圖：`, err.message)
+    return null
+  }
+}
 function loadSectHomes() {
   for (const [sect, home] of Object.entries(R.SECT_HOMES)) {
-    const src = MAPS[home.map], gate = src && sectGateSpot(src), spots = src && sectHomeSpots(src)
+    const src = MAPS[home.map], gate = src && sectGateSpot(src), art = readSectArt(sect)
+    const spots = art ? art.spots : src && sectHomeSpots(src)
     if (!gate || !spots) { console.error(`宗門駐地：「${home.name}」找不到可用位置（入口地圖 ${home.map}）`); continue }
     const [spawn, exit, elder, ...builds] = spots, id = 'home_' + sect
+    const terrain = art || src
     MAPS[id] = {
-      id, name: home.name, sectHome: sect, rows: src.rows.slice(), bg: src.bg, occ: src.occ, theme: { ...src.theme }, spots: [], spawn: { ...spawn },
+      id, name: home.name, sectHome: sect, rows: terrain.rows.slice(), bg: terrain.bg, occ: terrain.occ, theme: { ...src.theme }, spots: [], spawn: { ...spawn },
       npcs: [{ id: 'sect', name: '宗門長老', x: elder.x, y: elder.y, panel: 'sect', color: '#4a7fb5' }],
       deco: { sectBuilds: R.SECT_BUILD.list.map((b, i) => ({ id: b.id, ...builds[i] })), sectExit: { ...exit } },
     }
+    if (art) MAPS[id].deco.sectArt = true
     src.deco.sectGate = { x: gate.x, y: gate.y, sect, name: home.name }
     console.log(`宗門駐地：「${home.name}」入口在「${src.name}」(${gate.x}, ${gate.y})`)
   }
@@ -3589,7 +3646,7 @@ setInterval(() => {
 
 
 // 【渡劫】場地圖為 jpg；【功法特效】art/ 與 art/town/ 另開放 webp；【洞府自由佈置】art/cave/ 只開放 png，以及剛好 art/cave/objects.json 這一個 json
-const HD2D_FILE = /^(?:[\w-][\w.-]*\.js|town-data\.json|art\/(?:town\/)?[\w-][\w.-]*\.(?:png|jpg|webp)|art\/cave\/[\w-][\w.-]*\.png|art\/cave\/objects\.json)$/
+const HD2D_FILE = /^(?:[\w-][\w.-]*\.js|town-data\.json|art\/(?:town\/)?[\w-][\w.-]*\.(?:png|jpg|webp)|art\/cave\/[\w-][\w.-]*\.png|art\/sect-home\/[\w-]+\.webp|art\/cave\/objects\.json)$/
 function serveHd2d(req, res, rawPath) {
   const missing = () => { res.writeHead(404); res.end('Not found') }
   const file = rawPath.slice('/hd2d/'.length)
