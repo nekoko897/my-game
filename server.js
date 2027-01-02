@@ -608,7 +608,11 @@ const isNpc = (k) => typeof k === 'string' && k.startsWith(NPC_PREFIX)
 const nameOf = (k) => (playerOf(k) || {}).name || (isNpc(k) ? k.slice(NPC_PREFIX.length) : k)
 // 拍賣最低加價：目前基準價格的 10%，無條件進位，至少 1 靈石
 const auctionMinInc = (price) => Math.max(1, Math.ceil(price * 0.1))
-const pubAuctions = () => db.auctions.map((a) => ({ id: a.id, seller: nameOf(a.seller), item: a.item, qty: a.qty, start: a.start, current: a.current, bidder: a.bidder ? nameOf(a.bidder) : null, inc: auctionMinInc(a.bidder ? a.current : a.start), endsAt: a.endsAt }))
+function auctionIncrement(a) {
+  const base = a.bidder ? a.current : a.start
+  return Math.min(auctionMinInc(base), (a.buyout ?? Infinity) - base)
+}
+const pubAuctions = () => db.auctions.map((a) => ({ id: a.id, seller: nameOf(a.seller), item: a.item, qty: a.qty, start: a.start, current: a.current, bidder: a.bidder ? nameOf(a.bidder) : null, buyout: a.buyout ?? null, inc: auctionIncrement(a), endsAt: a.endsAt }))
 const hiddenGM = key => isGMKey(key) && db.players[key]?.gmStealth === true
 const bossName = name => isGMKey(name?.toLowerCase()) ? '無名修士' : name
 const pubBoss = () => ({ name: boss.name, maxHp: boss.maxHp, hp: boss.hp, alive: boss.alive, respawnAt: boss.respawnAt, top: topDamage(5).map(row => ({ ...row, name: bossName(row.name) })) })
@@ -669,6 +673,17 @@ function npcBidLimit(a) {
   const sell = R.ITEMS[a.item]?.sell
   return sell > 0 ? Math.floor(sell * a.qty * 1.3) : 0
 }
+function settleSale(a) {
+  const fee = a.hours == null ? 0 : R.auctionSaleFee(a.current)
+  const net = a.current - fee
+  mail(a.seller, { kind: 'stones', amount: net, text: `「${nameOf(a.bidder)}」標得你的拍賣品。成交價 ${a.current}，手續費 ${fee}，實收 ${net} 靈石。` })
+  mail(a.bidder, { kind: 'item', item: a.item, qty: a.qty, text: `你以 ${a.current} 靈石標得拍賣品。` })
+  db.auctionLog.unshift({
+    id: a.id, at: now(), item: a.item, qty: a.qty, price: a.current,
+    seller: String(nameOf(a.seller)), buyer: String(nameOf(a.bidder)),
+  })
+  if (db.auctionLog.length > AUCTION_LOG_LIMIT) db.auctionLog.length = AUCTION_LOG_LIMIT
+}
 
 setInterval(() => {
   const t = now(); let changed = false
@@ -681,14 +696,8 @@ setInterval(() => {
     }
     // 舊拍賣若已有超額的 NPC 出價，按流標退回，避免超額付款。
     if (a.bidder && (!isNpc(a.bidder) || a.current <= npcBidLimit(a))) {
-      mail(a.seller, { kind: 'stones', amount: a.current, text: `你上架的物品被「${nameOf(a.bidder)}」以 ${a.current} 靈石標走。` })
-      mail(a.bidder, { kind: 'item', item: a.item, qty: a.qty, text: `你以 ${a.current} 靈石標得拍賣品。` })
-      db.auctionLog.unshift({
-        id: a.id, at: t, item: a.item, qty: a.qty, price: a.current,
-        seller: String(nameOf(a.seller)), buyer: String(nameOf(a.bidder)),
-      })
-      if (db.auctionLog.length > AUCTION_LOG_LIMIT) db.auctionLog.length = AUCTION_LOG_LIMIT
-    } else mail(a.seller, { kind: 'item', item: a.item, qty: a.qty, text: '你上架的物品流拍，已退回。' })
+      settleSale(a)
+    } else if (!a.unchargedItem) mail(a.seller, { kind: 'item', item: a.item, qty: a.qty, text: '你上架的物品流拍，已退回。' })
     return false
   })
   if (changed) broadcast('auctions', pubAuctions())
@@ -738,7 +747,8 @@ if (NPC_LISTING) setInterval(() => {
 }, 1000)
 
 /* ---------- 全服拍賣 NPC 隨機競標（降低頻率）---------- */
-setInterval(() => {
+const NPC_BIDDING = false // 改 true 即恢復 NPC 自動競標
+if (NPC_BIDDING) setInterval(() => {
   const t = now();
   db.auctions.forEach(a => {
     if (a.endsAt > t && !a.bidder && !isNpc(a.seller) && Math.random() < 0.01) {
@@ -4622,51 +4632,58 @@ async function handle(req, res) {
       const item = String(b.item || ''), qty = num(b.qty || 1, 1, 99999), price = num(b.price, 1, 1e12)
       if (!Object.hasOwn(R.ITEMS, item)) return json(res, 400, { error: '無此道具' })
       if (!/^[A-Za-z]{1,24}$/.test(item) || price < 1 || qty < 1) return json(res, 400, { error: '參數錯誤' })
-      if (db.auctions.filter((a) => a.seller === key).length >= 5) return json(res, 400, { error: '最多同時上架 5 件' })
+      const { hours, buyout = null } = b
+      if (!R.AUCTION.durations.some(d => d.hours === hours)) return json(res, 400, { error: '請重新整理網頁' })
+      if (buyout !== null && (!Number.isInteger(buyout) || buyout < price || buyout > 1e12)) return json(res, 400, { error: '一口價須不低於起標價' })
+      if (db.auctions.filter((a) => a.seller === key).length >= R.AUCTION.maxListings) return json(res, 400, { error: `最多同時上架 ${R.AUCTION.maxListings} 件` })
       if (R.ITEMS[item].noAuction) return json(res, 400, { error: '這個物品不能上架拍賣場。' })   // 功法殘頁等
       if (R.SHOP_ITEMS.includes(item)) return json(res, 400, { error: '交易所販售的道具無法上架拍賣場。' })
       // 以伺服器存檔驗證持有數量，並在伺服器端扣除（GM 物品無限）
       const s = getSave(key), inv = s.inventory
       if (R.isLocked?.(s, item)) return json(res, 400, { error: '「' + R.ITEMS[item].name + '」已上鎖，請先解鎖。' })
       if (!hasStock(inv, item, qty)) return json(res, 400, { error: '背包中的物品數量不足' })
+      const fee = R.auctionListFee(item, qty, price, hours, buyout ?? 0)
+      if (s.stones < fee) return json(res, 400, { error: '靈石不足，無法支付上架費' })
+      s.stones -= fee
       if (!s.gm) { inv[item] -= qty; if (inv[item] <= 0) delete inv[item] }
       s.v = (s.v || 0) + 1
-      const a = { id: 'a' + db.nextId++, seller: key, item, qty, start: price, current: price, bidder: null, inc: auctionMinInc(price), endsAt: now() + 180000 }
+      const a = { id: 'a' + db.nextId++, seller: key, item, qty, start: price, current: price, bidder: null, hours, buyout, unchargedItem: !!s.gm, endsAt: now() + hours * 3600000 }
+      a.inc = auctionIncrement(a)
       db.auctions.push(a); dirty = true
       broadcast('auctions', pubAuctions())
-      return json(res, 200, { ok: true, state: clientSave(s) })
+      return json(res, 200, { ok: true, fee, state: clientSave(s) })
     }
     if (p === '/api/auction/bid') {
       const a = db.auctions.find((x) => x.id === b.id)
       if (!a || a.endsAt <= now()) return json(res, 404, { error: '拍賣已結束' })
       if (!validAuctionItem(a)) return json(res, 400, { error: '無此道具' })
       if (a.seller === key) return json(res, 400, { error: '不能競標自己的物品' })
-      if (a.bidder === key) return json(res, 400, { error: '你已是最高出價者' })
-      
-      const basePrice = a.bidder ? a.current : a.start;
-      const minInc = auctionMinInc(basePrice);
-      const minBid = basePrice + minInc;
-      let amount;
-      if (b.amount === undefined || b.amount === null) {
-        amount = minBid;
-      } else {
-        amount = Math.floor(Number(b.amount));
-        if (!Number.isFinite(amount) || amount < minBid) return json(res, 400, { error: `出價至少要 ${minBid} 靈石（最少加價 10%）` })
-      }
+      const minBid = (a.bidder ? a.current : a.start) + auctionIncrement(a)
+      const offer = b.amount == null ? minBid : Math.floor(Number(b.amount))
+      const bought = a.buyout != null && offer >= a.buyout
+      if (bought && (b.amount == null || b.buyout !== a.buyout)) return json(res, 400, { error: '請重新確認一口價' })
+      const leading = a.bidder === key
+      if (leading && !bought) return json(res, 400, { error: '你已是最高出價者' })
+      if (!Number.isFinite(offer) || offer < minBid) return json(res, 400, { error: `出價至少要 ${minBid} 靈石` })
+      const amount = bought ? a.buyout : offer
       if (amount > 1e12) return json(res, 400, { error: '出價金額超出上限' })
-      // 【第一階段】伺服器自己檢查並扣款（舊版只有前端扣，直接呼叫 API 出價不用錢、被超價還會退錢 = 印鈔機）
+      const paid = leading ? amount - a.current : amount
       const ps = getSave(key)
-      if (ps.stones < amount) return json(res, 400, { error: '靈石不足，無法出價' })
+      if (ps.stones < paid) return json(res, 400, { error: '靈石不足，無法出價' })
       if (limited(key, 'bid', 400)) return json(res, 429, { error: '操作太快' })
-      ps.stones -= amount; ps.v = (ps.v || 0) + 1
-
-      if (a.bidder) mail(a.bidder, { kind: 'stones', amount: a.current, text: `你在拍賣中被超越，退還 ${a.current} 靈石。` })
-      a.current = amount; a.bidder = key; a.inc = auctionMinInc(a.current);
-      if (a.endsAt - now() < 15000) a.endsAt += 15000; 
+      ps.stones -= paid; ps.v = (ps.v || 0) + 1
+      if (bought) db.auctions.splice(db.auctions.indexOf(a), 1)
+      if (a.bidder && !leading) mail(a.bidder, { kind: 'stones', amount: a.current, text: `你在拍賣中被超越，退還 ${a.current} 靈石。` })
+      a.current = amount; a.bidder = key
+      if (bought) settleSale(a)
+      else {
+        a.inc = auctionIncrement(a)
+        if (a.endsAt - now() < 15000) a.endsAt += 15000
+      }
       dirty = true
       
       broadcast('auctions', pubAuctions())
-      return json(res, 200, { ok: true, amount, state: clientSave(ps) })
+      return json(res, 200, { ok: true, amount, paid, bought, state: clientSave(ps) })
     }
     if (p === '/api/pvp' || p.startsWith('/api/pvp/')) return json(res, 410, { error: '切磋功能已移除，請重新整理網頁。' })
     if (p === '/api/boss/attack') {
