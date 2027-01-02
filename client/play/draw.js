@@ -281,7 +281,8 @@
   }
   // 名稱牌畫在角色與樹之上；等級每次即時取得，升級後立刻更新
   function drawSectLabels(ctx, m, spots) {
-    const buildHeight = m.deco?.sectArt === true ? 60 : 86
+    // 玩家名牌中心最高離腳底 34 + 36，另留兩塊名牌的半高。
+    const buildHeight = m.deco?.sectArt === true ? 34 + 36 + Math.ceil((17 + 18) / 2) : 86
     for (const s of spots) {
       const gate = s.sectSpot === 'gate', build = s.sectSpot === 'build'
       const text = gate ? '🏯 ' + s.name : build ? `${s.name} Lv.${R.sectBuildLv?.(m.sectHome || state.sect, s.id) || 0}` : s.name
