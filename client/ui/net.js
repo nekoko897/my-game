@@ -124,13 +124,19 @@
     net.chatCh = []
     const es = new EventSource('/api/stream?token=' + net.token + '&chat=2')
     net.es = es
+    realmPending = null
+    receiveHideRealm(undefined)
     es.addEventListener('hello', loadPolls)
     es.addEventListener('poll', loadPolls)
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
     on('dummy', d => { if (es === net.es) showDummyStats(d) })
     on('gmStealth', d => { if (es === net.es && state.isGM) gmTravel.receive(d.on) })
+    on('hideRealm', d => {
+      if (es === net.es && typeof hideRealm === 'boolean') receiveHideRealm(d.on)
+    })
     on('hello', (d) => {
       if (es !== net.es) return
+      receiveHideRealm(d.hideRealm)
       gmTravel.receive(state.isGM ? d.gmStealth : undefined)
       net.chatCh = Array.isArray(d.chatCh) ? d.chatCh : []
       mergeChat(d.chat || [])
@@ -272,13 +278,44 @@
       `<li>${new Date(m.t).toTimeString().slice(0,5)} ${chatHtml(m)}</li>`).join('')
     if (follow) el.scrollTop = el.scrollHeight
   }
+  let hideRealm, realmPending = null
+  function canHideRealm() {
+    return net.token && !net.gm && !state.isGM && typeof hideRealm === 'boolean'
+  }
+  function receiveHideRealm(on) {
+    hideRealm = on
+    // 避免較晚返回的 HTTP 回應覆蓋其他分頁的操作。
+    if (realmPending) realmPending.synced = true
+    paintHideRealm()
+  }
+  function paintHideRealm() {
+    const btn = $('hideRealmSwitch')
+    if (!btn) return
+    btn.parentElement.hidden = !canHideRealm()
+    btn.setAttribute('aria-checked', String(hideRealm === true))
+    btn.setAttribute('aria-disabled', String(!!realmPending))
+    btn.lastElementChild.textContent = hideRealm ? '已開啟' : '已關閉'
+  }
+  document.addEventListener('click', async e => {
+    if (!e.target.closest('#hideRealmSwitch') || realmPending || !canHideRealm()) return
+    const request = { synced: false }
+    realmPending = request
+    paintHideRealm()
+    const r = await api('hide-realm', { on: !hideRealm })
+    if (realmPending !== request) return
+    realmPending = null
+    if (!r?.ok || typeof r.on !== 'boolean') addLog(r?.error || '隱藏修為設定失敗', 'danger')
+    else if (!request.synced) hideRealm = r.on
+    paintHideRealm()
+  })
+
   function updateOnline() {
     const el = $('onlineList'); if (!el) return
     $('onlineCount').textContent = `（${net.online.length}）`
     el.innerHTML = net.online.map((p) => {
       const me = p.name.toLowerCase() === (net.name || '').toLowerCase()
       const sect = (SECTS.find((s) => s.id === p.sect) || {}).name || ''
-      return `<li class="row xs"><span><span class="bold" style="font-size:13px" translate="no">${esc(p.name)}</span> <span class="muted">${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層 ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button>${partyHas(p.name) ? '' : `<button type="button" class="small-btn" data-party-invite="${esc(p.name)}">組隊</button>`}</span>`}</li>`
+      return `<li class="row xs"><span><span class="bold" style="font-size:13px" translate="no">${esc(p.name)}</span> <span class="muted">${p.hidden ? '修為已隱藏' : `${REALMS[p.realm] || ''}期第${NUM[p.layer - 1] || ''}層`} ${sect}</span></span>${me ? '<span class="muted">你</span>' : `<span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px"><button type="button" class="small-btn" data-whisper="${esc(p.name)}">密語</button>${partyHas(p.name) ? '' : `<button type="button" class="small-btn" data-party-invite="${esc(p.name)}">組隊</button>`}</span>`}</li>`
     }).join('')
   }
   let polls = null, pollRequest = 0, pollDeadline = Infinity
@@ -380,6 +417,12 @@
     return `
       <div class="card" style="margin-bottom:12px">
         <h3 class="xs muted" style="letter-spacing:.2em;margin-bottom:8px">線上修士<span id="onlineCount"></span></h3>
+        <div ${canHideRealm() ? '' : 'hidden'}>
+          <button type="button" class="small-btn row" id="hideRealmSwitch" role="switch" aria-checked="${hideRealm === true}" aria-disabled="${!!realmPending}" aria-describedby="hideRealmHint" style="width:100%;min-height:44px">
+            隱藏修為<span aria-hidden="true">${hideRealm ? '已開啟' : '已關閉'}</span>
+          </button>
+          <p class="xs muted" id="hideRealmHint" style="margin:6px 0 12px;line-height:1.6">開啟後，其他人看不到你的境界與層數；隊友與管理員仍可見。</p>
+        </div>
         <ul class="stack" id="onlineList" style="gap:8px;max-height:150px;overflow-y:auto"></ul>
       </div>
       <ol class="battle-log xs" id="chatLog" style="max-height:230px;margin-top:0" aria-live="polite"></ol>
