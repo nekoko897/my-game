@@ -3107,8 +3107,13 @@ function readSectArt(sect) {
   const base = path.join(__dirname, 'prototype', 'hd2d', 'art', 'sect-home', sect)
   try {
     const files = ['.json', '.webp', '-occ.webp'].map((suffix) => base + suffix)
-    if (!files.every((file) => fs.statSync(file, { throwIfNoEntry: false }))) return null
-    const { rows, spawn, exit, elder, builds } = JSON.parse(fs.readFileSync(files[0], 'utf8'))
+    const missing = files.filter((file) => !fs.statSync(file, { throwIfNoEntry: false }))
+    if (missing.length === files.length) {
+      console.log(`宗門駐地「${sect}」尚無專圖，沿用野外地圖`)
+      return null
+    }
+    if (missing.length) throw new Error('缺少檔案：' + missing.map((file) => path.basename(file)).join('、'))
+    const { rows, spawn, exit, elder, builds } = JSON.parse(fs.readFileSync(files[0], 'utf8').replace(/^\uFEFF/, ''))
     if (!Array.isArray(rows) || rows.length !== 40 || !rows.every((row) => typeof row === 'string' && /^[.B~Oo]{56}$/.test(row)))
       throw new Error('地形須為 40 列，每列 56 格，只允許 .B~Oo')
     const points = [['spawn', spawn], ['exit', exit], ['elder', elder], ...R.SECT_BUILD.list.map(({ id }) => [id, builds?.[id]])]
