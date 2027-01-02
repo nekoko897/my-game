@@ -160,6 +160,7 @@ async function shutdown(sig) {
   clearInterval(saveInterval)
   if (writing) await writing
   if (cloudReady) {
+    settleAllPlay()
     dirty = true
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt) await new Promise(resolve => setTimeout(resolve, 500))
@@ -374,9 +375,81 @@ function updatePeak() {
     }
   })
 }
+// 每個帳號共用一個時鐘。改名時舊 key 已搬走，尾數仍寫回原帳號。
+const playClocks = new Map()
+let playDirty = false
+function readPlay(pl, t) {
+  const p = pl.play && typeof pl.play === 'object' && !Array.isArray(pl.play) ? pl.play : {}
+  const seconds = n => Number.isFinite(n) && n >= 0 ? n : 0
+  const d = statDate(t)
+  return {
+    a: seconds(p.a), w: seconds(p.w), d,
+    da: p.d === d ? seconds(p.da) : 0, dw: p.d === d ? seconds(p.dw) : 0,
+    t: seconds(p.t)
+  }
+}
+function settlePlay(key, clock) {
+  safeStats(() => {
+    const tick = performance.now(), t = now()
+    const elapsed = Math.min(30000, Math.max(0, tick - clock.tick))
+    clock.tick = tick
+    const p = readPlay(clock.pl, t)
+    const field = isAway(positions.get(key), t) ? 'w' : 'a'
+    // 保留小數秒，今日只算台灣午夜之後的部分。
+    p[field] += elapsed / 1000
+    p['d' + field] += Math.min(elapsed, (t + TW_OFFSET) % DAY_MS) / 1000
+    p.t = t
+    clock.pl.play = p
+    playDirty = true
+  })
+}
+function settleAllPlay() {
+  for (const [key, clock] of playClocks) settlePlay(key, clock)
+}
+function initPlay() {
+  const t = now()
+  if (!Number.isSafeInteger(db.playSince) || db.playSince <= 0 || db.playSince > t) {
+    db.playSince = t
+    playDirty = true
+  }
+  setInterval(settleAllPlay, 15000)
+  setInterval(() => {
+    if (!playDirty) return
+    persist()
+    playDirty = false
+  }, 60000)
+}
+function playersReport() {
+  const t = now(), players = [], connected = new Set(onlineKeys())
+  for (const [key, pl] of Object.entries(db.players)) {
+    if (isNpc(key) || !pl) continue
+    safeStats(() => {
+      const p = readPlay(pl, t), online = connected.has(key)
+      const active = Math.floor(p.a), away = Math.floor(p.w)
+      const todayActive = Math.floor(p.da), todayAway = Math.floor(p.dw)
+      players.push({
+        name: typeof pl.name === 'string' ? pl.name : '',
+        tag: isGMKey(key) ? 'gm' : statTests.has(key) ? 'test' : '',
+        realm: Number.isFinite(pl.save?.realm) ? pl.save.realm : null,
+        layer: Number.isFinite(pl.save?.layer) ? pl.save.layer : null,
+        created: Number.isSafeInteger(pl.created) && pl.created > 0 && pl.created <= t ? pl.created : null,
+        last: p.t || null, online, afk: online && isAway(positions.get(key), t),
+        total: active + away, active, away, todayTotal: todayActive + todayAway, todayActive, todayAway
+      })
+    })
+  }
+  return { ok: true, now: t, since: db.playSince, players }
+}
 function removeClient(id) {
-  if (clients.has(id)) updatePeak()
+  const client = clients.get(id)
+  if (!client) return
+  updatePeak()
   clients.delete(id)
+  const clock = playClocks.get(client.key)
+  if (clock && !onlineKeys().includes(client.key)) {
+    settlePlay(client.key, clock)
+    playClocks.delete(client.key)
+  }
 }
 function statsReport() {
   const t = now(), { since, logins, days: history } = db.stats
@@ -3579,6 +3652,11 @@ async function handle(req, res) {
   if (p.startsWith('/hd2d/')) { res.writeHead(404); return res.end('Not found') }
 
   // 【工作室看板】伺服器對伺服器呼叫：用專用金鑰驗證，不需玩家登入，也不加 CORS 標頭
+  if (req.method === 'GET' && p === '/api/reports/players') {
+    res.setHeader('Cache-Control', 'no-store')
+    if (!checkReportsKey(req, res)) return
+    return json(res, 200, playersReport())
+  }
   if (req.method === 'GET' && p === '/api/reports/stats') {
     res.setHeader('Cache-Control', 'no-store')
     if (!checkReportsKey(req, res)) return
@@ -3639,6 +3717,7 @@ async function handle(req, res) {
     sectHomeCheck(key)   // 【宗門駐地】重新驗證資格，不符合先送回主城，下面的 hello 會帶主城位置
     const cid = Symbol()
     clients.set(cid, { res, key, token, chatV2: url.searchParams.get('chat') === '2' })
+    if (!wasOnline && !isNpc(key)) safeStats(() => playClocks.set(key, { pl: db.players[key], tick: performance.now() }))
     updatePeak()
     const streams = [...clients].filter(([, c]) => c.key === key)
     if (streams.length > 3) {
@@ -4643,6 +4722,7 @@ async function start() {
     await new Promise((r) => setTimeout(r, 5000))
   }
   safeStats(initStats)
+  safeStats(initPlay)
   setInterval(updatePeak, 60000)
   try { sectBuildSync() } catch (e) { console.error('宗門共建初始化錯誤：', e && e.stack || e) }   // 【宗門共建】把雲端的建築等級套用到加成計算
   try { partyRestore() } catch (e) { console.error('隊伍還原錯誤：', e && e.stack || e) }   // 【組隊】還原重啟前的隊伍
