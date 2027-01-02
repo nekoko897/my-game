@@ -895,6 +895,8 @@ body > #bgmControls { position:fixed; top:calc(6px + var(--safe-t)); left:calc(8
 .offerChoice { display:block; padding:8px 0; cursor:pointer }
 .offerChoice input { width:18px; height:18px; vertical-align:middle; accent-color:var(--primary) }
 dialog.skillIntro { position:fixed; inset:0; margin:auto; width:min(580px,88vw); max-height:90vh; overflow:auto; padding:20px; z-index:90; text-align:center; color:var(--foreground) }
+#updateNotice[open] { height:fit-content; max-height:90dvh }
+#updateNotice[open] > h2#updateTitle { flex:none }
 #infoBody .actions .btn[data-boss-support] {
   display:inline-flex; flex-wrap:wrap; align-items:center; justify-content:center;
   gap:4px 10px; height:auto; max-width:100%; white-space:normal;
