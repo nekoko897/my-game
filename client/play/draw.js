@@ -839,7 +839,7 @@
       m._mini = c
     }
     const s = phone ? 2 : W < 520 ? 1 : 1.6, mw = m.w * s, mh = m.h * s
-    const ox = phone ? 48 - town.me.x * s : W - mw - (innerWidth > 1100 && innerHeight > 480 ? 86 : 8) - townSafe.r
+    const ox = phone ? 48 - town.me.x * s : W - mw - (innerWidth > 1100 && innerHeight > 480 ? 126 : 8) - townSafe.r
     const oy = phone ? 48 - town.me.y * s : 8 + townSafe.t
     if (phone) {
       ctx = town.smallMap
