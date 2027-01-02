@@ -335,13 +335,21 @@ dialog#gmItemPicker[open] {
 #gmItemPicker > :not(.gmItemList) { flex:none }
 #gmItemPicker .row { display:flex; justify-content:space-between; align-items:center }
 .gmCurrent { font-size:14px; color:var(--accent) }
-.gmCats { overflow-x:auto; overscroll-behavior:contain; scrollbar-width:thin }
-.gmCats button { flex:none; min-height:34px }
+#gmItemPicker .gmCats { padding-block:4px; overflow-x:auto; overscroll-behavior:contain; scrollbar-width:thin }
+@media (min-height:500px) {
+  #gmItemPicker .gmCats { flex-wrap:wrap; overflow:visible }
+}
+@media (height < 500px) {
+  dialog#gmItemPicker[open] { gap:4px; padding-block:8px }
+}
+/* Match the two IDs in the shared wood panel :is() selector. */
+#gmItemPicker:has(#gmItemSearch) .gmCats button[data-gm-cat] { flex:none; min-height:40px }
+#gmItemPicker:has(#gmItemSearch) .gmItemList button[data-gm-item] { min-height:44px }
 #gmItemSearch { width:100%; min-width:0; box-sizing:border-box; font-size:16px }
 .gmItemList { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain }
 .gmItemList h4 { margin:8px 0; color:var(--accent) }
 .gmItemList button {
-  display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:100%; min-height:44px;
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:100%;
   padding:6px 10px; margin-bottom:4px; border:1px solid var(--border); border-radius:7px;
   background:var(--card); color:var(--foreground); cursor:pointer; font-size:15px;
 }
