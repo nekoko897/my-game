@@ -692,6 +692,8 @@
   // 圖樣與量寬共用有界快取，避開每幀排字。
   const tagCache = new Map()
   const tagColors = {
+    gmBadge: ['#a01818', '#ffe08a', '#ffe08a'],
+    gmBubble: ['#ffe08a', '#d49a19', '#7a1010'],
     gold: ['#ffd257', '#753611', '#46200d'],
     paper: ['#fff1cf', '#753611', '#46200d'],
     mate: ['#17351fef', '#7CFC9A', '#7CFC9A'],   // 【組隊】隊友：綠字深色描邊，淺底看不清楚所以用深綠底
@@ -702,10 +704,12 @@
   }
   document.fonts?.addEventListener('loadingdone', () => tagCache.clear())
   function tagImage(text, kind, size = 12, pad = 10, h = size + 5, bold = false, tint = '') {
+    const gmBubble = kind === 'gmBubble'
+    const bubble = kind === 'bubble' || gmBubble
     const light = kind === 'paper' || kind === 'bubble' || (kind === 'gold' && !bold)
-    if (light) bold = true
+    if (light || gmBubble) bold = true
     const d = (town.dpr || 1) * (hd.active || town.zoom <= 1 ? 1 : town.zoom <= 1.5 ? 1.5 : 2)
-    const limit = kind === 'bubble' ? Math.min(144, town.vw - 24) : 0
+    const limit = bubble ? Math.min(144, town.vw - 24) : 0
     const key = tint + '/' + d + '/' + kind + '/' + size + '/' + pad + '/' + h + '/' + light + '/' + bold + '/' + limit + '/' + text
     const hit = tagCache.get(key)
     if (hit) return hit
@@ -734,10 +738,13 @@
     const measured = Math.max(...lines.map(width))
     const w = Math.max(limit ? 36 : h, Math.ceil(measured) + pad)
     const height = h + (limit ? 6 : 0)
-    cv.width = Math.ceil(w * d)
-    cv.height = Math.ceil(height * d)
-    g.scale(cv.width / w, cv.height / height)
-    const [bg, edge, ink] = tagColors[limit ? 'paper' : kind]
+    const margin = gmBubble ? 1 : 0
+    const fullWidth = w + margin * 2, fullHeight = height + margin * 2
+    cv.width = Math.ceil(fullWidth * d)
+    cv.height = Math.ceil(fullHeight * d)
+    g.scale(cv.width / fullWidth, cv.height / fullHeight)
+    if (gmBubble) g.translate(margin, margin)
+    const [bg, edge, ink] = tagColors[kind === 'bubble' ? 'paper' : kind]
     g.fillStyle = bg
     g.strokeStyle = edge
     g.lineWidth = limit || kind === 'target' || kind === 'flash' ? 2 : 1
@@ -754,6 +761,13 @@
       g.arcTo(1, 1, 9, 1, 8)
       g.closePath()
     } else g.roundRect(a, a, w - 2 * a, h - 2 * a, h / 2)
+    if (gmBubble) {
+      g.save()
+      g.strokeStyle = ink
+      g.lineWidth = 4
+      g.stroke()
+      g.restore()
+    }
     g.fill()
     g.stroke()
     g.font = font
@@ -765,7 +779,7 @@
       g.strokeText(text, Math.round(w / 2), Math.round(h / 2))
     }
     lines.forEach((line, i) => g.fillText(line, Math.round(w / 2), Math.round(h / 2) + (i - (lines.length - 1) / 2) * 16))
-    const image = { cv, w, h: height, measured }
+    const image = { cv, w: fullWidth, h: fullHeight, measured }
     if (tagCache.size >= 200) tagCache.delete(tagCache.keys().next().value)
     tagCache.set(key, image)
     return image
@@ -807,6 +821,7 @@
   }
 
   function playerBadge(name, self) {
+    if (name.toLowerCase() === 'gm') return playerTextImage('官方GM', 'gmBadge', 12, 10, 17, true)
     return !self && townMates().has(name) ? playerTextImage(name, 'mate', 12, 10, 17, true) : playerTextImage(name, self ? 'gold' : 'paper')
   }
 
