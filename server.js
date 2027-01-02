@@ -180,6 +180,20 @@ const sessions = new Map()   // 登入憑證 → 帳號與最後使用時間
 const clients = new Map()    // 連線識別碼 → { res, key, token }
 const playerOf = key => Object.hasOwn(db.players, key) ? db.players[key] : undefined
 const reservedNames = new Set(Object.getOwnPropertyNames(Object.prototype).map(n => n.toLowerCase()))
+const lookalikeLetters = {
+  а: 'a', α: 'a', в: 'b', β: 'b', с: 'c', е: 'e', ε: 'e', ԍ: 'g', ɡ: 'g',
+  н: 'h', η: 'h', і: 'i', ι: 'i', ј: 'j', к: 'k', κ: 'k', м: 'm', μ: 'm',
+  ν: 'v', о: 'o', ο: 'o', р: 'p', ρ: 'p', ѕ: 's', т: 't', τ: 't',
+  х: 'x', χ: 'x', у: 'y', υ: 'y', ζ: 'z',
+}
+function resemblesOfficialName(name) {
+  const normalized = name.normalize('NFKC').toLowerCase()
+    .replace(/[\p{Script=Cyrillic}\p{Script=Greek}ɡ]/gu, c => lookalikeLetters[c] || c)
+    .replace(/[^a-z0-9\p{Script=Han}]/gu, '')
+  return /(?:^|[^a-z])gm(?![a-z])/.test(normalized)
+    || /官方|管理員|管理员|遊戲管理|游戏管理|客服/.test(normalized)
+    || /^(天道|系統|系统)$/.test(normalized)
+}
 const SESSION_IDLE = 7 * 86400000
 function revokeSession(token) {
   sessions.delete(token)
@@ -516,7 +530,7 @@ function chat(msg) {
   else if (msg.toKey) { for (const k of new Set([msg.toKey, msg.fromKey])) sendTo(k, 'chat', data) }
   else broadcast('chat', data)
 }
-const stripKeys = (m) => ({ id: m.id, ch: m.ch, quiet: m.quiet, t: m.t, from: m.from, to: m.to, text: m.text, sys: m.sys, recruit: m.recruit, party: m.party })   // recruit：招募訊息；party：隊伍聊天
+const stripKeys = (m) => ({ id: m.id, ch: m.ch, quiet: m.quiet, t: m.t, from: m.from, gm: isGMKey(m.fromKey) || undefined, to: m.to, text: m.text, sys: m.sys, recruit: m.recruit, party: m.party })   // recruit：招募訊息；party：隊伍聊天
 function sysChat(text, quiet = false) { chat({ ch: 'sys', from: '天道', text, sys: true, quiet: quiet || undefined }) }
 function systemMessage(text) { return stripKeys({ ...chatStamp('sys'), from: '天道', text, sys: true }) }
 
@@ -3808,6 +3822,7 @@ async function handle(req, res) {
       }
       let pl = playerOf(key)
       if (!pl && reservedNames.has(key)) return json(res, 400, { error: '道號不可使用保留名稱' })
+      if (!pl && !isGMKey(key) && resemblesOfficialName(name)) return json(res, 400, { error: '道號太像官方人員，請換一個' })
       let created = false
       if (isGMKey(key)) {
         if (!GM_PASSWORD) return json(res, 403, { error: '伺服器尚未設定 GM_PASSWORD，GM 帳號停用' })
