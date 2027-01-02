@@ -2477,7 +2477,9 @@
     s.xp = Math.floor(s.xp * (1 - pct))
     return `損失 ${Math.round(pct * 100)}% 修為${on ? '（休閒模式）' : ''}`
   }
-  const knownSkills = (s) => SKILLS.filter(k => {
+  const gmSkills = s => skillsEnabled && s.gm === true
+  const skillReqOk = (s,k) => gmSkills(s) || (k.req || 0) <= s.realm
+  const knownSkills = (s) => gmSkills(s) ? SKILLS.slice() : SKILLS.filter(k => {
     if (k.grade === 'secret') return k.sect === s.sect && s.secret?.got?.[k.id] === true
     if (k.grade === 'shared') return s.arts?.got?.[k.id] === true
     return k.grade === 'basic' || (s.sect && k.sect === s.sect && (k.grade === 'sect' || s.learned?.[k.id]))
@@ -2944,7 +2946,10 @@
     const keep = [...new Set(a.load.filter(id => known.includes(id)))].slice(0,LOADOUT_MAX)
     if (!keep.length || keep.length !== a.load.length) delete a.manual
     if (joining) {
-      const first = known.filter(id => skillById(id).grade === 'sect' && !keep.includes(id))
+      const first = known.filter(id => {
+        const k = skillById(id)
+        return k.grade === 'sect' && k.sect === s.sect && !keep.includes(id)
+      }).slice(0,LOADOUT_MAX)
       keep.splice(LOADOUT_MAX-first.length)
       keep.push(...first)
     }
@@ -3077,7 +3082,8 @@
     const before = masteryInfo(s, id, day)
     const store = masteryStore(s,id)
     const shared = store?.got?.[id] === true && (!secretIds.has(id) || skillById(id).sect === s.sect)
-    const gained = skillsEnabled && (masteryIds.has(id) || shared) && Number.isFinite(pts) && pts > 0
+    const borrowed = gmSkills(s) && (secretIds.has(id) || artIds.has(id)) && !shared
+    const gained = skillsEnabled && !borrowed && (masteryIds.has(id) || shared) && Number.isFinite(pts) && pts > 0
       ? Math.min(pts*(1+sharedPower(s,'heartCloud')), before.todayLeft) : 0
     if (gained > 0 && shared) {
       if (store.d.day !== day) store.d = {day,pts:{}}
@@ -3346,6 +3352,7 @@
       wbCai:'耗盡引爆，每點'+rate(T.formation)
     }
     const own = belongs(s,k), scaled = own && hasScaling(id)
+    if (gmSkills(s) && k.sect && !own) return spatialText(s,id)+'跨宗施展，無宗門資源效果。'
     const finalText = finale[i] + (!skillsEnabled ? '' : i === 3 ? '，塔中首領與秘境守衛不受定身' : i === 8 ? '，對塔中首領與秘境守衛減速減半' : '')
     const parts = []
     if (k.grade === 'secret') {
@@ -3388,7 +3395,7 @@
     const base = skillById(skillId)
     if (!base || !usableSkills(s).includes(base)) fail('目前無法施展這個功法')
     const k = { ...base, ...skillStats(s, skillId) }
-    if ((k.req || 0) > s.realm) fail(`「${k.name}」需達到${REALMS[k.req]}期方能施展。`)
+    if (!skillReqOk(s,k)) fail(`「${k.name}」需達到${REALMS[k.req]}期方能施展。`)
     if ((s.cooldowns[k.id] || 0) > 0) fail(`「${k.name}」冷卻中。`)
     if (s.mp < k.cost) fail('靈力不足。')
     s.mp -= k.cost
@@ -3398,7 +3405,7 @@
       if (ef.t === 'heal') {
         const b = enhance(s,k.id), hp = maxHp(s)
         const collect = skillsEnabled && k.id === 'ddHui' ? count(ctx.foe?.burn)*T.collect*b : 0
-        const restore = skillsEnabled && k.id === 'xsGui' ? resourceOf(s).n*T.restore*b : 0
+        const restore = skillsEnabled && k.id === 'xsGui' && belongs(s,k) ? resourceOf(s).n*T.restore*b : 0
         const v = Math.round(hp * (ef.pct*(1+collect) * (1 + statBonus(s, 'soul')) + restore) * (1+sharedPower(s,'heartSpring')+(s.sect === 'danding' ? heartPower(s) : 0)))
         if (k.id === 'ddWu') addShield(s,Math.min(.05,(s.hp+v-hp)/hp*.5),5)
         if (k.id === 'ddHuan') addShield(s,(s.hp+v-hp)/hp*T.overflow*b,T.sec)
@@ -5011,7 +5018,7 @@
       a.got[k.id] = true
       addToLoad(s,k.id)
       log(out,'習得秘傳功法「'+k.name+'」。','gold')
-      if (s.realm < k.req) log(out,'需達到'+REALMS[k.req]+'期方能施展。')
+      if (!skillReqOk(s,k)) log(out,'需達到'+REALMS[k.req]+'期方能施展。')
       if (!s.arts.load.includes(k.id)) log(out,'出戰已滿，請到功法面板帶上。')
     },
     artLearn(s,{id},out) {
@@ -5465,7 +5472,7 @@
       if (skillsEnabled) addToLoad(s,k.id)
       if (skillsEnabled) delete s.mastery[k.id]
       else s.mastery[k.id] = 2400
-      const hint = k.req > s.realm ? `（需${REALMS[k.req]}期方能施展）` : ''
+      const hint = !skillReqOk(s,k) ? `（需${REALMS[k.req]}期方能施展）` : ''
       const equip = skillsEnabled && !s.arts.load.includes(k.id) ? '，出戰已滿，請到功法面板帶上' : hint ? '' : '，已可施展'
       log(out, `以 ${k.shopCost} 點貢獻兌換高階功法「${k.name}」${hint}${equip}。`, 'gold')
     },
@@ -5683,7 +5690,7 @@
     return out
   }
 
-  const API = { RETIRED_RECIPES, XP_PILLS, XP_PILL_RATES, withXpPills, isLocked, secretInfo, LOADOUT_MAX, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, withPractice, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, KILL, killRealmMul, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, GEAR_LOOKS, gearLook, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, petBonus, petTraitText, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, OUTFITS, outfitOf, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveDummyOf, caveDummyMove, caveGrid, caveNpcs }
+  const API = { RETIRED_RECIPES, XP_PILLS, XP_PILL_RATES, withXpPills, isLocked, secretInfo, LOADOUT_MAX, skillReqOk, knownSkills, setLoadout, artInfo, artEvent, pickTargets, RESOURCES, RES_TUNE, resourceOf, addShield, absorb, withPractice, onCastHit, castSupport, heartInfo, skillText, HEARTS, setSkillV2, skillV2, skillLayer, masteryInfo, gainMastery, skillStats, usableHearts, setHeart, heartLayer, heartMp, SECT_HOMES, sectHomeOf, useSectScroll, SECT_BUILD, sectBuildCost, setSectBuild, sectBuildLv, donateContrib, sectDonateLeft, sectDonateAdd, MIJING, mijingReward, mijingLeft, mijingUse, PARTY, partyShare, KILL, killRealmMul, CASUAL, casualOn, casualCdLeft, casualXp, ADV, ADV_EVENTS, advRoll, advCost, karmaText, titlesOf, KARMA_TITLES, SECT_WAR, sectWarExp, sectWarText, cleanSectWin, CODEX_MON, CODEX_GATHER, CODEX_CRAFT, CODEX_GROUPS, CODEX_DETAIL, codexAdd, codexDone, codexBonus, codexTitles, codexStats, PILL_CD, isRestorePill, FATE, fatePoints, fateLv, fateCheck, toolId, treeOf, corpseOf, qualityOdds, rollQuality, REFINE, recipeBatch, TOOLS, cleanTools, toolFor, toolRepairCost, gatherMs, rollRarity, LIFE, LIFE_MAX, lifeNeed, lifeAdd, cleanLife, LIFE_NODES, lifeNodesOf, GATHER, gatherCheck, gatherReward, recipeKinds, craftLevels, STATE_KEYS, STORY, storyEvent, RO_AOE_SCALE, RO_AOE_MAX, REALMS, NUM, MAX_LAYER, CULTIVATE_COST, BASE_HP, BASE_MP, HP_PER_LV, MP_PER_LV, lvIdx, hpAt, mpAt, SKILL_GRADES, SKILL_TYPES, fxDmg, fxHeal, fxMp, fxBuff, SKILLS, ATTRIBUTES, STAT_CAP, STAT_META, JADE_RATE, ITEMS, GEAR_LOOKS, gearLook, SHOP_ITEMS, EQUIP_SLOTS, EQUIP_KEY, FORGE_FAIL, forgeFailRate, FORGE_RECIPES, SECT_FORGE, forgeMatUsers, LOOTBOX_POOL, LOCATIONS, PET_GRADES, PET_TEMPLATES, MAX_PETS, REALM_PET_LOOT, BOSS_LOOT_MIN_REALM, BOSS_PET_LOOT, REALM_COMMON_LOOT, LOCATION_FORGE_LOOT, MON_ATK_GROW, MON_HP_GROW, SECT_ALIGNS, BONUS_TYPES, SECTS, MAX_ACTIVE_QUESTS, QUEST_CD_KEY, XP_SLOW_BASE, XP_SLOW_PER_LEVEL, BOSS_SKILLS, BOSS_DMG_PCT, BOSS_MIN_HP_RATIO, REGEN_SCALE, SECLUDE_COST, SAVE_FMT, lv, statPts, statBonus, gearBonus, sectOf, sectBonus, buffVal, maxHp, maxMp, hpRatio, mpRatio, cultCost, required, xpSlow, xpGain, usableSkills, sellPrice, buyPrice, cultivateBonus, chance, TRIB, tribNeeded, tribCheck, tribGuard, tribHit, tribResult, secludeCost, ticketCost, bossAtkCost, realmText, BUFF_LABELS, rewardText, bonusText, findLoc, monsterById, findQuest, questCdLeft, fmtCd, randomInt, lootText, petTpl, petRequired, petMaxed, petEff, petAtk, petStrike, activePet, petBonus, petTraitText, playerAtkRange, newSave, migrate, publicSave, advance, runAction, ACTIONS, ringAtkScale, REALM_SUPPRESS, REALM_SUPPRESS_MAX, fieldHit, fieldDefeat, fieldKill, fieldStrikeParams, bossStrikeParams, bossCounter, bossBlock, skillById, tickSecond, LOOK_OPTS, LOOK_SKINS, cleanLook, OUTFITS, outfitOf, CAVE_BUY, CAVE_SEC_MAX_H, CAVE_BATCH, CAVE_BANK_MAX, caveSecFrac, CAVE_LEVELS, CAVE_MAX_LV, CAVE_SHOP, CAVE_CROPS, CAVE_BEASTS, CAVE_FACS, CAVE_RECIPES, caveSecRate, caveSecCost, caveRate, caveMs, caveRecipe, caveSettle, caveCraftSettle, caveSlots, CAVE_QUEUE_MAX, caveSecStop, cleanCave, newCave, fmtDur, CAVE_W, CAVE_H, CAVE_BASE, caveKeepClear, caveEditable, CAVE_OBJ, CAVE_DECO, CAVE_DECO_OWN_MAX, buyCaveDeco, craftCaveDeco, CAVE_DEFAULT_LAYOUT, caveLayoutOf, caveLayoutCheck, caveDummyOf, caveDummyMove, caveGrid, caveNpcs }
   if (typeof module !== "undefined" && module.exports) module.exports = API
   else root.GameRules = API
 })(typeof window !== "undefined" ? window : globalThis)
