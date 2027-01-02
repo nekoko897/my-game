@@ -509,10 +509,11 @@
   function suggestPrice(id) {
     const def = ITEMS[id]; if (!def) return null
     const base = def.sell
-    const same = (net.auctions || []).filter((a) => a.item === id && a.qty > 0)
-    const market = same.length ? Math.round(same.reduce((s, a) => s + a.current / a.qty, 0) / same.length) : 0
-    const rec = Math.max(1, market || Math.round(base * 1.4))
-    return { base, market, count: same.length, low: Math.max(1, Math.round(base * 1.1)), rec, high: Math.max(rec, Math.round(base * 1.8)) }
+    const same = (net.auctions || []).filter((a) => a.item === id && a.qty > 0 && a.bidder)
+    const low = Math.max(1, Math.round(base * 1.1)), high = Math.max(low, Math.round(base * 1.8))
+    const average = same.length ? same.reduce((s, a) => s + a.current / a.qty, 0) / same.length : base * 1.4
+    const rec = Math.min(high, Math.max(low, Math.round(average)))
+    return { base, market: same.length ? rec : 0, count: same.length, low, rec, high }
   }
   function tickTimers() {
     auctionUI.tick()

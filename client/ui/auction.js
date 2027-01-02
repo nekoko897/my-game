@@ -263,7 +263,8 @@ const auctionUI = (() => {
           const n = value-R.auctionSaleFee(value)-fee
           return `<b class="${n<0?'au-down':''}">${money(n)}</b>`
         }
-        fees = `上架費 ${money(fee)}・起標淨收 ${netIncome(total)}` + (buyout ? '・一口價淨收 '+netIncome(buyout) : '')
+        const minimum = Math.min(buyout ?? Infinity, total + Math.max(1, Math.ceil(total * 0.1)))
+        fees = `上架費 ${money(fee)}・最低淨收 ${netIncome(minimum)}` + (buyout ? '・一口價淨收 '+netIncome(buyout) : '')
         if (balance<fee) reason = '靈石不足以支付上架費'
       }
       if (get('fees').innerHTML!==fees) get('fees').innerHTML = fees
@@ -276,7 +277,7 @@ const auctionUI = (() => {
       if (!reason && balance<paid) reason = '靈石不足'
       if (!reason && price<minimum(a)) reason = '低於最低出價'
     }
-    const key = JSON.stringify([tab,selected,balance,buyout,...(sale ? ['list',qty,total,hours,fee] : buying ? ['buy',paid] : ['bid',paid,a?.current])])
+    const key = JSON.stringify([tab,selected,buyout,...(sale ? ['list',qty,total,hours,fee] : buying ? ['buy',paid,balance] : ['bid',paid,a?.current,balance])])
     if (reason || confirmation!==key) confirmation = null
     get('summary').textContent = sale && !confirmation ? '起標總價 '+money(total)+' 靈石' : ''
     get('reason').textContent = reason
@@ -319,7 +320,7 @@ const auctionUI = (() => {
     const now = serverNow()
     box.querySelectorAll('time').forEach(el=>{
       const left = Math.max(0,Math.ceil((el.dataset.until-now)/1000))
-      el.textContent = left>=3600 ? `${Math.floor(left/3600)} 小時 ${Math.floor(left/60)%60} 分` : Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
+      el.textContent = left>=3600 ? `${Math.floor(left/3600)}\u00a0小時 ${Math.floor(left/60)%60}\u00a0分` : Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
       el.classList.toggle('au-down',el.dataset.until-now<30000)
     })
     if (lastDetail) {
