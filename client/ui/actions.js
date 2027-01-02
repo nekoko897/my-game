@@ -139,7 +139,7 @@
   function castSkill(skill, { bossSupport = false } = {}) {
     if (!skill || !usableSkills().includes(skill)) return
     if ((state.cooldowns[skill.id] || 0) > 0 || state.mp < uiSkillStats(skill).cost) return
-    if ((skill.req || 0) > state.realm) { addLog(`「${skill.name}」需達到${REALMS[skill.req]}期方能施展。`, 'danger'); return }
+    if (!R.skillReqOk(state, skill)) { addLog(`「${skill.name}」需達到${REALMS[skill.req]}期方能施展。`, 'danger'); return }
     const isDmg = skill.effects.some((e) => e.t === 'dmg')
     const bossMode = infoView() === 'boss' && net.boss && net.boss.alive
     const fieldMode = state.nav === 'town' && (inFieldMap() || (town.curMap === 'cave' && !!town.map?.dummy))
