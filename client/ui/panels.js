@@ -353,7 +353,7 @@
     $('info-title').textContent = NAV.find((n) => n.id === view).label
     // 重繪前記住輸入框內容與焦點，避免被每次更新清掉
     const keep = {}
-    for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmItem', 'gmQty', 'gmMsg', 'gmBroadcastStones', 'gmBroadcastContribution', 'gmBroadcastItem', 'gmBroadcastQty', 'gmBroadcastMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'partyName', 'partyText', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
+    for (const id of ['exchangeAmount', 'chatInput', 'gmTarget', 'gmStones', 'gmContribution', 'gmItem', 'gmQty', 'gmMsg', 'gmBroadcastStones', 'gmBroadcastContribution', 'gmBroadcastItem', 'gmBroadcastQty', 'gmBroadcastMsg', 'reportType', 'reportText', 'gmChatQ', 'gmMuteTarget', 'gmMuteMin', 'gmPwTarget', 'gmPwNew', 'gmRnQ', 'partyName', 'partyText', 'caveSeed', 'caveCub']) { const el = $(id); if (el) keep[id] = el.value }
     const active = document.activeElement
     const focusId = body.contains(active) && active.id !== 'gmSearch' ? active.id : null
     const caret = focusId && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null
