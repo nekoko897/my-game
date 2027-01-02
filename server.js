@@ -110,7 +110,9 @@ async function loadFromCloud() {
       if (!rows.length) console.warn('【警告】資料表 game_store 找不到 id = main_db 的資料列，存檔會寫不進去，請先在 Supabase 建立這一列。')
       if (rows.length > 0 && rows[0].data && Object.keys(rows[0].data).length > 0) {
         db = Object.assign(db, rows[0].data)
-        db.auctionLog = Array.isArray(db.auctionLog) ? db.auctionLog.slice(0, AUCTION_LOG_LIMIT) : []
+        db.auctionLog = Array.isArray(db.auctionLog)
+          ? db.auctionLog.filter(r => r !== null && typeof r === 'object' && !Array.isArray(r)).slice(0, AUCTION_LOG_LIMIT)
+          : []
         console.log('成功從雲端載入遊戲資料！')
       } else {
         console.log('雲端目前資料為空，使用初始空資料')
