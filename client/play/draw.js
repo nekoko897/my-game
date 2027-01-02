@@ -812,7 +812,7 @@
         ctx.stroke(); ctx.fill(); ctx.restore()
         continue
       }
-      const { left:L, right, top:T, bottom } = townInsets('arrow')
+      const { left:L, right, top:T, bottom, menuRight } = townInsets('arrow')
       const R = W - right, B = H - bottom
       const ccx = (L + R) / 2, ccy = (T + B) / 2, dx = sx - ccx, dy = sy - ccy
       const k = Math.min((R - L) / 2 / Math.abs(dx || 1e-6), (B - T) / 2 / Math.abs(dy || 1e-6))
@@ -823,7 +823,8 @@
       ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore()
       const tx = Math.max(L, Math.min(R, ax - Math.cos(ang) * 32)), ty = Math.max(T - 20, Math.min(B, ay - Math.sin(ang) * 22))
       const label = tagImage((hot ? '🧭 ' : '') + p.name, hot ? 'gold' : 'wood', 11, 10, 16, true)
-      tagDraw(ctx, label, tx, ty)
+      // 金色導航牌含指南針，依實際寬度避開兩欄選單。
+      tagDraw(ctx, label, menuRight ? Math.min(tx, W - menuRight - Math.ceil(label.w / 2)) : tx, ty)
     }
   }
   // 小地圖：整張地圖預先畫成離屏畫布，換地圖時重建
