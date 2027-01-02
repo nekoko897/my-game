@@ -526,8 +526,8 @@ const nameOf = (k) => (playerOf(k) || {}).name || (isNpc(k) ? k.slice(NPC_PREFIX
 const auctionMinInc = (price) => Math.max(1, Math.ceil(price * 0.1))
 const pubAuctions = () => db.auctions.map((a) => ({ id: a.id, seller: nameOf(a.seller), item: a.item, qty: a.qty, start: a.start, current: a.current, bidder: a.bidder ? nameOf(a.bidder) : null, inc: auctionMinInc(a.bidder ? a.current : a.start), endsAt: a.endsAt }))
 const hiddenGM = key => isGMKey(key) && db.players[key]?.gmStealth === true
-const bossName = name => hiddenGM(name?.toLowerCase()) ? '無名修士' : name
-const pubBoss = () => ({ name: boss.name, maxHp: boss.maxHp, hp: boss.hp, alive: boss.alive, respawnAt: boss.respawnAt, top: topDamage(5).map(row => ({ ...row, name: bossName(row.name) })), lastHit: boss.lastHit ? bossName(playerOf(boss.lastHit)?.name || '?') : null })
+const bossName = name => isGMKey(name?.toLowerCase()) ? '無名修士' : name
+const pubBoss = () => ({ name: boss.name, maxHp: boss.maxHp, hp: boss.hp, alive: boss.alive, respawnAt: boss.respawnAt, top: topDamage(5).map(row => ({ ...row, name: bossName(row.name) })) })
 
 /* ---------- 世界 Boss ---------- */
 const boss = { name: '九幽魔蛟', maxHp: 50000, hp: 50000, alive: true, respawnAt: 0, damage: {}, lastHit: null }
@@ -846,10 +846,10 @@ function partyApi(key, act, b) {
   }
   if (act === 'apply') {
     const lk = keyOf(b.leader), to = partyGet(lk)
-    if (!isOnline(lk)) return fail('對方不在線上')
     if (pt) return fail('你已有隊伍')
     if (!to || to.leader !== lk) return fail('隊伍已不存在')
     if (full(to)) return fail('隊伍已滿')
+    if (!isOnline(lk)) return fail('隊長不在線上')
     if (limited(key, 'partyApply', 5000)) return fail('操作太快，請稍後再試')
     to.applicants.add(key)
     sendTo(lk, 'partyApply', { from: nameOf(key) })
@@ -2995,7 +2995,7 @@ function sectHomeEnter(key, via) {   // POST /api/sect/home/enter
   const me = ensurePos(key), s = getSave(key), cur = MAPS[me.m]
   if (cur?.tower) return fail('試煉塔中無法前往宗門駐地。')
   if (cur?.mijing) return fail('小秘境中無法前往宗門駐地。')
-  if (cur?.sectHome) return isGMKey(key) || cur.sectHome === s.sect ? sectHomeResync(key, me, s) : fail('你已在宗門駐地中。')
+  if (cur?.sectHome) return (via === 'gate' && isGMKey(key)) || cur.sectHome === s.sect ? sectHomeResync(key, me, s) : fail('你已在宗門駐地中。')
   if (via === 'gate') {
     const gate = cur?.deco?.sectGate
     if (!gate || dist(me, gate) > 2.2) return fail('請走到宗門駐地入口旁。')
@@ -3212,13 +3212,19 @@ function gmDestination(target, online, origin) {
   const map = MAPS[at.m]
   if (!map || !Number.isFinite(at.x) || !Number.isFinite(at.y) || mapCollide(map, at.x, at.y, MOVE_CHECK_R))
     return { error: '對方位置無效。' }
+  const portals = (map.deco?.portals || []).filter(pt => pt?.to && MAPS[pt.to])
+  let fallback
   for (const [dx, dy] of SAFE_OFFSETS) {
     const d = Math.hypot(dx, dy)
     if (d < 1) continue
     if (d > 2) break
     const x = at.x + dx, y = at.y + dy
-    if (!mapCollide(map, x, y) && pathClear(map, at.x, at.y, x, y)) return { map, spot: { x, y } }
+    if (mapCollide(map, x, y) || !pathClear(map, at.x, at.y, x, y)) continue
+    const dest = { map, spot: { x, y } }
+    if (!portals.some(pt => Math.hypot(x - pt.x, y - pt.y) <= 1.5)) return dest
+    fallback ||= dest
   }
+  if (fallback) return fallback
   // 預先檢查完整碰撞半徑，避免 placeAt 回退到出生點。
   if (mapCollide(map, at.x, at.y)) return { error: '附近沒有安全落點。' }
   return { map, spot: at }
@@ -3249,7 +3255,6 @@ function gmTravelApi(key, route, b) {
     db.players[key].gmStealth = on
     dirty = posDirty = true
     sendTo(key, 'gmStealth', { on })
-    broadcast('boss', pubBoss())
     return { ok: true, on }
   }
   const online = new Set(onlineKeys())
@@ -3397,7 +3402,11 @@ setInterval(() => {
   mjTick(tickTime)     // 【小秘境】裡面每個副本各自有錯誤保護
   const online = new Set(onlineKeys())
   for (const [k, p] of positions) if (!hiddenGM(k) && p.m !== 'town' && p.m !== 'cave' && online.has(k)) (byMap[p.m] = byMap[p.m] || []).push([k, p])
-  for (const id of Object.keys(fields)) if (!byMap[id] && !MAPS[id]?.mijing) { delete fields[id]; if (skillV2) activeFields.delete(id) }   // 小秘境副本由 mjTick 管理（全員短暫斷線時保留）
+  for (const id of Object.keys(fields)) if (!byMap[id] && !MAPS[id]?.mijing) {   // 小秘境副本由 mjTick 管理（全員短暫斷線時保留）
+    delete fields[id]
+    if (skillV2) activeFields.delete(id)
+    for (const k of GM_NAMES) if (hiddenGM(k) && positions.get(k)?.m === id) sendTo(k, 'mon', { m: id, list: [] })
+  }
   for (const id of Object.keys(byMap)) {
     const map = MAPS[id]; if (!map || !map.loc) continue
     try {   // 每張地圖各自保護：一張出錯不影響其他地圖，也不會中斷主迴圈
@@ -3738,6 +3747,8 @@ async function handle(req, res) {
     const pl = db.players[key]
 
     if (hiddenGM(key)) {
+      if (['/api/auction/list', '/api/auction/bid', '/api/sect/donate'].includes(p))
+        return json(res, 403, { error: '隱身中無法拍賣或捐獻，請先解除隱身。' })
       if (['/api/cast', '/api/attack', '/api/boss/attack', '/api/gather'].includes(p) ||
           (p === '/api/act' && ['cast', 'battleStart', 'battleAttack', 'battleFlee'].includes(String(b.type)))) {
         return json(res, 403, { error: '隱身中無法出手，請先解除隱身。' })
