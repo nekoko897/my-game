@@ -568,9 +568,8 @@ body > #btnFullscreen { top:calc(6px + var(--safe-t)); right:calc(8px + var(--sa
 #infoBody :is([data-cave-tab],[data-cave-act],[data-cave-go],[data-cave-edit]) { min-height:40px; font-size:13px }
 
 
-/* 桌面保留原圖集順序，短畫面分欄避開快捷列。 */
 #townWrap.orpg:not(.phoneUi) #orpgMenu {
-  & button { height:clamp(36px,5.15vh,64px); font-size:12px }   /* 多了「隊伍」「設定」，縮一點才放得下 */
+  & button { height:clamp(36px,5.15vh,64px); font-size:12px }
   & :is(i,svg) { width:clamp(22px,3.4vh,40px); height:clamp(22px,3.4vh,40px) }
   @media (max-width:1100px) {
     display:grid; grid-template-columns:repeat(2,44px);
@@ -1033,4 +1032,17 @@ dialog#lookPicker {
 #townWrap .gmBadge {
   flex:none; pointer-events:none; white-space:nowrap; color:#ffe6a0;
   background:#492911; border-radius:4px; padding:0 3px; font:bold 11px/14px sans-serif;
+}
+
+@media (width > 1100px) and (height > 480px) {
+  #townWrap.orpg:not(.phoneUi) {
+    & :is(#townBar,#townSide,#wmWin,#dummyStats) { right:126px }
+    & #orpgMenu {
+      display:grid; grid-template-columns:repeat(2,48px); grid-auto-rows:min(10%,64px);
+      top:calc(50% - var(--bar-h,130px)/2); height:calc(100% - var(--bar-h,130px) - 8px);
+      max-height:660px; box-sizing:border-box; padding:8px 6px; align-content:center;
+      & button { width:48px; height:100%; min-height:0 }
+      & :is(i,svg) { max-height:calc(100% - 14px) }
+    }
+  }
 }
