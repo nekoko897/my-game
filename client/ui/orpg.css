@@ -323,6 +323,31 @@ body:has(> #btnFullscreen:not([hidden])) #login-screen { padding-top:44px }
 [role=alertdialog] > .panel, dialog.wood { max-height:90dvh; overflow:auto }
 dialog.wood { margin:auto; width:min(380px,92vw); text-align:center }
 dialog.wood::backdrop { background:var(--modal-overlay) }
+.gmItemField, .gmCurrent, .gmCats, .gmItemField [data-gm-pick] {
+  display:flex; align-items:center; gap:8px; min-width:0;
+}
+.gmItemField [data-gm-pick] { flex:1; white-space:normal; justify-content:center }
+dialog#gmItemPicker[open] {
+  display:flex; flex-direction:column; gap:8px; overflow:hidden;
+  width:min(620px,94vw); height:min(680px,94dvh); max-height:94dvh;
+  padding:12px; box-sizing:border-box; text-align:left;
+}
+#gmItemPicker > :not(.gmItemList) { flex:none }
+#gmItemPicker .row { display:flex; justify-content:space-between; align-items:center }
+.gmCurrent { font-size:14px; color:var(--accent) }
+.gmCats { overflow-x:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.gmCats button { flex:none; min-height:34px }
+#gmItemSearch { width:100%; min-width:0; box-sizing:border-box; font-size:16px }
+.gmItemList { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain }
+.gmItemList h4 { margin:8px 0; color:var(--accent) }
+.gmItemList button {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:100%; min-height:44px;
+  padding:6px 10px; margin-bottom:4px; border:1px solid var(--border); border-radius:7px;
+  background:var(--card); color:var(--foreground); cursor:pointer; font-size:15px;
+}
+.gmItemList small { margin-left:auto }
+#gmItemPicker button[aria-pressed="true"] { background:#75401d; color:#fff4d6 }
+#gmItemPicker button:focus-visible { outline:2px solid var(--primary); outline-offset:-3px }
 dialog.wood p { white-space:pre-wrap; margin:14px 0; max-height:50dvh; overflow:auto }
 
 /* 暖木卷軸：小格、訊息與獨立視窗 */
