@@ -20,7 +20,7 @@
   const ORPG_HUD = `
     <div class="phoneSlot" id="phTL">
       <button type="button" id="phFace" aria-label="角色"></button>
-      <section id="phStats"><header><b id="phName" translate="no"></b><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i><span id="phRealm"></span></header>
+      <section id="phStats"><header><b id="phName" translate="no"></b><strong class=gmBadge hidden>隱身中</strong><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i><span id="phRealm"></span></header>
         <div class="meter" aria-label="氣血" style="--fill:#c03935"></div>
         <div class="meter" aria-label="靈力" style="--fill:#217bc3"></div>
         <div><i id="phXp"></i></div></section>
@@ -36,7 +36,7 @@
     </div>
     <dialog id="phEditor" aria-label="快捷列設定"></dialog>
     <div class="phoneSlot" id="phChat"></div><div class="phoneSlot" id="phTip" role="status"></div>
-    <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"><div class="nameRow"><span translate="no"></span><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i></div><span class="sectRow"></span></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
+    <div id="orpgStatus" class="hud"><span class="portrait"><canvas width="96" height="96" aria-label="目前造型"></canvas></span><div class="nm" id="orpgName"><div class="nameRow"><span translate="no"></span><strong class=gmBadge hidden>隱身中</strong><i class="casualIcon" role="img" title="休閒模式" aria-label="休閒模式" hidden>🍵</i></div><span class="sectRow"></span></div><div id="orpgRealm"></div><div class="xpbar"><div id="orpgXp"></div></div><div id="orpgXpTxt" class="xs" style="opacity:.8"></div><div id="orpgWallet" class="xs" style="opacity:.85"></div></div>
     <div id="partyFrames" aria-label="隊友" hidden></div>
     <nav id="orpgMenu" class="hud" aria-label="選單"></nav>
     <div id="orpgChat" class="hud">
@@ -490,6 +490,7 @@
     storyUI.update()
     const w = town.wrap, req = required()
     drawHudPortrait()
+    for (const badge of w.querySelectorAll('.gmBadge')) badge.hidden = !gmTravel.hidden()
     // 只改文字、不重建節點，圖示的滑鼠提示才不會一直被中斷
     w.querySelector('#orpgName .nameRow span').textContent = pname()
     w.querySelector('#orpgName .sectRow').textContent = $('sectBadge').textContent

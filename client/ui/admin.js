@@ -424,3 +424,99 @@
 
   // 舊存檔沒有靈寵欄位、或資料不完整時補齊
 
+  // 保留搜尋框所在的節點，其他 GM 工具仍可獨立重繪。
+  const gmTravel = (() => {
+    let stealth, switching, moving, session = 0
+    function reset() {
+      session++
+      stealth = switching = moving = undefined
+      $('gmTravel')?.remove()
+      document.querySelectorAll('.gmBadge').forEach(b => b.hidden = true)
+    }
+    function receive(on) {
+      stealth = typeof on === 'boolean' ? on : undefined
+      updateSwitch()
+    }
+    function updateSwitch() {
+      const btn = $('gmSwitch')
+      if (!btn) return
+      btn.disabled = switching || stealth === undefined
+      btn.textContent = stealth === undefined ? '同步中…' : stealth ? '隱身中 · 解除' : '未隱身 · 開啟'
+      btn.setAttribute('aria-pressed', String(stealth === true))
+    }
+    async function toggle() {
+      if (!state.isGM || switching || stealth === undefined) return
+      const id = session
+      switching = true
+      updateSwitch()
+      const r = await api('gm/stealth', { on: !stealth })
+      if (id !== session) return
+      switching = false
+      updateSwitch()
+      if (!r.ok) showLogNotice(r.error, true)
+    }
+    function mount(body, html, changed) {
+      if (!changed && $('gmOther')) {
+        $('gmOther').innerHTML = html
+        return
+      }
+      body.innerHTML = `<div id="gmTravel" class="stack">
+        <div class="card stack">
+          <div class="gmLine"><h3>隱身</h3><button type="button" class="small-btn" id="gmSwitch" disabled></button></div>
+          <p class="xs muted">隱身時玩家看不到你，你也不能出手。</p>
+        </div>
+        <div class="card stack">
+          <h3>傳送到玩家身邊</h3>
+          <div class="gmLine"><input id="gmSearch" class="exchange-input" autocomplete="off" placeholder="搜尋道號" aria-label="搜尋道號">
+          <button type="button" class="small-btn" id="gmRefresh">重新整理</button></div>
+          <div id="gmPlayers" class="xs"></div>
+        </div></div><div id="gmOther" class="stack">${html}</div>`
+      const search = $('gmSearch'), refresh = $('gmRefresh'), rows = $('gmPlayers')
+      let players = [], loading, error
+      function paint() {
+        refresh.disabled = loading || !!moving
+        const q = search.value.trim().toLowerCase()
+        rows.innerHTML = loading ? '讀取中…' : error ? esc(error) : !players.length ? '目前沒有其他玩家在線' :
+          players.map((p, i) => p.name.toLowerCase().includes(q) ? `
+            <div class="gmLine"><div><b translate="no">${esc(p.name)}</b> · ${esc(p.map)}
+              ${p.can ? '' : '<br>' + esc(p.why || '無法傳送')}</div>
+              <button type="button" class="small-btn" data-goto-index="${i}" ${!p.can || moving ? 'disabled' : ''}>傳送</button>
+            </div>` : '').join('') || '找不到符合的玩家'
+      }
+      async function load() {
+        if (loading || !state.isGM) return
+        loading = true
+        paint()
+        const r = await api('gm/players', {})
+        if (!rows.isConnected) return
+        loading = false
+        error = r.error
+        players = r.list || []
+        paint()
+      }
+      rows.onclick = async e => {
+        const p = players[e.target.dataset.gotoIndex]
+        if (!state.isGM || moving || !p?.can) return
+        const id = session
+        moving = true
+        paint()
+        const r = await api('gm/goto', { name: p.name })
+        if (id !== session) return
+        moving = false
+        if (!r.ok) {
+          showLogNotice(r.error, true)
+          $('gmRefresh')?.onclick()
+          return
+        }
+        if (state.townPanel === 'gm') closeTownPanel()
+        window.applyWarp(r)
+        showLogNotice(`已傳送到「${p.name}」身邊`, true)
+      }
+      search.oninput = () => { paint(); rows.scrollTop = 0 }
+      refresh.onclick = load
+      $('gmSwitch').onclick = toggle
+      updateSwitch()
+      load()
+    }
+    return { mount, reset, receive, hidden: () => state.isGM && stealth === true }
+  })()

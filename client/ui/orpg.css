@@ -986,3 +986,18 @@ dialog#lookPicker {
 @media (prefers-reduced-motion:reduce) {
   #logNotices, #logNotices * { animation:none; transition:none }
 }
+
+#gmTravel {
+  min-width:0;
+  & .card, & .gmLine > div { min-width:0; overflow-wrap:anywhere }
+  & .gmLine { display:flex; align-items:center; justify-content:space-between; gap:8px }
+  & .small-btn { flex:none; min-height:40px; white-space:nowrap }
+  & .small-btn:disabled { opacity:.58 }
+  & #gmSearch { min-width:0; flex:1; min-height:40px }
+  & #gmPlayers { max-height:min(32vh,280px); overflow:auto; overscroll-behavior:contain }
+  & #gmPlayers .gmLine { padding:4px 0; border-top:1px solid #94643644 }
+}
+#townWrap .gmBadge {
+  flex:none; pointer-events:none; white-space:nowrap; color:#ffe6a0;
+  background:#492911; border-radius:4px; padding:0 3px; font:bold 11px/14px sans-serif;
+}

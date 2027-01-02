@@ -128,8 +128,10 @@
     es.addEventListener('poll', loadPolls)
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)) } catch (err) {} })
     on('dummy', d => { if (es === net.es) showDummyStats(d) })
+    on('gmStealth', d => { if (es === net.es && state.isGM) gmTravel.receive(d.on) })
     on('hello', (d) => {
       if (es !== net.es) return
+      gmTravel.receive(state.isGM ? d.gmStealth : undefined)
       net.chatCh = Array.isArray(d.chatCh) ? d.chatCh : []
       mergeChat(d.chat || [])
       if (es === net.es) receiveLookFlags(d)

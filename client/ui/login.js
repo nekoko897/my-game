@@ -18,6 +18,7 @@
     net.token = r.token; net.name = r.name
     prepareChatOwner()
     state.isGM = !!r.gm
+    gmTravel.reset()
     receiveLookFlags(r, true)
     if (!net.hero25Only) Looks.preloadBase?.()
     receiveSkillMode(r)
