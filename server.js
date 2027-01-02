@@ -3665,7 +3665,7 @@ async function handle(req, res) {
   if (/^\/audio(?:[\/\\%#]|$)/.test(rawPath)) return serveAudio(req, res, rawPath)
   if (req.method === 'GET' && I18N_FILE.test(rawPath)) return serveI18n(res, rawPath)
   // 直接比對原始路徑，避免解碼或網址正規化放行其他內容。
-  const storyFile = req.method === 'GET' && /^\/content\/story-[a-z0-9-]+\.json$/.test(rawPath)
+  const storyFile = req.method === 'GET' && /^\/content\/(?:story-[a-z0-9-]+|updates)\.json$/.test(rawPath)
   if (/^\/content(?:[\/\\%#]|$)/i.test(rawPath) && !storyFile) { res.writeHead(404); return res.end('Not found') }
   const url = new URL(req.url, 'http://x')
   const p = url.pathname
