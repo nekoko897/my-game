@@ -3812,7 +3812,7 @@ async function handle(req, res) {
       if (isGMKey(key)) {
         if (!GM_PASSWORD) return json(res, 403, { error: '伺服器尚未設定 GM_PASSWORD，GM 帳號停用' })
         if (pw !== GM_PASSWORD) return failLogin()
-        if (!pl) { const salt = crypto.randomBytes(16).toString('hex'); pl = db.players[key] = { name, salt, hash: hashPw(pw, salt), save: null, mail: [], created: now() }; created = true; dirty = true }
+        if (!pl) { const salt = crypto.randomBytes(16).toString('hex'); pl = db.players[key] = { name: 'GM', salt, hash: hashPw(pw, salt), save: null, mail: [], created: now() }; created = true; dirty = true }
       } else if (!pl && (pl = repairBrokenName(key, name, pw)) === 'badpw') {
         return failLogin()   // 【修正亂碼道號】有對應的亂碼舊帳號但密碼不對：不要另外開新帳號
       } else if (pl) {
@@ -4772,6 +4772,8 @@ async function start() {
     console.error(`雲端資料讀取失敗（第 ${i} 次），5 秒後重試…（請檢查 SUPABASE_HOST／SUPABASE_KEY 與網路）`)
     await new Promise((r) => setTimeout(r, 5000))
   }
+  const gm = playerOf('gm')
+  if (gm && gm.name !== 'GM') { gm.name = 'GM'; dirty = true }
   safeStats(initStats)
   safeStats(initPlay)
   setInterval(updatePeak, 60000)
