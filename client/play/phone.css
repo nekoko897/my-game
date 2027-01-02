@@ -285,8 +285,11 @@ body:has(#townWrap.phoneUi) {
   text-shadow:none; box-shadow:none; touch-action:manipulation;
 }
 :is(#caveEditBtn,#caveEditBox button):disabled { opacity:.45; filter:grayscale(.5); cursor:default }
-/* 桌機：畫面上方、右側功能列（約 76px 寬）的左邊，避開置中的導航列與左上狀態框 */
+/* 桌機：右側功能列約 76px，寬螢幕兩欄佔 126px，另留 8px 間距 */
 #caveEditBtn { position:absolute; top:8px; right:84px; z-index:12; pointer-events:auto }
+@media (width > 1100px) and (height > 480px) {
+  #townWrap:not(.phoneUi) #caveEditBtn { right:134px }
+}
 /* 手機橫向：放在右上小地圖 #phTR 的左邊；導航列出現時往下讓開 */
 #townWrap.phoneUi #caveEditBtn { top:var(--st); right:calc(var(--sr) + var(--map-size) + 8px); font-size:12px; padding:4px 10px }
 #townWrap.phoneUi:has(#navBar:not([hidden])) #caveEditBtn { top:calc(var(--st) + 40px) }

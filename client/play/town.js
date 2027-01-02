@@ -563,14 +563,15 @@
       }
     }
     const barH = ORPG && wrap ? parseFloat(wrap.style.getPropertyValue('--bar-h')) || 130 : 0
-    const insets = { top:0, left:0, right:ORPG ? 100 : 0, bottom:barH ? barH - 10 : 0 }
     if (townPhone()) {
       const top = Math.max(8,townSafe.t) + 54
       if (kind === 'arrow') return {left:townSafe.l+24,right:townSafe.r+24,top:townSafe.t+24,bottom:townSafe.b+24}
       const bottom = wrap.clientHeight - wrap.querySelector('#phChat').offsetTop
       return { top, left:townSafe.l, right:townSafe.r, bottom }
     }
-    if (kind === 'arrow') return { left:40, right:ORPG ? 110 : 40, top:44, bottom:ORPG ? barH + 26 : 40 }
+    const wide = ORPG && innerWidth > 1100 && innerHeight > 480
+    const insets = { top:0, left:0, right:wide ? 144 : ORPG ? 100 : 0, bottom:barH ? barH - 10 : 0 }
+    if (kind === 'arrow') return { left:40, right:wide ? 154 : ORPG ? 110 : 40, top:44, bottom:ORPG ? barH + 26 : 40, menuRight:wide ? 126 : 0 }
     if (kind !== 'hd') return insets
     const rect = town.cv.getBoundingClientRect()
     const center = rect.left + rect.width / 2
