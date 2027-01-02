@@ -1445,9 +1445,9 @@
       .replace(/(減速\d+%)持續\d+秒/, '$1')
       .replace(/地面半徑[\d.]+格，持續\d+秒，/, '地面')
     const description = state.sect && !s.sect ? text.replace(/^入宗後不累積相生[，。]/, '') : text
-    return `<div class="skillStudy">${known ? masteryLine(s.id) : ''}
+    return `<div class="skillStudy">${known && !R.skillBorrowed?.(state, s) ? masteryLine(s.id) : ''}
       <div>${description}</div>
-      ${s.id === 'xsKuang' ? `<label class="offerChoice"><input type="checkbox" data-skill-offer ${skillOffer() ? 'checked' : ''}> <b>獻血</b>　交戰中施展時，扣 8% 目前氣血，直接集滿精血</label>` : ''}</div>`
+      ${s.id === 'xsKuang' && (!state.gm || state.sect === s.sect) ? `<label class="offerChoice"><input type="checkbox" data-skill-offer ${skillOffer() ? 'checked' : ''}> <b>獻血</b>　交戰中施展時，扣 8% 目前氣血，直接集滿精血</label>` : ''}</div>`
   }
   function masteryLine(id) {
     const info = R.masteryInfo(state, id)
