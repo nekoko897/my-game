@@ -825,10 +825,21 @@
     return !self && townMates().has(name) ? playerTextImage(name, 'mate', 12, 10, 17, true) : playerTextImage(name, self ? 'gold' : 'paper')
   }
 
+  // 帳號唯一。先照常算出名牌範圍供避讓，只延後本幀可見 GM 的名牌與泡泡。
+  let gmOverlay
+  function drawGMOverlay(ctx) {
+    if (!gmOverlay) return
+    const { badge, x, y, bubble } = gmOverlay
+    gmOverlay = null
+    if (badge) tagDraw(ctx, badge, x, y)
+    bubble?.()
+  }
+
   // 兩種場景共用名牌範圍，讓對話與傳送提示避開稱號。
   function playerTag(ctx, name, self, badge, x, y) {
     const shown = self || gameSetting('gfx.nameplates') !== false   // 關閉名牌時仍保留隊友血條
-    if (shown) tagDraw(ctx, badge, x, y)
+    if (name.toLowerCase() === 'gm') gmOverlay = { name, badge: shown ? badge : null, x, y }
+    else if (shown) tagDraw(ctx, badge, x, y)
     const mate = self ? null : townMates().get(name)
     if (mate && mate.maxHp > 0) townHealth(ctx, x, y + badge.h / 2 + 2, 34, 4, Math.max(0, Math.min(1, (mate.hp || 0) / mate.maxHp)), '#5cc26a')   // 【組隊】隊友細血條，貼在名牌下緣
     const title = self ? state.title : town.players[name]?.tt
@@ -874,11 +885,13 @@
     if (actor === me) return { x:p.x, y:p.y - extra / 2, w:extra ? tag.w : w, extra, tag }
   }
   function hdOverlay(ctx, m) {
+    gmOverlay = null
     if (typeof petScene === 'function') petScene(ctx)
     for (const actor of hd.frame.players) hdLabel(ctx, actor, false)
     const selfLabel = hdLabel(ctx, hd.frame.me, false)
     for (const n of m.npcs) if (!n.obj) hdLabel(ctx, n, true, selfLabel)
     for (const p of m.deco?.portals || []) if (p.to) townPortalLabel(ctx, p, m, selfLabel?.tag)
+    drawGMOverlay(ctx)
     navDrawPortal(ctx)
     roDrawWorld(ctx)
     SkillFX.drawWorld(ctx)
