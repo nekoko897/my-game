@@ -509,6 +509,8 @@
           return
         }
         if (state.townPanel === 'gm') closeTownPanel()
+        if (town.nav) town.nav.auto = false
+        town.path = null
         window.applyWarp(r)
         showLogNotice(`已傳送到「${p.name}」身邊`, true)
       }
