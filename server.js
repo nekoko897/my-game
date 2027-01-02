@@ -591,9 +591,12 @@ function patchSave(s) {
 }
 function getSave(key) {
   const p = db.players[key]
+  const wasGM = p.save?.gm === true
+  if (p.save && typeof p.save === 'object') p.save.gm = isGMKey(key)
   if (!p.save || p.save.fmt !== R.SAVE_FMT) { p.save = R.migrate(p.save); dirty = true }
   if (patchSave(p.save)) dirty = true
   p.save.gm = isGMKey(key)
+  if (wasGM && !p.save.gm) { R.usableSkills(p.save); dirty = true }
   return p.save
 }
 const NPC_PREFIX = 'npc_'
@@ -1482,7 +1485,7 @@ function invalidSecretCast(key, id) {
   if (k?.grade !== 'secret') return false
   const s = getSave(key)
   R.usableSkills(s)
-  if (s.realm < k.req) return `「${k.name}」需達到${R.REALMS[k.req]}期方能施展。`
+  if (!R.skillReqOk(s, k)) return `「${k.name}」需達到${R.REALMS[k.req]}期方能施展。`
   if (typeof id !== 'string' || !s.arts?.load?.includes(id) || !R.knownSkills(s).includes(k)) return '目前無法施展這個功法。'
   return false
 }
@@ -4452,7 +4455,7 @@ async function handle(req, res) {
       practiceRun(s,map.practice,()=>R.advance(s, now(), out))
       let err = null
       if (!R.usableSkills(s).includes(k)) err = '目前無法施展這個功法'
-      else if ((k.req || 0) > s.realm) err = `「${k.name}」需達到${R.REALMS[k.req]}期方能施展。`
+      else if (!R.skillReqOk(s, k)) err = `「${k.name}」需達到${R.REALMS[k.req]}期方能施展。`
       else if ((s.cooldowns[k.id] || 0) > 0) err = `「${k.name}」冷卻中。`
       else if (s.mp < R.skillStats(s, k.id).cost) err = '靈力不足。'
       if (err) return json(res, 200, { ok: false, error: err, state: clientSave(s) })
