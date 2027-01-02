@@ -394,6 +394,7 @@
     for (const o of Object.values(town.mobs)) if (o.st !== 2) acts.push({ y: o.y + (o.dummy ? .5 : 0), f: () => townMob(ctx, o, o === tgt) })
     if (hasTownArt || m.occ) townRoofActs(ctx, acts, x0, x1, y0, y1)   // 【屋頂遮擋】屋頂、樹冠依前後順序蓋住角色
     town.selfTag = null
+    gmOverlay = null
     acts.sort((a, b) => a.y - b.y).forEach((a) => a.f())
     if (overlay) {
       const tags = town.fxTags
@@ -405,6 +406,7 @@
     if (gate) tagDraw(ctx, tagImage('小秘境・' + gate.name, 'wood', 12, 12, 18, true), gate.x * TS, gate.y * TS - 78)
     drawSectLabels(ctx, m, spots)
     if (m.id === 'cave') caveDrawTop(ctx, m)   // 【洞府】爐煙、閉關光環、設施名牌
+    drawGMOverlay(ctx)
     navDrawPortal(ctx)   // 【世界地圖】導航的下一個傳點亮金光
     roDrawWorld(ctx)   // 【RO 操作】目的地、範圍預覽、詠唱條
     SkillFX.drawWorld(ctx)
@@ -1080,7 +1082,9 @@
       if (px + gap + image.w <= right) left = px + gap
       else if (px - gap - image.w >= cam.x + 2) left = px - gap - image.w
     }
-    ctx.drawImage(image.cv, Math.round(left), Math.round(top), image.w, image.h)
+    if (gmOverlay?.name === name) {
+      gmOverlay.bubble = () => ctx.drawImage(image.cv, Math.round(left), Math.round(top), image.w, image.h)
+    } else ctx.drawImage(image.cv, Math.round(left), Math.round(top), image.w, image.h)
   }
 
 
