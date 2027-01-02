@@ -249,6 +249,18 @@
     ctx.fillText(b.icon, 0, -22)
     ctx.restore()
   }
+  function drawSectMarker(ctx, s) {
+    const x = s.x * TS, y = s.y * TS
+    ctx.save()
+    ctx.beginPath()
+    ctx.ellipse(x, y, 15, 8, 0, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(121,76,20,.2)'
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255,232,160,.8)'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.restore()
+  }
   function drawSectExit(ctx, p, time) {
     const still = townNpcMotion.matches, pulse = still ? .5 : .5 + .5 * Math.sin(time * .003)
     ctx.save()
@@ -269,11 +281,12 @@
   }
   // 名稱牌畫在角色與樹之上；等級每次即時取得，升級後立刻更新
   function drawSectLabels(ctx, m, spots) {
+    const buildHeight = m.deco?.sectArt === true ? 60 : 86
     for (const s of spots) {
       const gate = s.sectSpot === 'gate', build = s.sectSpot === 'build'
       const text = gate ? '🏯 ' + s.name : build ? `${s.name} Lv.${R.sectBuildLv?.(m.sectHome || state.sect, s.id) || 0}` : s.name
       const image = tagImage(text, gate && sectGateMine(s) ? 'gold' : 'wood', 12, 12, 18, true)
-      tagDraw(ctx, image, s.x * TS, s.y * TS - (gate ? 98 : build ? 86 : 40))
+      tagDraw(ctx, image, s.x * TS, s.y * TS - (gate ? 98 : build ? buildHeight : 40))
     }
   }
   // 小地圖與區域地圖共用的菱形標記
@@ -345,7 +358,10 @@
     if (deco.zones) townZones(ctx, deco.zones)
     for (const p of deco.portals || []) townPortal(ctx, p)
     const spots = furnished ? [] : sectSpots(m)   // 【宗門駐地】
-    for (const s of spots) if (s.sectSpot === 'exit') drawSectExit(ctx, s, t)
+    for (const s of spots) {
+      if (s.sectSpot === 'exit') drawSectExit(ctx, s, t)
+      else if (s.sectSpot === 'build' && deco.sectArt === true) drawSectMarker(ctx, s)
+    }
     if (m.trib) tribDrawGround(ctx, cx, cy, W, H)   // 【渡劫】雷雨天色：地面壓暗
     if (m.tower || m.trib) towerDrawWarn(ctx)   // 【試煉塔 BOSS／渡劫】地上的紅色預警範圍
     if (!hasTownArt) for (const b of deco.buildings || []) if (b.x * TS < cx + W + 64 && (b.x + b.w) * TS > cx - 64 && b.y * TS < cy + H + 64 && (b.y + b.h) * TS > cy - 64) townBuilding(ctx, b)
@@ -355,7 +371,10 @@
     if (typeof petScene === 'function') petScene(ctx, acts)
     const gate = deco.mijing
     if (gate) acts.push({ y: gate.y, f: () => drawMijingGate(ctx, gate, t) })
-    for (const s of spots) if (s.sectSpot !== 'exit') acts.push({ y: s.y, f: () => s.sectSpot === 'gate' ? drawSectGate(ctx, s, t) : drawSectBuild(ctx, s) })
+    for (const s of spots) {
+      if (s.sectSpot === 'gate') acts.push({ y: s.y, f: () => drawSectGate(ctx, s, t) })
+      else if (s.sectSpot === 'build' && deco.sectArt !== true) acts.push({ y: s.y, f: () => drawSectBuild(ctx, s) })
+    }
     if (furnished) {
       caveObjects(ctx, m.caveLayout, acts)
       // 作物與靈獸要蓋在田地與獸欄上
