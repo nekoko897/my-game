@@ -48,7 +48,8 @@ if (!SUPABASE_HOST || !SUPABASE_KEY) {
 }
 if (SUPABASE_KEY.startsWith('sb_publishable_')) console.warn('【警告】SUPABASE_KEY 目前是 publishable key，建議改用 secret key（sb_secret_...），並開啟資料表的 RLS。')
 
-let db = { players: {}, nextId: 1, auctions: [] }
+const AUCTION_LOG_LIMIT = 100
+let db = { players: {}, nextId: 1, auctions: [], auctionLog: [] }
 
 // 封裝一個用來跟 Supabase 溝通的標準 HTTPS 請求函式
 function supabaseRequest(method, endpoint, data = null) {
@@ -109,6 +110,7 @@ async function loadFromCloud() {
       if (!rows.length) console.warn('【警告】資料表 game_store 找不到 id = main_db 的資料列，存檔會寫不進去，請先在 Supabase 建立這一列。')
       if (rows.length > 0 && rows[0].data && Object.keys(rows[0].data).length > 0) {
         db = Object.assign(db, rows[0].data)
+        db.auctionLog = Array.isArray(db.auctionLog) ? db.auctionLog.slice(0, AUCTION_LOG_LIMIT) : []
         console.log('成功從雲端載入遊戲資料！')
       } else {
         console.log('雲端目前資料為空，使用初始空資料')
@@ -679,6 +681,11 @@ setInterval(() => {
     if (a.bidder && (!isNpc(a.bidder) || a.current <= npcBidLimit(a))) {
       mail(a.seller, { kind: 'stones', amount: a.current, text: `你上架的物品被「${nameOf(a.bidder)}」以 ${a.current} 靈石標走。` })
       mail(a.bidder, { kind: 'item', item: a.item, qty: a.qty, text: `你以 ${a.current} 靈石標得拍賣品。` })
+      db.auctionLog.unshift({
+        id: a.id, at: t, item: a.item, qty: a.qty, price: a.current,
+        seller: String(nameOf(a.seller)), buyer: String(nameOf(a.bidder)),
+      })
+      if (db.auctionLog.length > AUCTION_LOG_LIMIT) db.auctionLog.length = AUCTION_LOG_LIMIT
     } else mail(a.seller, { kind: 'item', item: a.item, qty: a.qty, text: '你上架的物品流拍，已退回。' })
     return false
   })
@@ -3834,6 +3841,7 @@ async function handle(req, res) {
       return json(res, result.error ? 400 : 200, result)
     }
     if (!key) return json(res, 401, { error: '登入已失效，請重新登入' })
+    if (p === '/api/auction/history') return json(res, 200, { ok: true, records: db.auctionLog })
     const pl = db.players[key]
 
     if (hiddenGM(key)) {
