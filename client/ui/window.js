@@ -68,7 +68,8 @@ const gameWindows = (() => {
       positions.set(id, saved)
     }
     const wrap = $('townWrap')
-    const xMax = innerWidth - el.offsetWidth - (side ? 88 : 0)
+    const menuWidth = innerWidth > 1100 && innerHeight > 480 ? 126 : 88
+    const xMax = innerWidth - el.offsetWidth - (side ? menuWidth : 0)
     const yMax = innerHeight - el.offsetHeight - (side ? parseFloat(wrap.style.getPropertyValue('--bar-h')) || 130 : 0)
     const pos = point || positions.get(id)
     const limit = (v, max, fraction) => Math.max(0, Math.min(max, Number.isFinite(v) ? v : Math.round(max * fraction)))
