@@ -614,6 +614,7 @@ const NPC_LIST_MIN = 60, NPC_LIST_MAX = 300
 const NPC_RARITY_WEIGHT = { '普通': 60, '精良': 25, '稀有': 10, '史詩': 3 }   // 相對權重：越高級越低
 const NPC_RARITY_QTY = { '普通': [1, 6], '精良': [1, 4], '稀有': [1, 2], '史詩': [1, 1] }  // 上架數量範圍
 const NPC_MAX_LISTINGS = 6                                                      // NPC 同時上架的上限
+const NPC_LISTING = false // 改 true 即恢復 NPC 自動上架
 let NPC_POOL = []
 function loadNpcPool() {
   NPC_POOL = Object.entries(R.ITEMS)
@@ -627,7 +628,7 @@ function loadNpcPool() {
 }
 loadNpcPool()
 let nextNpcListAt = now() + rnd(NPC_LIST_MIN, NPC_LIST_MAX) * 1000
-setInterval(() => {
+if (NPC_LISTING) setInterval(() => {
   const t = now()
   if (t < nextNpcListAt) return
   nextNpcListAt = t + rnd(NPC_LIST_MIN, NPC_LIST_MAX) * 1000
