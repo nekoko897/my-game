@@ -144,13 +144,115 @@
       ${items.map(item => `<button type="button" class="small-btn" style="min-height:40px" data-gm-msg-preset="${fieldId}" data-gm-text="${esc(item)}">${esc(item)}</button>`).join('')}
     </div>`
   }
+  const gmCategories = {
+    all: '全部', pill: '丹藥', talisman: '符籙', weapon: '武器', armor: '防具', charm: '飾品',
+    tool: '工具', material: '材料', treasure: '珍寶', pet: '靈寵', cave: '洞府', bag: '禮袋'
+  }
+  let gmCategory = 'all'
+  function gmItemCategory(d) {
+    if (d.type === 'equip') return ['head', 'boots'].includes(d.equip.slot) ? 'armor' : d.equip.slot
+    if (['egg', 'feed'].includes(d.type)) return 'pet'
+    if (['seed', 'cub'].includes(d.type)) return 'cave'
+    return d.type
+  }
+  function gmItemText(id) {
+    return ITEMS[id] ? `${ITEMS[id].name || id}・${ITEMS[id].rarity || '—'}` : '不送道具'
+  }
+  function gmItemLabel(id) {
+    return (ITEMS[id] ? itemArt(id) : '') + esc(gmItemText(id))
+  }
+  function gmItemField(field) {
+    const value = $(field)?.value || ''
+    return `<div class="xs">道具（可留空）
+      <div class="gmItemField">
+        <input type="hidden" id="${field}" value="${esc(value)}">
+        <button type="button" class="small-btn" data-gm-pick="${field}" aria-haspopup="dialog">${gmItemLabel(value)}</button>
+        <button type="button" class="small-btn" data-gm-pick-clear="${field}">清除</button>
+      </div></div>`
+  }
+  function setGMItem(field, id) {
+    const input = $(field)
+    if (!input) return
+    input.value = id
+    input.parentElement.querySelector('[data-gm-pick]').innerHTML = gmItemLabel(id)
+  }
+
+  function openGMItems(field) {
+    const rank = { '普通': 0, '精良': 1, '稀有': 2, '史詩': 3 }
+    const items = Object.entries(ITEMS).filter(([id]) => !ITEMS[id].quality && /^[A-Za-z]{1,24}$/.test(id))
+      .sort(([, a], [, b]) => Number(!!a.equip) - Number(!!b.equip) ||
+        (a.equip ? a.equip.req - b.equip.req : (rank[a.rarity] || 0) - (rank[b.rarity] || 0)) ||
+        a.name.localeCompare(b.name, 'zh-TW'))
+    const dialog = document.createElement('dialog')
+    dialog.id = 'gmItemPicker'
+    dialog.className = 'wood'
+    dialog.setAttribute('aria-labelledby', 'gmItemTitle')
+    dialog.innerHTML = `
+      <div class="row"><strong id="gmItemTitle">${field === 'gmItem' ? '單人發送' : '全服發放'} · 選擇道具</strong>
+        <button type="button" class="small-btn" autofocus>關閉</button></div>
+      <div class="gmCurrent">目前選取　${gmItemLabel($(field).value)}</div>
+      <div class="gmCats">${Object.entries(gmCategories).map(([key, name]) =>
+        `<button type="button" class="small-btn" data-gm-cat="${key}">${name}</button>`).join('')}</div>
+      <input id="gmItemSearch" class="exchange-input" type="search" placeholder="搜尋全部分類" aria-label="搜尋全部分類">
+      <div class="gmItemList"></div>`
+    document.body.append(dialog)
+    const search = $('gmItemSearch'), list = dialog.querySelector('.gmItemList')
+    function refresh() {
+      const q = search.value.trim()
+      for (const button of dialog.querySelectorAll('[data-gm-cat]')) {
+        button.setAttribute('aria-pressed', button.dataset.gmCat === (q ? 'all' : gmCategory))
+      }
+      let lastRarity
+      list.innerHTML = items.filter(([, d]) => q
+        ? d.name.includes(q) || I18N.t(d.name).includes(q)
+        : gmCategory === 'all' || gmItemCategory(d) === gmCategory
+      ).map(([id, d]) => {
+        const selected = $(field).value === id
+        const heading = !q && gmCategory === 'material' && lastRarity !== d.rarity
+        lastRarity = d.rarity
+        const sect = d.sect && R.SECTS.find(s => s.id === d.sect)
+        return `${heading ? `<h4>${esc(d.rarity)}</h4>` : ''}
+          <button type="button" data-gm-item="${id}" aria-pressed="${selected}">
+            ${gmItemLabel(id)}
+            ${d.equip ? `<small>${REALMS[d.equip.req]}期・${sect ? esc(sect.name) : '不限宗門'}</small>` : ''}
+            ${selected ? '✓ 已選' : ''}
+          </button>`
+      }).join('') || '<div role="status">找不到符合的道具</div>'
+      list.scrollTop = 0
+    }
+    search.oninput = refresh
+    dialog.onkeydown = e => e.stopPropagation()
+    dialog.querySelector('button').onclick = () => dialog.close()
+    dialog.onclick = e => {
+      const button = e.target.closest('button')
+      if (!button) return
+      if (button.dataset.gmCat) {
+        gmCategory = button.dataset.gmCat
+        search.value = ''
+        refresh()
+      } else if (button.dataset.gmItem) {
+        setGMItem(field, button.dataset.gmItem)
+        dialog.close()
+      }
+    }
+    dialog.onclose = () => {
+      dialog.remove()
+      document.querySelector(`[data-gm-pick="${field}"]`)?.focus()
+    }
+    refresh()
+    dialog.showModal()
+    dialog.querySelector('[data-gm-cat][aria-pressed="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  document.addEventListener('click', e => {
+    const button = e.target.closest('[data-gm-pick], [data-gm-pick-clear]')
+    if (!button || !state.isGM) return
+    if (button.dataset.gmPick) openGMItems(button.dataset.gmPick)
+    else setGMItem(button.dataset.gmPickClear, '')
+  })
+
   function renderGM() {
     if (!state.isGM) return '<p class="xs muted">無權限。</p>'
     loadPolls()
-    const rank = { '普通': 0, '精良': 1, '稀有': 2, '史詩': 3 }
-    const opts = Object.entries(ITEMS).filter(([id]) => !ITEMS[id].quality && /^[A-Za-z]{1,24}$/.test(id))
-      .sort((a, b) => (rank[a[1].rarity] || 0) - (rank[b[1].rarity] || 0) || String(a[1].name).localeCompare(String(b[1].name)))
-      .map(([id, d]) => `<option value="${id}">${esc(d.name || id)}（${d.rarity || '—'}）</option>`).join('')
     const online = net.online.map((p) => `<option value="${esc(p.name)}"></option>`).join('')
     const contributionField = (id) => `
         <label class="xs" style="min-width:0">宗門貢獻（可留空）
@@ -169,9 +271,7 @@
           <input id="gmStones" class="exchange-input" type="number" min="0" max="1000000000" placeholder="0" />
         </label>
         ${contributionField('gmContribution')}
-        <label class="xs">道具（可留空）
-          <select id="gmItem" class="exchange-input"><option value="">— 不送道具 —</option>${opts}</select>
-        </label>
+        ${gmItemField('gmItem')}
         <label class="xs">道具數量
           <input id="gmQty" class="exchange-input" type="number" min="1" max="99999" value="1" />
         </label>
@@ -186,7 +286,7 @@
         <p class="xs muted">發給目前全服所有玩家；離線玩家下次登入時自動入帳。</p>
         <label class="xs">靈石數量（可留空）<input id="gmBroadcastStones" class="exchange-input" type="number" min="0" max="1000000000" placeholder="0" /></label>
         ${contributionField('gmBroadcastContribution')}
-        <label class="xs">道具（可留空）<select id="gmBroadcastItem" class="exchange-input"><option value="">— 不送道具 —</option>${opts}</select></label>
+        ${gmItemField('gmBroadcastItem')}
         <label class="xs">道具數量<input id="gmBroadcastQty" class="exchange-input" type="number" min="1" max="99999" value="1" /></label>
         <label class="xs">傳書備註<input id="gmBroadcastMsg" class="exchange-input" maxlength="60" placeholder="選填" autocomplete="off" /></label>
         ${gmMsgPresets('gmBroadcastMsg')}
@@ -204,13 +304,13 @@
     const parts = []
     if (stones > 0) parts.push(`${stones} 靈石`)
     if (contribution > 0) parts.push(`${contribution} 宗門貢獻`)
-    if (item) parts.push(`${(ITEMS[item] || {}).name || item} × ${qty}`)
+    if (item) parts.push(`${gmItemText(item)} × ${qty}`)
     if (!await panelConfirm(`確定發送給「${target}」？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
     const r = await api('gm/send', { target, stones: Math.max(0, stones), contribution, item, qty, text })
     if (!r.ok) return addLog(r.error || '發送失敗', 'danger')
     addLog(`已發送給「${r.to}」：${parts.join('、')}（${r.online ? '對方在線，已即時送達' : '對方離線，下次登入入帳'}）`, 'gold')
     $('gmContribution').value = ''
-    $('gmStones').value = ''; $('gmItem').value = ''; $('gmQty').value = '1'; $('gmMsg').value = ''
+    $('gmStones').value = ''; setGMItem('gmItem', ''); $('gmQty').value = '1'; $('gmMsg').value = ''
   }
   async function sendGMBroadcast() {
     const stones = Math.floor(Number($('gmBroadcastStones').value) || 0)
@@ -222,13 +322,13 @@
     const parts = []
     if (stones > 0) parts.push(`${stones} 靈石`)
     if (contribution > 0) parts.push(`${contribution} 宗門貢獻`)
-    if (item) parts.push(`${(ITEMS[item] || {}).name || item} × ${qty}`)
+    if (item) parts.push(`${gmItemText(item)} × ${qty}`)
     if (!await panelConfirm(`確定發放給全服所有玩家？\n${parts.join('、')}${text ? `\n備註：${text}` : ''}`)) return
     const r = await api('gm/broadcast', { stones: Math.max(0, stones), contribution, item, qty, text })
     if (!r.ok) return addLog(r.error || '全服發放失敗', 'danger')
     addLog(`已全服發放：${parts.join('、')}（共 ${r.count} 人，其中 ${r.online} 人在線已即時送達）`, 'gold')
     $('gmBroadcastContribution').value = ''
-    $('gmBroadcastStones').value = ''; $('gmBroadcastItem').value = ''; $('gmBroadcastQty').value = '1'; $('gmBroadcastMsg').value = ''
+    $('gmBroadcastStones').value = ''; setGMItem('gmBroadcastItem', ''); $('gmBroadcastQty').value = '1'; $('gmBroadcastMsg').value = ''
   }
 
   /* ---------- GM：聊天紀錄與禁言 ----------
