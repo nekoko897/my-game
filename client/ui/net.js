@@ -260,9 +260,12 @@
     const tag = `<b class="chatTag" data-tone="${esc(ch)}">${ch === 'world' ? '閒聊' : esc(chatLabels[ch])}</b> `
     if (m.sys || ch === 'sys') return tag + esc(m.text)
     if (ch === 'log') return tag + `<span style="color:${ORPG_TONE[m.tone] || ORPG_TONE.normal}">${esc(m.text)}</span>`
-    const name = n => partySame(n, net.name) ? rawText(n) :
-      `<button type="button" class="chatName" data-chat-name="${esc(n)}" translate="no">${esc(n)}</button>`
-    let html = tag + name(m.from) + (m.to ? ' → ' + name(m.to) : '') + '：' + rawText(m.text)
+    const name = (n, official = false) => {
+      const label = official ? '官方GM' : esc(n)
+      if (partySame(n, net.name)) return official ? `<span class="gmBadge">${label}</span>` : rawText(n)
+      return `<button type="button" class="chatName${official ? ' gmBadge' : ''}" data-chat-name="${esc(n)}" translate="no">${label}</button>`
+    }
+    let html = tag + name(m.from, m.gm === true) + (m.to ? ' → ' + name(m.to) : '') + '：' + rawText(m.text)
     if (m.recruit) {
       const {leader,n,max} = m.recruit
       html += `（${esc(n)}/${esc(max)}）`
