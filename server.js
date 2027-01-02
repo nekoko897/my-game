@@ -3822,7 +3822,6 @@ async function handle(req, res) {
       }
       let pl = playerOf(key)
       if (!pl && reservedNames.has(key)) return json(res, 400, { error: '道號不可使用保留名稱' })
-      if (!pl && !isGMKey(key) && resemblesOfficialName(name)) return json(res, 400, { error: '道號太像官方人員，請換一個' })
       let created = false
       if (isGMKey(key)) {
         if (!GM_PASSWORD) return json(res, 403, { error: '伺服器尚未設定 GM_PASSWORD，GM 帳號停用' })
@@ -3834,6 +3833,7 @@ async function handle(req, res) {
         // 【修正亂碼道號】以前收資料的 bug 讓少數道號變成「貓���者」；用正確道號＋原密碼登入時，自動把舊帳號改回正確道號
         if (!Object.hasOwn(db.players, key) || db.players[key] !== pl || hashPw(pw, pl.salt) !== pl.hash) return failLogin()
       } else if (!pl) {
+        if (resemblesOfficialName(name)) return json(res, 400, { error: '道號太像官方人員，請換一個' })
         if (pw.length < 6) return json(res, 400, { error: '建立新角色時，密碼至少 6 字元' })   // 舊帳號仍可用原本的 4 字密碼登入
         // 同一個網路最多 3 個帳號，且每 48 小時最多建立 1 個（db.ipAccounts 隨存檔上雲端）；已不存在的帳號不計
         // 測試開關：ACCOUNT_PER_IP=0 時完全跳過此限制（不檢查、也不記錄 db.ipAccounts）
