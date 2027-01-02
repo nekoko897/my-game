@@ -47,7 +47,7 @@ const auctionUI = (() => {
       if (town.nav) town.nav.auto = false
       box.innerHTML = `
         <div class="au-top"><strong>拍賣場</strong><b class="au-money"></b>${btn('close','✕')}</div>
-        <div class="au-tabs">${['購買','出售','我的交易'].map((s,i)=>btn('tab'+i,s)).join('')}<span role="status" class="au-msg"></span></div>
+        <div class="au-tabs">${['購買','出售','我的交易','拍賣紀錄'].map((s,i)=>btn('tab'+i,s)).join('')}<span role="status" class="au-msg"></span></div>
         <div class="au-body">
           <div class="au-cats">${cats.map((s,i)=>btn('cat'+i,'')).join('')}</div>
           <div class="au-main">
@@ -78,12 +78,38 @@ const auctionUI = (() => {
     get('list').scrollTop = 0
     refresh()
   }
+  let historyRequest = 0
+  function historyRow(a) {
+    const item = Object.hasOwn(ITEMS,a.item) && ITEMS[a.item]
+    const name = item ? icon(a.item)+esc(item.name) : '已下架物品'
+    const each = a.qty>1 ? '<small>每件 '+(a.price/a.qty).toLocaleString('zh-TW',{maximumFractionDigits:2})+'</small>' : ''
+    return `<div class="au-record">
+      <time>${new Date(a.at).toLocaleString('zh-TW',{hour12:false})}</time>
+      <span>${name} ×${Number(a.qty)}</span>
+      <span><b>${money(a.price)}</b>${each}</span>
+      <span>${rawText(a.seller)} → ${rawText(a.buyer)}</span></div>`
+  }
+  async function loadHistory(request) {
+    const list = get('list')
+    list.innerHTML = '<p role="status">載入中…</p>'
+    const r = await api('auction/history',{})
+    if (!box.open || request !== historyRequest) return
+    if (!r?.ok || !Array.isArray(r.records)) {
+      list.innerHTML = '<p role="alert">讀取失敗 '+btn('tab3','重試')+'</p>'
+      return
+    }
+    list.innerHTML = r.records.length
+      ? '<div class="au-record au-recordHead"><span>成交時間</span><span>物品 × 數量</span><span>成交價</span><span>賣家 → 買家</span></div>'+r.records.map(historyRow).join('')
+      : '<p role="status">目前沒有拍賣紀錄</p>'
+  }
   function switchTab(i) {
+    historyRequest++
     tab = i
     selected = confirmation = lastDetail = null
     box.dataset.tab = i
     get('msg').textContent = ''
     reset()
+    if (tab === 3) loadHistory(historyRequest)
   }
   const heading = '<div class="au-row au-head"><span>物品</span><span>價格</span><span>剩餘</span><span>狀態</span></div>'
   function row(a) {
@@ -105,6 +131,7 @@ const auctionUI = (() => {
     tabs.forEach((b,i)=>b.setAttribute('aria-pressed',tab===i))
     tabs[2].textContent = '我的交易 ('+(listed.length+leading.length)+')'
     const list = get('list')
+    if (tab === 3) return
     let html
     if (tab === 2) {
       const group = (title,rows) => `<h3>${title}（${rows.length}）</h3>` + (rows.length ? heading+rows.map(row).join('') : '<p>目前沒有交易</p>')
@@ -159,6 +186,7 @@ const auctionUI = (() => {
   }
   const back = btn('back','‹ 返回')
   function detail() {
+    if (tab === 3) return
     const panel = get('detail'), a = current()
     box.classList.toggle('picked',!!selected)
     if (!selected) { panel.innerHTML = tab===2 ? '' : '<div class="au-empty"><div>◇</div>點選物品查看</div>'; return }
@@ -249,6 +277,7 @@ const auctionUI = (() => {
   function tick() {
     if (!box.open) return
     get('money').textContent = '靈石 ◆ ' + state.stones.toLocaleString()
+    if (tab === 3) return
     const now = serverNow()
     box.querySelectorAll('time').forEach(el=>{
       const left = Math.max(0,Math.ceil((el.dataset.until-now)/1000))

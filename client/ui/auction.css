@@ -110,7 +110,7 @@
 /* 橫向共用標題列，交易訊息有內容時才佔用第二排。 */
 @media(max-height:520px) and (min-width:600px) {
   #auctionWindow[open] {
-    display:grid; grid-template-columns:auto repeat(3,auto) 1fr 40px;
+    display:grid; grid-template-columns:auto repeat(4,auto) minmax(0,1fr) 40px;
     grid-template-rows:40px auto minmax(0,1fr); column-gap:4px
   }
   #auctionWindow :is(.au-top,.au-tabs) { display:contents }
@@ -120,11 +120,12 @@
   #auctionWindow .au-top strong {
     grid-area:1/1; align-self:center; color:#ffdea0; font-size:16px; margin:0 8px
   }
-  #auctionWindow .au-money { grid-area:1/5; place-self:center end; color:#ffdea0 }
-  #auctionWindow [data-cmd=close] { grid-area:1/6 }
+  #auctionWindow .au-money { grid-area:1/6; place-self:center end; color:#ffdea0 }
+  #auctionWindow [data-cmd=close] { grid-area:1/7 }
   #auctionWindow [data-cmd=tab0] { grid-area:1/2 }
   #auctionWindow [data-cmd=tab1] { grid-area:1/3 }
   #auctionWindow [data-cmd=tab2] { grid-area:1/4 }
+  #auctionWindow [data-cmd=tab3] { grid-area:1/5 }
   #auctionWindow .au-msg { grid-area:2/1/3/-1 }
   #auctionWindow .au-body { grid-area:3/1/4/-1 }
 }
@@ -146,4 +147,30 @@
   #auctionWindow .au-footer .au-reason { order:1 }
   #auctionWindow .au-footer:has(.au-confirm:not([hidden])) label { display:none }
   #auctionWindow .au-footer :is(.au-summary,.au-reason):empty { display:none }
+}
+
+#auctionWindow[data-tab="3"] :is(.au-cats,.au-filters,.au-detail) { display:none }
+#auctionWindow .au-record {
+  display:grid; grid-template-columns:1.1fr 1.6fr 1fr 1.5fr; gap:8px; align-items:center;
+  padding:8px; border-bottom:1px solid #b98d5666;
+}
+#auctionWindow .au-recordHead { position:sticky; top:0; z-index:1; background:#ebcd98; font-weight:bold }
+#auctionWindow .au-record .au-icon { display:inline-flex; vertical-align:middle; margin-right:4px }
+#auctionWindow .au-record small { display:block }
+@media(max-width:980px),(max-height:520px) {
+  #auctionWindow .au-record { font-size:12px; gap:4px; padding:5px }
+  #auctionWindow .au-tabs button { padding-inline:4px; white-space:nowrap }
+  #auctionWindow .au-tabs { flex-wrap:wrap }
+}
+@media(max-width:530px) {
+  #auctionWindow .au-tabs button { min-width:0; flex:1 1 auto }
+  #auctionWindow .au-msg { flex-basis:100% }
+  #auctionWindow .au-record { grid-template-columns:1fr 1.45fr 1fr 1.25fr }
+  #auctionWindow .au-record .au-icon { display:flex; width:36px }
+}
+
+@media (width > 1100px) and (height > 480px) {
+  body:has(#townWrap.orpg:not(.phoneUi)) #auctionWindow {
+    right:126px; width:min(1080px,100vw - 142px);
+  }
 }

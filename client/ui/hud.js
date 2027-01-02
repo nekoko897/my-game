@@ -1,7 +1,7 @@
 // 常駐介面：狀態、選單、聊天、任務追蹤
   /* ---------- 【ORPG 介面】登入後直接進入主城全螢幕；HUD：左上狀態、左下聊天與日誌、下方快捷列、右側選單 ----------
    * 選單（也可用快捷鍵，以下為預設，玩家可在設定更改）：回城 B、突破 V、角色 C、背包 I、功法 K、靈寵 P、宗門 G、試煉塔 T、洞府 F、生活 L、圖鑑 N、地圖 M、世界 O、說明 H、設定；Enter 聊天，Esc 關閉視窗。
-   * 交易所、拍賣場、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
+   * 交易所、秘境、魔蛟、宗門任務等仍要找主城裡的 NPC 交談。 */
   const ORPG = true
   const ORPG_MENU = [
     { id: 'core', label: '突破', key: 'v', icon: ICON('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>') },
@@ -12,7 +12,8 @@
     { id: 'gm', label: 'GM', key: '', gm: true },
     { id: 'life', label: '生活', key: 'l' },
     { id: 'codex', label: '圖鑑', key: 'n' },
-    { id: 'party', label: '隊伍', key: '' },   // 【組隊】排在最後，前面項目的圖集順序才不會跑掉
+    { id: 'party', label: '隊伍', key: '' },
+    { id: 'auction', label: '拍賣場', key: '' },
     { id: 'settings', label: '設定', key: '', icon: ICON('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>') },
     { id: 'equip', label: '裝備', key: 'u', icon: ICON('<path d="M8 3l-6 4 2 5 3-1-1 10h12l-1-10 3 1 2-5-6-4-4 5zM8 3l8 10M7 15h10M7 18h10"/>') },
   ]
@@ -104,7 +105,7 @@
     bindTownStick(w.querySelector('#phStick'))
     bindPhoneFight(w)
     const menu = w.querySelector('#orpgMenu')
-    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.id === 'equip' ? 'hidden style="display:none"' : ''} ${m.gm ? 'data-gm-only' : ''} title="${m.label}">${['settings','equip'].includes(m.id) ? m.icon : ['life', 'codex', 'party'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? '<kbd></kbd>' : ''}</button>`).join('')
+    menu.innerHTML = ORPG_MENU.map((m, i) => `<button type="button" data-orpg="${m.id}" ${m.id === 'equip' ? 'hidden style="display:none"' : ''} ${m.gm ? 'data-gm-only' : ''} title="${m.label}">${['settings','equip'].includes(m.id) ? m.icon : ['life', 'codex', 'party', 'auction'].includes(m.id) ? NAV.find(n => n.id === m.id).icon : `<i aria-hidden="true" style="--icon:${i % 7 * 100 / 6}% ${i < 7 ? 0 : 100}%"></i>`}<span>${m.label}</span>${m.key ? '<kbd></kbd>' : ''}</button>`).join('')
     orpgKeyLabels(w)
     window.addEventListener('settingschange', ({ detail }) => { if (detail.key === 'ctl.keys') orpgKeyLabels(w) })
     hdMenu(w.querySelector('#townCol'))
